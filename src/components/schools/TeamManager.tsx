@@ -44,6 +44,9 @@ function labelError(code: string): string {
     modification_propre_compte_interdite: "Tu ne peux pas modifier ton propre accès ici.",
     url_retour_auth_non_configuree: "L'URL de finalisation des invitations n'est pas configurée.",
     trop_de_requetes: "Trop de demandes. Réessaie dans une minute.",
+    association_enseignant_requise: "Associe une fiche enseignant avant de donner le rôle Enseignant.",
+    gestion_directeur_reservee_dev: "Seul le Super Admin peut modifier le compte Directeur.",
+    gestion_admin_reservee_direction: "Un administrateur ne peut pas modifier un autre administrateur.",
   };
   return labels[code] ?? "Une erreur est survenue. Vérifie les champs et réessaie.";
 }
@@ -175,7 +178,11 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
         <table className={styles.table}>
           <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Enseignant associé</th><th>État</th><th>Dernière connexion</th><th>Action</th></tr></thead>
           <tbody>
-            {members.map((member) => (
+            {members.map((member) => {
+              const isProtected = actorRole !== "dev" && (
+                member.role === "director" || (actorRole === "admin" && member.role === "admin")
+              );
+              return (
               <tr key={member.id}>
                 <td><span className={styles.name}>{member.full_name || member.email}</span><br /><span className={styles.muted}>{member.email}</span></td>
                 <td>
@@ -195,12 +202,13 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
                 <td><span className={styles.status}>{member.status === "active" ? "ACTIF" : "SUSPENDU"}</span></td>
                 <td>{member.last_sign_in_at ? new Date(member.last_sign_in_at).toLocaleString("fr-FR", { timeZone: "Africa/Conakry" }) : "Jamais"}</td>
                 <td>
-                  <button className={styles.buttonSecondary} type="button" onClick={() => void update(member, { status: member.status === "active" ? "suspended" : "active" })}>
+                  <button className={styles.buttonSecondary} type="button" disabled={isProtected} onClick={() => void update(member, { status: member.status === "active" ? "suspended" : "active" })}>
                     {member.status === "active" ? "Suspendre" : "Réactiver"}
                   </button>
                 </td>
               </tr>
-            ))}
+              );
+            })}
             {!members.length ? <tr><td colSpan={6} className={styles.empty}>Aucun membre rattaché à cet établissement.</td></tr> : null}
           </tbody>
         </table>
