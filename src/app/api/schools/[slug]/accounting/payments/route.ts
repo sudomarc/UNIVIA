@@ -85,10 +85,10 @@ export async function POST(request: NextRequest, context: Context) {
 
   const { data, error } = await access.supabase.from("payments").insert({
     school_id: access.school.id,
-    student_id: body.student_id,
-    fee_id: body.fee_id,
-    montant_gnf: body.montant_gnf,
-    recu_le: body.recu_le,
+    student_id: body.student_id as string,
+    fee_id: body.fee_id as string,
+    montant_gnf: body.montant_gnf as number,
+    recu_le: body.recu_le as string,
     note: typeof body.note === "string" ? body.note.trim() || null : null,
   }).select("id,student_id,fee_id,montant_gnf,recu_le,note").single();
   if (error) return NextResponse.json({ error: "reglement_impossible" }, { status: 500 });
