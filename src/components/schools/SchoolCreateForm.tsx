@@ -67,7 +67,7 @@ export default function SchoolCreateForm() {
           }} style={{ minHeight: 42, padding: "9px 11px", border: "1px solid #d5dee8", borderRadius: 8, color: "#172b45", font: "inherit" }} placeholder="École Les Palmiers" />
         </label>
         <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>Slug de l'établissement
-          <input required minLength={2} maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(event) => {
+          <input required minLength={2} maxLength={63} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(event) => {
             setSlugEdited(true);
             setSlug(event.target.value.toLowerCase());
           }} style={{ minHeight: 42, padding: "9px 11px", border: "1px solid #d5dee8", borderRadius: 8, color: "#172b45", font: "inherit" }} placeholder="ecole-les-palmiers" />
