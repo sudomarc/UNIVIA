@@ -66,8 +66,8 @@ drop policy if exists "school scoped access teacher payrolls" on public.teacher_
 drop policy if exists "school scoped payroll insert" on public.teacher_payrolls;
 drop policy if exists "school scoped activity summary" on public.audit_logs;
 
--- Classes: all school roles may read the directory; only leadership and
--- school-life staff may change it.
+-- Classes: leadership and school-life staff may read the directory; teachers
+-- see only classes represented by their assigned courses.
 create policy "school roles read classes" on public.classes
 for select to authenticated
 using (
@@ -186,6 +186,12 @@ using (
           or (c.teacher_id = (select private.current_teacher_id())
               and (select private.current_school_role()) = 'teacher')
         )
+        and exists (
+          select 1 from public.students s
+          where s.id = attendance.student_id
+            and s.school_id = attendance.school_id
+            and s.classe_id = c.classe_id
+        )
     )
   )
 );
@@ -202,6 +208,12 @@ with check (
           (select private.current_school_role()) in ('director','admin','registrar')
           or (c.teacher_id = (select private.current_teacher_id())
               and (select private.current_school_role()) = 'teacher')
+        )
+        and exists (
+          select 1 from public.students s
+          where s.id = attendance.student_id
+            and s.school_id = attendance.school_id
+            and s.classe_id = c.classe_id
         )
     )
   )
@@ -272,13 +284,41 @@ for select to authenticated
 using ((select private.is_platform_admin()) or
   (school_id = (select private.current_school_id()) and is_demo is false
    and ((select private.current_school_role()) in ('director','admin')
-        or (teacher_id = (select private.current_teacher_id()) and (select private.current_school_role()) = 'teacher'))));
+        or (
+          teacher_id = (select private.current_teacher_id())
+          and (select private.current_school_role()) = 'teacher'
+          and (
+            classe_id is null
+            or exists (
+              select 1 from public.courses c
+              where c.school_id = teacher_activities.school_id
+                and c.classe_id = teacher_activities.classe_id
+                and c.teacher_id = teacher_activities.teacher_id
+                and c.is_demo is false
+                and c.archived_at is null
+            )
+          )
+        ))));
 create policy "teacher activity insert scoped" on public.teacher_activities
 for insert to authenticated
 with check ((select private.is_platform_admin()) or
   (school_id = (select private.current_school_id()) and is_demo is false
    and ((select private.current_school_role()) in ('director','admin')
-        or (teacher_id = (select private.current_teacher_id()) and (select private.current_school_role()) = 'teacher'))));
+        or (
+          teacher_id = (select private.current_teacher_id())
+          and (select private.current_school_role()) = 'teacher'
+          and (
+            classe_id is null
+            or exists (
+              select 1 from public.courses c
+              where c.school_id = teacher_activities.school_id
+                and c.classe_id = teacher_activities.classe_id
+                and c.teacher_id = teacher_activities.teacher_id
+                and c.is_demo is false
+                and c.archived_at is null
+            )
+          )
+        ))));
 
 create policy "payroll read scoped" on public.teacher_payrolls
 for select to authenticated
