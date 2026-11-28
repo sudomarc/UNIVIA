@@ -115,20 +115,35 @@ export function buildScolarite(
     frais: FraisRow[];
     reglements: ReglementRow[];
   },
-  filters: { classe?: string; statut?: StatutFrais } = {}
+  filters: { classe?: string; statut?: StatutFrais; annee_scolaire?: string } = {}
 ): ScolariteResult {
   const classeNom = new Map(raw.classes.map((c) => [c.id, c.nom]));
+  const eleveClasse = new Map(raw.eleves.map((eleve) => [eleve.id, eleve.classe_id]));
+  const frais = raw.frais.filter(
+    (fee) => !filters.annee_scolaire || fee.annee_scolaire === filters.annee_scolaire
+  );
+  const fraisParId = new Map(frais.map((fee) => [fee.id, fee]));
 
-  // Attendu = somme des frais de la classe de l'élève.
+  // Attendu = somme des frais de la classe pour la période sélectionnée.
   const attenduParClasse = new Map<string, number>();
-  for (const f of raw.frais) {
-    attenduParClasse.set(f.classe_id, (attenduParClasse.get(f.classe_id) ?? 0) + f.montant_gnf);
+  for (const fee of frais) {
+    attenduParClasse.set(
+      fee.classe_id,
+      (attenduParClasse.get(fee.classe_id) ?? 0) + fee.montant_gnf
+    );
   }
 
-  // Réglé = somme des règlements de l'élève.
+  // Réglé = paiements imputés à leurs frais exacts. Cela évite qu'un règlement
+  // d'une ancienne année ou d'un autre frais réduise le solde de la période.
   const regleParEleve = new Map<string, number>();
-  for (const r of raw.reglements) {
-    regleParEleve.set(r.student_id, (regleParEleve.get(r.student_id) ?? 0) + r.montant_gnf);
+  for (const payment of raw.reglements) {
+    const fee = fraisParId.get(payment.fee_id);
+    const studentClassId = eleveClasse.get(payment.student_id);
+    if (!fee || !studentClassId || fee.classe_id !== studentClassId) continue;
+    regleParEleve.set(
+      payment.student_id,
+      (regleParEleve.get(payment.student_id) ?? 0) + payment.montant_gnf
+    );
   }
 
   const eleves = raw.eleves.filter((e) => !filters.classe || e.classe_id === filters.classe);
@@ -239,6 +254,48 @@ export function isReglementDuplicate(
 
 /** Maximum positif stockable par les colonnes PostgreSQL INTEGER. */
 const MAX_GNF_AMOUNT = 2_147_483_647;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Validation d'une grille de frais par classe et année scolaire. */
+export function validateFrais(input: {
+  classe_id?: unknown;
+  libelle?: unknown;
+  annee_scolaire?: unknown;
+  montant_gnf?: unknown;
+  echeance?: unknown;
+}): { ok: true } | { ok: false; error: string } {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { ok: false, error: "corps_invalide" };
+  }
+  if (typeof input.classe_id !== "string" || !UUID.test(input.classe_id)) {
+    return { ok: false, error: "classe_invalide" };
+  }
+  if (typeof input.libelle !== "string" || input.libelle.trim().length < 2 || input.libelle.trim().length > 120) {
+    return { ok: false, error: "libelle_invalide" };
+  }
+  if (typeof input.annee_scolaire !== "string" || !/^\\d{4}-\\d{4}$/.test(input.annee_scolaire)) {
+    return { ok: false, error: "annee_scolaire_invalide" };
+  }
+  const [startYear, endYear] = input.annee_scolaire.split("-").map(Number);
+  if (endYear !== startYear + 1) return { ok: false, error: "annee_scolaire_invalide" };
+  if (
+    typeof input.montant_gnf !== "number" ||
+    !Number.isSafeInteger(input.montant_gnf) ||
+    input.montant_gnf <= 0 ||
+    input.montant_gnf > MAX_GNF_AMOUNT
+  ) {
+    return { ok: false, error: "montant_invalide" };
+  }
+  if (
+    input.echeance !== undefined &&
+    input.echeance !== null &&
+    input.echeance !== "" &&
+    (typeof input.echeance !== "string" || !isIsoDate(input.echeance))
+  ) {
+    return { ok: false, error: "echeance_invalide" };
+  }
+  return { ok: true };
+}
 
 /** Validation d'une saisie de règlement (avant insertion). */
 export function validateReglement(input: {
@@ -268,7 +325,11 @@ export function validateReglement(input: {
   if (typeof input.recu_le !== "string" || !isIsoDate(input.recu_le)) {
     return { ok: false, error: "date_invalide" };
   }
-  if (input.note !== undefined && input.note !== null && typeof input.note !== "string") {
+  if (
+    input.note !== undefined &&
+    input.note !== null &&
+    (typeof input.note !== "string" || input.note.trim().length > 500)
+  ) {
     return { ok: false, error: "note_invalide" };
   }
   return { ok: true };
