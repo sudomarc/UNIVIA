@@ -6,7 +6,7 @@
 - `/<slug>` : redirection vers le dashboard de l'établissement.
 - `/<slug>/dashboard` : accueil adapté au rôle actif.
 - `/<slug>/team` : invitations, affectation des rôles, suspension/réactivation et association d'une fiche enseignant ; réservé à DEV, directeur et administrateur.
-- `/<slug>/school-life` : classes, élèves, cours et grilles de frais ; accessible à la direction et au responsable scolarité. L'enseignant dispose d'une vue limitée à ses cours.
+- `/<slug>/school-life` : classes, élèves, cours, grilles de frais et saisie des présences ; accessible à la direction et au responsable scolarité. L'enseignant dispose d'une vue limitée à ses cours et classes.
 - `/<slug>/accounting` : encaissements, dépenses, solde dérivé et saisie comptable ; accessible à la direction, à l'administration et au comptable.
 
 ## APIs tenant
@@ -17,14 +17,14 @@ Toutes les routes `/api/schools/<slug>/...` résolvent le slug côté serveur av
 - `GET/POST /api/schools/<slug>/members` : lister et inviter un membre.
 - `PATCH /api/schools/<slug>/members/<userId>` : changer rôle, associer une fiche enseignant ou suspendre/réactiver un membre.
 - `GET/POST /api/schools/<slug>/students` : rechercher/lister et créer des élèves.
-- `GET/POST /api/schools/<slug>/attendance` : consulter les présences et enregistrer une saisie manuelle.
+- `GET/POST /api/schools/<slug>/attendance` : consulter les présences et enregistrer une saisie manuelle depuis le workspace Vie scolaire.
 - `GET/POST /api/schools/<slug>/school-life/fees` : consulter et créer les grilles de frais par classe.
 - `GET /api/schools/<slug>/accounting` : synthèse financière de l'établissement.
 - `GET /api/schools/<slug>/accounting/lookup?q=...` : recherche minimale d'un élève pour rattacher un règlement ; seules les informations nécessaires à la facturation sont renvoyées.
 - `POST /api/schools/<slug>/accounting/payments` : enregistrer un règlement et signaler une saisie identique.
 - `POST /api/schools/<slug>/accounting/expenses` : enregistrer une dépense.
 - `GET /api/schools/<slug>/school-life/fees` et `POST` : gérer les grilles de frais par classe.
-- `GET /api/platform/schools` : annuaire d'établissements réservé à DEV.
+- `GET/POST /api/platform/schools` : annuaire et création d'établissements réservés à DEV.
 
 ## Rôles
 
@@ -36,6 +36,10 @@ Toutes les routes `/api/schools/<slug>/...` résolvent le slug côté serveur av
 - **teacher** : ses cours, les élèves de ses classes affectées et l'enregistrement des présences de ses propres cours.
 
 Le rôle de plateforme est lu dans `app_user_roles` (DEV/anciens ADMIN). Le rôle scolaire est lu dans `school_memberships`. Les métadonnées modifiables par l'utilisateur ne sont pas une source d'autorisation. Une appartenance suspendue est un refus d'accès explicite et ne retombe pas vers le rôle ADMIN historique.
+
+## Provisionnement des établissements
+
+Le Super Admin DEV peut créer un établissement avec un nom et un slug unique depuis `/platform/schools`. L'établissement est créé actif, non-demo, sans compte ni données scolaires précréés. Le DEV ouvre ensuite son URL `/<slug>`, puis utilise la gestion d'équipe pour inviter le directeur initial.
 
 ## Invitation et cycle de vie des comptes
 
@@ -72,7 +76,8 @@ Le bucket historique `students` reste public pour compatibilité des URLs de pho
 1. Tester toutes les migrations, y compris `20261128235900_school_role_scope_hardening.sql`, dans une base de staging restaurée.
 2. Créer des comptes distincts par rôle et deux écoles ; tester les refus inter-écoles, les suspensions et les changements de rôle.
 3. Vérifier les opérations financières avec un compte comptable : lookup minimal, règlement, détection de doublon et dépense.
-4. Tester les chemins Storage valides et invalides, y compris upsert (INSERT + SELECT + UPDATE).
-5. Migrer les endpoints historiques non couverts (modification/suppression élèves, classes, cours, enseignants), le scanner et le client mobile vers le contexte tenant.
-6. Migrer les anciennes photos publiques si la confidentialité est requise.
-7. Appliquer les migrations en production seulement après approbation explicite.
+4. Vérifier l'enregistrement des présences par un enseignant, y compris le refus d'un cours ou d'une classe non attribué.
+5. Tester les chemins Storage valides et invalides, y compris upsert (INSERT + SELECT + UPDATE).
+6. Migrer les endpoints historiques non couverts (modification/suppression élèves, classes, cours, enseignants), le scanner et le client mobile vers le contexte tenant.
+7. Migrer les anciennes photos publiques si la confidentialité est requise.
+8. Appliquer les migrations en production seulement après approbation explicite.
