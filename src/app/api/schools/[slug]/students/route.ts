@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
-import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isValidEmailAddress } from "@/lib/validation";
 
@@ -21,7 +20,7 @@ export async function GET(request: NextRequest, context: Context) {
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (access.role === "accountant" || access.role === "dev" && !roleCanAccess(access.role, "school_read")) {
+  if (!["dev", "director", "admin", "registrar", "teacher"].includes(access.role)) {
     return NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 });
   }
 
