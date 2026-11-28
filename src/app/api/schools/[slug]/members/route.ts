@@ -48,7 +48,7 @@ export async function GET(request: NextRequest, context: Context) {
         .eq("school_id", schoolId)
         .order("created_at", { ascending: true }),
       admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
-      admin.from("teachers").select("id,nom,prenom").eq("school_id", schoolId).is("archived_at", null).order("nom"),
+      admin.from("teachers").select("id,nom,prenom").eq("school_id", schoolId).eq("is_demo", guard.access.school.is_demo).is("archived_at", null).order("nom"),
     ]);
     if (membershipError || usersError || teachersError) {
       return NextResponse.json({ error: "equipe_indisponible" }, { status: 500 });
@@ -118,6 +118,7 @@ export async function POST(request: NextRequest, context: Context) {
         .select("id")
         .eq("id", teacherId)
         .eq("school_id", guard.access.school.id)
+        .eq("is_demo", guard.access.school.is_demo)
         .is("archived_at", null)
         .maybeSingle();
       if (error || !teacher) return NextResponse.json({ error: "enseignant_invalide" }, { status: 400 });
