@@ -49,10 +49,10 @@ export async function POST(request: NextRequest, context: Context) {
 
   const { data, error } = await access.supabase.from("expenses").insert({
     school_id: access.school.id,
-    libelle: body.libelle?.toString().trim(),
-    categorie: body.categorie,
-    montant_gnf: body.montant_gnf,
-    date_depense: body.date_depense,
+    libelle: (body.libelle as string).trim(),
+    categorie: body.categorie as string,
+    montant_gnf: body.montant_gnf as number,
+    date_depense: body.date_depense as string,
     note: typeof body.note === "string" ? body.note.trim() || null : null,
   }).select("id,libelle,categorie,montant_gnf,date_depense,note").single();
 
