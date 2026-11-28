@@ -65,6 +65,9 @@ export async function PATCH(request: NextRequest, context: Context) {
     if (actor.role !== "dev" && target.role === "director") {
       return NextResponse.json({ error: "gestion_directeur_reservee_dev" }, { status: 403 });
     }
+    if (actor.role === "admin" && target.role === "admin") {
+      return NextResponse.json({ error: "gestion_admin_reservee_direction" }, { status: 403 });
+    }
 
     const nextRole = body.role === undefined ? target.role as MemberRole : body.role;
     const nextStatus = body.status === undefined ? target.status : body.status;
