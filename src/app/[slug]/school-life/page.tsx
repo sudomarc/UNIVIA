@@ -5,6 +5,7 @@ import { resolveSchoolAccess } from "@/lib/school-access";
 import FeeManager from "@/components/schools/FeeManager";
 import StudentManager from "@/components/schools/StudentManager";
 import AttendanceWorkspace from "@/components/schools/AttendanceWorkspace";
+import AcademicStructureManager from "@/components/schools/AcademicStructureManager";
 import { schoolInstant } from "@/lib/time";
 
 export const metadata = { title: "Vie scolaire — UNIVIA" };
@@ -61,6 +62,7 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
         <h2 style={{ marginTop: 0, fontSize: 19 }}>Emploi du temps</h2>
         {courses.data?.length ? <div style={{ display: "grid", gap: 10 }}>{courses.data.map((course) => <article key={course.id} style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "12px 0", borderBottom: "1px solid #edf1f5" }}><div><strong>{course.nom}</strong><p style={{ margin: "4px 0 0", color: "#718197", fontSize: 13 }}>{classNames.get(course.classe_id) ?? "Classe"} · {course.jour_semaine}</p></div><span style={{ whiteSpace: "nowrap", color: "#526780", fontSize: 13 }}>{course.heure_debut}–{course.heure_fin}</span></article>)}</div> : <p style={{ color: "#718197" }}>Aucun cours disponible.</p>}
       </section>
+      {access.role !== "teacher" ? <AcademicStructureManager slug={slug} role={access.role as "dev" | "director" | "admin" | "registrar"} /> : null}
       {access.role !== "teacher" ? <FeeManager slug={slug} classes={(classes.data ?? []).map((item) => ({ id: item.id, nom: item.nom }))} /> : null}
       <AttendanceWorkspace
         slug={slug}
