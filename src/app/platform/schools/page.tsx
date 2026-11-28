@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createServerSupabase, SESSION_COOKIE } from "@/lib/auth";
+import SchoolCreateForm from "@/components/schools/SchoolCreateForm";
 
 export const metadata = { title: "Établissements — UNIVIA" };
 
@@ -22,6 +23,7 @@ export default async function PlatformSchoolsPage() {
         <div><p style={{ color: "#526780", fontSize: 12, fontWeight: 700, letterSpacing: ".12em" }}>UNIVIA · PLATEFORME</p><h1 style={{ fontSize: 32, margin: "8px 0" }}>Établissements</h1><p style={{ color: "#66788d" }}>Administration globale du SaaS et accès aux espaces de chaque école.</p></div>
         <a href="/dashboard" style={{ color: "#174778", fontWeight: 650 }}>Retour au dashboard DEV</a>
       </header>
+      <SchoolCreateForm />
       <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 16, margin: "32px 0" }}>
         <article style={{ padding: 20, border: "1px solid #dce4ed", borderRadius: 14 }}><p style={{ color: "#687b90", margin: 0 }}>Établissements</p><strong style={{ fontSize: 30 }}>{schools?.length ?? 0}</strong></article>
         <article style={{ padding: 20, border: "1px solid #dce4ed", borderRadius: 14 }}><p style={{ color: "#687b90", margin: 0 }}>Actifs</p><strong style={{ fontSize: 30 }}>{schools?.filter((s) => s.status === "active").length ?? 0}</strong></article>
