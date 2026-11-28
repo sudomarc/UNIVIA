@@ -28,7 +28,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   const { access } = result;
   const { school, role, supabase, teacherId } = access;
   const canFinance = roleCanAccess(role, "finance_read");
-  const showAcademicMetrics = role === "director" || role === "admin" || role === "registrar";
+  const showAcademicMetrics = role === "dev" || role === "director" || role === "admin" || role === "registrar";
   let studentsCount = 0;
   let classesCount = 0;
   let teachersCount = 0;
