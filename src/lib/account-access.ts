@@ -43,17 +43,28 @@ export async function resolveSignedInAccount(
   ]);
   if (platformRoleError || membershipError) return null;
 
-  if (platformRole?.is_active === true && (platformRole.role === "dev" || platformRole.role === "admin")) {
+  if (platformRole?.is_active === true && platformRole.role === "dev") {
     return {
       user: { id: user.id, email: user.email ?? null },
-      role: platformRole.role,
+      role: "dev",
       school: null,
       teacherId: null,
       session,
     };
   }
 
-  if (!membership || !["director", "admin", "accountant", "registrar", "teacher"].includes(membership.role)) return null;
+  if (!membership || !["director", "admin", "accountant", "registrar", "teacher"].includes(membership.role)) {
+    if (platformRole?.is_active === true && platformRole.role === "admin") {
+      return {
+        user: { id: user.id, email: user.email ?? null },
+        role: "admin",
+        school: null,
+        teacherId: null,
+        session,
+      };
+    }
+    return null;
+  }
 
   const { data: school, error: schoolError } = await supabase.from("schools")
     .select("id,name,slug")
