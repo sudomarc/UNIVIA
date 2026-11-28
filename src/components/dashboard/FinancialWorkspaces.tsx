@@ -24,12 +24,6 @@ type Payment = {
   note: string | null;
 };
 
-function currentSchoolYear(): string {
-  const now = new Date();
-  const start = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
-  return `${start}-${start + 1}`;
-}
-
 async function readError(response: Response): Promise<string> {
   const body = await response.json().catch(() => null) as { error?: string } | null;
   return body?.error ?? "Une erreur est survenue.";
@@ -125,6 +119,12 @@ export function ScolariteWorkspace({
   }
 
   useEffect(() => {
+    setFeeClassId(selectedClassId);
+    setStudentId("");
+    setFeeId("");
+  }, [selectedClassId]);
+
+  useEffect(() => {
     void loadFees();
     // The selected class is the only fetch filter; fees from other classes are not needed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -210,15 +210,10 @@ export function ScolariteWorkspace({
   return (
     <section aria-label="Gestion des frais et des règlements">
       <div className={styles.actionsRow}>
-        <div className={styles.inlineFilter}>
-          <span>Année scolaire</span>
-          <select value={schoolYear} onChange={(event) => onSchoolYearChange(event.target.value)}>
-            {[...new Set([schoolYear, ...feeYears])].filter(Boolean).sort().reverse().map((year) => (
-              <option key={year} value={year}>{year}</option>
-            ))}
-            {!feeYears.includes(schoolYear) && <option value={schoolYear}>{schoolYear}</option>}
-          </select>
-        </div>
+        <label className={styles.inlineFilter}>
+          <span>Année scolaire (AAAA-AAAA)</span>
+          <input required pattern="[0-9]{4}-[0-9]{4}" value={schoolYear} onChange={(event) => onSchoolYearChange(event.target.value)} />
+        </label>
         <div className={styles.inlineFilter}>
           <span>Classe pour les nouveaux frais</span>
           <select value={feeClassId} onChange={(event) => setFeeClassId(event.target.value)} required>
