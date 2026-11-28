@@ -273,7 +273,7 @@ export function validateFrais(input: {
   if (typeof input.libelle !== "string" || input.libelle.trim().length < 2 || input.libelle.trim().length > 120) {
     return { ok: false, error: "libelle_invalide" };
   }
-  if (typeof input.annee_scolaire !== "string" || !/^\\d{4}-\\d{4}$/.test(input.annee_scolaire)) {
+  if (typeof input.annee_scolaire !== "string" || !/^\d{4}-\d{4}$/.test(input.annee_scolaire)) {
     return { ok: false, error: "annee_scolaire_invalide" };
   }
   const [startYear, endYear] = input.annee_scolaire.split("-").map(Number);
