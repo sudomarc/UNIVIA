@@ -60,11 +60,13 @@ export async function resolveSignedInAccount(
     .from("school_memberships")
     .select("school_id,role,status,teacher_id")
     .eq("user_id", user.id)
-    .eq("status", "active")
     .maybeSingle();
 
-  // Preserve the legacy platform ADMIN path until the tenant migration exists
-  // and its membership backfill has been applied.
+  // A suspended membership is an explicit revocation, never a legacy admin fallback.
+  if (membership && membership.status !== "active") return null;
+
+  // Preserve the legacy platform ADMIN path only when no tenant membership exists
+  // (for example, before the foundation migration has been applied).
   if (membershipError || !membership) {
     if (platformRole?.is_active === true && platformRole.role === "admin") {
       return {
