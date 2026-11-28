@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   createServerSupabase,
-  requireAdmin,
   setSessionCookies,
 } from "@/lib/auth";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { resolveSignedInAccount, accountHome } from "@/lib/account-access";
 
 export async function POST(request: NextRequest) {
   const rateLimit = applyRateLimit(request, { max: 5, windowMs: 60_000, keyPrefix: "auth:complete-account" });
@@ -32,10 +32,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
-  const auth = await requireAdmin(body.access_token, body.refresh_token);
-  if (!auth.ok) return NextResponse.json({ error: auth.error, status: auth.status }, { status: auth.status });
+  const account = await resolveSignedInAccount(body.access_token);
+  if (!account) return NextResponse.json({ error: "acces_non_autorise" }, { status: 403 });
 
-  const activeSession = auth.session ?? {
+  const activeSession = {
     access_token: body.access_token,
     refresh_token: body.refresh_token,
   };
@@ -50,7 +50,8 @@ export async function POST(request: NextRequest) {
   const session = sessionData.session ?? activeSession;
   const response = NextResponse.json({
     ok: true,
-    role: auth.user.role,
+    role: account.role,
+    redirectTo: accountHome(account),
     message: body.type === "invite" ? "compte_active" : "mot_de_passe_reinitialise",
   });
   setSessionCookies(response, session);
