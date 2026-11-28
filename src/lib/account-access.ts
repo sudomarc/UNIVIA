@@ -35,15 +35,17 @@ export async function resolveSignedInAccount(
       authError = null;
     }
   }
-
   if (authError || !user) return null;
 
-  const [{ data: platformRole, error: platformRoleError }, { data: membership, error: membershipError }] = await Promise.all([
-    supabase.from("app_user_roles").select("role,is_active").eq("user_id", user.id).maybeSingle(),
-    supabase.from("school_memberships").select("school_id,role,status,teacher_id").eq("user_id", user.id).eq("status", "active").maybeSingle(),
-  ]);
-  if (platformRoleError || membershipError) return null;
+  const { data: platformRole, error: platformRoleError } = await supabase
+    .from("app_user_roles")
+    .select("role,is_active")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (platformRoleError) return null;
 
+  // DEV is a platform principal. Its access must not depend on tenant tables
+  // being migrated or on having a school membership.
   if (platformRole?.is_active === true && platformRole.role === "dev") {
     return {
       user: { id: user.id, email: user.email ?? null },
@@ -54,7 +56,16 @@ export async function resolveSignedInAccount(
     };
   }
 
-  if (!membership || !["director", "admin", "accountant", "registrar", "teacher"].includes(membership.role)) {
+  const { data: membership, error: membershipError } = await supabase
+    .from("school_memberships")
+    .select("school_id,role,status,teacher_id")
+    .eq("user_id", user.id)
+    .eq("status", "active")
+    .maybeSingle();
+
+  // Preserve the legacy platform ADMIN path until the tenant migration exists
+  // and its membership backfill has been applied.
+  if (membershipError || !membership) {
     if (platformRole?.is_active === true && platformRole.role === "admin") {
       return {
         user: { id: user.id, email: user.email ?? null },
@@ -64,6 +75,10 @@ export async function resolveSignedInAccount(
         session,
       };
     }
+    return null;
+  }
+
+  if (!["director", "admin", "accountant", "registrar", "teacher"].includes(membership.role)) {
     return null;
   }
 
