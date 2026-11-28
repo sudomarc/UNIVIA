@@ -42,14 +42,15 @@ export async function GET(request: NextRequest, context: Context) {
   try {
     const admin = createSupabaseAdmin();
     const schoolId = guard.access.school.id;
-    const [{ data: memberships, error: membershipError }, { data: users, error: usersError }] = await Promise.all([
+    const [{ data: memberships, error: membershipError }, { data: users, error: usersError }, { data: teachers, error: teachersError }] = await Promise.all([
       admin.from("school_memberships")
         .select("id,user_id,role,status,teacher_id,created_at")
         .eq("school_id", schoolId)
         .order("created_at", { ascending: true }),
       admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+      admin.from("teachers").select("id,nom,prenom").eq("school_id", schoolId).is("archived_at", null).order("nom"),
     ]);
-    if (membershipError || usersError) {
+    if (membershipError || usersError || teachersError) {
       return NextResponse.json({ error: "equipe_indisponible" }, { status: 500 });
     }
 
@@ -72,6 +73,7 @@ export async function GET(request: NextRequest, context: Context) {
     const response = NextResponse.json({
       school: { name: guard.access.school.name, slug: guard.access.school.slug },
       members,
+      teachers: teachers ?? [],
     });
     if (guard.access.session) setSessionCookies(response, guard.access.session);
     return response;
