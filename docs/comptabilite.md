@@ -1,78 +1,55 @@
-# Comptabilité — note de conception (implémenté, 2026-11)
+# Comptabilité
 
-> Statut : **IMPLÉMENTÉ (code + migration fournis)** — migration **non appliquée**
-> en base (validation humaine requise avant exécution SQL).
-> Logique métier : `src/lib/comptabilite.ts` (tests : `tests/comptabilite.test.ts`).
-> Migration : `supabase/migrations/2026-11-16_depenses.sql`.
-> API : `/api/comptabilite`, `/api/comptabilite/export`, `/api/comptabilite/depense`.
-> Vue dashboard : **Comptabilité**.
+> **État du code (branche de travail)** : consultation du grand livre, export CSV, impression et saisie des dépenses sont disponibles dans l'interface et les API.
+>
+> **État observé dans le projet Supabase connecté `univia` au 28 novembre 2026** : la table `expenses` existe, RLS est activé, aucun droit `anon` n'est accordé et la table était vide lors du contrôle en lecture seule. Les tables financières sont présentes dans la base mais leurs migrations de création ne figurent pas dans l'historique Supabase consulté ; réconcilier cette dérive de schéma avant toute reconstruction ou déploiement.
+>
+> **Limite multi-écoles** : ce module legacy ne contient pas de `school_id`. Il ne doit pas être utilisé comme module comptable des nouveaux comptes tenant ; ceux-ci utilisent `/api/schools/<slug>/accounting/...`.
 
 ## Objectif
 
-Offrir à la direction une vue financière simple : **recettes** (règlements de
-frais de scolarité) et **dépenses** (saisies par la direction), avec un **solde**
-et une répartition des dépenses par catégorie.
+Suivre les flux financiers simples d'un établissement : les recettes viennent des règlements de frais de scolarité, les dépenses sont saisies par la direction et le solde est calculé à la lecture. Les montants sont des entiers en GNF.
 
-C'est le complément du service **Scolarité** (`docs/frais-scolarite.md`) : la
-scolarité suit ce qui est **dû** par élève ; la comptabilité suit les **flux**
-encaissés et dépensés.
-
-## Principes (contraintes du projet)
-
-- Budget **0 $** : services gratuits uniquement.
-- **Minimisation** : libellé + montant GNF + date + catégorie. Aucun justificatif
-  numérisé, aucune donnée bancaire, aucun numéro de pièce d'identité.
-- Montants en **GNF** (entiers > 0).
-- Toute évolution de schéma nécessite la **validation humaine** (AGENTS.md).
-
-## Données (schéma appliqué après validation)
+## Données
 
 ```text
-expenses        (1 ligne = 1 dépense)
+expenses
   id            uuid
-  libelle       text        -- ex. « Carburant groupe »
-  categorie     text        -- salaires | fournitures | entretien | transport | energie | loyer | autre
+  libelle       text
+  categorie     text        -- salaires | fournitures | entretien | transport
+                              -- energie | loyer | autre
   montant_gnf   integer     -- > 0
   date_depense  date
   note          text null
   created_at    timestamptz
 ```
 
-**Recettes** = table `payments` (règlements de frais, voir scolarité).
+Les recettes sont les lignes de `payments` du module Scolarité. Aucun moyen de paiement, coordonnées bancaires, justificatif numérisé ou numéro de carte n'est conservé.
 
-Règles de calcul (dérivées, **non stockées**) :
+## API
 
-- `recettes` = somme des `payments.montant_gnf` sur la période ;
-- `dépenses` = somme des `expenses.montant_gnf` sur la période ;
-- `solde` = `recettes − dépenses` (négatif = déficit, affiché explicitement) ;
-- `par_categorie` = dépenses regroupées par catégorie, triées décroissant.
+- `GET /api/comptabilite?from=...&to=...` : grand livre et synthèse.
+- `POST /api/comptabilite/depense` : saisir une dépense.
+- `GET /api/comptabilite/export?from=...&to=...` : export CSV.
+- La saisie vérifie le libellé, la catégorie autorisée, le montant entier positif, la date ISO et limite les notes.
 
-Filtre de période **inclusif** `[from, to]` (dates ISO optionnelles).
+## Calcul
 
-## Écrans envisagés (Direction)
+- Recettes = somme des paiements sur la période inclusive.
+- Dépenses = somme des dépenses sur la période inclusive.
+- Solde = recettes moins dépenses ; un solde négatif est explicitement présenté comme un déficit.
+- Les dépenses sont agrégées par catégorie et triées par montant décroissant.
 
-1. Vue **Comptabilité** : indicateurs (recettes / dépenses / solde / écritures),
-   **grand livre** trié par date, **dépenses par catégorie**.
-2. Filtre **période** (du / au).
-3. **Export CSV** du grand livre + **impression**.
-4. Saisie d'une dépense (libellé, catégorie, montant, date, note).
+## Sécurité observée
 
-## Sécurité / RLS
+Dans le projet Supabase connecté, la policy sur `expenses` utilise `private.is_operational_user()`, fondée sur le rôle actif dans `app_user_roles`. Les privilèges `anon` de lecture/écriture sont absents ; RLS est activé. Cela décrit le schéma legacy vérifié, pas les futures policies des écoles.
 
-- `expenses` : **RLS activé**, accès **admin uniquement** (même politique que
-  `fees` / `payments`).
-- Aucun droit `anon` ; aucune donnée sensible.
+Les routes legacy protègent l'accès avec la session d'application puis RLS. Les nouveaux comptes tenant ne doivent utiliser que les endpoints comptables tenant, où le rôle comptable et le `school_id` sont vérifiés.
 
-## Hors périmètre (v1)
+## Limites restantes
 
-- Pas de comptabilité en partie double, pas de plan comptable normé.
-- Pas de TVA, pas de rapprochement bancaire, pas de paie détaillée.
-- Pas de justificatifs numérisés ni de pièces jointes.
-- Pas d'export comptable vers un logiciel tiers.
-
-## Décisions à valider (Patrick)
-
-1. Catégories de dépenses : la liste proposée suffit-elle ?
-2. Faut-il tracer l'**agent** qui saisit une dépense (audit) ?
-3. Une période par **année scolaire** ou par mois civil ?
-4. Validation du schéma `expenses` avant d'écrire/appliquer la migration.
+- Pas de comptabilité en partie double, TVA, rapprochement bancaire ou paie détaillée.
+- Pas de pièce jointe ni de justificatif numérisé.
+- Pas de modification/suppression libre d'une dépense ; les corrections doivent être traçables.
+- Pas de rattachement multi-écoles sur cette route legacy.
+- Les données réelles de la table étaient absentes lors du contrôle du 28 novembre 2026 ; les parcours doivent être testés avec des données fictives avant mise en production.
