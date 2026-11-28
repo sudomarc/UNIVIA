@@ -2,9 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   REFRESH_COOKIE,
   SESSION_COOKIE,
-  createServerSupabase,
   setSessionCookies,
 } from "@/lib/auth";
+import { resolveSignedInAccount, accountHome } from "@/lib/account-access";
 
 /**
  * Protection des routes admin (Sprint 1).
@@ -21,51 +21,70 @@ const PROTECTED_PAGES = ["/dashboard"];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  if (pathname === "/platform/schools") {
+    const account = await resolveSignedInAccount(
+      request.cookies.get(SESSION_COOKIE)?.value ?? "",
+      request.cookies.get(REFRESH_COOKIE)?.value
+    );
+    if (!account || account.role !== "dev") return redirectToLogin(request);
+    if (account.session) {
+      request.cookies.set(SESSION_COOKIE, account.session.access_token);
+      request.cookies.set(REFRESH_COOKIE, account.session.refresh_token);
+    }
+    const response = NextResponse.next({ request });
+    if (account.session) setSessionCookies(response, account.session);
+    return response;
+  }
+
+  const tenantMatch = pathname.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(dashboard|team)$/);
+  if (tenantMatch) {
+    const account = await resolveSignedInAccount(
+      request.cookies.get(SESSION_COOKIE)?.value ?? "",
+      request.cookies.get(REFRESH_COOKIE)?.value
+    );
+    if (!account) return redirectToLogin(request);
+    if (account.role !== "dev" && account.school?.slug !== tenantMatch[1]) {
+      const url = request.nextUrl.clone();
+      url.pathname = accountHome(account);
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+    if (account.session) {
+      request.cookies.set(SESSION_COOKIE, account.session.access_token);
+      request.cookies.set(REFRESH_COOKIE, account.session.refresh_token);
+    }
+    const response = NextResponse.next({ request });
+    if (account.session) setSessionCookies(response, account.session);
+    return response;
+  }
+
   const isProtectedPage = PROTECTED_PAGES.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`)
   );
   if (!isProtectedPage) return NextResponse.next();
 
-  const accessToken = request.cookies.get(SESSION_COOKIE)?.value;
-  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
-  if (!accessToken) return redirectToLogin(request);
-
-  // Vérification réseau du JWT auprès de Supabase (source de vérité).
-  const supabase = createServerSupabase(accessToken);
-  const { data, error } = await supabase.auth.getUser(accessToken);
-  let user = data?.user;
-  let rotated: { access_token: string; refresh_token: string } | undefined;
-
-  if ((error || !user) && refreshToken) {
-    // Access token expiré → renouvellement silencieux (access + refresh tournés).
-    const refreshed = await supabase.auth.refreshSession({ refresh_token: refreshToken });
-    if (!refreshed.error && refreshed.data?.session && refreshed.data.user) {
-      rotated = {
-        access_token: refreshed.data.session.access_token,
-        refresh_token: refreshed.data.session.refresh_token,
-      };
-      user = refreshed.data.user;
-    }
+  const account = await resolveSignedInAccount(
+    request.cookies.get(SESSION_COOKIE)?.value ?? "",
+    request.cookies.get(REFRESH_COOKIE)?.value
+  );
+  if (!account) return redirectToLogin(request);
+  // School accounts use their tenant dashboard, never the legacy platform UI.
+  if (account.school) {
+    const url = request.nextUrl.clone();
+    url.pathname = accountHome(account);
+    url.search = "";
+    return NextResponse.redirect(url);
   }
-
-  if (!user) return redirectToLogin(request);
-
-  // Check the authoritative role registry on every protected page request.
-  // This revokes access immediately after demotion or deactivation, even while
-  // a previously issued JWT is still cryptographically valid.
-  const roleSupabase = createServerSupabase(rotated?.access_token ?? accessToken);
-  const { data: roleRow, error: roleError } = await roleSupabase
-    .from("app_user_roles")
-    .select("role, is_active")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (roleError || !roleRow || roleRow.is_active !== true ||
-      (roleRow.role !== "admin" && roleRow.role !== "dev")) {
+  if (account.role !== "admin" && account.role !== "dev") {
     return redirectToLogin(request);
   }
 
-  const response = NextResponse.next();
-  if (rotated) setSessionCookies(response, rotated);
+  if (account.session) {
+    request.cookies.set(SESSION_COOKIE, account.session.access_token);
+    request.cookies.set(REFRESH_COOKIE, account.session.refresh_token);
+  }
+  const response = NextResponse.next({ request });
+  if (account.session) setSessionCookies(response, account.session);
   return response;
 }
 
@@ -79,5 +98,5 @@ function redirectToLogin(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*"],
+  matcher: ["/dashboard/:path*", "/platform/schools", "/:slug/dashboard", "/:slug/team"],
 };
