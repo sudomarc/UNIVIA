@@ -144,7 +144,7 @@ alter table public.students add constraint students_school_class_fk
 alter table public.courses add constraint courses_school_class_fk
   foreign key (school_id, classe_id) references public.classes (school_id, id) on delete cascade;
 alter table public.courses add constraint courses_school_teacher_fk
-  foreign key (school_id, teacher_id) references public.teachers (school_id, id);
+  foreign key (school_id, teacher_id) references public.teachers (school_id, id) on delete set null (teacher_id);
 alter table public.attendance add constraint attendance_school_student_fk
   foreign key (school_id, student_id) references public.students (school_id, id) on delete cascade;
 alter table public.attendance add constraint attendance_school_course_fk
@@ -158,7 +158,7 @@ alter table public.payments add constraint payments_school_fee_fk
 alter table public.teacher_activities add constraint teacher_activities_school_teacher_fk
   foreign key (school_id, teacher_id) references public.teachers (school_id, id);
 alter table public.teacher_activities add constraint teacher_activities_school_class_fk
-  foreign key (school_id, classe_id) references public.classes (school_id, id);
+  foreign key (school_id, classe_id) references public.classes (school_id, id) on delete set null (classe_id);
 alter table public.teacher_payrolls add constraint teacher_payrolls_school_teacher_fk
   foreign key (school_id, teacher_id) references public.teachers (school_id, id);
 
