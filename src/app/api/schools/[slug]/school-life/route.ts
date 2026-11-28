@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requestAccessToken } from "@/lib/auth";
+import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
-  const auth = await resolveSchoolAccess(requestAccessToken(request), slug);
+  const auth = await resolveSchoolAccess(requestAccessToken(request), slug, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
   const isTeacher = access.role === "teacher";
@@ -29,10 +29,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
   if (classes.error || courses.error || students.error) {
     return NextResponse.json({ error: "erreur_base" }, { status: 500 });
   }
-  return NextResponse.json({
+  const response = NextResponse.json({
     school: { id: schoolId, slug: access.school.slug, name: access.school.name },
     classes: classes.data ?? [],
     courses: courses.data ?? [],
     students: students.data ?? [],
   });
+  if (access.session) setSessionCookies(response, access.session);
+  return response;
 }
