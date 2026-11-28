@@ -28,12 +28,22 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
 
   const { access } = result;
   const { school, role, supabase, teacherId } = access;
-  const [students, classes, teachers] = await Promise.all([
-    supabase.from("students").select("id", { count: "exact", head: true }).eq("school_id", school.id).is("archived_at", null).eq("is_demo", school.is_demo),
-    supabase.from("classes").select("id", { count: "exact", head: true }).eq("school_id", school.id).is("archived_at", null).eq("is_demo", school.is_demo),
-    supabase.from("teachers").select("id", { count: "exact", head: true }).eq("school_id", school.id).is("archived_at", null).eq("is_demo", school.is_demo),
-  ]);
   const canFinance = roleCanAccess(role, "finance_read");
+  const showAcademicMetrics = role === "director" || role === "admin" || role === "registrar";
+  let studentsCount = 0;
+  let classesCount = 0;
+  let teachersCount = 0;
+  if (showAcademicMetrics) {
+    const [students, classes, teachers] = await Promise.all([
+      supabase.from("students").select("id", { count: "exact", head: true }).eq("school_id", school.id).is("archived_at", null).eq("is_demo", school.is_demo),
+      supabase.from("classes").select("id", { count: "exact", head: true }).eq("school_id", school.id).is("archived_at", null).eq("is_demo", school.is_demo),
+      supabase.from("teachers").select("id", { count: "exact", head: true }).eq("school_id", school.id).is("archived_at", null).eq("is_demo", school.is_demo),
+    ]);
+    if (students.error || classes.error || teachers.error) throw new Error("Impossible de charger les indicateurs scolaires.");
+    studentsCount = students.count ?? 0;
+    classesCount = classes.count ?? 0;
+    teachersCount = teachers.count ?? 0;
+  }
   let collected = 0;
   let expensesTotal = 0;
   if (canFinance) {
@@ -62,9 +72,9 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
       </header>
       {school.is_demo ? <p style={{ padding: "10px 14px", background: "#fff7e8", border: "1px solid #f1dfb8", borderRadius: 9, color: "#79541d", fontSize: 13 }}>Environnement de démonstration — données entièrement fictives.</p> : null}
       <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 14, marginTop: 28 }}>
-        {metric("Élèves", students.count ?? 0)}
-        {metric("Classes", classes.count ?? 0)}
-        {metric("Enseignants", teachers.count ?? 0)}
+        {showAcademicMetrics ? metric("Élèves", studentsCount) : null}
+        {showAcademicMetrics ? metric("Classes", classesCount) : null}
+        {showAcademicMetrics ? metric("Enseignants", teachersCount) : null}
         {canFinance ? metric("Encaissements cumulés", money(collected)) : null}
         {canFinance ? metric("Dépenses cumulées", money(expensesTotal)) : null}
       </section>
