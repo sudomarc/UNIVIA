@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { SESSION_COOKIE } from "@/lib/auth";
+import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 
@@ -18,7 +18,7 @@ const ROLE_LABEL: Record<string, string> = {
 export default async function SchoolDashboardPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const jar = await cookies();
-  const result = await resolveSchoolAccess(jar.get(SESSION_COOKIE)?.value, slug);
+  const result = await resolveSchoolAccess(jar.get(SESSION_COOKIE)?.value, slug, jar.get(REFRESH_COOKIE)?.value);
   if (!result.ok) {
     if (result.status === 401) redirect("/login");
     if (result.status === 404) notFound();
@@ -68,7 +68,13 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
     <main style={{ maxWidth: 1180, margin: "0 auto", padding: "36px 24px", color: "#172b45" }}>
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 20, flexWrap: "wrap" }}>
         <div><p style={{ color: "#526780", fontSize: 12, fontWeight: 700, letterSpacing: ".12em" }}>UNIVIA · {ROLE_LABEL[role].toUpperCase()}</p><h1 style={{ fontSize: 32, margin: "8px 0" }}>{school.name}</h1><p style={{ color: "#66788d" }}>Espace {ROLE_LABEL[role].toLowerCase()} · /{school.slug}</p></div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>{role === "dev" ? <a href="/platform/schools" style={{ padding: "10px 14px", border: "1px solid #dce4ed", borderRadius: 8, textDecoration: "none", color: "#173f70" }}>Tous les établissements</a> : null}{role === "dev" || role === "admin" ? <a href="/dashboard" style={{ padding: "10px 14px", border: "1px solid #dce4ed", borderRadius: 8, textDecoration: "none", color: "#173f70" }}>Ancien espace</a> : null}</div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          {role === "dev" ? <a href="/platform/schools" style={{ padding: "10px 14px", border: "1px solid #dce4ed", borderRadius: 8, textDecoration: "none", color: "#173f70" }}>Tous les établissements</a> : null}
+          {roleCanAccess(role, "academic_write") || role === "teacher" ? <a href={`/${slug}/school-life`} style={{ padding: "10px 14px", border: "1px solid #dce4ed", borderRadius: 8, textDecoration: "none", color: "#173f70" }}>{role === "teacher" ? "Mon espace pédagogique" : "Vie scolaire"}</a> : null}
+          {canFinance ? <a href={`/${slug}/accounting`} style={{ padding: "10px 14px", border: "1px solid #dce4ed", borderRadius: 8, textDecoration: "none", color: "#173f70" }}>Comptabilité</a> : null}
+          {role === "dev" || role === "director" || role === "admin" ? <a href={`/${slug}/team`} style={{ padding: "10px 14px", border: "1px solid #dce4ed", borderRadius: 8, textDecoration: "none", color: "#173f70" }}>Gérer l'équipe</a> : null}
+          {role === "dev" || role === "admin" ? <a href="/dashboard" style={{ padding: "10px 14px", border: "1px solid #dce4ed", borderRadius: 8, textDecoration: "none", color: "#173f70" }}>Ancien espace</a> : null}
+        </div>
       </header>
       {school.is_demo ? <p style={{ padding: "10px 14px", background: "#fff7e8", border: "1px solid #f1dfb8", borderRadius: 9, color: "#79541d", fontSize: 13 }}>Environnement de démonstration — données entièrement fictives.</p> : null}
       <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 14, marginTop: 28 }}>
