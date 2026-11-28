@@ -72,6 +72,7 @@ export async function GET(request: NextRequest, context: Context) {
 
     const response = NextResponse.json({
       school: { name: guard.access.school.name, slug: guard.access.school.slug },
+      current_user_id: guard.access.userId,
       members,
       teachers: teachers ?? [],
     });
