@@ -45,8 +45,11 @@ export async function GET(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "parametre_invalide" }, { status: 400 });
   }
 
+  const columns = access.role === "teacher"
+    ? "id,nom,prenom,code_qr,classe_id,created_at"
+    : "id,nom,prenom,code_qr,classe_id,email,telephone,photo_url,archived_at,created_at";
   let query = access.supabase.from("students")
-    .select("id,nom,prenom,code_qr,classe_id,email,telephone,photo_url,archived_at,created_at", { count: "exact" })
+    .select(columns, { count: "exact" })
     .eq("school_id", access.school.id)
     .eq("is_demo", access.school.is_demo)
     .order("nom")
