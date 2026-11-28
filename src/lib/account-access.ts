@@ -18,9 +18,11 @@ export async function resolveSignedInAccount(
   let effectiveToken = accessToken;
   let session: SignedInAccount["session"];
   let supabase = createServerSupabase(effectiveToken);
-  let { data: authData, error: authError } = await supabase.auth.getUser(effectiveToken);
+  const initialAuth = await supabase.auth.getUser(effectiveToken);
+  let user = initialAuth.data?.user ?? null;
+  let authError = initialAuth.error;
 
-  if ((authError || !authData.user) && refreshToken) {
+  if ((authError || !user) && refreshToken) {
     const refreshed = await supabase.auth.refreshSession({ refresh_token: refreshToken });
     if (!refreshed.error && refreshed.data.session && refreshed.data.user) {
       session = {
@@ -29,13 +31,12 @@ export async function resolveSignedInAccount(
       };
       effectiveToken = session.access_token;
       supabase = createServerSupabase(effectiveToken);
-      authData = { user: refreshed.data.user } as typeof authData;
+      user = refreshed.data.user;
       authError = null;
     }
   }
 
-  if (authError || !authData.user) return null;
-  const user = authData.user;
+  if (authError || !user) return null;
 
   const [{ data: platformRole, error: platformRoleError }, { data: membership, error: membershipError }] = await Promise.all([
     supabase.from("app_user_roles").select("role,is_active").eq("user_id", user.id).maybeSingle(),
