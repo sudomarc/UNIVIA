@@ -28,7 +28,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
     totals: {
       collectedGnf: total(payments.data),
       expensesGnf: total(expenses.data),
-      outstandingFeesGnf: Math.max(0, total(fees.data) - total(payments.data)),
+      feeSchedulesGnf: total(fees.data),
     },
     payments: payments.data ?? [],
     expenses: expenses.data ?? [],
