@@ -51,8 +51,12 @@ export async function POST(request: NextRequest) {
   const body = payload as { name?: unknown; slug?: unknown };
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const slug = typeof body.slug === "string" ? body.slug.trim().toLowerCase() : "";
-  const reserved = new Set(["login", "dashboard", "platform", "auth", "api", "scanner", "admin", "www"]);
-  if (name.length < 2 || name.length > 160 || !SLUG.test(slug) || reserved.has(slug)) {
+  const reserved = new Set([
+    "login", "dashboard", "platform", "auth", "api", "scanner", "admin", "www",
+    "accounting", "school-life", "team", "students", "classes", "teachers", "courses",
+    "attendance", "privacy", "terms", "contact", "settings", "help", "about",
+  ]);
+  if (name.length < 2 || name.length > 160 || slug.length > 63 || !SLUG.test(slug) || reserved.has(slug)) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
