@@ -436,7 +436,7 @@ select
   ('40000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid,
   '22222222-2222-4222-8222-222222222222'::uuid,
   'HORIZON-DEMO-' || lpad(i::text, 4, '0'),
-  (array['Diallo','Bah','Camara','Barry','Sow','Keita','Sylla','Condé','Baldé','Touré','Cissé','Kaba'])[((i - 1) % 12) + 1],
+  (array['Diallo','Bah','Camara','Barry','Sow','Keita','Sylla','Condé','Baldé','Touré','Cissé','Kaba'])[(((i - 1) / 12) % 12) + 1],
   (array['Aminata','Mamadou','Fatoumata','Ibrahima','Mariama','Alpha','Aissatou','Moussa','Kadiatou','Ousmane','Hawa','Boubacar'])[((i - 1) % 12) + 1],
   (array[
     '20000000-0000-4000-8000-000000000001'::uuid,
