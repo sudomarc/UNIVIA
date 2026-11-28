@@ -67,7 +67,15 @@ export async function middleware(request: NextRequest) {
     request.cookies.get(SESSION_COOKIE)?.value ?? "",
     request.cookies.get(REFRESH_COOKIE)?.value
   );
-  if (!account || !["admin", "director", "dev"].includes(account.role)) {
+  if (!account) return redirectToLogin(request);
+  // School accounts use their tenant dashboard, never the legacy platform UI.
+  if (account.school) {
+    const url = request.nextUrl.clone();
+    url.pathname = accountHome(account);
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+  if (account.role !== "admin" && account.role !== "dev") {
     return redirectToLogin(request);
   }
 
