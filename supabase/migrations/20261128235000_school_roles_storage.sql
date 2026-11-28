@@ -73,7 +73,20 @@ for select to authenticated
 using (
   (select private.is_platform_admin())
   or (school_id = (select private.current_school_id()) and is_demo is false
-      and (select private.current_school_role()) in ('director','admin','accountant','registrar','teacher'))
+      and (
+        (select private.current_school_role()) in ('director','admin','registrar')
+        or (
+          (select private.current_school_role()) = 'teacher'
+          and exists (
+            select 1 from public.courses c
+            where c.school_id = classes.school_id
+              and c.classe_id = classes.id
+              and c.teacher_id = (select private.current_teacher_id())
+              and c.is_demo is false
+              and c.archived_at is null
+          )
+        )
+      ))
 );
 create policy "school staff manage classes" on public.classes
 for all to authenticated
@@ -299,6 +312,7 @@ for select to authenticated
 using (
   bucket_id = 'school-documents'
   and (storage.foldername(name))[1] = (select private.current_school_id())::text
+  and (select private.current_school_role()) in ('director','admin','accountant','registrar')
 );
 
 drop policy if exists "school documents upload own school" on storage.objects;
