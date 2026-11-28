@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
+import FeeManager from "@/components/schools/FeeManager";
 
 export const metadata = { title: "Vie scolaire — UNIVIA" };
 
@@ -57,6 +58,7 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
         <h2 style={{ marginTop: 0, fontSize: 19 }}>Emploi du temps</h2>
         {courses.data?.length ? <div style={{ display: "grid", gap: 10 }}>{courses.data.map((course) => <article key={course.id} style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "12px 0", borderBottom: "1px solid #edf1f5" }}><div><strong>{course.nom}</strong><p style={{ margin: "4px 0 0", color: "#718197", fontSize: 13 }}>{classNames.get(course.classe_id) ?? "Classe"} · {course.jour_semaine}</p></div><span style={{ whiteSpace: "nowrap", color: "#526780", fontSize: 13 }}>{course.heure_debut}–{course.heure_fin}</span></article>)}</div> : <p style={{ color: "#718197" }}>Aucun cours disponible.</p>}
       </section>
+      {access.role !== "teacher" ? <FeeManager slug={slug} classes={(classes.data ?? []).map((item) => ({ id: item.id, nom: item.nom }))} /> : null}
       {access.role !== "teacher" ? <section style={{ marginTop: 28, padding: 22, border: "1px solid #dce4ed", background: "#fff", borderRadius: 14 }}>
         <h2 style={{ marginTop: 0, fontSize: 19 }}>Élèves</h2>
         <p style={{ color: "#718197", fontSize: 13 }}>Les 100 premières fiches actives sont affichées. Les accès sont limités à cet établissement.</p>
