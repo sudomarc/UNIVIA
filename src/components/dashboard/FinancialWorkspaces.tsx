@@ -73,7 +73,7 @@ export function ScolariteWorkspace({
 
   const selectedStudent = students.find((student) => student.id === studentId);
   const availablePaymentFees = fees.filter(
-    (fee) => fee.classe_id === selectedStudent?.classe_id
+    (fee) => fee.classe_id === selectedStudent?.classe_id && fee.annee_scolaire === schoolYear
   );
   async function loadFees() {
     setLoading(true);
@@ -100,17 +100,22 @@ export function ScolariteWorkspace({
       return;
     }
     setHistoryError("");
-    const response = await fetch(`/api/scolarite/reglements?student_id=${encodeURIComponent(id)}`, {
-      credentials: "same-origin",
-      cache: "no-store",
-    });
-    if (!response.ok) {
-      setHistoryError(await readError(response));
+    try {
+      const response = await fetch(`/api/scolarite/reglements?student_id=${encodeURIComponent(id)}`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        setHistoryError(await readError(response));
+        setPayments([]);
+        return;
+      }
+      const body = await response.json() as { reglements: Payment[] };
+      setPayments(body.reglements ?? []);
+    } catch {
+      setHistoryError("Réseau indisponible pour l'historique des règlements.");
       setPayments([]);
-      return;
     }
-    const body = await response.json() as { reglements: Payment[] };
-    setPayments(body.reglements ?? []);
   }
 
   useEffect(() => {
@@ -276,7 +281,7 @@ export function ScolariteWorkspace({
             {payments.map((payment) => (
               <tr key={payment.id}>
                 <td>{payment.recu_le}</td>
-                <td>{fees.find((fee) => fee.id === payment.fee_id)?.libelle ?? "Frais archivé"}</td>
+                <td>{(() => { const fee = fees.find((item) => item.id === payment.fee_id); return fee ? `${fee.libelle} — ${fee.annee_scolaire}` : "Frais archivé"; })()}</td>
                 <td className={styles.num}>{formatGnf(payment.montant_gnf)}</td>
                 <td>{payment.note || "—"}</td>
               </tr>
