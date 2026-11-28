@@ -161,7 +161,7 @@ export async function POST(request: NextRequest, context: Context) {
       school_id: guard.access.school.id,
       actor_id: guard.access.userId,
       actor_role: guard.access.role,
-      action: "SCHOOL_MEMBER_INVITE",
+      action: "INVITE",
       entity_table: "school_memberships",
       entity_id: userId,
       new_data: { email, full_name: fullName, role, teacher_id: teacherId },
