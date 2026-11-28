@@ -28,8 +28,14 @@ export async function GET(request: NextRequest, context: Context) {
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
   const params = request.nextUrl.searchParams;
-  const page = Math.max(1, Number(params.get("page") ?? 1));
-  const perPage = Math.max(1, Math.min(100, Number(params.get("perPage") ?? 25)));
+  const pageValue = Number(params.get("page") ?? 1);
+  const perPageValue = Number(params.get("perPage") ?? 25);
+  if (!Number.isSafeInteger(pageValue) || pageValue < 1 ||
+      !Number.isSafeInteger(perPageValue) || perPageValue < 1) {
+    return NextResponse.json({ error: "pagination_invalide" }, { status: 400 });
+  }
+  const page = pageValue;
+  const perPage = Math.min(100, perPageValue);
   const q = (params.get("q") ?? "").trim().slice(0, 80);
   if (q && !/^[\p{L}\p{M}0-9 .'-]+$/u.test(q)) {
     return NextResponse.json({ error: "parametre_invalide" }, { status: 400 });
@@ -74,14 +80,14 @@ export async function POST(request: NextRequest, context: Context) {
   }
   const body = payload as Record<string, unknown>;
   const nom = text(body.nom, 100) ? body.nom.trim() : "";
-  const prenom = body.prenom === undefined || body.prenom === "" ? null : text(body.prenom, 100) ? body.prenom.trim() : undefined;
+  const prenom = body.prenom === undefined || body.prenom === null || body.prenom === "" ? null : text(body.prenom, 100) ? body.prenom.trim() : undefined;
   const classeId = typeof body.classe_id === "string" ? body.classe_id : "";
   const codeQr = body.code_qr === undefined || body.code_qr === ""
     ? `UV-${crypto.randomUUID().toUpperCase()}`
     : text(body.code_qr, 64) ? body.code_qr.trim() : "";
-  const email = body.email === undefined || body.email === "" ? null
+  const email = body.email === undefined || body.email === null || body.email === "" ? null
     : typeof body.email === "string" && isValidEmailAddress(body.email.trim()) ? body.email.trim().toLowerCase() : undefined;
-  const telephone = body.telephone === undefined || body.telephone === "" ? null
+  const telephone = body.telephone === undefined || body.telephone === null || body.telephone === "" ? null
     : text(body.telephone, 32) ? body.telephone.trim() : undefined;
 
   if (!nom || !UUID.test(classeId) || !codeQr || prenom === undefined || email === undefined || telephone === undefined) {
