@@ -96,5 +96,11 @@ begin
   if position('c.school_id = new.school_id' in schedule_trigger) = 0 then
     raise exception 'course_schedule_conflicts_must_be_scoped_to_school';
   end if;
+  select pg_get_functiondef('private.audit_row_change()'::regprocedure)
+    into schedule_trigger;
+  if position('row_school_id' in schedule_trigger) = 0
+     or position('private.current_school_role()' in schedule_trigger) = 0 then
+    raise exception 'audit_trigger_must_preserve_school_and_school_role_context';
+  end if;
 end;
 $$;
