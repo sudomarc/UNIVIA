@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
     ? (statutParam as StatutFrais)
     : undefined;
   const anneeParam = params.get("annee_scolaire");
-  const anneeScolaire = anneeParam && /^\\d{4}-\\d{4}$/.test(anneeParam) ? anneeParam : undefined;
+  const anneeScolaire = anneeParam && /^\d{4}-\d{4}$/.test(anneeParam) ? anneeParam : undefined;
   if (anneeParam && !anneeScolaire) {
     return NextResponse.json({ error: "annee_scolaire_invalide" }, { status: 400 });
   }
