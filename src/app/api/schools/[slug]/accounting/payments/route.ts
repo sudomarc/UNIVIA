@@ -33,7 +33,13 @@ export async function POST(request: NextRequest, context: Context) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
   }
-  const body = payload as Record<string, unknown>;
+  const body = payload as {
+    student_id?: unknown;
+    fee_id?: unknown;
+    montant_gnf?: unknown;
+    recu_le?: unknown;
+    note?: unknown;
+  };
   if (typeof body.student_id !== "string" || !UUID.test(body.student_id) ||
       typeof body.fee_id !== "string" || !UUID.test(body.fee_id) ||
       (body.note !== undefined && body.note !== null &&
