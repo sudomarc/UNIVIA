@@ -4,6 +4,8 @@ import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import FeeManager from "@/components/schools/FeeManager";
 import StudentManager from "@/components/schools/StudentManager";
+import AttendanceWorkspace from "@/components/schools/AttendanceWorkspace";
+import { schoolInstant } from "@/lib/time";
 
 export const metadata = { title: "Vie scolaire — UNIVIA" };
 
@@ -60,6 +62,25 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
         {courses.data?.length ? <div style={{ display: "grid", gap: 10 }}>{courses.data.map((course) => <article key={course.id} style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "12px 0", borderBottom: "1px solid #edf1f5" }}><div><strong>{course.nom}</strong><p style={{ margin: "4px 0 0", color: "#718197", fontSize: 13 }}>{classNames.get(course.classe_id) ?? "Classe"} · {course.jour_semaine}</p></div><span style={{ whiteSpace: "nowrap", color: "#526780", fontSize: 13 }}>{course.heure_debut}–{course.heure_fin}</span></article>)}</div> : <p style={{ color: "#718197" }}>Aucun cours disponible.</p>}
       </section>
       {access.role !== "teacher" ? <FeeManager slug={slug} classes={(classes.data ?? []).map((item) => ({ id: item.id, nom: item.nom }))} /> : null}
+      <AttendanceWorkspace
+        slug={slug}
+        today={schoolInstant().jour}
+        students={(students.data ?? []).map((student) => ({
+          id: student.id,
+          nom: student.nom,
+          prenom: student.prenom,
+          classe_id: student.classe_id,
+          code_qr: student.code_qr,
+        }))}
+        courses={(courses.data ?? []).map((course) => ({
+          id: course.id,
+          nom: course.nom,
+          classe_id: course.classe_id,
+          jour_semaine: course.jour_semaine,
+          heure_debut: course.heure_debut,
+          heure_fin: course.heure_fin,
+        }))}
+      />
       {access.role !== "teacher" ? <StudentManager slug={slug} classes={(classes.data ?? []).map((item) => ({ id: item.id, nom: item.nom }))} /> : <section style={{ marginTop: 28, padding: 22, border: "1px solid #dce4ed", background: "#fff", borderRadius: 14 }}>
         <h2 style={{ marginTop: 0, fontSize: 19 }}>Mes élèves</h2>
         <p style={{ color: "#718197", fontSize: 13 }}>Élèves des classes associées à vos cours, selon vos affectations.</p>
