@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 
 type Student = { id: string; nom: string; prenom: string | null; classe_id: string; code_qr: string };
 type Course = { id: string; nom: string; classe_id: string; jour_semaine: string; heure_debut: string; heure_fin: string };
@@ -34,7 +34,7 @@ function errorLabel(code: string): string {
   return labels[code] ?? "Impossible d'enregistrer la présence.";
 }
 
-const controlStyle: React.CSSProperties = {
+const controlStyle: CSSProperties = {
   width: "100%",
   minHeight: 42,
   padding: "9px 11px",
@@ -44,7 +44,7 @@ const controlStyle: React.CSSProperties = {
   background: "#fff",
   font: "inherit",
 };
-const labelStyle: React.CSSProperties = {
+const labelStyle: CSSProperties = {
   display: "grid",
   gap: 6,
   color: "#526780",
