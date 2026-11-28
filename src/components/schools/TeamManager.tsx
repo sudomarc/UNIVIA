@@ -151,7 +151,7 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
             </label>
             <label className={styles.field}>Rôle
               <select className={styles.select} value={role} onChange={(event) => setRole(event.target.value as Role)}>
-                {roles.map((value) => <option key={value} value={value} disabled={value === "teacher" && member.role !== "teacher"}>{ROLE_LABEL[value]}</option>)}
+                {roles.map((value) => <option key={value} value={value}>{ROLE_LABEL[value]}</option>)}
               </select>
             </label>
             {role === "teacher" ? (
@@ -192,13 +192,20 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
                 <td>
                   <select className={styles.select} value={member.role} onChange={(event) => void update(member, { role: event.target.value as Role })} disabled={isProtected}>
                     {roles.includes(member.role) ? null : <option value={member.role}>{ROLE_LABEL[member.role]}</option>}
-                    {roles.map((value) => <option key={value} value={value}>{ROLE_LABEL[value]}</option>)}
+                    {roles.map((value) => <option key={value} value={value} disabled={value === "teacher" && member.role !== "teacher"}>{ROLE_LABEL[value]}</option>)}
                   </select>
                 </td>
                 <td>
                   {member.role === "teacher" ? (
-                    <select className={styles.select} value={member.teacher_id ?? ""} onChange={(event) => void update(member, { teacher_id: event.target.value || null })}>
+                    <select className={styles.select} value={member.teacher_id ?? ""} disabled={isProtected} onChange={(event) => void update(member, { teacher_id: event.target.value || null })}>
                       <option value="">Non associé</option>
+                      {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.prenom ? `${teacher.prenom} ${teacher.nom}` : teacher.nom}</option>)}
+                    </select>
+                  ) : roles.includes("teacher") && !isProtected ? (
+                    <select className={styles.select} defaultValue="" aria-label={`Associer ${member.email} comme enseignant`} onChange={(event) => {
+                      if (event.target.value) void update(member, { role: "teacher", teacher_id: event.target.value });
+                    }}>
+                      <option value="">Affecter comme enseignant…</option>
                       {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.prenom ? `${teacher.prenom} ${teacher.nom}` : teacher.nom}</option>)}
                     </select>
                   ) : "—"}
