@@ -442,6 +442,7 @@ export default function DashboardClient() {
     const params = new URLSearchParams();
     if (classe) params.set("classe", classe);
     if (statutScolarite) params.set("statut", statutScolarite);
+    if (anneeScolaire) params.set("annee_scolaire", anneeScolaire);
     const q = params.toString();
     return `/api/scolarite/export${q ? `?${q}` : ""}`;
   }, [classe, statutScolarite, anneeScolaire]);
