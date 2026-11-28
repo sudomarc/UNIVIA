@@ -36,7 +36,7 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
-  const tenantMatch = pathname.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(dashboard|team)$/);
+  const tenantMatch = pathname.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(dashboard|team|school-life|accounting)$/);
   if (tenantMatch) {
     const account = await resolveSignedInAccount(
       request.cookies.get(SESSION_COOKIE)?.value ?? "",
@@ -98,5 +98,5 @@ function redirectToLogin(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/platform/schools", "/:slug/dashboard", "/:slug/team"],
+  matcher: ["/dashboard/:path*", "/platform/schools", "/:slug/dashboard", "/:slug/team", "/:slug/school-life", "/:slug/accounting"],
 };
