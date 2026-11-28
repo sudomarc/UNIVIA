@@ -50,6 +50,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
       supabase.from("payments").select("montant_gnf").eq("school_id", school.id),
       supabase.from("expenses").select("montant_gnf").eq("school_id", school.id),
     ]);
+    if (payments.error || expenses.error) throw new Error("Impossible de charger les indicateurs financiers.");
     collected = (payments.data ?? []).reduce((sum, row) => sum + Number(row.montant_gnf || 0), 0);
     expensesTotal = (expenses.data ?? []).reduce((sum, row) => sum + Number(row.montant_gnf || 0), 0);
   }
