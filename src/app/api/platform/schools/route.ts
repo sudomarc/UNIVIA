@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
       school_id: id,
       actor_id: guard.account.user.id,
       actor_role: "dev",
-      action: "SCHOOL_CREATE",
+      action: "INSERT",
       entity_table: "schools",
       entity_id: id,
       new_data: { name, slug, is_demo: false },
