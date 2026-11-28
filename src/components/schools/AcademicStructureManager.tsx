@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 
 type SchoolClass = { id: string; nom: string; niveau: string | null; option: string | null };
-type Teacher = { id: string; nom: string; prenom: string | null; email: string | null; hourly_rate_gnf: number };
+type Teacher = { id: string; nom: string; prenom: string | null; email?: string | null; hourly_rate_gnf?: number };
 type Course = {
   id: string;
   nom: string;
@@ -43,9 +43,9 @@ function friendlyError(code: string): string {
   return labels[code] ?? code;
 }
 
-const labelStyle: React.CSSProperties = { display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 };
-const inputStyle: React.CSSProperties = { width: "100%", minHeight: 42, padding: "9px 11px", border: "1px solid #d5dee8", borderRadius: 8, background: "#fff", color: "#172b45", font: "inherit" };
-const buttonStyle: React.CSSProperties = { minHeight: 40, padding: "0 14px", border: 0, borderRadius: 8, background: "#173f70", color: "#fff", fontWeight: 650, cursor: "pointer" };
+const labelStyle: CSSProperties = { display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 };
+const inputStyle: CSSProperties = { width: "100%", minHeight: 42, padding: "9px 11px", border: "1px solid #d5dee8", borderRadius: 8, background: "#fff", color: "#172b45", font: "inherit" };
+const buttonStyle: CSSProperties = { minHeight: 40, padding: "0 14px", border: 0, borderRadius: 8, background: "#173f70", color: "#fff", fontWeight: 650, cursor: "pointer" };
 
 export default function AcademicStructureManager({
   slug,
