@@ -1,8 +1,7 @@
 import "server-only";
 
 import { createServerSupabase } from "@/lib/auth";
-
-export type SchoolRole = "director" | "admin" | "accountant" | "registrar" | "teacher";
+import type { SchoolRole } from "@/lib/school-permissions";
 export type SchoolAccess = {
   supabase: ReturnType<typeof createServerSupabase>;
   userId: string;
@@ -63,17 +62,3 @@ export async function resolveSchoolAccess(accessToken: string | null | undefined
   };
 }
 
-export function roleCanAccess(
-  role: SchoolAccess["role"],
-  capability: "platform" | "school_read" | "academic_write" | "finance_read" | "finance_write" | "teacher_workspace"
-): boolean {
-  const grants: Record<SchoolAccess["role"], readonly string[]> = {
-    dev: ["platform", "school_read", "academic_write", "finance_read", "finance_write", "teacher_workspace"],
-    director: ["school_read", "academic_write", "finance_read", "finance_write"],
-    admin: ["school_read", "academic_write", "finance_read", "finance_write"],
-    accountant: ["school_read", "finance_read", "finance_write"],
-    registrar: ["school_read", "academic_write", "finance_read"],
-    teacher: ["school_read", "teacher_workspace"],
-  };
-  return grants[role].includes(capability);
-}
