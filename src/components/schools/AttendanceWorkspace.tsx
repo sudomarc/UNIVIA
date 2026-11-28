@@ -66,6 +66,7 @@ export default function AttendanceWorkspace({
   const base = `/api/schools/${encodeURIComponent(slug)}/attendance`;
   const [courseId, setCourseId] = useState(courses[0]?.id ?? "");
   const [studentId, setStudentId] = useState("");
+  const [roster, setRoster] = useState<Student[]>(students);
   const [date, setDate] = useState(today);
   const [time, setTime] = useState(currentConakryTime);
   const [status, setStatus] = useState<Attendance["statut"]>("present");
@@ -77,13 +78,37 @@ export default function AttendanceWorkspace({
 
   const selectedCourse = courses.find((course) => course.id === courseId) ?? null;
   const eligibleStudents = useMemo(
-    () => students.filter((student) => selectedCourse && student.classe_id === selectedCourse.classe_id),
-    [students, selectedCourse]
+    () => roster.filter((student) => selectedCourse && student.classe_id === selectedCourse.classe_id),
+    [roster, selectedCourse]
   );
   const nameById = useMemo(
-    () => new Map(students.map((student) => [student.id, [student.prenom, student.nom].filter(Boolean).join(" ")])),
-    [students]
+    () => new Map(roster.map((student) => [student.id, [student.prenom, student.nom].filter(Boolean).join(" ")])),
+    [roster]
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    setStudentId("");
+    if (!selectedCourse) {
+      setRoster([]);
+      return;
+    }
+    void (async () => {
+      try {
+        const query = new URLSearchParams({ classe: selectedCourse.classe_id, page: "1", perPage: "100" });
+        const result = await readJson<{ students: Student[] }>(
+          await fetch(`/api/schools/${encodeURIComponent(slug)}/students?${query.toString()}`, {
+            credentials: "same-origin",
+            cache: "no-store",
+          })
+        );
+        if (!cancelled) setRoster(result.students);
+      } catch {
+        if (!cancelled) setRoster([]);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [selectedCourse, slug]);
 
   const load = useCallback(async () => {
     if (!date) return;
