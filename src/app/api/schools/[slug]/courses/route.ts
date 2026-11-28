@@ -18,7 +18,7 @@ export async function GET(request: NextRequest, context: Context) {
     request.cookies.get(REFRESH_COOKIE)?.value
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-  if (!roleCanAccess(auth.access.role, "school_read")) {
+  if (!["dev", "director", "admin", "registrar", "teacher"].includes(auth.access.role)) {
     return NextResponse.json({ error: "permission_cours_requise" }, { status: 403 });
   }
 
