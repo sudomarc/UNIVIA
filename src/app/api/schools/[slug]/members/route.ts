@@ -37,7 +37,7 @@ async function authorize(request: NextRequest, slug: string) {
 export async function GET(request: NextRequest, context: Context) {
   const { slug } = await context.params;
   const guard = await authorize(request, slug);
-  if (guard.response) return guard.response;
+  if ("response" in guard) return guard.response;
 
   try {
     const admin = createSupabaseAdmin();
