@@ -46,7 +46,7 @@ Le Super Admin DEV peut créer un établissement avec un nom et un slug unique d
 
 ## Invitation et cycle de vie des comptes
 
-- L'invitation crée l'utilisateur Supabase Auth et son appartenance scolaire.
+- L'invitation crée un nouvel utilisateur Supabase Auth et son appartenance scolaire. Les comptes Auth déjà existants ne sont pas encore réinvités/rattachés automatiquement par l'interface.
 - Le compte doit finaliser l'invitation en définissant un mot de passe avant d'accéder à l'application.
 - `AUTH_ACCOUNT_REDIRECT_URL` doit pointer vers une URL HTTPS se terminant par `/auth/complete`.
 - La clé `SUPABASE_SERVICE_ROLE_KEY` n'est utilisée que dans les handlers serveur pour l'administration Auth et les vérifications minimales de rattachement ; elle n'est jamais envoyée au navigateur.
@@ -62,11 +62,11 @@ Le slug est résolu vers `schools.id` côté serveur. Les clients ne sont jamais
 
 Les nouveaux documents doivent être téléversés dans le bucket privé `school-documents` sous le chemin `<school_uuid>/<resource>/<filename>`. Les policies contrôlent l'identifiant d'école du membership et le rôle pour SELECT, INSERT, UPDATE et DELETE.
 
-Le bucket historique `students` reste public pour compatibilité des URLs de photos existantes ; il ne doit pas recevoir de nouveaux documents confidentiels. La migration des anciennes photos vers un bucket privé et des URLs signées est une étape distincte avant de pouvoir considérer tout le stockage comme privé.
+Le bucket historique `students` reste public pour compatibilité des URLs de photos existantes ; il ne doit pas recevoir de nouveaux documents confidentiels. La migration des anciennes photos vers un bucket privé et des URLs signées est une étape distincte avant de pouvoir considérer tout le stockage comme privé. Le bucket `school-documents` est réservé aux memberships scolaires autorisés ; les comptes DEV ne contournent pas ces politiques Storage par défaut.
 
 ## Limites encore ouvertes
 
-- Les anciens endpoints `/api/students`, `/api/courses`, `/api/attendance`, `/api/comptabilite` et `/api/scolarite` restent des routes de compatibilité accessibles aux directeurs/administrateurs scolaires (et à DEV) selon leurs politiques RLS ; ils ne doivent pas être utilisés par les nouvelles pages ni par les rôles comptable, scolarité ou enseignant. Les nouvelles pages doivent utiliser exclusivement les endpoints tenant ci-dessus.
+- Les anciens endpoints `/api/students`, `/api/courses`, `/api/attendance`, `/api/comptabilite` et `/api/scolarite` sont conservés pour compatibilité historique. Ne pas les utiliser depuis les nouvelles interfaces tenant : plusieurs écritures anciennes n'ajoutent pas explicitement le `school_id` et peuvent donc être refusées par RLS sur les écoles autres que l'établissement historique. Les nouvelles pages doivent utiliser exclusivement les endpoints tenant ci-dessus.
 - Les traitements scanner PWA et mobile ne sont pas encore migrés vers le contexte d'établissement. Ne pas attribuer à ces clients de nouveaux rôles scolaires avant cette migration.
 - La création des classes, fiches enseignants, cours et élèves est incluse. Les interfaces de modification, d'archivage et de suppression de ces ressources restent à terminer.
 - Les grilles de frais sont créables, mais la modification et la suppression d'une grille ne sont pas encore exposées par l'interface tenant.
@@ -76,9 +76,9 @@ Le bucket historique `students` reste public pour compatibilité des URLs de pho
 
 ## Mise en service
 
-1. Tester toutes les migrations, y compris `20261128235900_school_role_scope_hardening.sql`, dans une base de staging restaurée.
+1. Tester toutes les migrations multi-écoles et de permissions, notamment `20261128235000_school_roles_storage.sql`, `20261128235900_school_role_scope_hardening.sql` et `20261128235930_school_schedule_conflict_scope.sql`, dans une base de staging restaurée.
 2. Créer deux écoles, puis tester la création de classes, enseignants, cours et élèves avec des comptes distincts par rôle.
-3. Créer des comptes distincts par rôle et deux écoles ; tester les refus inter-écoles, les suspensions et les changements de rôle.
+3. Créer des comptes distincts par rôle et deux écoles ; tester les refus inter-écoles, les suspensions, les changements de rôle et le refus des anciens endpoints hors tenant.
 4. Vérifier les opérations financières avec un compte comptable : lookup minimal, règlement, détection de doublon et dépense.
 5. Vérifier l'enregistrement des présences par un enseignant, y compris le refus d'un cours ou d'une classe non attribué.
 6. Tester les chemins Storage valides et invalides, y compris upsert (INSERT + SELECT + UPDATE).
