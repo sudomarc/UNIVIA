@@ -54,6 +54,7 @@ function labelError(code: string): string {
 export default function TeamManager({ slug, actorRole }: { slug: string; actorRole: ActorRole }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [currentUserId, setCurrentUserId] = useState("");
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [role, setRole] = useState<Role>("accountant");
@@ -71,7 +72,7 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
   const load = useCallback(async () => {
     setError("");
     try {
-      const result = await readJson<{ members: Member[]; teachers: Teacher[] }>(
+      const result = await readJson<{ members: Member[]; teachers: Teacher[]; current_user_id: string }>(
         await fetch(`/api/schools/${encodeURIComponent(slug)}/members`, {
           credentials: "same-origin",
           cache: "no-store",
@@ -79,6 +80,7 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
       );
       setMembers(result.members);
       setTeachers(result.teachers);
+      setCurrentUserId(result.current_user_id);
     } catch (cause) {
       setError(labelError(cause instanceof Error ? cause.message : "equipe_indisponible"));
     }
@@ -179,9 +181,9 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
           <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Enseignant associé</th><th>État</th><th>Dernière connexion</th><th>Action</th></tr></thead>
           <tbody>
             {members.map((member) => {
-              const isProtected = actorRole !== "dev" && (
+              const isProtected = member.user_id === currentUserId || (actorRole !== "dev" && (
                 member.role === "director" || (actorRole === "admin" && member.role === "admin")
-              );
+              ));
               return (
               <tr key={member.id}>
                 <td><span className={styles.name}>{member.full_name || member.email}</span><br /><span className={styles.muted}>{member.email}</span></td>
