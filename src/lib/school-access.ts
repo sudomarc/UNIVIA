@@ -1,7 +1,9 @@
 import "server-only";
 
 import { createServerSupabase } from "@/lib/auth";
+import { resolveSignedInAccount } from "@/lib/account-access";
 import type { SchoolRole } from "@/lib/school-permissions";
+
 export type SchoolAccess = {
   supabase: ReturnType<typeof createServerSupabase>;
   userId: string;
@@ -9,9 +11,14 @@ export type SchoolAccess = {
   school: { id: string; name: string; slug: string; status: string; is_demo: boolean };
   role: "dev" | SchoolRole;
   teacherId: string | null;
+  session?: { access_token: string; refresh_token: string };
 };
 
-export async function resolveSchoolAccess(accessToken: string | null | undefined, slug: string): Promise<
+export async function resolveSchoolAccess(
+  accessToken: string | null | undefined,
+  slug: string,
+  refreshToken?: string | null
+): Promise<
   | { ok: true; access: SchoolAccess }
   | { ok: false; status: 401 | 403 | 404; error: string }
 > {
@@ -19,46 +26,31 @@ export async function resolveSchoolAccess(accessToken: string | null | undefined
     return { ok: false, status: accessToken ? 404 : 401, error: accessToken ? "etablissement_introuvable" : "session_requise" };
   }
 
-  const supabase = createServerSupabase(accessToken);
-  const { data: authData, error: authError } = await supabase.auth.getUser(accessToken);
-  const user = authData.user;
-  if (authError || !user) return { ok: false, status: 401, error: "session_invalide" };
+  const account = await resolveSignedInAccount(accessToken, refreshToken);
+  if (!account) return { ok: false, status: 401, error: "session_invalide" };
 
-  const [{ data: roleRow }, { data: school }] = await Promise.all([
-    supabase.from("app_user_roles").select("role,is_active").eq("user_id", user.id).maybeSingle(),
-    supabase.from("schools").select("id,name,slug,status,is_demo").eq("slug", slug).eq("status", "active").maybeSingle(),
-  ]);
-  if (!school) return { ok: false, status: 404, error: "etablissement_introuvable" };
-
-  const isDev = roleRow?.role === "dev" && roleRow.is_active === true;
-  if (isDev) {
-    return { ok: true, access: { supabase, userId: user.id, email: user.email ?? null, school, role: "dev", teacherId: null } };
-  }
-
-  const { data: membership, error: membershipError } = await supabase
-    .from("school_memberships")
-    .select("role,status,teacher_id")
-    .eq("user_id", user.id)
-    .eq("school_id", school.id)
+  const supabase = createServerSupabase(account.session?.access_token ?? accessToken);
+  const { data: school, error } = await supabase.from("schools")
+    .select("id,name,slug,status,is_demo")
+    .eq("slug", slug)
     .eq("status", "active")
     .maybeSingle();
+  if (error || !school) return { ok: false, status: 404, error: "etablissement_introuvable" };
 
-  if (membershipError || !membership) return { ok: false, status: 403, error: "acces_etablissement_refuse" };
-  const role = membership.role as SchoolRole;
-  if (!["director", "admin", "accountant", "registrar", "teacher"].includes(role)) {
-    return { ok: false, status: 403, error: "role_invalide" };
+  if (account.role !== "dev" && account.school?.slug !== slug) {
+    return { ok: false, status: 403, error: "acces_etablissement_refuse" };
   }
 
   return {
     ok: true,
     access: {
       supabase,
-      userId: user.id,
-      email: user.email ?? null,
+      userId: account.user.id,
+      email: account.user.email,
       school,
-      role,
-      teacherId: membership.teacher_id ?? null,
+      role: account.role,
+      teacherId: account.teacherId,
+      session: account.session,
     },
   };
 }
-
