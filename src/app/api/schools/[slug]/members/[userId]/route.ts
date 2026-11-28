@@ -82,6 +82,7 @@ export async function PATCH(request: NextRequest, context: Context) {
         .select("id")
         .eq("id", teacherId)
         .eq("school_id", actor.school.id)
+        .eq("is_demo", actor.school.is_demo)
         .is("archived_at", null)
         .maybeSingle();
       if (error || !teacher) return NextResponse.json({ error: "enseignant_invalide" }, { status: 400 });
