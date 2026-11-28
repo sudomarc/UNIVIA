@@ -185,7 +185,7 @@ export function validateDepense(input: {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return { ok: false, error: "corps_invalide" };
   }
-  if (typeof input.libelle !== "string" || input.libelle.trim().length < 2) {
+  if (typeof input.libelle !== "string" || input.libelle.trim().length < 2 || input.libelle.trim().length > 120) {
     return { ok: false, error: "libelle_requis" };
   }
   if (
@@ -205,7 +205,11 @@ export function validateDepense(input: {
   if (typeof input.date_depense !== "string" || !isIsoDate(input.date_depense)) {
     return { ok: false, error: "date_invalide" };
   }
-  if (input.note !== undefined && input.note !== null && typeof input.note !== "string") {
+  if (
+    input.note !== undefined &&
+    input.note !== null &&
+    (typeof input.note !== "string" || input.note.trim().length > 500)
+  ) {
     return { ok: false, error: "note_invalide" };
   }
   return { ok: true };
