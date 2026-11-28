@@ -323,7 +323,6 @@ export default function DashboardClient() {
       if (classe) params.set("classe", classe);
       if (statutScolarite) params.set("statut", statutScolarite);
     if (anneeScolaire) params.set("annee_scolaire", anneeScolaire);
-      if (anneeScolaire) params.set("annee_scolaire", anneeScolaire);
       try {
         const res = await fetch(`/api/scolarite?${params.toString()}`, { credentials: "same-origin", cache: "no-store" });
         if (res.status === 401) {
