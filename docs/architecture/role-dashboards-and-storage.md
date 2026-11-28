@@ -85,3 +85,22 @@ Le bucket historique `students` reste public pour compatibilité des URLs de pho
 7. Migrer les endpoints historiques non couverts (modification/suppression élèves, classes, cours, enseignants), le scanner et le client mobile vers le contexte tenant.
 8. Migrer les anciennes photos publiques si la confidentialité est requise.
 9. Appliquer les migrations en production seulement après approbation explicite.
+
+## État de la base connectée et verrou de mise en service (28 novembre 2026)
+
+Les PR #123, #124 et #125 ont intégré l'architecture multi-écoles dans Git. Toutefois, le projet Supabase connecté `univia` a été contrôlé en lecture seule le 28 novembre 2026 et ne contient pas encore cette fondation :
+
+- les tables `schools` et `school_memberships` sont absentes ;
+- les tables actuelles `students`, `classes`, `courses`, `attendance`, `fees`, `payments` et `expenses` ne comportent pas le `school_id` attendu par le modèle tenant ;
+- l'historique des migrations ne contient pas les migrations multi-écoles des PR #123 à #125 ;
+- les tables legacy `fees`, `payments` et `expenses` existent déjà, avec RLS activé et sans privilèges `anon`, mais elles étaient vides au moment du contrôle.
+
+Le déploiement Production Vercel actuellement observé pointe encore vers le commit antérieur aux PR #125 et #126. La configuration Git Vercel qui désactive les déploiements automatiques est bien fusionnée dans `main`, mais aucun nouveau déploiement manuel n'a encore été lancé après cette fusion.
+
+**Conséquence :** ne pas inviter de comptes scolaires, ne pas annoncer l'isolation multi-écoles comme active et ne pas déployer le code tenant en production tant qu'une base de staging n'a pas reçu les migrations dans l'ordre et passé les tests de cloisonnement. Les migrations distantes Production nécessitent une approbation explicite du mainteneur.
+
+## Vérifications de sécurité complémentaires
+
+Le conseiller Supabase a aussi signalé un `search_path` mutable sur les fonctions historiques `public.upsert_etudiant`, `public.upsert_cours` et `public.upsert_classe`. Elles sont à corriger via une migration incrémentale après création du fichier avec le CLI Supabase et revue humaine. La protection des mots de passe compromis dans Supabase Auth est désactivée dans la configuration observée et doit être activée depuis les paramètres Auth du projet.
+
+Les clients scanner PWA et mobile restent à migrer vers le contexte de tenant. Les anciennes routes `/api/students`, `/api/courses` et `/api/attendance` ne doivent pas être exposées aux nouveaux rôles scolaires comme s'il s'agissait d'API multi-écoles.
