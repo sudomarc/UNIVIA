@@ -6,6 +6,15 @@ import { applyRateLimit } from "@/lib/rate-limit";
 
 type Context = { params: Promise<{ slug: string }> };
 const LEVELS = new Set(["maternelle", "primaire", "college", "lycee", "universite"]);
+const DEPARTMENTS = new Set([
+  "Mathématiques", "Physique", "Chimie", "Biologie", "Géologie", "Informatique",
+  "Médecine", "Pharmacie", "Odontologie", "Sciences infirmières", "Sage-femme", "Santé publique",
+  "Génie civil", "Génie électrique", "Génie mécanique", "Génie informatique", "Télécommunications",
+  "Sociologie", "Psychologie", "Histoire", "Géographie", "Sciences de l'information et de la communication",
+  "Lettres modernes", "Anglais", "Langues nationales", "Droit privé", "Droit public", "Relations internationales",
+  "Économie", "Gestion", "Comptabilité-Finance", "Agronomie", "Foresterie", "Sciences vétérinaires",
+  "Sciences de l'éducation", "Formation des enseignants", "Génie minier", "Sciences de l'environnement",
+]);
 
 async function authorize(request: NextRequest, slug: string) {
   const result = await resolveSchoolAccess(
