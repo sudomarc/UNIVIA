@@ -149,7 +149,7 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
             </label>
             <label className={styles.field}>Rôle
               <select className={styles.select} value={role} onChange={(event) => setRole(event.target.value as Role)}>
-                {roles.map((value) => <option key={value} value={value}>{ROLE_LABEL[value]}</option>)}
+                {roles.map((value) => <option key={value} value={value} disabled={value === "teacher" && member.role !== "teacher"}>{ROLE_LABEL[value]}</option>)}
               </select>
             </label>
             {role === "teacher" ? (
@@ -188,7 +188,7 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
               <tr key={member.id}>
                 <td><span className={styles.name}>{member.full_name || member.email}</span><br /><span className={styles.muted}>{member.email}</span></td>
                 <td>
-                  <select className={styles.select} value={member.role} onChange={(event) => void update(member, { role: event.target.value as Role })} disabled={!roles.includes(member.role) && member.role === "director"}>
+                  <select className={styles.select} value={member.role} onChange={(event) => void update(member, { role: event.target.value as Role })} disabled={isProtected}>
                     {roles.includes(member.role) ? null : <option value={member.role}>{ROLE_LABEL[member.role]}</option>}
                     {roles.map((value) => <option key={value} value={value}>{ROLE_LABEL[value]}</option>)}
                   </select>
