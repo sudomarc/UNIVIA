@@ -65,9 +65,23 @@ export async function resolveSignedInAccount(
   // A suspended membership is an explicit revocation, never a legacy admin fallback.
   if (membership && membership.status !== "active") return null;
 
-  // Preserve the legacy platform ADMIN path only when no tenant membership exists
-  // (for example, before the foundation migration has been applied).
-  if (membershipError || !membership) {
+  if (membershipError) {
+    // Retain the legacy ADMIN path only while the tenant table is not installed.
+    const missingMembershipTable = membershipError.code === "PGRST205" || membershipError.code === "42P01";
+    if (missingMembershipTable && platformRole?.is_active === true && platformRole.role === "admin") {
+      return {
+        user: { id: user.id, email: user.email ?? null },
+        role: "admin",
+        school: null,
+        teacherId: null,
+        session,
+      };
+    }
+    return null;
+  }
+
+  if (!membership) {
+    // Existing platform ADMIN users without a tenant membership remain compatible.
     if (platformRole?.is_active === true && platformRole.role === "admin") {
       return {
         user: { id: user.id, email: user.email ?? null },
