@@ -30,7 +30,13 @@ export async function POST(request: NextRequest, context: Context) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
   }
-  const body = payload as Record<string, unknown>;
+  const body = payload as {
+    libelle?: unknown;
+    categorie?: unknown;
+    montant_gnf?: unknown;
+    date_depense?: unknown;
+    note?: unknown;
+  };
   if (typeof body.libelle === "string" && body.libelle.trim().length > 160) {
     return NextResponse.json({ error: "libelle_invalide" }, { status: 400 });
   }
