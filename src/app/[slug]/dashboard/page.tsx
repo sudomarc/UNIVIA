@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { SESSION_COOKIE } from "@/lib/auth";
-import { resolveSchoolAccess, roleCanAccess } from "@/lib/school-access";
+import { resolveSchoolAccess } from "@/lib/school-access";
+import { roleCanAccess } from "@/lib/school-permissions";
+import { roleCanAccess } from "@/lib/school-permissions";
 
 export const metadata = { title: "Espace établissement — UNIVIA" };
 
