@@ -19,12 +19,15 @@ export async function GET(request: NextRequest, context: Context) {
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!["dev", "director", "admin", "registrar", "accountant"].includes(access.role)) {
+  if (!["dev", "director", "admin", "registrar"].includes(access.role)) {
     return NextResponse.json({ error: "permission_enseignants_requise" }, { status: 403 });
   }
 
+  const columns = access.role === "registrar"
+    ? "id,nom,prenom"
+    : "id,nom,prenom,email,telephone,hourly_rate_gnf,archived_at,is_demo,created_at";
   const { data, error } = await access.supabase.from("teachers")
-    .select("id,nom,prenom,email,telephone,hourly_rate_gnf,archived_at,is_demo,created_at")
+    .select(columns)
     .eq("school_id", access.school.id)
     .eq("is_demo", access.school.is_demo)
     .is("archived_at", null)
