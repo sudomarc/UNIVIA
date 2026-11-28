@@ -15,12 +15,19 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
   const canFinance = roleCanAccess(role, "finance_read");
   const isTeacher = role === "teacher";
 
-  const counts = await Promise.all([
-    supabase.from("students").select("id", { count: "exact", head: true }).eq("school_id", school.id).is("archived_at", null).eq("is_demo", school.is_demo),
-    supabase.from("classes").select("id", { count: "exact", head: true }).eq("school_id", school.id).is("archived_at", null).eq("is_demo", school.is_demo),
-    supabase.from("teachers").select("id", { count: "exact", head: true }).eq("school_id", school.id).is("archived_at", null).eq("is_demo", school.is_demo),
-  ]);
-  if (counts.some((item) => item.error)) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+  const canAcademic = roleCanAccess(role, "academic_write");
+  const canFinance = roleCanAccess(role, "finance_read");
+  const isTeacher = role === "teacher";
+  let academicMetrics: { students: number; classes: number; teachers: number } | null = null;
+  if (canAcademic) {
+    const counts = await Promise.all([
+      supabase.from("students").select("id", { count: "exact", head: true }).eq("school_id", school.id).is("archived_at", null).eq("is_demo", school.is_demo),
+      supabase.from("classes").select("id", { count: "exact", head: true }).eq("school_id", school.id).is("archived_at", null).eq("is_demo", school.is_demo),
+      supabase.from("teachers").select("id", { count: "exact", head: true }).eq("school_id", school.id).is("archived_at", null).eq("is_demo", school.is_demo),
+    ]);
+    if (counts.some((item) => item.error)) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+    academicMetrics = { students: counts[0].count ?? 0, classes: counts[1].count ?? 0, teachers: counts[2].count ?? 0 };
+  }
 
   let courses: unknown[] = [];
   if (isTeacher) {
@@ -50,11 +57,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
     school: { name: school.name, slug: school.slug, isDemo: school.is_demo },
     role,
     capabilities: { academicWrite: canAcademic, financeRead: canFinance, teacherWorkspace: isTeacher },
-    metrics: {
-      students: counts[0].count ?? 0,
-      classes: counts[1].count ?? 0,
-      teachers: counts[2].count ?? 0,
-    },
+    metrics: academicMetrics,
     finance,
     courses,
   };
