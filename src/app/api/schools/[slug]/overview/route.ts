@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken } from "@/lib/auth";
-import { resolveSchoolAccess, roleCanAccess } from "@/lib/school-access";
+import { resolveSchoolAccess } from "@/lib/school-access";
+import { roleCanAccess } from "@/lib/school-permissions";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
