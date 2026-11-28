@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requestAccessToken } from "@/lib/auth";
+import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
-  const auth = await resolveSchoolAccess(requestAccessToken(request), slug);
+  const auth = await resolveSchoolAccess(requestAccessToken(request), slug, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
   if (!roleCanAccess(access.role, "finance_read")) {
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
   }
   const total = (rows: { montant_gnf: number | string | null }[] | null) =>
     (rows ?? []).reduce((sum, row) => sum + Number(row.montant_gnf ?? 0), 0);
-  return NextResponse.json({
+  const response = NextResponse.json({
     school: { id: schoolId, slug: access.school.slug, name: access.school.name },
     totals: {
       collectedGnf: total(payments.data),
@@ -33,4 +33,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
     payments: payments.data ?? [],
     expenses: expenses.data ?? [],
   });
+  if (access.session) setSessionCookies(response, access.session);
+  return response;
 }
