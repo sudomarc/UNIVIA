@@ -6,7 +6,7 @@ import { roleCanAccess } from "@/lib/school-permissions";
 export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
   const accessToken = requestAccessToken(request);
-  const auth = await resolveSchoolAccess(accessToken, slug);
+  const auth = await resolveSchoolAccess(accessToken, slug, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
   const { access } = auth;
