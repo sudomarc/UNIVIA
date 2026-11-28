@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 type Fee = {
@@ -51,14 +51,14 @@ function errorLabel(code: string): string {
   return labels[code] ?? "Une erreur est survenue. Vérifie les informations et réessaie.";
 }
 
-const fieldStyle: React.CSSProperties = {
+const fieldStyle: CSSProperties = {
   display: "grid",
   gap: 6,
   color: "#526780",
   fontSize: 13,
   fontWeight: 600,
 };
-const inputStyle: React.CSSProperties = {
+const inputStyle: CSSProperties = {
   width: "100%",
   minHeight: 42,
   padding: "9px 11px",
@@ -69,7 +69,7 @@ const inputStyle: React.CSSProperties = {
   font: "inherit",
   fontWeight: 450,
 };
-const buttonStyle: React.CSSProperties = {
+const buttonStyle: CSSProperties = {
   minHeight: 40,
   padding: "0 15px",
   border: 0,
