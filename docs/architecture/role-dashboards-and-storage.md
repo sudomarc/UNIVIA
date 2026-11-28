@@ -23,6 +23,7 @@ Toutes les routes `/api/schools/<slug>/...` résolvent le slug côté serveur av
 - `GET /api/schools/<slug>/accounting/lookup?q=...` : recherche minimale d'un élève pour rattacher un règlement ; seules les informations nécessaires à la facturation sont renvoyées.
 - `POST /api/schools/<slug>/accounting/payments` : enregistrer un règlement et signaler une saisie identique.
 - `POST /api/schools/<slug>/accounting/expenses` : enregistrer une dépense.
+- `GET /api/schools/<slug>/school-life/fees` et `POST` : gérer les grilles de frais par classe.
 - `GET /api/platform/schools` : annuaire d'établissements réservé à DEV.
 
 ## Rôles
@@ -58,7 +59,7 @@ Le bucket historique `students` reste public pour compatibilité des URLs de pho
 
 ## Limites encore ouvertes
 
-- Les anciens endpoints `/api/students`, `/api/courses`, `/api/attendance`, `/api/comptabilite` et `/api/scolarite` restent réservés aux rôles ADMIN/DEV historiques. Les nouvelles pages doivent utiliser exclusivement les endpoints tenant ci-dessus.
+- Les anciens endpoints `/api/students`, `/api/courses`, `/api/attendance`, `/api/comptabilite` et `/api/scolarite` restent des routes de compatibilité accessibles aux directeurs/administrateurs scolaires (et à DEV) selon leurs politiques RLS ; ils ne doivent pas être utilisés par les nouvelles pages ni par les rôles comptable, scolarité ou enseignant. Les nouvelles pages doivent utiliser exclusivement les endpoints tenant ci-dessus.
 - Les traitements scanner PWA et mobile ne sont pas encore migrés vers le contexte d'établissement. Ne pas attribuer à ces clients de nouveaux rôles scolaires avant cette migration.
 - L'interface de modification complète des élèves, des cours, des classes et des enseignants n'est pas encore portée vers les nouvelles routes tenant.
 - Les grilles de frais sont créables, mais la modification et la suppression d'une grille ne sont pas encore exposées par l'interface tenant.
@@ -68,10 +69,10 @@ Le bucket historique `students` reste public pour compatibilité des URLs de pho
 
 ## Mise en service
 
-1. Tester toutes les migrations dans une base de staging restaurée.
+1. Tester toutes les migrations, y compris `20261128235900_school_role_scope_hardening.sql`, dans une base de staging restaurée.
 2. Créer des comptes distincts par rôle et deux écoles ; tester les refus inter-écoles, les suspensions et les changements de rôle.
 3. Vérifier les opérations financières avec un compte comptable : lookup minimal, règlement, détection de doublon et dépense.
 4. Tester les chemins Storage valides et invalides, y compris upsert (INSERT + SELECT + UPDATE).
-5. Migrer les endpoints historiques, le scanner et le client mobile vers le contexte tenant.
+5. Migrer les endpoints historiques non couverts (modification/suppression élèves, classes, cours, enseignants), le scanner et le client mobile vers le contexte tenant.
 6. Migrer les anciennes photos publiques si la confidentialité est requise.
 7. Appliquer les migrations en production seulement après approbation explicite.
