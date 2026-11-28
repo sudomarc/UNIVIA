@@ -127,6 +127,18 @@ using (
   )
 );
 
+-- Registrar manages fee schedules but does not receive payment ledger access.
+drop policy if exists "finance roles read payments" on public.payments;
+create policy "finance roles read payments" on public.payments
+for select to authenticated
+using (
+  (select private.is_platform_admin())
+  or (
+    school_id = (select private.current_school_id())
+    and (select private.current_school_role()) in ('director','admin','accountant')
+  )
+);
+
 drop policy if exists "teacher activity read scoped" on public.teacher_activities;
 create policy "teacher activity read scoped" on public.teacher_activities
 for select to authenticated
