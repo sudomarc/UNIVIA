@@ -70,6 +70,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
         <div><p style={{ color: "#526780", fontSize: 12, fontWeight: 700, letterSpacing: ".12em" }}>UNIVIA · {ROLE_LABEL[role].toUpperCase()}</p><h1 style={{ fontSize: 32, margin: "8px 0" }}>{school.name}</h1><p style={{ color: "#66788d" }}>Espace {ROLE_LABEL[role].toLowerCase()} · /{school.slug}</p></div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           {role === "dev" ? <a href="/platform/schools" style={{ padding: "10px 14px", border: "1px solid #dce4ed", borderRadius: 8, textDecoration: "none", color: "#173f70" }}>Tous les établissements</a> : null}
+          {roleCanAccess(role, "academic_write") || role === "teacher" ? <a href={`/${slug}/school-life`} style={{ padding: "10px 14px", border: "1px solid #dce4ed", borderRadius: 8, textDecoration: "none", color: "#173f70" }}>{role === "teacher" ? "Mon espace pédagogique" : "Vie scolaire"}</a> : null}
+          {canFinance ? <a href={`/${slug}/accounting`} style={{ padding: "10px 14px", border: "1px solid #dce4ed", borderRadius: 8, textDecoration: "none", color: "#173f70" }}>Comptabilité</a> : null}
           {role === "dev" || role === "director" || role === "admin" ? <a href={`/${slug}/team`} style={{ padding: "10px 14px", border: "1px solid #dce4ed", borderRadius: 8, textDecoration: "none", color: "#173f70" }}>Gérer l'équipe</a> : null}
           {role === "dev" || role === "admin" ? <a href="/dashboard" style={{ padding: "10px 14px", border: "1px solid #dce4ed", borderRadius: 8, textDecoration: "none", color: "#173f70" }}>Ancien espace</a> : null}
         </div>
