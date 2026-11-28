@@ -297,6 +297,15 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
               </section>
             );
           })}
+          {role === "dev" ? (
+            <section className={styles.navSection} aria-label="Plateforme">
+              <div className={styles.navHeading}>Plateforme</div>
+              <a className={styles.navItem} href="/platform/schools">
+                <span className={styles.icon} aria-hidden="true">▦</span>
+                <span>Établissements</span>
+              </a>
+            </section>
+          ) : null}
         </div>
 
         <div className={styles.sidebarFoot}>
