@@ -109,7 +109,7 @@ export async function PATCH(request: NextRequest, context: Context) {
       school_id: actor.school.id,
       actor_id: actor.userId,
       actor_role: actor.role,
-      action: target.role !== nextRole ? "SCHOOL_MEMBER_ROLE_CHANGE" : nextStatus === "active" ? "SCHOOL_MEMBER_ENABLE" : "SCHOOL_MEMBER_SUSPEND",
+      action: target.role !== nextRole ? "ROLE_CHANGE" : nextStatus === "active" ? "ACCOUNT_ENABLE" : "ACCOUNT_DISABLE",
       entity_table: "school_memberships",
       entity_id: userId,
       old_data: { role: target.role, status: target.status, teacher_id: target.teacher_id },
