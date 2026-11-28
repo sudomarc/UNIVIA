@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requestAccessToken } from "@/lib/auth";
+import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 
@@ -57,5 +57,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
     finance,
     courses,
   };
-  return NextResponse.json(payload);
+  const response = NextResponse.json(payload);
+  if (access.session) setSessionCookies(response, access.session);
+  return response;
 }
