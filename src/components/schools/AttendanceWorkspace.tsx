@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 
 type Student = { id: string; nom: string; prenom: string | null; classe_id: string; code_qr: string };
-type Course = { id: string; nom: string; classe_id: string; jour_semaine: string; heure_debut: string; heure_fin: string };
+type Course = { id: string; nom: string; classe_id: string; jour_semaine: number; heure_debut: string; heure_fin: string };
 type Attendance = { id: string; student_id: string; course_id: string; scanned_at: string; statut: "present" | "absent" | "retard"; motif: string | null };
 
 function currentConakryTime(): string {
