@@ -147,9 +147,12 @@ export async function POST(request: NextRequest, context: Context) {
       teacher_id: teacherId,
     });
     if (membershipError) {
-      await admin.auth.admin.deleteUser(userId);
+      // Keep the Auth identity intact. A failed membership insert must never
+      // delete an account that may have existed before this invitation attempt.
       return NextResponse.json({
         error: membershipError.code === "23505" ? "compte_deja_rattache" : "affectation_impossible",
+        invitation_sent: true,
+        access_granted: false,
       }, { status: membershipError.code === "23505" ? 409 : 500 });
     }
 
