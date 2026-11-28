@@ -151,20 +151,64 @@ export async function requireAdmin(
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (roleError || !roleRow || roleRow.is_active !== true ||
-      (roleRow.role !== "admin" && roleRow.role !== "dev")) {
+  if (roleError) {
     return { ok: false, status: 403, error: "role_admin_requis" };
   }
 
-  return {
-    ok: true,
-    user: {
-      id: user.id,
-      email: user.email ?? null,
-      role: roleRow.role,
-    },
-    session,
-  };
+  const isPlatformDev = roleRow?.role === "dev" && roleRow.is_active === true;
+  const isLegacyAdmin = roleRow?.role === "admin" && roleRow.is_active === true;
+  if (isPlatformDev) {
+    return {
+      ok: true,
+      user: { id: user.id, email: user.email ?? null, role: "dev" },
+      session,
+    };
+  }
+
+  // Tenant membership takes precedence over the legacy platform ADMIN marker.
+  // This prevents a school user downgraded to accountant/registrar/teacher or
+  // suspended from retaining access to legacy ADMIN APIs.
+  const { data: membership, error: membershipError } = await roleClient
+    .from("school_memberships")
+    .select("role,status")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (membershipError) {
+    // Before the tenant foundation is installed, the table is absent from the
+    // Data API. Preserve legacy ADMIN access only for that specific condition.
+    const missingMembershipTable = membershipError.code === "PGRST205" || membershipError.code === "42P01";
+    if (isLegacyAdmin && missingMembershipTable) {
+      return {
+        ok: true,
+        user: { id: user.id, email: user.email ?? null, role: "admin" },
+        session,
+      };
+    }
+    return { ok: false, status: 403, error: "role_admin_requis" };
+  }
+
+  if (membership) {
+    if (membership.status !== "active" || (membership.role !== "director" && membership.role !== "admin")) {
+      return { ok: false, status: 403, error: "role_admin_requis" };
+    }
+    return {
+      ok: true,
+      user: { id: user.id, email: user.email ?? null, role: "admin" },
+      session,
+    };
+  }
+
+  // Only users without a school membership keep the old platform ADMIN access.
+  if (isLegacyAdmin) {
+    return {
+      ok: true,
+      user: { id: user.id, email: user.email ?? null, role: "admin" },
+      session,
+    };
+  }
+
+  return { ok: false, status: 403, error: "role_admin_requis" };
 }
 
 /**
