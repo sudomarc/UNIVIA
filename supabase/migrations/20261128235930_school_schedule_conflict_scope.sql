@@ -90,8 +90,8 @@ begin
   end if;
 
   actor_role := coalesce(
-    (select private.current_app_role()),
-    (select private.current_school_role())
+    (select private.current_school_role()),
+    (select private.current_app_role())
   );
 
   insert into public.audit_logs (
