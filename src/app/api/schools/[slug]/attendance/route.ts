@@ -39,8 +39,14 @@ export async function GET(request: NextRequest, context: Context) {
   const params = request.nextUrl.searchParams;
   const date = params.get("date") ?? schoolInstant().jour;
   if (!isIsoDate(date)) return NextResponse.json({ error: "date_invalide" }, { status: 400 });
-  const page = Math.max(1, Number(params.get("page") ?? 1));
-  const perPage = Math.max(1, Math.min(100, Number(params.get("perPage") ?? 50)));
+  const pageValue = Number(params.get("page") ?? 1);
+  const perPageValue = Number(params.get("perPage") ?? 50);
+  if (!Number.isSafeInteger(pageValue) || pageValue < 1 ||
+      !Number.isSafeInteger(perPageValue) || perPageValue < 1) {
+    return NextResponse.json({ error: "pagination_invalide" }, { status: 400 });
+  }
+  const page = pageValue;
+  const perPage = Math.min(100, perPageValue);
   const { startAt, endAt } = dayWindow(date);
 
   let query = access.supabase.from("attendance")
@@ -66,6 +72,8 @@ export async function POST(request: NextRequest, context: Context) {
   const guard = await authorize(request, slug);
   if ("response" in guard) return guard.response;
   const { access } = guard;
+  const rateLimit = applyRateLimit(request, { max: 30, windowMs: 60_000, keyPrefix: "tenant:attendance:create" });
+  if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
   let payload: unknown;
   try { payload = await request.json(); } catch {
