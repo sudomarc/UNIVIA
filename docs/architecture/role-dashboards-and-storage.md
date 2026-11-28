@@ -1,38 +1,78 @@
 # Dashboards par rôle et isolation multi-écoles
 
-## Routes
+## Routes web
+
 - `/platform/schools` : annuaire des établissements, réservé aux comptes DEV.
-- `/<slug>/dashboard` : espace de l'établissement ; le rôle provient de `school_memberships`, jamais du navigateur.
-- `/api/platform/schools` : annuaire API DEV.
-- `/api/schools/<slug>/overview` : résumé limité à l'établissement résolu côté serveur.
+- `/<slug>` : redirection vers le dashboard de l'établissement.
+- `/<slug>/dashboard` : accueil adapté au rôle actif.
+- `/<slug>/team` : invitations, affectation des rôles, suspension/réactivation et association d'une fiche enseignant ; réservé à DEV, directeur et administrateur.
+- `/<slug>/school-life` : classes, élèves, cours et grilles de frais ; accessible à la direction et au responsable scolarité. L'enseignant dispose d'une vue limitée à ses cours.
+- `/<slug>/accounting` : encaissements, dépenses, solde dérivé et saisie comptable ; accessible à la direction, à l'administration et au comptable.
+
+## APIs tenant
+
+Toutes les routes `/api/schools/<slug>/...` résolvent le slug côté serveur avec `resolveSchoolAccess`, puis utilisent un client Supabase portant le JWT utilisateur et filtrent explicitement par `school_id`. RLS reste la seconde barrière.
+
+- `GET /api/schools/<slug>/overview` : indicateurs filtrés selon le rôle.
+- `GET/POST /api/schools/<slug>/members` : lister et inviter un membre.
+- `PATCH /api/schools/<slug>/members/<userId>` : changer rôle, associer une fiche enseignant ou suspendre/réactiver un membre.
+- `GET/POST /api/schools/<slug>/students` : rechercher/lister et créer des élèves.
+- `GET/POST /api/schools/<slug>/attendance` : consulter les présences et enregistrer une saisie manuelle.
+- `GET/POST /api/schools/<slug>/school-life/fees` : consulter et créer les grilles de frais par classe.
+- `GET /api/schools/<slug>/accounting` : synthèse financière de l'établissement.
+- `GET /api/schools/<slug>/accounting/lookup?q=...` : recherche minimale d'un élève pour rattacher un règlement ; seules les informations nécessaires à la facturation sont renvoyées.
+- `POST /api/schools/<slug>/accounting/payments` : enregistrer un règlement et signaler une saisie identique.
+- `POST /api/schools/<slug>/accounting/expenses` : enregistrer une dépense.
+- `GET /api/schools/<slug>/school-life/fees` et `POST` : gérer les grilles de frais par classe.
+- `GET /api/platform/schools` : annuaire d'établissements réservé à DEV.
 
 ## Rôles
-- **DEV / Super Admin** : voit tous les établissements et peut ouvrir leur contexte pour assistance.
-- **director** : pilotage de l'établissement, données académiques et financières.
-- **admin** : administration opérationnelle de l'établissement.
-- **accountant** : recettes, frais, paiements, dépenses et paie ; pas d'accès aux dossiers scolaires nominatifs par défaut.
-- **registrar** : classes, élèves, cours, frais et paiements nécessaires à la scolarité.
-- **teacher** : cours affectés, élèves des classes correspondantes, présences et ses activités/paies.
 
-Le rôle est lu dans la table privée `school_memberships`. Le rôle global `app_user_roles=dev` donne les capacités plateforme. Les métadonnées modifiables par l'utilisateur ne sont pas une source d'autorisation.
+- **DEV / Super Admin** : voit tous les établissements et peut ouvrir leur contexte pour assistance.
+- **director** : pilotage de l'établissement, données académiques et financières, gestion d'équipe.
+- **admin** : administration opérationnelle, données académiques et financières, gestion de l'équipe selon la matrice d'attribution.
+- **accountant** : consultation financière, enregistrement des règlements et dépenses. La recherche de règlement ne renvoie que le nom, la classe et le matricule de l'élève. Pas d'accès général aux dossiers scolaires.
+- **registrar** : classes, élèves, cours et grilles de frais. Pas d'accès à la comptabilité.
+- **teacher** : ses cours, les élèves de ses classes affectées et l'enregistrement des présences de ses propres cours.
+
+Le rôle de plateforme est lu dans `app_user_roles` (DEV/anciens ADMIN). Le rôle scolaire est lu dans `school_memberships`. Les métadonnées modifiables par l'utilisateur ne sont pas une source d'autorisation. Une appartenance suspendue est un refus d'accès explicite et ne retombe pas vers le rôle ADMIN historique.
+
+## Invitation et cycle de vie des comptes
+
+- L'invitation crée l'utilisateur Supabase Auth et son appartenance scolaire.
+- Le compte doit finaliser l'invitation en définissant un mot de passe avant d'accéder à l'application.
+- `AUTH_ACCOUNT_REDIRECT_URL` doit pointer vers une URL HTTPS se terminant par `/auth/complete`.
+- La clé `SUPABASE_SERVICE_ROLE_KEY` n'est utilisée que dans les handlers serveur pour l'administration Auth et les vérifications minimales de rattachement ; elle n'est jamais envoyée au navigateur.
+- Un utilisateur scolaire ne possède qu'une appartenance, conformément à la contrainte unique `school_memberships.user_id`.
+- Le rôle Enseignant exige une association à une fiche `teachers` de la même école.
+- Le dernier directeur actif est protégé contre la suspension ou le déclassement par l'API de gestion d'équipe.
 
 ## URLs et contexte
-Le slug est résolu vers `schools.id` côté serveur. Toutes les requêtes du dashboard filtrent explicitement par `school_id`; RLS demeure la seconde barrière. Les API tenant doivent appeler `resolveSchoolAccess` et vérifier `roleCanAccess` avant toute lecture/écriture.
+
+Le slug est résolu vers `schools.id` côté serveur. Les clients ne sont jamais autorisés à choisir un `school_id` arbitraire. Le middleware contrôle les dashboards et les pages d'équipe ; les autres pages et toutes les API résolvent également la session et l'appartenance côté serveur. Les tokens renouvelés sont réécrits dans les cookies httpOnly.
 
 ## Storage
-Les nouveaux documents doivent être téléversés dans le bucket privé `school-documents` sous le chemin `<school_uuid>/<resource>/<filename>`. Les policies vérifient l'identifiant d'école du membership et le rôle. Le bucket historique `students` reste public pour compatibilité des URLs de photos existantes ; il n'est donc pas adapté à de nouveaux documents privés multi-écoles. La migration des anciennes photos vers un bucket privé et des URLs signées est une étape distincte avant de pouvoir considérer l'ensemble du Storage comme privé.
 
-## Limites explicites
-- Le dashboard enseignant affiche son emploi du temps seulement si `school_memberships.teacher_id` est renseigné.
-- La création/invitation des comptes et l'association d'un utilisateur à une fiche enseignant ne sont pas encore fournies par l'interface.
-- Les routes historiques `/api/comptabilite`, `/api/scolarite` et les endpoints mobiles/scanner ne sont pas remplacés par les nouvelles API tenant ; ne pas les exposer à de nouveaux rôles avant leur migration vers `resolveSchoolAccess`.
-- Le Super Admin peut consulter l'école via le slug, mais les actions de gestion commerciale (abonnement, suspension, facturation) ne sont pas implémentées.
-- La migration ne doit pas être appliquée à Production avant tests sur staging, revue SQL/RLS/Storage et validation des workflows Auth.
+Les nouveaux documents doivent être téléversés dans le bucket privé `school-documents` sous le chemin `<school_uuid>/<resource>/<filename>`. Les policies contrôlent l'identifiant d'école du membership et le rôle pour SELECT, INSERT, UPDATE et DELETE.
+
+Le bucket historique `students` reste public pour compatibilité des URLs de photos existantes ; il ne doit pas recevoir de nouveaux documents confidentiels. La migration des anciennes photos vers un bucket privé et des URLs signées est une étape distincte avant de pouvoir considérer tout le stockage comme privé.
+
+## Limites encore ouvertes
+
+- Les anciens endpoints `/api/students`, `/api/courses`, `/api/attendance`, `/api/comptabilite` et `/api/scolarite` restent des routes de compatibilité accessibles aux directeurs/administrateurs scolaires (et à DEV) selon leurs politiques RLS ; ils ne doivent pas être utilisés par les nouvelles pages ni par les rôles comptable, scolarité ou enseignant. Les nouvelles pages doivent utiliser exclusivement les endpoints tenant ci-dessus.
+- Les traitements scanner PWA et mobile ne sont pas encore migrés vers le contexte d'établissement. Ne pas attribuer à ces clients de nouveaux rôles scolaires avant cette migration.
+- L'interface de modification complète des élèves, des cours, des classes et des enseignants n'est pas encore portée vers les nouvelles routes tenant.
+- Les grilles de frais sont créables, mais la modification et la suppression d'une grille ne sont pas encore exposées par l'interface tenant.
+- Le bucket historique public `students` et les photos existantes restent un périmètre de migration séparé.
+- La facturation SaaS, les abonnements, les limites par forfait et les actions commerciales du Super Admin ne sont pas implémentés.
+- Le dashboard enseignant dépend de `school_memberships.teacher_id` ; une fiche enseignant doit exister avant l'invitation du compte.
 
 ## Mise en service
-1. Tester toutes les migrations dans une base de staging restaurée.
-2. Créer des comptes distincts par rôle et deux écoles, puis vérifier les refus inter-écoles et inter-rôles.
-3. Tester les chemins Storage valides et invalides, y compris upsert (INSERT + SELECT + UPDATE).
-4. Migrer les endpoints web, scanner et mobile vers le contexte tenant.
-5. Migrer les anciennes photos publiques si la confidentialité est requise.
-6. Appliquer les migrations en production seulement après approbation explicite.
+
+1. Tester toutes les migrations, y compris `20261128235900_school_role_scope_hardening.sql`, dans une base de staging restaurée.
+2. Créer des comptes distincts par rôle et deux écoles ; tester les refus inter-écoles, les suspensions et les changements de rôle.
+3. Vérifier les opérations financières avec un compte comptable : lookup minimal, règlement, détection de doublon et dépense.
+4. Tester les chemins Storage valides et invalides, y compris upsert (INSERT + SELECT + UPDATE).
+5. Migrer les endpoints historiques non couverts (modification/suppression élèves, classes, cours, enseignants), le scanner et le client mobile vers le contexte tenant.
+6. Migrer les anciennes photos publiques si la confidentialité est requise.
+7. Appliquer les migrations en production seulement après approbation explicite.
