@@ -75,11 +75,6 @@ export function ScolariteWorkspace({
   const availablePaymentFees = fees.filter(
     (fee) => fee.classe_id === selectedStudent?.classe_id
   );
-  const feeYears = useMemo(
-    () => [...new Set(fees.map((fee) => fee.annee_scolaire))].sort().reverse(),
-    [fees]
-  );
-
   async function loadFees() {
     setLoading(true);
     try {
@@ -146,28 +141,33 @@ export function ScolariteWorkspace({
     event.preventDefault();
     setSubmittingFee(true);
     setFeeMessage("");
-    const response = await fetch("/api/scolarite/frais", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        classe_id: feeClassId,
-        libelle: feeLabel,
-        annee_scolaire: schoolYear,
-        montant_gnf: Number(feeAmount),
-        echeance: feeDueDate || null,
-      }),
-    });
-    if (!response.ok) {
-      setFeeMessage(await readError(response));
-    } else {
-      setFeeMessage("Frais enregistré.");
-      setFeeAmount("");
-      setFeeDueDate("");
-      await loadFees();
-      onChanged();
+    try {
+      const response = await fetch("/api/scolarite/frais", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          classe_id: feeClassId,
+          libelle: feeLabel,
+          annee_scolaire: schoolYear,
+          montant_gnf: Number(feeAmount),
+          echeance: feeDueDate || null,
+        }),
+      });
+      if (!response.ok) {
+        setFeeMessage(await readError(response));
+      } else {
+        setFeeMessage("Frais enregistré.");
+        setFeeAmount("");
+        setFeeDueDate("");
+        await loadFees();
+        onChanged();
+      }
+    } catch {
+      setFeeMessage("Réseau indisponible. Le frais n'a pas pu être confirmé.");
+    } finally {
+      setSubmittingFee(false);
     }
-    setSubmittingFee(false);
   }
 
   async function createPayment(event: FormEvent<HTMLFormElement>) {
@@ -178,33 +178,39 @@ export function ScolariteWorkspace({
     }
     setSubmittingPayment(true);
     setPaymentMessage("");
-    const response = await fetch("/api/scolarite/reglement", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        student_id: studentId,
-        fee_id: feeId,
-        montant_gnf: Number(paymentAmount),
-        recu_le: paymentDate,
-        note: paymentNote.trim() || null,
-      }),
-    });
-    if (!response.ok) {
-      setPaymentMessage(await readError(response));
-    } else {
-      const body = await response.json() as { doublon?: boolean };
-      setPaymentMessage(
-        body.doublon
-          ? "Règlement enregistré. Attention : une saisie identique existe déjà."
-          : "Règlement enregistré."
-      );
-      setPaymentAmount("");
-      setPaymentNote("");
-      await loadPaymentHistory(studentId);
-      onChanged();
+    try {
+      const response = await fetch("/api/scolarite/reglement", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          student_id: studentId,
+          fee_id: feeId,
+          montant_gnf: Number(paymentAmount),
+          recu_le: paymentDate,
+          note: paymentNote.trim() || null,
+        }),
+      });
+      if (!response.ok) {
+        setPaymentMessage(await readError(response));
+      } else {
+        const body = await response.json() as { doublon?: boolean };
+        setPaymentMessage(
+          body.doublon
+            ? "Règlement enregistré. Attention : une saisie identique existe déjà."
+            : "Règlement enregistré."
+        );
+        setPaymentAmount("");
+        setPaymentNote("");
+        await loadPaymentHistory(studentId);
+        onChanged();
+      }
+    } catch {
+      setPaymentMessage("Réseau indisponible. Vérifie l'historique avant de ressaisir.");
+      await loadPaymentHistory(studentId).catch(() => undefined);
+    } finally {
+      setSubmittingPayment(false);
     }
-    setSubmittingPayment(false);
   }
 
   return (
@@ -296,28 +302,33 @@ export function ComptabiliteWorkspace({ onChanged }: { onChanged: () => void }) 
     event.preventDefault();
     setSubmitting(true);
     setMessage("");
-    const response = await fetch("/api/comptabilite/depense", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        libelle,
-        categorie,
-        montant_gnf: Number(montant),
-        date_depense: dateDepense,
-        note: note.trim() || null,
-      }),
-    });
-    if (!response.ok) {
-      setMessage(await readError(response));
-    } else {
-      setMessage("Dépense enregistrée.");
-      setLibelle("");
-      setMontant("");
-      setNote("");
-      onChanged();
+    try {
+      const response = await fetch("/api/comptabilite/depense", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          libelle,
+          categorie,
+          montant_gnf: Number(montant),
+          date_depense: dateDepense,
+          note: note.trim() || null,
+        }),
+      });
+      if (!response.ok) {
+        setMessage(await readError(response));
+      } else {
+        setMessage("Dépense enregistrée.");
+        setLibelle("");
+        setMontant("");
+        setNote("");
+        onChanged();
+      }
+    } catch {
+      setMessage("Réseau indisponible. La dépense n'a pas pu être confirmée.");
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitting(false);
   }
 
   return (
