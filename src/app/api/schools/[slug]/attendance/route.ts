@@ -30,7 +30,7 @@ async function authorize(request: NextRequest, slug: string) {
 export async function GET(request: NextRequest, context: Context) {
   const { slug } = await context.params;
   const guard = await authorize(request, slug);
-  if (guard.response) return guard.response;
+  if ("response" in guard) return guard.response;
   const { access } = guard;
 
   const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "tenant:attendance:list" });
