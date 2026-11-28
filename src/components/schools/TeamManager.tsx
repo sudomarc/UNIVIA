@@ -36,6 +36,8 @@ function labelError(code: string): string {
   const labels: Record<string, string> = {
     equipe_indisponible: "Impossible de charger l'équipe.",
     invitation_impossible: "L'invitation n'a pas pu être envoyée.",
+    affectation_impossible_invitation_envoyee: "L'invitation e-mail a été envoyée, mais l'affectation à l'établissement a échoué. N'invite pas à nouveau cette adresse : vérifie le compte dans Supabase Auth et contacte le support technique.",
+    role_non_enregistre_compte_invite_sans_acces: "Le compte a été créé, mais son rôle n'a pas été enregistré. Aucun accès n'a été accordé ; une intervention technique est nécessaire.",
     compte_existant: "Un compte existe déjà pour cette adresse.",
     compte_deja_rattache: "Ce compte est déjà rattaché à un établissement.",
     enseignant_invalide: "La fiche enseignant sélectionnée n'est pas valide.",
