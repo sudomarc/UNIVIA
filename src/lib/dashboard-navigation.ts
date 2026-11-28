@@ -20,10 +20,7 @@ export type DashboardView =
 
 export type DashboardFilter = "date" | "classe" | "cours";
 
-const DISABLED_DASHBOARD_VIEWS: ReadonlySet<DashboardView> = new Set([
-  "scolarite",
-  "comptabilite",
-]);
+const DISABLED_DASHBOARD_VIEWS: ReadonlySet<DashboardView> = new Set();
 
 const DASHBOARD_VIEW_FILTERS: Partial<Record<DashboardView, readonly DashboardFilter[]>> = {
   general: ["date", "classe", "cours"],
