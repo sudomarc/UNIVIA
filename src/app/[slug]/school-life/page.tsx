@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import FeeManager from "@/components/schools/FeeManager";
+import StudentManager from "@/components/schools/StudentManager";
 
 export const metadata = { title: "Vie scolaire — UNIVIA" };
 
@@ -59,14 +60,14 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
         {courses.data?.length ? <div style={{ display: "grid", gap: 10 }}>{courses.data.map((course) => <article key={course.id} style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "12px 0", borderBottom: "1px solid #edf1f5" }}><div><strong>{course.nom}</strong><p style={{ margin: "4px 0 0", color: "#718197", fontSize: 13 }}>{classNames.get(course.classe_id) ?? "Classe"} · {course.jour_semaine}</p></div><span style={{ whiteSpace: "nowrap", color: "#526780", fontSize: 13 }}>{course.heure_debut}–{course.heure_fin}</span></article>)}</div> : <p style={{ color: "#718197" }}>Aucun cours disponible.</p>}
       </section>
       {access.role !== "teacher" ? <FeeManager slug={slug} classes={(classes.data ?? []).map((item) => ({ id: item.id, nom: item.nom }))} /> : null}
-      {access.role !== "teacher" ? <section style={{ marginTop: 28, padding: 22, border: "1px solid #dce4ed", background: "#fff", borderRadius: 14 }}>
-        <h2 style={{ marginTop: 0, fontSize: 19 }}>Élèves</h2>
-        <p style={{ color: "#718197", fontSize: 13 }}>Les 100 premières fiches actives sont affichées. Les accès sont limités à cet établissement.</p>
+      {access.role !== "teacher" ? <StudentManager slug={slug} classes={(classes.data ?? []).map((item) => ({ id: item.id, nom: item.nom }))} /> : <section style={{ marginTop: 28, padding: 22, border: "1px solid #dce4ed", background: "#fff", borderRadius: 14 }}>
+        <h2 style={{ marginTop: 0, fontSize: 19 }}>Mes élèves</h2>
+        <p style={{ color: "#718197", fontSize: 13 }}>Élèves des classes associées à vos cours, selon vos affectations.</p>
         <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
           <thead><tr>{["Élève","Classe","Matricule"].map((label) => <th key={label} style={{ textAlign: "left", padding: 10, borderBottom: "1px solid #dce4ed", color: "#526780" }}>{label}</th>)}</tr></thead>
           <tbody>{students.data?.map((student) => <tr key={student.id}><td style={{ padding: 10, borderBottom: "1px solid #edf1f5" }}>{student.prenom ? `${student.prenom} ${student.nom}` : student.nom}</td><td style={{ padding: 10, borderBottom: "1px solid #edf1f5" }}>{classNames.get(student.classe_id) ?? "—"}</td><td style={{ padding: 10, borderBottom: "1px solid #edf1f5" }}>{student.code_qr}</td></tr>)}</tbody>
         </table></div>
-      </section> : null}
+      </section>}
     </main>
   );
 }
