@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken } from "@/lib/auth";
+import { requestAccessToken } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 
@@ -11,10 +11,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
 
   const { access } = auth;
   const { supabase, school, role, teacherId } = access;
-  const canAcademic = roleCanAccess(role, "academic_write");
-  const canFinance = roleCanAccess(role, "finance_read");
-  const isTeacher = role === "teacher";
-
   const canAcademic = roleCanAccess(role, "academic_write");
   const canFinance = roleCanAccess(role, "finance_read");
   const isTeacher = role === "teacher";
@@ -61,9 +57,5 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
     finance,
     courses,
   };
-  const response = NextResponse.json(payload);
-  if (request.cookies.get(REFRESH_COOKIE)?.value) {
-    // Session refresh remains handled by the existing auth endpoints.
-  }
-  return response;
+  return NextResponse.json(payload);
 }
