@@ -23,6 +23,9 @@ export async function GET(request: NextRequest, context: Context) {
   if (!["dev", "director", "admin", "registrar", "teacher"].includes(access.role)) {
     return NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 });
   }
+  if (access.role === "teacher" && request.nextUrl.searchParams.get("archived") === "1") {
+    return NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 });
+  }
 
   const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "tenant:students:list" });
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
@@ -70,6 +73,8 @@ export async function POST(request: NextRequest, context: Context) {
   if (!roleCanAccess(access.role, "academic_write")) {
     return NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 });
   }
+  const rateLimit = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "tenant:students:create" });
+  if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
   let payload: unknown;
   try { payload = await request.json(); } catch {
