@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
+import AccountingWorkspace from "@/components/schools/AccountingWorkspace";
 
 export const metadata = { title: "Comptabilité — UNIVIA" };
 
@@ -57,6 +58,7 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
           {!expenses.data?.length ? <p style={{ color: "#718197" }}>Aucune dépense enregistrée.</p> : null}
         </article>
       </section>
+      <AccountingWorkspace slug={slug} />
       <p style={{ marginTop: 18, color: "#77869a", fontSize: 12 }}>Les frais programmés représentent le montant des grilles de frais, pas un solde impayé. Les soldes individuels doivent être calculés par échéance et par élève.</p>
     </main>
   );
