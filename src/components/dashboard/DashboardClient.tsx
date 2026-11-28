@@ -322,7 +322,7 @@ export default function DashboardClient() {
       const params = new URLSearchParams();
       if (classe) params.set("classe", classe);
       if (statutScolarite) params.set("statut", statutScolarite);
-    if (anneeScolaire) params.set("annee_scolaire", anneeScolaire);
+      if (anneeScolaire) params.set("annee_scolaire", anneeScolaire);
       try {
         const res = await fetch(`/api/scolarite?${params.toString()}`, { credentials: "same-origin", cache: "no-store" });
         if (res.status === 401) {
@@ -441,7 +441,7 @@ export default function DashboardClient() {
     const params = new URLSearchParams();
     if (classe) params.set("classe", classe);
     if (statutScolarite) params.set("statut", statutScolarite);
-    if (anneeScolaire) params.set("annee_scolaire", anneeScolaire);
+      if (anneeScolaire) params.set("annee_scolaire", anneeScolaire);
     const q = params.toString();
     return `/api/scolarite/export${q ? `?${q}` : ""}`;
   }, [classe, statutScolarite, anneeScolaire]);
