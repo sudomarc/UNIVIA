@@ -61,5 +61,34 @@ begin
   ) then
     raise exception 'school_memberships_rls_must_remain_enabled';
   end if;
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'attendance'
+      and policyname = 'school staff insert attendance'
+      and position('classe_id' in coalesce(with_check, '')) > 0
+  ) then
+    raise exception 'attendance_insert_policy_must_enforce_same_class';
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'attendance'
+      and policyname = 'school roles read attendance'
+      and position('classe_id' in coalesce(qual, '')) > 0
+  ) then
+    raise exception 'attendance_select_policy_must_enforce_same_class';
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'teacher_activities'
+      and policyname = 'teacher activity insert scoped'
+      and position('classe_id' in coalesce(with_check, '')) > 0
+  ) then
+    raise exception 'teacher_activity_insert_policy_must_enforce_assigned_class';
+  end if;
 end;
 $$;
