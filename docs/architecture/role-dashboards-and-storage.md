@@ -6,7 +6,7 @@
 - `/<slug>` : redirection vers le dashboard de l'établissement.
 - `/<slug>/dashboard` : accueil adapté au rôle actif.
 - `/<slug>/team` : invitations, affectation des rôles, suspension/réactivation et association d'une fiche enseignant ; réservé à DEV, directeur et administrateur.
-- `/<slug>/school-life` : classes, élèves, cours, grilles de frais et saisie des présences ; accessible à la direction et au responsable scolarité. L'enseignant dispose d'une vue limitée à ses cours et classes.
+- `/<slug>/school-life` : création des classes, fiches enseignant, cours, élèves, grilles de frais et saisie des présences ; accessible à la direction et au responsable scolarité. L'enseignant dispose d'une vue limitée à ses cours et classes.
 - `/<slug>/accounting` : encaissements, dépenses, solde dérivé et saisie comptable ; accessible à la direction, à l'administration et au comptable.
 
 ## APIs tenant
@@ -16,6 +16,9 @@ Toutes les routes `/api/schools/<slug>/...` résolvent le slug côté serveur av
 - `GET /api/schools/<slug>/overview` : indicateurs filtrés selon le rôle.
 - `GET/POST /api/schools/<slug>/members` : lister et inviter un membre.
 - `PATCH /api/schools/<slug>/members/<userId>` : changer rôle, associer une fiche enseignant ou suspendre/réactiver un membre.
+- `GET/POST /api/schools/<slug>/classes` : lister et créer des classes.
+- `GET/POST /api/schools/<slug>/teachers` : lister et créer les fiches enseignant ; création réservée à la direction et aux administrateurs.
+- `GET/POST /api/schools/<slug>/courses` : lister et créer les cours, avec vérification des conflits classe/enseignant/salle.
 - `GET/POST /api/schools/<slug>/students` : rechercher/lister et créer des élèves.
 - `GET/POST /api/schools/<slug>/attendance` : consulter les présences et enregistrer une saisie manuelle depuis le workspace Vie scolaire.
 - `GET/POST /api/schools/<slug>/school-life/fees` : consulter et créer les grilles de frais par classe.
@@ -65,7 +68,7 @@ Le bucket historique `students` reste public pour compatibilité des URLs de pho
 
 - Les anciens endpoints `/api/students`, `/api/courses`, `/api/attendance`, `/api/comptabilite` et `/api/scolarite` restent des routes de compatibilité accessibles aux directeurs/administrateurs scolaires (et à DEV) selon leurs politiques RLS ; ils ne doivent pas être utilisés par les nouvelles pages ni par les rôles comptable, scolarité ou enseignant. Les nouvelles pages doivent utiliser exclusivement les endpoints tenant ci-dessus.
 - Les traitements scanner PWA et mobile ne sont pas encore migrés vers le contexte d'établissement. Ne pas attribuer à ces clients de nouveaux rôles scolaires avant cette migration.
-- L'interface de modification complète des élèves, des cours, des classes et des enseignants n'est pas encore portée vers les nouvelles routes tenant.
+- La création des classes, fiches enseignants, cours et élèves est incluse. Les interfaces de modification, d'archivage et de suppression de ces ressources restent à terminer.
 - Les grilles de frais sont créables, mais la modification et la suppression d'une grille ne sont pas encore exposées par l'interface tenant.
 - Le bucket historique public `students` et les photos existantes restent un périmètre de migration séparé.
 - La facturation SaaS, les abonnements, les limites par forfait et les actions commerciales du Super Admin ne sont pas implémentés.
@@ -74,10 +77,11 @@ Le bucket historique `students` reste public pour compatibilité des URLs de pho
 ## Mise en service
 
 1. Tester toutes les migrations, y compris `20261128235900_school_role_scope_hardening.sql`, dans une base de staging restaurée.
-2. Créer des comptes distincts par rôle et deux écoles ; tester les refus inter-écoles, les suspensions et les changements de rôle.
-3. Vérifier les opérations financières avec un compte comptable : lookup minimal, règlement, détection de doublon et dépense.
-4. Vérifier l'enregistrement des présences par un enseignant, y compris le refus d'un cours ou d'une classe non attribué.
-5. Tester les chemins Storage valides et invalides, y compris upsert (INSERT + SELECT + UPDATE).
-6. Migrer les endpoints historiques non couverts (modification/suppression élèves, classes, cours, enseignants), le scanner et le client mobile vers le contexte tenant.
-7. Migrer les anciennes photos publiques si la confidentialité est requise.
-8. Appliquer les migrations en production seulement après approbation explicite.
+2. Créer deux écoles, puis tester la création de classes, enseignants, cours et élèves avec des comptes distincts par rôle.
+3. Créer des comptes distincts par rôle et deux écoles ; tester les refus inter-écoles, les suspensions et les changements de rôle.
+4. Vérifier les opérations financières avec un compte comptable : lookup minimal, règlement, détection de doublon et dépense.
+5. Vérifier l'enregistrement des présences par un enseignant, y compris le refus d'un cours ou d'une classe non attribué.
+6. Tester les chemins Storage valides et invalides, y compris upsert (INSERT + SELECT + UPDATE).
+7. Migrer les endpoints historiques non couverts (modification/suppression élèves, classes, cours, enseignants), le scanner et le client mobile vers le contexte tenant.
+8. Migrer les anciennes photos publiques si la confidentialité est requise.
+9. Appliquer les migrations en production seulement après approbation explicite.
