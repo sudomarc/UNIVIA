@@ -1,34 +1,37 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { createServerSupabase, requestAccessToken } from "@/lib/auth";
+import { REFRESH_COOKIE, requestAccessToken, setSessionCookies, createServerSupabase } from "@/lib/auth";
+import { resolveSignedInAccount } from "@/lib/account-access";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { applyRateLimit } from "@/lib/rate-limit";
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 async function requireDeveloper(request: NextRequest) {
-  const token = requestAccessToken(request);
-  if (!token) return { response: NextResponse.json({ error: "session_requise" }, { status: 401 }) };
-  const supabase = createServerSupabase(token);
-  const { data: auth, error: authError } = await supabase.auth.getUser(token);
-  if (authError || !auth.user) return { response: NextResponse.json({ error: "session_invalide" }, { status: 401 }) };
-  const { data: role, error: roleError } = await supabase.from("app_user_roles")
-    .select("role,is_active").eq("user_id", auth.user.id).maybeSingle();
-  if (roleError || role?.role !== "dev" || role.is_active !== true) {
+  const account = await resolveSignedInAccount(
+    requestAccessToken(request) ?? "",
+    request.cookies.get(REFRESH_COOKIE)?.value
+  );
+  if (!account) return { response: NextResponse.json({ error: "session_invalide" }, { status: 401 }) };
+  if (account.role !== "dev") {
     return { response: NextResponse.json({ error: "role_dev_requis" }, { status: 403 }) };
   }
-  return { user: auth.user };
+  return { account };
 }
 
 export async function GET(request: NextRequest) {
   const guard = await requireDeveloper(request);
   if ("response" in guard) return guard.response;
-  const supabase = createServerSupabase(requestAccessToken(request));
+  const token = guard.account.session?.access_token ?? requestAccessToken(request);
+  const supabase = createServerSupabase(token ?? "");
   const { data: schools, error } = await supabase.from("schools")
     .select("id,name,slug,status,is_demo,created_at")
     .order("created_at", { ascending: false });
   if (error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
-  return NextResponse.json({ schools: schools ?? [] });
+
+  const response = NextResponse.json({ schools: schools ?? [] });
+  if (guard.account.session) setSessionCookies(response, guard.account.session);
+  return response;
 }
 
 export async function POST(request: NextRequest) {
@@ -72,7 +75,7 @@ export async function POST(request: NextRequest) {
 
     await admin.from("audit_logs").insert({
       school_id: id,
-      actor_id: guard.user.id,
+      actor_id: guard.account.user.id,
       actor_role: "dev",
       action: "SCHOOL_CREATE",
       entity_table: "schools",
@@ -80,7 +83,9 @@ export async function POST(request: NextRequest) {
       new_data: { name, slug, is_demo: false },
     });
 
-    return NextResponse.json({ school }, { status: 201 });
+    const response = NextResponse.json({ school }, { status: 201 });
+    if (guard.account.session) setSessionCookies(response, guard.account.session);
+    return response;
   } catch {
     return NextResponse.json({ error: "configuration_admin_indisponible" }, { status: 503 });
   }
