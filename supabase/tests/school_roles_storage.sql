@@ -5,6 +5,7 @@ do $$
 declare
   is_public boolean;
   required_policy text;
+  schedule_trigger text;
 begin
   if not exists (
     select 1 from information_schema.columns
@@ -89,6 +90,11 @@ begin
       and position('classe_id' in coalesce(with_check, '')) > 0
   ) then
     raise exception 'teacher_activity_insert_policy_must_enforce_assigned_class';
+  end if;
+  select pg_get_functiondef('private.prevent_course_schedule_conflicts()'::regprocedure)
+    into schedule_trigger;
+  if position('c.school_id = new.school_id' in schedule_trigger) = 0 then
+    raise exception 'course_schedule_conflicts_must_be_scoped_to_school';
   end if;
 end;
 $$;
