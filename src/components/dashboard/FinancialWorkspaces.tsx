@@ -130,7 +130,6 @@ export function ScolariteWorkspace({
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadPaymentHistory(studentId); }, 0);
     return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studentId]);
 
   async function createFee(event: FormEvent<HTMLFormElement>) {
