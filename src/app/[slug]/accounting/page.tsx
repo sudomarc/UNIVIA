@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
+import { sumPagedAmounts } from "@/lib/paged-financial-totals";
 import AccountingWorkspace from "@/components/schools/AccountingWorkspace";
 import SchoolShell from "@/components/schools/SchoolShell";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
@@ -39,26 +40,34 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
   const { access } = result;
   if (!roleCanAccess(access.role, "finance_read")) redirect(`/${slug}/dashboard`);
 
-  const [paymentsResult, expensesResult, feesResult] = await Promise.all([
+  const [paymentsResult, expensesResult] = await Promise.all([
     access.supabase.from("payments").select("id,montant_gnf,recu_le")
       .eq("school_id", access.school.id).order("recu_le", { ascending: false }).limit(100),
     access.supabase.from("expenses").select("id,libelle,categorie,montant_gnf,date_depense")
       .eq("school_id", access.school.id).order("date_depense", { ascending: false }).limit(100),
-    access.supabase.from("fees").select("id,montant_gnf,libelle,annee_scolaire")
-      .eq("school_id", access.school.id),
   ]);
-  if (paymentsResult.error || expensesResult.error || feesResult.error) {
+  if (paymentsResult.error || expensesResult.error) {
     throw new Error("Impossible de charger les données comptables.");
   }
 
   const payments = (paymentsResult.data ?? []) as PaymentRow[];
   const expenses = (expensesResult.data ?? []) as ExpenseRow[];
-  const fees = feesResult.data ?? [];
+  const scheduledFees = await sumPagedAmounts(async (afterId, pageSize) => {
+    let query = access.supabase.from("fees")
+      .select("id,montant_gnf")
+      .eq("school_id", access.school.id)
+      .order("id", { ascending: true })
+      .limit(pageSize);
+    if (afterId) query = query.gt("id", afterId);
+    return query;
+  }).catch(() => {
+    throw new Error("Impossible de charger les frais programmés de cet établissement.");
+  });
   const sum = (rows: { montant_gnf: number | string | null }[]) =>
     rows.reduce((total, row) => total + Number(row.montant_gnf ?? 0), 0);
   const collected = sum(payments);
   const spent = sum(expenses);
-  const scheduled = sum(fees);
+  const scheduled = scheduledFees.amount;
   const metric = (label: string, value: number, hint: string) => (
     <article className={styles.metric} key={label}>
       <div className={styles.metricLabel}>{label}</div>

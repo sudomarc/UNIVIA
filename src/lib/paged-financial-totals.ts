@@ -44,7 +44,7 @@ export async function sumPagedAmounts(
     const rows = data ?? [];
     if (rows.length === 0) return { amount, count };
 
-    let previousId = cursor;
+    let previousId: string | null = cursor;
     for (const row of rows) {
       if (
         typeof row.id !== "string" ||
