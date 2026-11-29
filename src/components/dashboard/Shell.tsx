@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useRouter } from "next/navigation";
 import { useState, useCallback, useEffect, useRef } from "react";
 import styles from "./Shell.module.css";
@@ -300,10 +302,10 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
           {role === "dev" ? (
             <section className={styles.navSection} aria-label="Plateforme">
               <div className={styles.navHeading}>Plateforme</div>
-              <a className={styles.navItem} href="/platform/schools">
+              <Link className={styles.navItem} href="/platform/schools">
                 <span className={styles.icon} aria-hidden="true">▦</span>
                 <span>Établissements</span>
-              </a>
+              </Link>
             </section>
           ) : null}
         </div>
