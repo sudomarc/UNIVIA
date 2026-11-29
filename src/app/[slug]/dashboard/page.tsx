@@ -176,7 +176,6 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
                 <div><h2 className={styles.panelTitle}>Mon emploi du temps</h2><p className={styles.panelHint}>Cours qui vous sont personnellement affectés.</p></div>
-                <Link className={styles.inlineLink} href={`/${slug}/school-life`}>Ouvrir mon espace pédagogique</Link>
               </div>
               {!teacherId ? (
                 <div className={styles.empty}>Votre compte n’est pas encore associé à une fiche enseignant. La direction doit effectuer cette association.</div>
@@ -210,7 +209,6 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
                 <div><h2 className={styles.panelTitle}>Périmètre comptable</h2><p className={styles.panelHint}>Les données affichées sont limitées à {school.name}.</p></div>
-                <Link className={styles.inlineLink} href={`/${slug}/accounting`}>Ouvrir la comptabilité</Link>
               </div>
               <div className={styles.panelBody}>
                 <p className={styles.lead}>Les encaissements, les dépenses, les règlements et les frais sont consultables dans l’espace Comptabilité. Aucun indicateur scolaire individuel n’est exposé dans votre espace.</p>
@@ -271,7 +269,6 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
                 <div className={styles.panelBody}>
                   <div className={styles.listMain}><span className={styles.listMeta}>Solde net calculé</span><strong className={styles.metricValue}>{money(collected - expensesTotal)}</strong></div>
                   <p className={styles.panelHint}>Les frais programmés ne sont pas assimilés à des créances impayées.</p>
-                  <Link className={styles.inlineLink} href={`/${slug}/accounting`}>Consulter la comptabilité</Link>
                 </div>
               </article>
             </section>
@@ -299,11 +296,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
                 <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>Contrôle opérationnel</h2><p className={styles.panelHint}>Ressources à suivre au quotidien.</p></div></div>
                 <div className={styles.panelBody}>
                   <p className={styles.lead}>Suivez l’organisation pédagogique, la disponibilité des comptes et les opérations financières autorisées à votre rôle.</p>
-                  <div className={styles.sectionStack}>
-                    <Link className={styles.inlineLink} href={`/${slug}/school-life`}>Consulter la vie scolaire</Link>
-                    <Link className={styles.inlineLink} href={`/${slug}/team`}>Gérer l’équipe et les accès</Link>
-                    <Link className={styles.inlineLink} href={`/${slug}/accounting`}>Consulter la comptabilité</Link>
-                  </div>
+                  <p className={styles.panelHint}>Les vues de vie scolaire, d’équipe et de comptabilité sont disponibles dans la navigation. Chaque rubrique conserve ses propres contrôles et autorisations.</p>
                 </div>
               </article>
             </section>
