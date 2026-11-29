@@ -1,5 +1,5 @@
 /**
- * Configuration de l'app mobile VerifyCheck.
+ * Configuration de l'app mobile UNIVIA.
  * Toute configuration vient de l'environnement (variables `EXPO_PUBLIC_*`) :
  * aucun identifiant codé en dur. Les variables `EXPO_PUBLIC_*` sont publiques
  * par nature (incluses dans le bundle client) — ne jamais y mettre un secret.
