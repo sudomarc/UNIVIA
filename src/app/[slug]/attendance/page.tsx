@@ -61,7 +61,7 @@ export default async function SchoolAttendancePage({ params }: { params: Promise
           <div className={styles.pageIntro}>
             <p className={styles.eyebrow}>SUIVI QUOTIDIEN</p>
             <h1 className={styles.title}>Présences</h1>
-            <p className={styles.lead}>Consultez l'historique et saisissez les présences dans le périmètre autorisé de {access.school.name}.</p>
+            <p className={styles.lead}>Consultez l&apos;historique et saisissez les présences dans le périmètre autorisé de {access.school.name}.</p>
           </div>
           <span className={styles.context}>{access.school.name}</span>
         </header>
