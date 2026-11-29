@@ -51,7 +51,7 @@ export default async function PlatformSchoolsPage() {
         <div style={{ padding: "16px 20px", borderBottom: "1px solid #e5ebf1", fontWeight: 700 }}>Tous les établissements</div>
         {schools?.map((school) => <article key={school.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, padding: "18px 20px", borderBottom: "1px solid #edf1f5", flexWrap: "wrap" }}>
           <div><strong>{school.name}</strong><p style={{ margin: "5px 0 0", color: "#718197", fontSize: 13 }}>/{school.slug} · {school.is_demo ? "Démonstration" : "Client"}</p></div>
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}><span style={{ fontSize: 12, color: school.status === "active" ? "#24634b" : "#8a4d35" }}>{school.status === "active" ? "Actif" : "Suspendu"}</span><a href={\`/\${school.slug}\`} style={{ padding: "9px 13px", borderRadius: 8, background: "#173f70", color: "white", textDecoration: "none", fontSize: 13, fontWeight: 650 }}>Ouvrir l’école</a></div>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}><span style={{ fontSize: 12, color: school.status === "active" ? "#24634b" : "#8a4d35" }}>{school.status === "active" ? "Actif" : "Suspendu"}</span><a href={"/" + school.slug} style={{ padding: "9px 13px", borderRadius: 8, background: "#173f70", color: "white", textDecoration: "none", fontSize: 13, fontWeight: 650 }}>Ouvrir l’école</a></div>
         </article>)}
       </section>
     </main>
