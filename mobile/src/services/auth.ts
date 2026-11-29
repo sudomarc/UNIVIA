@@ -40,6 +40,29 @@ export async function login(email: string, password: string): Promise<LoginResul
       password,
     });
     if (error || !data.session) return { ok: false, error: "identifiants" };
+
+    const config = getConfig();
+    let accountResponse: Response;
+    try {
+      accountResponse = await fetch(
+        config.apiBaseUrl.replace(/\/+$/, "") + "/api/auth/context",
+        { headers: { Authorization: `Bearer ${data.session.access_token}` } }
+      );
+    } catch {
+      await supabase().auth.signOut().catch(() => {});
+      return { ok: false, error: "reseau" };
+    }
+
+    if (!accountResponse.ok) {
+      await supabase().auth.signOut().catch(() => {});
+      return { ok: false, error: "role" };
+    }
+    const account = await accountResponse.json() as { role?: unknown };
+    const allowedRoles = new Set(["dev", "admin", "director", "registrar", "teacher"]);
+    if (typeof account.role !== "string" || !allowedRoles.has(account.role)) {
+      await supabase().auth.signOut().catch(() => {});
+      return { ok: false, error: "role" };
+    }
     return { ok: true, email: data.user.email ?? email.trim() };
   } catch {
     return { ok: false, error: "reseau" };
