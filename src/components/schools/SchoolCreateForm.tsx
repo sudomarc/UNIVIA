@@ -57,22 +57,22 @@ export default function SchoolCreateForm() {
   return (
     <section style={{ padding: 20, margin: "28px 0", border: "1px solid #dce4ed", borderRadius: 14, background: "#fff" }}>
       <h2 style={{ margin: "0 0 6px", fontSize: 18 }}>Ajouter un établissement</h2>
-      <p style={{ margin: "0 0 16px", color: "#687b90", fontSize: 13 }}>Crée un espace client vide. L'équipe et les données scolaires seront ajoutées ensuite.</p>
+      <p style={{ margin: "0 0 16px", color: "#687b90", fontSize: 13 }}>Crée un espace client vide. L&apos;équipe et les données scolaires seront ajoutées ensuite.</p>
       <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12, alignItems: "end" }}>
-        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>Nom de l'établissement
+        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>Nom de l&apos;établissement
           <input required minLength={2} maxLength={160} value={name} onChange={(event) => {
             const next = event.target.value;
             setName(next);
             if (!slugEdited) setSlug(makeSlug(next));
           }} style={{ minHeight: 42, padding: "9px 11px", border: "1px solid #d5dee8", borderRadius: 8, color: "#172b45", font: "inherit" }} placeholder="École Les Palmiers" />
         </label>
-        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>Slug de l'établissement
+        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>Slug de l&apos;établissement
           <input required minLength={2} maxLength={63} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(event) => {
             setSlugEdited(true);
             setSlug(event.target.value.toLowerCase());
           }} style={{ minHeight: 42, padding: "9px 11px", border: "1px solid #d5dee8", borderRadius: 8, color: "#172b45", font: "inherit" }} placeholder="ecole-les-palmiers" />
         </label>
-        <button type="submit" disabled={busy || !name.trim() || !slug} style={{ minHeight: 42, padding: "0 15px", border: 0, borderRadius: 8, background: "#173f70", color: "#fff", fontWeight: 650, cursor: "pointer" }}>{busy ? "Création…" : "Créer l'établissement"}</button>
+        <button type="submit" disabled={busy || !name.trim() || !slug} style={{ minHeight: 42, padding: "0 15px", border: 0, borderRadius: 8, background: "#173f70", color: "#fff", fontWeight: 650, cursor: "pointer" }}>{busy ? "Création…" : "Créer l&apos;établissement"}</button>
       </form>
       {error ? <p role="alert" style={{ margin: "12px 0 0", color: "#9c3f32", fontSize: 13 }}>{error}</p> : null}
       {notice ? <p role="status" style={{ margin: "12px 0 0", color: "#24634b", fontSize: 13 }}>{notice}</p> : null}
