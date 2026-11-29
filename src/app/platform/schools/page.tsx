@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import styles from "@/components/platform/PlatformConsole.module.css";
@@ -133,10 +132,6 @@ export default async function PlatformSchoolsPage() {
           <h1 className={styles.title}>Vue d’ensemble</h1>
           <p className={styles.lead}>État des établissements, des accès et des dernières opérations administratives.</p>
         </div>
-        <div className={styles.actions}>
-          <Link className={styles.buttonSecondary} href="/platform/accounts">Gérer les comptes</Link>
-          <Link className={styles.button} href="/platform/establishments">Gérer les établissements</Link>
-        </div>
       </header>
 
       {dataError ? (
@@ -159,15 +154,13 @@ export default async function PlatformSchoolsPage() {
             <h2 className={styles.panelTitle} id="schools-title">Établissements enregistrés</h2>
             <p className={styles.panelHint}>Vue rapide des établissements récemment ajoutés et de leur directeur.</p>
           </div>
-          <Link className={styles.inlineLink} href="/platform/establishments">Voir tous les établissements</Link>
         </div>
         {dataError ? (
           <p className={styles.empty}>La liste des établissements est temporairement indisponible.</p>
         ) : latestSchools.length === 0 ? (
           <div className={styles.emptyState}>
             <h3 className={styles.emptyTitle}>Aucun établissement enregistré</h3>
-            <p className={styles.emptyText}>Créez le premier établissement pour commencer à organiser les accès de la plateforme.</p>
-            <Link className={styles.button} href="/platform/establishments">Créer un établissement</Link>
+            <p className={styles.emptyText}>Les établissements créés apparaîtront ici avec leur directeur et leur état d’activation.</p>
           </div>
         ) : (
           <div className={styles.schoolList}>
@@ -198,7 +191,6 @@ export default async function PlatformSchoolsPage() {
       <section className={styles.panel} aria-labelledby="activity-title">
         <div className={styles.panelHeader}>
           <div><h2 className={styles.panelTitle} id="activity-title">Activité administrative récente</h2><p className={styles.panelHint}>Dernières opérations présentes dans le journal d’audit.</p></div>
-          <Link className={styles.inlineLink} href="/platform/activity">Consulter le journal</Link>
         </div>
         {dataError ? <p className={styles.empty}>Le journal d’activité est temporairement indisponible.</p>
           : events.length === 0 ? <p className={styles.empty}>Aucune activité administrative enregistrée.</p>
