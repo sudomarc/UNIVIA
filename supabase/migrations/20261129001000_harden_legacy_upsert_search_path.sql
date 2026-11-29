@@ -23,13 +23,13 @@ begin
   where nom = p_nom;
 
   if v_id is null then
-    insert into public.classes (nom, niveau, option, departement)
+    insert into public.classes (nom, niveau, "option", departement)
     values (p_nom, p_niveau, p_option, p_departement)
     returning id into v_id;
   else
     update public.classes
     set niveau = p_niveau,
-        option = p_option,
+        "option" = p_option,
         departement = p_departement
     where id = v_id;
   end if;
