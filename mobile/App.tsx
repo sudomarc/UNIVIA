@@ -1,5 +1,5 @@
 /**
- * VerifyCheck — navigation mobile dédiée aux opérations de pointage.
+ * UNIVIA — navigation mobile dédiée aux opérations de pointage.
  * Le cours est déterminé automatiquement par le backend au moment du scan.
  */
 
@@ -128,9 +128,9 @@ export default function App() {
   const ouvrirMenuCompte = useCallback(() => {
     Alert.alert("Compte agent", email ?? "", [
       {
-        text: "À propos de VerifyCheck",
+        text: "À propos de UNIVIA",
         onPress: () => Alert.alert(
-          "VerifyCheck Mobile",
+          "UNIVIA Mobile",
           "Application de pointage QR. Le cours est déterminé automatiquement par le serveur. Les droits du compte sont contrôlés par le backend."
         ),
       },
@@ -167,10 +167,10 @@ export default function App() {
       <View style={s.header}>
         <View style={s.brand}>
           <View style={s.logoMark}>
-            <Text style={s.logoText}>VC</Text>
+            <Text style={s.logoText}>UV</Text>
           </View>
           <View style={s.brandCopy}>
-            <Text style={s.brandName}>VerifyCheck</Text>
+            <Text style={s.brandName}>UNIVIA</Text>
             <Text style={s.brandSubtitle}>SUIVI DES PRÉSENCES</Text>
           </View>
         </View>
