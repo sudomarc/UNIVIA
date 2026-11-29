@@ -91,7 +91,7 @@ function AccountCard({ account, onUpdated }: {
 
     try {
       const result = await readJson<{ password_updated: boolean; audit_warning: boolean }>(
-        await fetch(\`/api/platform/accounts/\${encodeURIComponent(account.user_id)}\`, {
+        await fetch("/api/platform/accounts/" + encodeURIComponent(account.user_id), {
           method: "PATCH",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
