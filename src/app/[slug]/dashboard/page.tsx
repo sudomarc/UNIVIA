@@ -59,7 +59,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   const { school, role, supabase, teacherId } = access;
   const canFinance = roleCanAccess(role, "finance_read");
   const canAcademic = roleCanAccess(role, "academic_write");
-  const canManageTeam = role === "dev" || role === "director" || role === "admin";
+  const canManageTeam = role === "director" || role === "admin";
 
   let studentsCount = 0;
   let classesCount = 0;
@@ -333,7 +333,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
               <Metric label="Élèves" value={studentsCount} hint="Contexte scolaire consulté" />
               <Metric label="Classes" value={classesCount} hint="Classes non archivées" />
               <Metric label="Enseignants" value={teachersCount} hint="Fiches actives" />
-              <Metric label="Membres actifs" value={activeMembers} hint="Comptes rattachés" />
+              <Metric label="Contexte" value="Plateforme" hint="Consultation de l’établissement" />
             </section>
             <section className={styles.panel}>
               <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>Contexte d’assistance</h2><p className={styles.panelHint}>Vous consultez un établissement depuis le rôle de plateforme DEV.</p></div></div>
