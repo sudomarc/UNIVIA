@@ -4,13 +4,32 @@ import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import AccountingWorkspace from "@/components/schools/AccountingWorkspace";
+import SchoolShell from "@/components/schools/SchoolShell";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 export const metadata = { title: "Comptabilité — UNIVIA" };
+
+type PaymentRow = { id: string; montant_gnf: number | string | null; recu_le: string };
+type ExpenseRow = {
+  id: string;
+  libelle: string;
+  categorie: string | null;
+  montant_gnf: number | string | null;
+  date_depense: string;
+};
+
+function money(value: number): string {
+  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value) + " GNF";
+}
 
 export default async function SchoolAccountingPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const jar = await cookies();
-  const result = await resolveSchoolAccess(jar.get(SESSION_COOKIE)?.value, slug, jar.get(REFRESH_COOKIE)?.value);
+  const result = await resolveSchoolAccess(
+    jar.get(SESSION_COOKIE)?.value,
+    slug,
+    jar.get(REFRESH_COOKIE)?.value
+  );
   if (!result.ok) {
     if (result.status === 401) redirect("/login");
     if (result.status === 404) notFound();
@@ -20,46 +39,119 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
   const { access } = result;
   if (!roleCanAccess(access.role, "finance_read")) redirect(`/${slug}/dashboard`);
 
-  const [payments, expenses, fees] = await Promise.all([
-    access.supabase.from("payments").select("id,montant_gnf,recu_le").eq("school_id", access.school.id).order("recu_le", { ascending: false }).limit(100),
-    access.supabase.from("expenses").select("id,libelle,categorie,montant_gnf,date_depense").eq("school_id", access.school.id).order("date_depense", { ascending: false }).limit(100),
-    access.supabase.from("fees").select("id,montant_gnf,libelle,annee_scolaire").eq("school_id", access.school.id),
+  const [paymentsResult, expensesResult, feesResult] = await Promise.all([
+    access.supabase.from("payments").select("id,montant_gnf,recu_le")
+      .eq("school_id", access.school.id).order("recu_le", { ascending: false }).limit(100),
+    access.supabase.from("expenses").select("id,libelle,categorie,montant_gnf,date_depense")
+      .eq("school_id", access.school.id).order("date_depense", { ascending: false }).limit(100),
+    access.supabase.from("fees").select("id,montant_gnf,libelle,annee_scolaire")
+      .eq("school_id", access.school.id),
   ]);
-  if (payments.error || expenses.error || fees.error) throw new Error("Impossible de charger les données comptables.");
+  if (paymentsResult.error || expensesResult.error || feesResult.error) {
+    throw new Error("Impossible de charger les données comptables.");
+  }
 
-  const sum = (rows: { montant_gnf: number | string | null }[] | null) => (rows ?? []).reduce((total, row) => total + Number(row.montant_gnf ?? 0), 0);
-  const collected = sum(payments.data);
-  const spent = sum(expenses.data);
-  const scheduled = sum(fees.data);
-  const money = (value: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value) + " GNF";
-  const metric = (label: string, value: number) => <article key={label} style={{ padding: 20, border: "1px solid #dce4ed", background: "#fff", borderRadius: 14 }}><p style={{ margin: 0, color: "#687b90", fontSize: 13 }}>{label}</p><strong style={{ display: "block", marginTop: 8, fontSize: 26 }}>{money(value)}</strong></article>;
+  const payments = (paymentsResult.data ?? []) as PaymentRow[];
+  const expenses = (expensesResult.data ?? []) as ExpenseRow[];
+  const fees = feesResult.data ?? [];
+  const sum = (rows: { montant_gnf: number | string | null }[]) =>
+    rows.reduce((total, row) => total + Number(row.montant_gnf ?? 0), 0);
+  const collected = sum(payments);
+  const spent = sum(expenses);
+  const scheduled = sum(fees);
+  const metric = (label: string, value: number, hint: string) => (
+    <article className={styles.metric} key={label}>
+      <div className={styles.metricLabel}>{label}</div>
+      <div className={styles.metricValue}>{money(value)}</div>
+      <div className={styles.metricHint}>{hint}</div>
+    </article>
+  );
 
   return (
-    <main style={{ maxWidth: 1180, margin: "0 auto", padding: "36px 24px", color: "#172b45" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 20, flexWrap: "wrap" }}>
-        <div><p style={{ color: "#526780", fontSize: 12, fontWeight: 700, letterSpacing: ".12em" }}>UNIVIA · FINANCES</p><h1 style={{ fontSize: 32, margin: "8px 0" }}>Comptabilité</h1><p style={{ color: "#66788d" }}>{access.school.name}</p></div>
-        <a href={`/${slug}/dashboard`} style={{ padding: "10px 14px", border: "1px solid #dce4ed", borderRadius: 8, textDecoration: "none", color: "#173f70" }}>Retour au dashboard</a>
-      </header>
-      <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 14, marginTop: 28 }}>
-        {metric("Encaissements cumulés", collected)}
-        {metric("Dépenses cumulées", spent)}
-        {metric("Solde de trésorerie", collected - spent)}
-        {metric("Montant des frais programmés", scheduled)}
-      </section>
-      <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(320px,1fr))", gap: 18, marginTop: 28 }}>
-        <article style={{ padding: 22, border: "1px solid #dce4ed", background: "#fff", borderRadius: 14 }}>
-          <h2 style={{ marginTop: 0, fontSize: 19 }}>Derniers encaissements</h2>
-          {payments.data?.slice(0, 10).map((payment) => <div key={payment.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 0", borderBottom: "1px solid #edf1f5" }}><span style={{ color: "#687b90", fontSize: 13 }}>{payment.recu_le}</span><strong>{money(Number(payment.montant_gnf ?? 0))}</strong></div>)}
-          {!payments.data?.length ? <p style={{ color: "#718197" }}>Aucun encaissement enregistré.</p> : null}
-        </article>
-        <article style={{ padding: 22, border: "1px solid #dce4ed", background: "#fff", borderRadius: 14 }}>
-          <h2 style={{ marginTop: 0, fontSize: 19 }}>Dernières dépenses</h2>
-          {expenses.data?.slice(0, 10).map((expense) => <div key={expense.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 0", borderBottom: "1px solid #edf1f5" }}><span><strong style={{ display: "block", fontSize: 13 }}>{expense.libelle}</strong><small style={{ color: "#718197" }}>{expense.date_depense} · {expense.categorie ?? "Autre"}</small></span><strong>{money(Number(expense.montant_gnf ?? 0))}</strong></div>)}
-          {!expenses.data?.length ? <p style={{ color: "#718197" }}>Aucune dépense enregistrée.</p> : null}
-        </article>
-      </section>
-      <AccountingWorkspace slug={slug} />
-      <p style={{ marginTop: 18, color: "#77869a", fontSize: 12 }}>Les frais programmés représentent le montant des grilles de frais, pas un solde impayé. Les soldes individuels doivent être calculés par échéance et par élève.</p>
-    </main>
+    <SchoolShell
+      schoolName={access.school.name}
+      slug={slug}
+      role={access.role}
+      email={access.email}
+    >
+      <div className={styles.page}>
+        <header className={styles.pageHeader}>
+          <div className={styles.pageIntro}>
+            <p className={styles.eyebrow}>UNIVIA · FINANCES</p>
+            <h1 className={styles.title}>Comptabilité</h1>
+            <p className={styles.lead}>Suivi des règlements, des dépenses et des frais programmés de {access.school.name}.</p>
+          </div>
+          <span className={styles.pill}>Périmètre établissement</span>
+        </header>
+
+        {access.school.is_demo ? (
+          <div className={styles.demoNotice}>Données de démonstration : les opérations affichées appartiennent à l’environnement de test de cet établissement.</div>
+        ) : null}
+
+        <section className={styles.metrics} aria-label="Synthèse financière">
+          {metric("Encaissements cumulés", collected, "Règlements enregistrés")}
+          {metric("Dépenses cumulées", spent, "Dépenses enregistrées")}
+          {metric("Solde net", collected - spent, "Encaissements moins dépenses")}
+          {metric("Frais programmés", scheduled, "Grilles de frais, pas un montant impayé")}
+        </section>
+
+        <section className={styles.twoColumns}>
+          <article className={styles.panel}>
+            <div className={styles.panelHeader}>
+              <div><h2 className={styles.panelTitle}>Derniers encaissements</h2><p className={styles.panelHint}>Jusqu’aux 100 règlements les plus récents.</p></div>
+            </div>
+            {payments.length === 0 ? (
+              <div className={styles.empty}>Aucun encaissement enregistré.</div>
+            ) : (
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead><tr><th>Date du règlement</th><th>Montant</th></tr></thead>
+                  <tbody>
+                    {payments.slice(0, 8).map((payment) => (
+                      <tr key={payment.id}><td>{payment.recu_le}</td><td className={styles.money}>{money(Number(payment.montant_gnf ?? 0))}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </article>
+
+          <article className={styles.panel}>
+            <div className={styles.panelHeader}>
+              <div><h2 className={styles.panelTitle}>Dernières dépenses</h2><p className={styles.panelHint}>Jusqu’aux 100 dépenses les plus récentes.</p></div>
+            </div>
+            {expenses.length === 0 ? (
+              <div className={styles.empty}>Aucune dépense enregistrée.</div>
+            ) : (
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead><tr><th>Dépense</th><th>Date</th><th>Montant</th></tr></thead>
+                  <tbody>
+                    {expenses.slice(0, 8).map((expense) => (
+                      <tr key={expense.id}>
+                        <td>{expense.libelle}<div className={styles.listMeta}>{expense.categorie ?? "Autre"}</div></td>
+                        <td>{expense.date_depense}</td>
+                        <td className={styles.money}>{money(Number(expense.montant_gnf ?? 0))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </article>
+        </section>
+
+        <section className={styles.sectionStack} aria-label="Opérations comptables">
+          <div>
+            <p className={styles.eyebrow}>SAISIE ET SUIVI</p>
+            <h2 className={styles.panelTitle}>Opérations comptables</h2>
+            <p className={styles.lead}>Les formulaires ci-dessous conservent les contrôles et la validation du backend existant.</p>
+          </div>
+          <AccountingWorkspace slug={slug} />
+        </section>
+
+        <p className={styles.panelHint}>Le solde net est calculé à partir des règlements et dépenses enregistrés. Les frais programmés ne représentent pas les impayés individuels ; ceux-ci nécessitent un calcul par élève et par échéance.</p>
+      </div>
+    </SchoolShell>
   );
 }
