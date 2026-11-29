@@ -14,7 +14,7 @@ test("the sitemap contains only the public UNIVIA homepage", () => {
 test("robots.txt references the current production domain and excludes API crawling", () => {
   const robots = read("src/app/robots.ts");
   assert.match(robots, /univiaschool\.vercel\.app/);
-  assert.match(robots, /sitemap: siteUrl \\+ "\/sitemap\\.xml"/);
+  assert.ok(robots.includes('sitemap: siteUrl + "/sitemap.xml"'));
   assert.match(robots, /disallow:\s*\["\/api\/"\]/);
 });
 
