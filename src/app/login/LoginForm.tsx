@@ -196,7 +196,7 @@ export default function LoginForm() {
           </p>
         </form>
 
-        <footer className={styles.footer}>
+        <footer className={styles.loginFooter}>
           <span>© 2026 UNIVIA</span>
           <span>Accès réservé au personnel autorisé</span>
         </footer>
