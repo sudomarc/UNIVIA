@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, type FormEvent } from "react";
@@ -8,7 +9,7 @@ function makeSlug(value: string): string {
     .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-export default function SchoolCreateForm() {
+export default function SchoolCreateForm({ onCreated }: { onCreated?: () => void | Promise<void> } = {}) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -32,6 +33,7 @@ export default function SchoolCreateForm() {
       const result = await response.json().catch(() => ({})) as {
         error?: string;
         school?: { name: string; slug: string };
+        audit_warning?: boolean;
       };
       if (!response.ok || !result.school) {
         const messages: Record<string, string> = {
@@ -42,10 +44,13 @@ export default function SchoolCreateForm() {
         };
         throw new Error(messages[result.error ?? ""] ?? "Création impossible.");
       }
-      setNotice(`Établissement « ${result.school.name} » créé. Tu peux maintenant ouvrir son espace et inviter son directeur.`);
+      setNotice(result.audit_warning
+        ? "Établissement « " + result.school.name + " » créé, mais son événement n’a pas pu être ajouté au journal d’audit."
+        : "Établissement « " + result.school.name + " » créé. Les comptes de son équipe peuvent maintenant être rattachés.");
       setName("");
       setSlug("");
       setSlugEdited(false);
+      await onCreated?.();
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Création impossible.");
@@ -55,27 +60,29 @@ export default function SchoolCreateForm() {
   }
 
   return (
-    <section style={{ padding: 20, margin: "28px 0", border: "1px solid #dce4ed", borderRadius: 14, background: "#fff" }}>
-      <h2 style={{ margin: "0 0 6px", fontSize: 18 }}>Ajouter un établissement</h2>
-      <p style={{ margin: "0 0 16px", color: "#687b90", fontSize: 13 }}>Crée un espace client vide. L&apos;équipe et les données scolaires seront ajoutées ensuite.</p>
-      <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12, alignItems: "end" }}>
-        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>Nom de l&apos;établissement
+    <section style={{ display: "grid", gap: 14 }}>
+      <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 12, alignItems: "end" }}>
+        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 12, fontWeight: 650 }}>
+          Nom de l’établissement
           <input required minLength={2} maxLength={160} value={name} onChange={(event) => {
             const next = event.target.value;
             setName(next);
             if (!slugEdited) setSlug(makeSlug(next));
-          }} style={{ minHeight: 42, padding: "9px 11px", border: "1px solid #d5dee8", borderRadius: 8, color: "#172b45", font: "inherit" }} placeholder="École Les Palmiers" />
+          }} style={{ minHeight: 40, padding: "8px 10px", border: "1px solid #d5dee8", borderRadius: 7, color: "#172b45", font: "inherit" }} placeholder="École Les Palmiers" />
         </label>
-        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>Slug de l&apos;établissement
+        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 12, fontWeight: 650 }}>
+          Identifiant URL (slug)
           <input required minLength={2} maxLength={63} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(event) => {
             setSlugEdited(true);
             setSlug(event.target.value.toLowerCase());
-          }} style={{ minHeight: 42, padding: "9px 11px", border: "1px solid #d5dee8", borderRadius: 8, color: "#172b45", font: "inherit" }} placeholder="ecole-les-palmiers" />
+          }} style={{ minHeight: 40, padding: "8px 10px", border: "1px solid #d5dee8", borderRadius: 7, color: "#172b45", font: "inherit" }} placeholder="ecole-les-palmiers" />
         </label>
-        <button type="submit" disabled={busy || !name.trim() || !slug} style={{ minHeight: 42, padding: "0 15px", border: 0, borderRadius: 8, background: "#173f70", color: "#fff", fontWeight: 650, cursor: "pointer" }}>{busy ? "Création…" : "Créer l&apos;établissement"}</button>
+        <button type="submit" disabled={busy || !name.trim() || !slug} style={{ minHeight: 40, padding: "0 14px", border: 0, borderRadius: 7, background: "#173f70", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
+          {busy ? "Création…" : "Créer l’établissement"}
+        </button>
       </form>
-      {error ? <p role="alert" style={{ margin: "12px 0 0", color: "#9c3f32", fontSize: 13 }}>{error}</p> : null}
-      {notice ? <p role="status" style={{ margin: "12px 0 0", color: "#24634b", fontSize: 13 }}>{notice}</p> : null}
+      {error ? <p role="alert" style={{ margin: 0, color: "#9c3f32", fontSize: 12 }}>{error}</p> : null}
+      {notice ? <p role="status" style={{ margin: 0, color: "#24634b", fontSize: 12 }}>{notice}</p> : null}
     </section>
   );
 }

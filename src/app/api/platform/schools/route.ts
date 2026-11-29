@@ -1,6 +1,7 @@
+
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies, createServerSupabase } from "@/lib/auth";
+import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSignedInAccount } from "@/lib/account-access";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { applyRateLimit } from "@/lib/rate-limit";
@@ -22,16 +23,37 @@ async function requireDeveloper(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const guard = await requireDeveloper(request);
   if ("response" in guard) return guard.response;
-  const token = guard.account.session?.access_token ?? requestAccessToken(request);
-  const supabase = createServerSupabase(token ?? "");
-  const { data: schools, error } = await supabase.from("schools")
-    .select("id,name,slug,status,is_demo,created_at")
-    .order("created_at", { ascending: false });
-  if (error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
 
-  const response = NextResponse.json({ schools: schools ?? [] });
-  if (guard.account.session) setSessionCookies(response, guard.account.session);
-  return response;
+  try {
+    const admin = createSupabaseAdmin();
+    const schools: Array<{
+      id: string;
+      name: string;
+      slug: string;
+      status: string;
+      is_demo: boolean;
+      created_at: string;
+    }> = [];
+
+    for (let page = 0; page < 20; page += 1) {
+      const { data, error } = await admin.from("schools")
+        .select("id,name,slug,status,is_demo,created_at")
+        .order("id", { ascending: true })
+        .range(page * 1000, page * 1000 + 999);
+      if (error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+      const batch = data ?? [];
+      schools.push(...batch);
+      if (batch.length < 1000) break;
+    }
+
+    const response = NextResponse.json({ schools }, {
+      headers: { "Cache-Control": "private, no-store, max-age=0" },
+    });
+    if (guard.account.session) setSessionCookies(response, guard.account.session);
+    return response;
+  } catch {
+    return NextResponse.json({ error: "configuration_admin_indisponible" }, { status: 503 });
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -77,7 +99,7 @@ export async function POST(request: NextRequest) {
       }, { status: error.code === "23505" ? 409 : 500 });
     }
 
-    await admin.from("audit_logs").insert({
+    const { error: auditError } = await admin.from("audit_logs").insert({
       school_id: id,
       actor_id: guard.account.user.id,
       actor_role: "dev",
@@ -87,7 +109,7 @@ export async function POST(request: NextRequest) {
       new_data: { name, slug, is_demo: false },
     });
 
-    const response = NextResponse.json({ school }, { status: 201 });
+    const response = NextResponse.json({ school, audit_warning: Boolean(auditError) }, { status: 201 });
     if (guard.account.session) setSessionCookies(response, guard.account.session);
     return response;
   } catch {

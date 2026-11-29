@@ -1,3 +1,4 @@
+
 import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSignedInAccount } from "@/lib/account-access";
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
     for (let page = 0; page < 20; page += 1) {
       const { data, error } = await admin.from("school_memberships")
         .select("id,user_id,school_id,role,status,created_at")
-        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
         .range(page * 1000, page * 1000 + 999);
       if (error) return NextResponse.json({ error: "comptes_indisponibles" }, { status: 500 });
       const batch = data ?? [];
@@ -58,13 +59,26 @@ export async function GET(request: NextRequest) {
       if (batch.length < 1000) break;
     }
 
-    const { data: schools, error: schoolsError } = await admin.from("schools")
-      .select("id,name,slug,status")
-      .order("name");
-    if (schoolsError) return NextResponse.json({ error: "comptes_indisponibles" }, { status: 500 });
+    const schools: Array<{
+      id: string;
+      name: string;
+      slug: string;
+      status: string;
+    }> = [];
+
+    for (let page = 0; page < 20; page += 1) {
+      const { data, error } = await admin.from("schools")
+        .select("id,name,slug,status")
+        .order("id", { ascending: true })
+        .range(page * 1000, page * 1000 + 999);
+      if (error) return NextResponse.json({ error: "comptes_indisponibles" }, { status: 500 });
+      const batch = data ?? [];
+      schools.push(...batch);
+      if (batch.length < 1000) break;
+    }
 
     const usersById = new Map(users.map((user) => [user.id, user]));
-    const schoolsById = new Map((schools ?? []).map((school) => [school.id, school]));
+    const schoolsById = new Map(schools.map((school) => [school.id, school]));
     const accounts = memberships.flatMap((membership) => {
       const user = usersById.get(membership.user_id);
       const school = schoolsById.get(membership.school_id);
