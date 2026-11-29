@@ -31,6 +31,7 @@
 .inlineLink { color: var(--vc-primary); font-size: 11px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .inlineLink:hover { text-decoration: underline; }
 .sectionStack { display: grid; gap: 16px; }
+.anchorSection { scroll-margin-top: 86px; }
 .twoColumns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .notice { padding: 11px 13px; border: 1px solid var(--vc-line); border-radius: 8px; background: #fff; color: var(--vc-ink-soft); font-size: 12px; line-height: 1.6; }
 .error { padding: 11px 13px; border: 1px solid #efcccc; border-radius: 8px; background: var(--vc-danger-bg); color: var(--vc-danger-ink); font-size: 12px; line-height: 1.6; }
