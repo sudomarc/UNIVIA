@@ -101,6 +101,8 @@ Le déploiement Production Vercel actuellement observé pointe encore vers le co
 
 ## Vérifications de sécurité complémentaires
 
-Le conseiller Supabase a aussi signalé un `search_path` mutable sur les fonctions historiques `public.upsert_etudiant`, `public.upsert_cours` et `public.upsert_classe`. Elles sont à corriger via une migration incrémentale après création du fichier avec le CLI Supabase et revue humaine. La protection des mots de passe compromis dans Supabase Auth est désactivée dans la configuration observée et doit être activée depuis les paramètres Auth du projet.
+Le conseiller Supabase a signalé un `search_path` mutable sur les fonctions historiques `public.upsert_etudiant`, `public.upsert_cours` et `public.upsert_classe`. La migration incrémentale `20261129001000_harden_legacy_upsert_search_path.sql` a été ajoutée dans cette branche : elle conserve `SECURITY INVOKER`, fixe `search_path = ''` et qualifie explicitement les tables. Elle n'a pas été appliquée à la base connectée ; elle doit être revue puis testée en staging avant Production.
+
+La protection des mots de passe compromis dans Supabase Auth est désactivée dans la configuration observée. Aucun paramètre Auth n'a été modifié. Cette protection doit être activée dans le Dashboard Supabase (Authentication → Settings → Password security) après validation de l'impact sur les parcours de connexion et de réinitialisation.
 
 Les clients scanner PWA et mobile restent à migrer vers le contexte de tenant. Les anciennes routes `/api/students`, `/api/courses` et `/api/attendance` ne doivent pas être exposées aux nouveaux rôles scolaires comme s'il s'agissait d'API multi-écoles.
