@@ -239,7 +239,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
                 <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>Travail de scolarité</h2><p className={styles.panelHint}>Accès aux opérations autorisées.</p></div></div>
                 <div className={styles.panelBody}>
                   <p className={styles.lead}>Gérez les dossiers élèves, la structure académique, les cours, les présences et les grilles de frais.</p>
-                  <Link className={styles.inlineLink} href={`/${slug}/school-life`}>Accéder à la vie scolaire</Link>
+                  <p className={styles.panelHint}>Les opérations de scolarité sont accessibles dans la rubrique Vie scolaire de la navigation.</p>
                 </div>
               </article>
             </section>
