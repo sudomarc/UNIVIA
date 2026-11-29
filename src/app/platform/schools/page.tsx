@@ -53,9 +53,9 @@ function dateLabel(value: string): string {
 }
 
 export default async function PlatformSchoolsPage() {
-  let schools: SchoolRow[] = [];
-  let memberships: MembershipRow[] = [];
-  let users: UserRow[] = [];
+  const schools: SchoolRow[] = [];
+  const memberships: MembershipRow[] = [];
+  const users: UserRow[] = [];
   let events: ActivityRow[] = [];
   let dataError = false;
 

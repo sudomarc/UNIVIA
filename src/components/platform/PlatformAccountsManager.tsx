@@ -102,8 +102,11 @@ export default function PlatformAccountsManager() {
   }, []);
 
   useEffect(() => {
-    void load();
-    return () => { requestVersion.current += 1; };
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      requestVersion.current += 1;
+    };
   }, [load]);
 
   const filtered = useMemo(() => {
