@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import DashboardClient from "@/components/dashboard/DashboardClient";
 
 export const metadata: Metadata = {
-  title: "Tableau de bord — VerifyCheck",
-  description: "Suivi de présence scolaire réel par classe, cours et élève.",
+  title: "Tableau de bord",
+  robots: { index: false, follow: false },
 };
 
 export default function DashboardPage() {

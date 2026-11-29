@@ -2,10 +2,37 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import pageStyles from "./page.module.css";
 
+const siteUrl = "https://univiaschool.vercel.app";
+const pageDescription =
+  "UNIVIA aide les établissements à organiser la vie scolaire, suivre les présences et gérer les opérations scolaires et financières.";
+
 export const metadata: Metadata = {
-  title: "VerifyCheck — Présence scolaire par QR code",
-  description:
-    "Suivi de présence scolaire par QR code : scan en salle et tableau de bord direction.",
+  title: "Gestion scolaire et suivi des présences",
+  description: pageDescription,
+  alternates: { canonical: "/" },
+  robots: { index: true, follow: true },
+  openGraph: {
+    type: "website",
+    locale: "fr_GN",
+    siteName: "UNIVIA",
+    title: "UNIVIA — Gestion scolaire",
+    description: pageDescription,
+    url: "/",
+  },
+  twitter: {
+    card: "summary",
+    title: "UNIVIA — Gestion scolaire",
+    description: pageDescription,
+  },
+};
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "UNIVIA",
+  url: siteUrl,
+  description: pageDescription,
+  inLanguage: "fr-GN",
 };
 
 const styles: Record<string, React.CSSProperties> = {
@@ -77,20 +104,28 @@ const styles: Record<string, React.CSSProperties> = {
 
 export default function Home() {
   return (
-    <main style={styles.main}>
-      <div style={styles.card}>
-        <p style={styles.eyebrow}>VerifyCheck · Présence scolaire</p>
-        <h1 style={styles.title}>Présence scolaire par QR code</h1>
-        <p style={styles.lead}>
-          Les élèves pointent leur carte à l’entrée du cours ; la direction
-          consulte la présence réelle par classe, cours et élève.
-        </p>
-        <div style={styles.actions}>
-          <Link href="/login" className={pageStyles.primaryLink} style={styles.primary}>
-            Espace direction
-          </Link>
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+        }}
+      />
+      <main style={styles.main}>
+        <div style={styles.card}>
+          <p style={styles.eyebrow}>UNIVIA · Gestion scolaire</p>
+          <h1 style={styles.title}>Le suivi scolaire, au même endroit</h1>
+          <p style={styles.lead}>
+            UNIVIA aide les établissements à suivre les présences, organiser les
+            classes et cours et gérer leurs opérations quotidiennes.
+          </p>
+          <div style={styles.actions}>
+            <Link href="/login" className={pageStyles.primaryLink} style={styles.primary}>
+              Espace direction
+            </Link>
+          </div>
         </div>
-      </div>
-    </main>
+      </main>
+    </>
   );
 }

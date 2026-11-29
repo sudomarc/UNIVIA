@@ -35,6 +35,11 @@ export async function GET(request: NextRequest) {
   const statut = STATUTS.includes(statutParam as StatutFrais)
     ? (statutParam as StatutFrais)
     : undefined;
+  const anneeParam = params.get("annee_scolaire");
+  const anneeScolaire = anneeParam && /^\d{4}-\d{4}$/.test(anneeParam) ? anneeParam : undefined;
+  if (anneeParam && !anneeScolaire) {
+    return NextResponse.json({ error: "annee_scolaire_invalide" }, { status: 400 });
+  }
 
   const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
   const [classesRes, elevesWithPhotoRes, fraisRes, reglementsRes] = await Promise.all([
@@ -61,7 +66,7 @@ export async function GET(request: NextRequest) {
       frais: (fraisRes.data ?? []) as never,
       reglements: (reglementsRes.data ?? []) as never,
     },
-    { classe, statut }
+    { classe, statut, annee_scolaire: anneeScolaire }
   );
 
   const response = NextResponse.json(result);
