@@ -1055,6 +1055,7 @@ export default function DashboardClient() {
           {vue === "scolarite" && (
             <>
               <ScolariteWorkspace
+                key={classe}
                 classes={data.classes}
                 students={data.eleves.map((student) => ({ id: student.id, nom: student.nom, classe_id: student.classe_id }))}
                 selectedClassId={classe}
