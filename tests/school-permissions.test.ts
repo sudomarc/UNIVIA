@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { roleCanAccess } from "../src/lib/school-permissions";
+import { roleCanAccess } from "../src/lib/school-permissions.ts";
 
 test("Super Admin has platform and tenant capabilities", () => {
   assert.equal(roleCanAccess("dev", "platform"), true);
