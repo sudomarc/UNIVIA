@@ -75,6 +75,9 @@ export function ScolariteWorkspace({
   const availablePaymentFees = fees.filter(
     (fee) => fee.classe_id === selectedStudent?.classe_id && fee.annee_scolaire === schoolYear
   );
+  const effectiveFeeId = availablePaymentFees.some((fee) => fee.id === feeId)
+    ? feeId
+    : availablePaymentFees[0]?.id ?? "";
   async function loadFees() {
     setLoading(true);
     try {
@@ -119,26 +122,15 @@ export function ScolariteWorkspace({
   }
 
   useEffect(() => {
-    setFeeClassId(selectedClassId);
-    setStudentId("");
-    setFeeId("");
-  }, [selectedClassId]);
-
-  useEffect(() => {
-    void loadFees();
-    // The selected class is the only fetch filter; fees from other classes are not needed.
+    const timer = window.setTimeout(() => { void loadFees(); }, 0);
+    return () => window.clearTimeout(timer);
+    // selectedClassId is the only fetch filter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedClassId]);
 
   useEffect(() => {
-    if (selectedStudent && !availablePaymentFees.some((fee) => fee.id === feeId)) {
-      setFeeId(availablePaymentFees[0]?.id ?? "");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [studentId, fees]);
-
-  useEffect(() => {
-    void loadPaymentHistory(studentId);
+    const timer = window.setTimeout(() => { void loadPaymentHistory(studentId); }, 0);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studentId]);
 
@@ -177,7 +169,7 @@ export function ScolariteWorkspace({
 
   async function createPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedStudent || !feeId) {
+    if (!selectedStudent || !effectiveFeeId) {
       setPaymentMessage("Sélectionne un élève et un frais de sa classe.");
       return;
     }
@@ -190,7 +182,7 @@ export function ScolariteWorkspace({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           student_id: studentId,
-          fee_id: feeId,
+          fee_id: effectiveFeeId,
           montant_gnf: Number(paymentAmount),
           recu_le: paymentDate,
           note: paymentNote.trim() || null,
@@ -259,7 +251,7 @@ export function ScolariteWorkspace({
         </label>
         <label>
           <span>Frais</span>
-          <select required value={feeId} onChange={(event) => setFeeId(event.target.value)} disabled={!selectedStudent}>
+          <select required value={effectiveFeeId} onChange={(event) => setFeeId(event.target.value)} disabled={!selectedStudent}>
             <option value="">Sélectionner</option>
             {availablePaymentFees.map((fee) => <option key={fee.id} value={fee.id}>{fee.libelle} — {fee.annee_scolaire} ({formatGnf(fee.montant_gnf)})</option>)}
           </select>
@@ -267,10 +259,10 @@ export function ScolariteWorkspace({
         <label><span>Montant reçu (GNF)</span><input required type="number" min="1" max="2147483647" step="1" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} /></label>
         <label><span>Date du règlement</span><input required type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></label>
         <label><span>Note (facultative)</span><input maxLength={500} value={paymentNote} onChange={(event) => setPaymentNote(event.target.value)} /></label>
-        <div><button className={styles.button} type="submit" disabled={submittingPayment || !studentId || !feeId}>{submittingPayment ? "Enregistrement…" : "Enregistrer le règlement"}</button></div>
+        <div><button className={styles.button} type="submit" disabled={submittingPayment || !studentId || !effectiveFeeId}>{submittingPayment ? "Enregistrement…" : "Enregistrer le règlement"}</button></div>
       </form>
       {paymentMessage && <p className={styles.summaryLine} role="status">{paymentMessage}</p>}
-      {!availablePaymentFees.length && studentId && <p className={styles.error}>Aucun frais n'est configuré pour la classe de cet élève.</p>}
+      {!availablePaymentFees.length && studentId && <p className={styles.error}>Aucun frais n&apos;est configuré pour la classe de cet élève.</p>}
 
       <h2 className={styles.printTitle}>Historique des règlements</h2>
       {historyError && <p className={styles.error} role="alert">{historyError}</p>}
