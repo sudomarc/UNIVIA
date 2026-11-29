@@ -201,10 +201,10 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
         {role === "accountant" ? (
           <>
             <section className={styles.metrics} aria-label="Indicateurs financiers">
-              <Metric label="Encaissements cumulés" value={money(collected)} hint="Règlements enregistrés" />
-              <Metric label="Dépenses cumulées" value={money(expensesTotal)} hint="Dépenses enregistrées" />
-              <Metric label="Solde net" value={money(collected - expensesTotal)} hint="Encaissements moins dépenses" />
-              <Metric label="Frais programmés" value={money(scheduledFees)} hint="Somme des grilles de frais, pas un impayé" />
+              <Metric label="Encaissements chargés" value={money(collected)} hint="Somme des lignes renvoyées par la base" />
+              <Metric label="Dépenses chargées" value={money(expensesTotal)} hint="Somme des lignes renvoyées par la base" />
+              <Metric label="Solde des opérations chargées" value={money(collected - expensesTotal)} hint="Encaissements chargés moins dépenses chargées" />
+              <Metric label="Frais programmés chargés" value={money(scheduledFees)} hint="Somme des grilles renvoyées, pas un impayé" />
             </section>
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
@@ -252,8 +252,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
               <Metric label="Élèves" value={studentsCount} hint="Effectif actif" />
               <Metric label="Classes" value={classesCount} hint="Classes non archivées" />
               <Metric label="Enseignants" value={teachersCount} hint="Fiches actives" />
-              <Metric label="Encaissements" value={money(collected)} hint="Règlements enregistrés" />
-              <Metric label="Dépenses" value={money(expensesTotal)} hint="Dépenses enregistrées" />
+              <Metric label="Encaissements chargés" value={money(collected)} hint="Somme des lignes renvoyées par la base" />
+              <Metric label="Dépenses chargées" value={money(expensesTotal)} hint="Somme des lignes renvoyées par la base" />
             </section>
             <section className={styles.layoutTwo}>
               <article className={styles.panel}>
