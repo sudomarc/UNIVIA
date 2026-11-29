@@ -48,7 +48,10 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
     }
   }, [slug]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
   async function createFee(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
