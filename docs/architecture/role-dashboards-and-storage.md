@@ -85,3 +85,16 @@ Le bucket historique `students` reste public pour compatibilité des URLs de pho
 7. Migrer les endpoints historiques non couverts (modification/suppression élèves, classes, cours, enseignants), le scanner et le client mobile vers le contexte tenant.
 8. Migrer les anciennes photos publiques si la confidentialité est requise.
 9. Appliquer les migrations en production seulement après approbation explicite.
+
+## Scanner PWA et client mobile multi-écoles
+
+Le scanner PWA et le client Expo possèdent désormais un chemin tenant séparé :
+
+- `GET /api/schools/<slug>/scan/context` : classes/cours du jour, limités à l'établissement et, pour un enseignant, à ses cours attribués.
+- `POST /api/schools/<slug>/scan` : prévisualisation QR et écriture d'une présence avec `school_id`, `updated_by` et `source='scan'`. La sélection de cours refuse les choix ambigus ; l'index unique reste l'autorité anti-doublon.
+- `GET /api/schools/<slug>/scan/dashboard` : agrégat du tableau de présence avec filtres RLS et `school_id`.
+- Les clients obtiennent l'appartenance via `/api/auth/context` et choisissent le préfixe tenant. Un compte legacy sans école continue d'utiliser les routes historiques.
+- Les clients échouent en mode fermé si le contexte d'établissement n'est pas disponible ; aucune bascule automatique vers une API non scopée n'est effectuée.
+- Le client mobile autorise les rôles DEV, ADMIN, direction, scolarité et enseignant. Le rôle comptable n'est pas un rôle de pointage.
+
+Cette adaptation est seulement dans la branche de travail, non déployée. Elle dépend des migrations #123–#125 : le projet Supabase connecté observé le 28 novembre 2026 ne contient pas encore `schools`, `school_memberships` ou les colonnes `school_id`. Il faut appliquer et vérifier les migrations sur une base de staging avant d'activer les nouveaux comptes. Les routes legacy restent en place pour la compatibilité, mais ne doivent pas être utilisées pour de nouveaux comptes tenant.
