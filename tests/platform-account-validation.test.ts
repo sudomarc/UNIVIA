@@ -11,9 +11,10 @@ test("platform account name is bounded", () => {
   assert.ok(!isValidPlatformAccountName("A".repeat(101)));
 });
 
-test("password reset requires at least 12 characters and is bounded", () => {
+test("password reset requires 12 characters and at most 72 UTF-8 bytes", () => {
   assert.ok(isValidPlatformAccountPassword("LongSecurePass!26"));
   assert.ok(!isValidPlatformAccountPassword("short"));
   assert.ok(!isValidPlatformAccountPassword(" ".repeat(12)));
   assert.ok(!isValidPlatformAccountPassword("A".repeat(73)));
+  assert.ok(!isValidPlatformAccountPassword("é".repeat(37)));
 });
