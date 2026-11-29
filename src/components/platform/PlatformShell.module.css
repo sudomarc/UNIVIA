@@ -1,4 +1,3 @@
-
 .shell { min-height: 100vh; display: grid; grid-template-columns: 252px minmax(0, 1fr); background: #f4f6f9; color: #18283a; }
 .sidebar { position: sticky; top: 0; display: flex; flex-direction: column; height: 100vh; min-height: 560px; padding: 24px 16px 18px; background: #fff; border-right: 1px solid #e2e8f0; }
 .brand { display: flex; align-items: center; gap: 11px; padding: 0 9px 26px; border-bottom: 1px solid #edf1f5; }
@@ -25,8 +24,10 @@
 .profileIdentity { display: grid; gap: 2px; min-width: 0; }
 .profileIdentity strong { color: #2e4258; font-size: 11px; font-weight: 750; }
 .profileIdentity small { max-width: 190px; overflow: hidden; color: #8290a0; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.topMeta { display: flex; align-items: center; gap: 10px; color: #6f7d8e; font-size: 12px; white-space: nowrap; }
-.statusDot { width: 7px; height: 7px; border-radius: 50%; background: #27815f; }
+.logoutButton { min-height: 36px; padding: 0 12px; border: 1px solid #d9e1ea; border-radius: 7px; background: #fff; color: #34465a; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+.logoutButton:hover:not(:disabled) { background: #f5f7fa; border-color: #c5d0dc; }
+.logoutButton:disabled { opacity: .6; cursor: wait; }
+.logoutError { margin: 12px 34px 0; padding: 10px 12px; border: 1px solid #f0c9c9; border-radius: 7px; background: #fff5f5; color: #9b2c2c; font-size: 13px; }
 .content { min-width: 0; }
 @media (max-width: 900px) {
   .shell { display: block; }
@@ -39,5 +40,13 @@
   .navItem { flex: 0 0 auto; min-height: 37px; padding: 0 10px; font-size: 12px; }
   .sidebarFooter { display: none; }
   .topbar { position: static; min-height: 52px; padding: 0 18px; }
+  .logoutError { margin: 10px 18px 0; }
 }
-@media (max-width: 520px) { .topbar { padding: 0 14px; } .breadcrumb { font-size: 11px; } .topMeta { font-size: 11px; } }
+@media (max-width: 520px) {
+  .topbar { padding: 8px 14px; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .breadcrumb { font-size: 11px; }
+  .topActions { width: 100%; justify-content: space-between; gap: 10px; }
+  .logoutButton { flex: 0 0 auto; }
+  .profileIdentity small { max-width: 160px; }
+  .logoutError { margin: 10px 14px 0; }
+}
