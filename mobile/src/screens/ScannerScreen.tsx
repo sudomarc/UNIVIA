@@ -1,5 +1,5 @@
 /**
- * Scanner VerifyCheck.
+ * Scanner UNIVIA.
  * Le backend identifie la carte et détermine le cours ; l'agent confirme
  * chaque pointage. Le mode continu ne saute jamais cette confirmation.
  */
@@ -246,7 +246,7 @@ export function ScannerScreen({ onSessionExpiree }: { onSessionExpiree: () => vo
         <View style={s.permissionCard}>
           <Text style={s.resultTitle}>Accès à la caméra requis</Text>
           <Text style={s.body}>
-            VerifyCheck a besoin de la caméra pour lire les cartes QR. Autorise l'accès dans les réglages du téléphone.
+            UNIVIA a besoin de la caméra pour lire les cartes QR. Autorise l'accès dans les réglages du téléphone.
           </Text>
           <TouchableOpacity
             style={s.primary}
