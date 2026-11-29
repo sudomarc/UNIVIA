@@ -6,7 +6,7 @@ import TeamManager from "@/components/schools/TeamManager";
 import SchoolShell from "@/components/schools/SchoolShell";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
-export const metadata = { title: "Équipe et accès — UNIVIA" };
+export const metadata = { title: "Personnel — UNIVIA" };
 
 export default async function SchoolTeamPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -38,7 +38,7 @@ export default async function SchoolTeamPage({ params }: { params: Promise<{ slu
         <header className={styles.pageHeader}>
           <div className={styles.pageIntro}>
             <p className={styles.eyebrow}>ADMINISTRATION DES ACCÈS</p>
-            <h1 className={styles.title}>Équipe et accès</h1>
+            <h1 className={styles.title}>Personnel</h1>
             <p className={styles.lead}>Invitations, rôles, associations de fiches enseignant et statut des comptes de {access.school.name}.</p>
           </div>
           <span className={styles.pill}>Périmètre établissement</span>
