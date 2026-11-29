@@ -13,6 +13,6 @@ export function schoolScopedApiPath(path: string, slug: string | null): string {
   const route = SCHOOL_ROUTES[pathname];
 
   return route
-    ? \`/api/schools/\${encodeURIComponent(slug)}\${route}\${suffix}\`
+    ? "/api/schools/" + encodeURIComponent(slug) + route + suffix
     : path;
 }
