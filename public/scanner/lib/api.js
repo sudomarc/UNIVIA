@@ -1,4 +1,4 @@
-// VerifyCheck — couche de données du scanner (RÉELLE, Sprint 2+).
+// UNIVIA — couche de données du scanner (RÉELLE, Sprint 2+).
 //
 // Toutes les opérations passent par les endpoints same-origin (/api/**) avec la
 // session admin (cookies httpOnly). Aucune donnée simulée en production :
