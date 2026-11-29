@@ -214,10 +214,10 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
         {role === "accountant" ? (
           <>
             <section className={styles.metrics} aria-label="Indicateurs financiers">
-              <Metric label="Encaissements chargés" value={money(collected)} hint="Somme des lignes renvoyées par la base" />
-              <Metric label="Dépenses chargées" value={money(expensesTotal)} hint="Somme des lignes renvoyées par la base" />
-              <Metric label="Solde des opérations chargées" value={money(collected - expensesTotal)} hint="Encaissements chargés moins dépenses chargées" />
-              <Metric label="Frais programmés chargés" value={money(scheduledFees)} hint="Somme des grilles renvoyées, pas un impayé" />
+              <Metric label="Encaissements" value={money(collected)} hint="Total des encaissements de l’établissement" />
+              <Metric label="Dépenses" value={money(expensesTotal)} hint="Total des encaissements de l’établissement" />
+              <Metric label="Solde net" value={money(collected - expensesTotal)} hint="Encaissements moins dépenses de l’établissement" />
+              <Metric label="Frais programmés" value={money(scheduledFees)} hint="Total des grilles de frais, hors impayés" />
             </section>
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
@@ -265,8 +265,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
               <Metric label="Élèves" value={studentsCount} hint="Effectif actif" />
               <Metric label="Classes" value={classesCount} hint="Classes non archivées" />
               <Metric label="Enseignants" value={teachersCount} hint="Fiches actives" />
-              <Metric label="Encaissements chargés" value={money(collected)} hint="Somme des lignes renvoyées par la base" />
-              <Metric label="Dépenses chargées" value={money(expensesTotal)} hint="Somme des lignes renvoyées par la base" />
+              <Metric label="Encaissements" value={money(collected)} hint="Total des encaissements de l’établissement" />
+              <Metric label="Dépenses" value={money(expensesTotal)} hint="Total des encaissements de l’établissement" />
             </section>
             <section className={styles.layoutTwo}>
               <article className={styles.panel}>
