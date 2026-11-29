@@ -228,7 +228,7 @@ export default function PlatformAccountsManager() {
       <header className={styles.pageHeader}>
         <div>
           <p className={styles.eyebrow}>Administration des accès</p>
-          <h1 className={styles.title}>Comptes des établissements</h1>
+          <h1 className={styles.title}>Comptes utilisateurs</h1>
           <p className={styles.lead}>Consultez les comptes rattachés aux écoles, leur rôle et leur état. Les adresses e-mail sont en lecture seule.</p>
         </div>
         <button type="button" className={styles.buttonSecondary} onClick={() => void load()} disabled={loading}>
