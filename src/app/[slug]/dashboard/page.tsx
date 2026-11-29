@@ -5,6 +5,7 @@ import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import SchoolShell from "@/components/schools/SchoolShell";
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 export const metadata = { title: "Tableau de bord — UNIVIA" };
@@ -90,7 +91,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   }
 
   if (canManageTeam) {
-    const { data, error } = await supabase.from("school_memberships")
+    const admin = createSupabaseAdmin();
+    const { data, error } = await admin.from("school_memberships")
       .select("role,status")
       .eq("school_id", school.id);
     if (error) throw new Error("Impossible de charger la composition de l’équipe.");
