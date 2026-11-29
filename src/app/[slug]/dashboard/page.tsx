@@ -260,7 +260,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
                 <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>État de l’établissement</h2><p className={styles.panelHint}>Indicateurs consolidés du périmètre scolaire.</p></div></div>
                 <div className={styles.panelList}>
                   <div className={styles.listRow}><span className={styles.listTitle}>Cours organisés</span><span className={styles.pill}>{coursesCount}</span></div>
-                  <div className={styles.listRow}><span className={styles.listTitle}>Frais programmés</span><span className={styles.pill}>{money(scheduledFees)}</span></div>
+                  <div className={styles.listRow}><span className={styles.listTitle}>Frais programmés chargés</span><span className={styles.pill}>{money(scheduledFees)}</span></div>
                   <div className={styles.listRow}><span className={styles.listTitle}>Solde net</span><span className={styles.pill}>{money(collected - expensesTotal)}</span></div>
                 </div>
               </article>
