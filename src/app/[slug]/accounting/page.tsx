@@ -89,9 +89,9 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
         ) : null}
 
         <section className={styles.metrics} aria-label="Synthèse financière">
-          {metric("Encaissements cumulés", collected, "Règlements enregistrés")}
-          {metric("Dépenses cumulées", spent, "Dépenses enregistrées")}
-          {metric("Solde net", collected - spent, "Encaissements moins dépenses")}
+          {metric("100 derniers encaissements", collected, "Somme de la sélection récente")}
+          {metric("100 dernières dépenses", spent, "Somme de la sélection récente")}
+          {metric("Solde de la sélection", collected - spent, "Encaissements récents moins dépenses récentes")}
           {metric("Frais programmés", scheduled, "Grilles de frais, pas un montant impayé")}
         </section>
 
@@ -150,7 +150,7 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
           <AccountingWorkspace slug={slug} />
         </section>
 
-        <p className={styles.panelHint}>Le solde net est calculé à partir des règlements et dépenses enregistrés. Les frais programmés ne représentent pas les impayés individuels ; ceux-ci nécessitent un calcul par élève et par échéance.</p>
+        <p className={styles.panelHint}>Le solde affiché est calculé sur les 100 règlements et les 100 dépenses les plus récents chargés par cette page. Les frais programmés représentent la somme des grilles de frais, pas les impayés individuels.</p>
       </div>
     </SchoolShell>
   );
