@@ -31,7 +31,7 @@ test("tenant scanner context rejects roles outside academic operations", () => {
   const scan = read("src/app/api/schools/[slug]/scan/route.ts");
   assert.match(context, /dev.*director.*admin.*registrar.*teacher/);
   assert.match(scan, /ROLES\.has\(access\.role\)/);
-  assert.match(scan, /course\.teacher_id/);
+  assert.match(scan, /\.eq\("teacher_id", access\.teacherId!\)/);
 });
 
 test("PWA scanner resolves account context before tenant operations and fails closed", () => {
