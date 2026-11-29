@@ -22,7 +22,7 @@ type CourseRow = {
   id: string;
   nom: string;
   classe_id: string;
-  jour_semaine: string;
+  jour_semaine: string | number;
   heure_debut: string;
   heure_fin: string;
 };
@@ -262,8 +262,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
                 <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>État de l’établissement</h2><p className={styles.panelHint}>Indicateurs consolidés du périmètre scolaire.</p></div></div>
                 <div className={styles.panelList}>
                   <div className={styles.listRow}><span className={styles.listTitle}>Cours organisés</span><span className={styles.pill}>{coursesCount}</span></div>
-                  <div className={styles.listRow}><span className={styles.listTitle}>Membres actifs</span><span className={styles.pill pillSuccess}>{activeMembers}</span></div>
-                  <div className={styles.listRow}><span className={styles.listTitle}>Accès suspendus</span><span className={suspendedMembers ? styles.pill + " " + styles.pillWarning : styles.pill}>{suspendedMembers}</span></div>
+                  <div className={styles.listRow}><span className={styles.listTitle}>Frais programmés</span><span className={styles.pill}>{money(scheduledFees)}</span></div>
+                  <div className={styles.listRow}><span className={styles.listTitle}>Solde net</span><span className={styles.pill}>{money(collected - expensesTotal)}</span></div>
                 </div>
               </article>
               <article className={styles.panel}>
@@ -288,7 +288,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
             </section>
             <section className={styles.layoutTwo}>
               <article className={styles.panel}>
-                <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>Répartition de l’équipe</h2><p className={styles.panelHint}>Membres rattachés à cet établissement, par rôle.</p></div></div>
+                <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>Ressources opérationnelles</h2><p className={styles.panelHint}>Principaux volumes scolaires de cet établissement.</p></div></div>
                 <div className={styles.panelList}>
                   <div className={styles.listRow}><span className={styles.listTitle}>Dossiers élèves suivis</span><span className={styles.pill}>{studentsCount}</span></div>
                   <div className={styles.listRow}><span className={styles.listTitle}>Enseignants actifs</span><span className={styles.pill}>{teachersCount}</span></div>
