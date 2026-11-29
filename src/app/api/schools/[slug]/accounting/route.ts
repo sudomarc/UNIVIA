@@ -24,17 +24,21 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
       if (afterId) query = query.gt("id", afterId);
       return query;
     });
-  const [payments, expenses, collected, spent, feeSchedules] = await Promise.all([
+
+  const [payments, expenses] = await Promise.all([
     access.supabase.from("payments").select("id,montant_gnf,recu_le").eq("school_id", schoolId),
     access.supabase.from("expenses").select("id,montant_gnf,date_depense,categorie,libelle").eq("school_id", schoolId),
-    sumSchoolTable("payments"),
-    sumSchoolTable("expenses"),
-    sumSchoolTable("fees"),
   ]);
   if (payments.error || expenses.error) {
     return NextResponse.json({ error: "erreur_base" }, { status: 500 });
   }
+
   try {
+    const [collected, spent, feeSchedules] = await Promise.all([
+      sumSchoolTable("payments"),
+      sumSchoolTable("expenses"),
+      sumSchoolTable("fees"),
+    ]);
     return NextResponse.json({
       school: { id: schoolId, slug: access.school.slug, name: access.school.name },
       totals: {
