@@ -81,6 +81,9 @@ export default function AttendanceWorkspace({
     () => roster.filter((student) => selectedCourse && student.classe_id === selectedCourse.classe_id),
     [roster, selectedCourse]
   );
+  const effectiveStudentId = eligibleStudents.some((student) => student.id === studentId)
+    ? studentId
+    : "";
   const nameById = useMemo(
     () => new Map(roster.map((student) => [student.id, [student.prenom, student.nom].filter(Boolean).join(" ")])),
     [roster]
@@ -88,26 +91,30 @@ export default function AttendanceWorkspace({
 
   useEffect(() => {
     let cancelled = false;
-    setStudentId("");
-    if (!selectedCourse) {
-      setRoster([]);
-      return;
-    }
-    void (async () => {
-      try {
-        const query = new URLSearchParams({ classe: selectedCourse.classe_id, page: "1", perPage: "100" });
-        const result = await readJson<{ students: Student[] }>(
-          await fetch(`/api/schools/${encodeURIComponent(slug)}/students?${query.toString()}`, {
-            credentials: "same-origin",
-            cache: "no-store",
-          })
-        );
-        if (!cancelled) setRoster(result.students);
-      } catch {
-        if (!cancelled) setRoster([]);
+    const timer = window.setTimeout(() => {
+      if (!selectedCourse) {
+        setRoster([]);
+        return;
       }
-    })();
-    return () => { cancelled = true; };
+      void (async () => {
+        try {
+          const query = new URLSearchParams({ classe: selectedCourse.classe_id, page: "1", perPage: "100" });
+          const result = await readJson<{ students: Student[] }>(
+            await fetch(`/api/schools/${encodeURIComponent(slug)}/students?${query.toString()}`, {
+              credentials: "same-origin",
+              cache: "no-store",
+            })
+          );
+          if (!cancelled) setRoster(result.students);
+        } catch {
+          if (!cancelled) setRoster([]);
+        }
+      })();
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [selectedCourse, slug]);
 
   const load = useCallback(async () => {
@@ -126,10 +133,9 @@ export default function AttendanceWorkspace({
   }, [base, courseId, date]);
 
   useEffect(() => {
-    if (studentId && !eligibleStudents.some((student) => student.id === studentId)) setStudentId("");
-  }, [eligibleStudents, studentId]);
-
-  useEffect(() => { void load(); }, [load]);
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -142,7 +148,7 @@ export default function AttendanceWorkspace({
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          student_id: studentId,
+          student_id: effectiveStudentId,
           course_id: courseId,
           date,
           heure: time,
@@ -172,7 +178,7 @@ export default function AttendanceWorkspace({
           </select>
         </label>
         <label style={labelStyle}>Élève
-          <select required value={studentId} onChange={(event) => setStudentId(event.target.value)} style={controlStyle}>
+          <select required value={effectiveStudentId} onChange={(event) => setStudentId(event.target.value)} style={controlStyle}>
             <option value="">Choisir un élève</option>
             {eligibleStudents.map((student) => <option key={student.id} value={student.id}>{student.prenom ? `${student.prenom} ${student.nom}` : student.nom} · {student.code_qr}</option>)}
           </select>
