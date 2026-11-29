@@ -89,8 +89,50 @@ VC.api = (function () {
   const isOnline = () => navigator.onLine !== false;
 
   // ------------------------------------------------------------ HTTP base
+  // A school membership switches operational requests to school-scoped APIs.
+  // Legacy ADMIN/DEV accounts without a school membership keep the legacy path.
+  let tenantContextChecked = false;
+  let tenantSlug = null;
+
+  async function schoolScopedUrl(url) {
+    const queryAt = url.search(/[?#]/);
+    const pathname = queryAt < 0 ? url : url.slice(0, queryAt);
+    const suffix = queryAt < 0 ? "" : url.slice(queryAt);
+    const routes = {
+      "/api/scan/context": "/scan/context",
+      "/api/scan": "/scan",
+      "/api/dashboard": "/scan/dashboard",
+    };
+    const tenantRoute = routes[pathname];
+    if (!tenantRoute) return url;
+
+    if (!tenantContextChecked) {
+      try {
+        const response = await fetch("/api/auth/context", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        const body = response.ok ? await response.json() : null;
+        const slug = body && body.school && body.school.slug;
+        tenantSlug = typeof slug === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+          ? slug
+          : null;
+        tenantContextChecked = true;
+      } catch {
+        // A transient context failure keeps requests on the legacy route.
+        // Tenant RLS still fails closed if that route cannot serve this account.
+        return url;
+      }
+    }
+
+    return tenantSlug
+      ? "/api/schools/" + encodeURIComponent(tenantSlug) + tenantRoute + suffix
+      : url;
+  }
+
   async function apiFetch(url, options) {
-    const res = await fetch(url, Object.assign({ credentials: "same-origin", cache: "no-store" }, options));
+    const targetUrl = await schoolScopedUrl(url);
+    const res = await fetch(targetUrl, Object.assign({ credentials: "same-origin", cache: "no-store" }, options));
     let body = {};
     try { body = await res.json(); } catch { /* */ }
     return { status: res.status, body, headers: res.headers };
@@ -135,6 +177,8 @@ VC.api = (function () {
       await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
       this.context = null;
       this.selected = null;
+      tenantContextChecked = false;
+      tenantSlug = null;
       emit();
     },
 
