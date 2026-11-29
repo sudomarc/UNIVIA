@@ -1,8 +1,8 @@
 /**
- * Session d'authentification admin de l'app mobile.
- * Supabase Auth natif (email + mot de passe) — le rôle admin est vérifié côté
- * serveur (`app_metadata.role`), et chaque appel API porte le JWT en Bearer.
- * Les tokens sont persistés par supabase-js dans AsyncStorage (rn mode).
+ * Session d'authentification UNIVIA mobile.
+ * Supabase Auth natif (email + mot de passe) — le rôle et l'établissement sont
+ * vérifiés via /api/auth/context, puis chaque appel API porte le JWT en Bearer.
+ * Les tokens sont persistés par supabase-js dans AsyncStorage (React Native).
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
