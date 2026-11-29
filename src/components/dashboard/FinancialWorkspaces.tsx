@@ -125,7 +125,6 @@ export function ScolariteWorkspace({
     const timer = window.setTimeout(() => { void loadFees(); }, 0);
     return () => window.clearTimeout(timer);
     // selectedClassId is the only fetch filter.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedClassId]);
 
   useEffect(() => {
