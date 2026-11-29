@@ -29,6 +29,41 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
   const { access } = result;
   if (access.role === "accountant") redirect(`/${slug}/dashboard`);
 
+  // For school leadership and the registrar, Scolarité is its own screen:
+  // it manages fee schedules only. Students, classes and attendance live on
+  // their own routes instead of being stacked into one long page.
+  if (access.role !== "teacher") {
+    const classesResult = await access.supabase.from("classes")
+      .select("id,nom")
+      .eq("school_id", access.school.id)
+      .eq("is_demo", access.school.is_demo)
+      .is("archived_at", null)
+      .order("nom");
+    if (classesResult.error) throw new Error("Impossible de charger les classes de cet établissement.");
+
+    return (
+      <SchoolShell schoolName={access.school.name} slug={slug} role={access.role} email={access.email}>
+        <div className={workspace.page}>
+          <header className={workspace.pageHeader}>
+            <div className={workspace.pageIntro}>
+              <p className={workspace.eyebrow}>GESTION ADMINISTRATIVE</p>
+              <h1 className={workspace.title}>Scolarité</h1>
+              <p className={workspace.lead}>Grilles de frais scolaires de {access.school.name}.</p>
+            </div>
+            <span className={workspace.context}>{access.school.name}</span>
+          </header>
+          {access.school.is_demo ? (
+            <div className={workspace.demoNotice}>Environnement de démonstration : les frais affichés appartiennent à cet établissement de test.</div>
+          ) : null}
+          <FeeManager
+            slug={slug}
+            classes={(classesResult.data ?? []).map((item) => ({ id: item.id, nom: item.nom }))}
+          />
+        </div>
+      </SchoolShell>
+    );
+  }
+
   if (access.role === "teacher" && !access.teacherId) {
     return (
       <SchoolShell schoolName={access.school.name} slug={slug} role={access.role} email={access.email}>

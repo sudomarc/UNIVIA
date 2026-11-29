@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
-import { roleCanAccess } from "@/lib/school-permissions";
+import { useState, type ReactNode } from "react";
+import { getSchoolNavigation, isSchoolNavigationItemActive } from "@/lib/school-navigation";
 import type { SchoolRole } from "@/lib/school-permissions";
 import styles from "./SchoolShell.module.css";
 
@@ -29,54 +29,9 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
-  const [hash, setHash] = useState("");
 
-  useEffect(() => {
-    const syncHash = () => setHash(window.location.hash);
-    syncHash();
-    window.addEventListener("hashchange", syncHash);
-    return () => window.removeEventListener("hashchange", syncHash);
-  }, [pathname]);
-
-  const canManageAcademics = roleCanAccess(role, "academic_write");
-  const canManagePersonnel = role === "dev" || role === "director" || role === "admin";
-
-  const navigation = [
-    { href: `/${slug}/dashboard`, label: "Vue générale", visible: true },
-    { href: `/${slug}/school-life#students`, label: "Élèves", visible: canManageAcademics },
-    { href: `/${slug}/school-life#structure`, label: "Classes & cours", visible: canManageAcademics },
-    { href: `/${slug}/school-life#attendance`, label: "Présences", visible: canManageAcademics },
-    {
-      href: `/${slug}/school-life`,
-      label: role === "teacher" ? "Mon espace pédagogique" : "Scolarité",
-      visible: role === "teacher" || canManageAcademics,
-    },
-    {
-      href: `/${slug}/accounting`,
-      label: "Comptabilité",
-      visible: roleCanAccess(role, "finance_read"),
-    },
-    {
-      href: `/${slug}/team`,
-      label: "Personnel",
-      visible: canManagePersonnel,
-    },
-    {
-      href: `/${slug}/reports`,
-      label: "Rapports",
-      visible: role !== "teacher",
-    },
-    {
-      href: `/${slug}/settings`,
-      label: "Paramètres",
-      visible: canManagePersonnel,
-    },
-  ].filter((item) => item.visible);
-
-  const current = navigation.find((item) => {
-    const [path, anchor] = item.href.split("#");
-    return pathname === path && (anchor ? hash === `#${anchor}` : hash === "");
-  }) ?? navigation.find((item) => item.href === `/${slug}/dashboard`) ?? navigation[0];
+  const navigation = getSchoolNavigation(slug, role);
+  const current = navigation.find((item) => isSchoolNavigationItemActive(pathname, item.href)) ?? navigation[0];
 
   async function handleLogout() {
     if (loggingOut) return;

@@ -52,3 +52,11 @@
   .content { padding: 22px 16px 36px; }
   .logoutError { margin: 10px 16px 0; }
 }
+
+
+@media print {
+  .shell { display: block !important; min-height: 0; background: #fff; }
+  .sidebar, .topbar, .logoutError { display: none !important; }
+  .main { min-width: 0; }
+  .content { padding: 0 !important; }
+}
