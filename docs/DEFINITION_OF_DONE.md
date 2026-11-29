@@ -155,6 +155,7 @@ Un établissement ciblé pour la prospection ne doit pas être présenté comme 
 ### Porte E — Prêt à commercialiser
 
 - [ ] Les parcours de bout en bout nécessaires au périmètre vendu sont utilisables par les rôles concernés.
+- [ ] Les résultats des tests de bout en bout correspondant aux parcours du périmètre vendu sont effectivement exécutés, enregistrés et consultables (scénarios, résultat, date et preuve/lien) avant d'accorder le statut « Prêt à commercialiser ».
 - [ ] L'isolation entre établissements est démontrée par des preuves reproductibles ; leurs limites sont explicites.
 - [ ] Les plans, abonnements et modules sont appliqués côté serveur, sans confusion avec les rôles.
 - [ ] Les sauvegardes, possibilités de restauration, le monitoring, le support, l'onboarding et la documentation par rôle sont opérationnels.
