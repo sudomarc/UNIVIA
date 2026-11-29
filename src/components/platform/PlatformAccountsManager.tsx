@@ -154,7 +154,7 @@ function AccountCard({ account, onUpdated }: {
           <div className={styles.formGrid}>
             <label className={styles.field}>
               Nom affiché (facultatif pour une réinitialisation seule)
-              <input className={styles.input} value={fullName} onChange={(event) => setFullName(event.target.value)} required minLength={2} maxLength={100} />
+              <input className={styles.input} value={fullName} onChange={(event) => setFullName(event.target.value)} minLength={2} maxLength={100} />
             </label>
             <label className={styles.field}>
               Nouveau mot de passe
