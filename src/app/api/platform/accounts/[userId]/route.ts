@@ -97,7 +97,7 @@ export async function PATCH(request: NextRequest, context: Context) {
       return NextResponse.json({ error: "mise_a_jour_compte_impossible" }, { status: 500 });
     }
 
-    const auditRows = [];
+    const auditRows: Array<Record<string, unknown>> = [];
     if (nextName !== null) {
       auditRows.push({
         school_id: membership.school_id,
