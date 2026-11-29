@@ -112,16 +112,16 @@ VC.api = (function () {
           credentials: "same-origin",
           cache: "no-store",
         });
-        const body = response.ok ? await response.json() : null;
+        if (!response.ok) return null;
+        const body = await response.json();
         const slug = body && body.school && body.school.slug;
         tenantSlug = typeof slug === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
           ? slug
           : null;
         tenantContextChecked = true;
       } catch {
-        // A transient context failure keeps requests on the legacy route.
-        // Tenant RLS still fails closed if that route cannot serve this account.
-        return url;
+        // Do not fall back to an unscoped endpoint when school context is unknown.
+        return null;
       }
     }
 
@@ -132,6 +132,9 @@ VC.api = (function () {
 
   async function apiFetch(url, options) {
     const targetUrl = await schoolScopedUrl(url);
+    if (targetUrl === null) {
+      return { status: 503, body: { error: "tenant_context_unavailable" }, headers: new Headers() };
+    }
     const res = await fetch(targetUrl, Object.assign({ credentials: "same-origin", cache: "no-store" }, options));
     let body = {};
     try { body = await res.json(); } catch { /* */ }
