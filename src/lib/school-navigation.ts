@@ -1,4 +1,4 @@
-import { roleCanAccess, type SchoolRole } from "@/lib/school-permissions";
+import { roleCanAccess, type SchoolRole } from "./school-permissions.ts";
 
 export type SchoolNavigationItem = {
   href: string;
