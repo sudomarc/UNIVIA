@@ -85,7 +85,7 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
   return (
     <section style={{ marginTop: 28, padding: 22, border: "1px solid #dce4ed", background: "#fff", borderRadius: 14 }}>
       <h2 style={{ margin: "0 0 6px", fontSize: 19 }}>Frais de scolarité</h2>
-      <p style={{ margin: "0 0 18px", color: "#718197", fontSize: 13 }}>Définis les montants attendus par classe et année scolaire. Les règlements individuels sont enregistrés dans l'espace Comptabilité.</p>
+      <p style={{ margin: "0 0 18px", color: "#718197", fontSize: 13 }}>Définis les montants attendus par classe et année scolaire. Les règlements individuels sont enregistrés dans l&apos;espace Comptabilité.</p>
       <form onSubmit={createFee} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, alignItems: "end" }}>
         <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>Classe
           <select required value={classId} onChange={(event) => setClassId(event.target.value)} style={{ minHeight: 42, padding: "9px 11px", border: "1px solid #d5dee8", borderRadius: 8, background: "#fff", color: "#172b45", font: "inherit" }}>
