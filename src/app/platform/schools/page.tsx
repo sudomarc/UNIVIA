@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createServerSupabase, SESSION_COOKIE } from "@/lib/auth";
 import SchoolCreateForm from "@/components/schools/SchoolCreateForm";
@@ -21,7 +22,7 @@ export default async function PlatformSchoolsPage() {
     <main style={{ maxWidth: 1120, margin: "0 auto", padding: "48px 24px", color: "#172b45" }}>
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 24, flexWrap: "wrap" }}>
         <div><p style={{ color: "#526780", fontSize: 12, fontWeight: 700, letterSpacing: ".12em" }}>UNIVIA · PLATEFORME</p><h1 style={{ fontSize: 32, margin: "8px 0" }}>Établissements</h1><p style={{ color: "#66788d" }}>Administration globale du SaaS et accès aux espaces de chaque école.</p></div>
-        <a href="/dashboard" style={{ color: "#174778", fontWeight: 650 }}>Retour au dashboard DEV</a>
+        <Link href="/dashboard" style={{ color: "#174778", fontWeight: 650 }}>Retour au dashboard DEV</Link>
       </header>
       <SchoolCreateForm />
       <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 16, margin: "32px 0" }}>
