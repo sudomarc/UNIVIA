@@ -236,22 +236,22 @@ export default function PlatformAccountsManager() {
       <section className={styles.metrics} aria-label="Indicateurs des comptes">
         <article className={styles.metric}>
           <div className={styles.metricLabel}>Comptes d’établissement</div>
-          <div className={styles.metricValue}>{accounts.length}</div>
+          <div className={styles.metricValue}>{loading || error ? "—" : accounts.length}</div>
           <div className={styles.metricHint}>Comptes rattachés à une école</div>
         </article>
         <article className={styles.metric}>
           <div className={styles.metricLabel}>Accès actifs</div>
-          <div className={styles.metricValue}>{activeCount}</div>
+          <div className={styles.metricValue}>{loading || error ? "—" : activeCount}</div>
           <div className={styles.metricHint}>Adhésions au statut actif</div>
         </article>
         <article className={styles.metric}>
           <div className={styles.metricLabel}>Accès suspendus</div>
-          <div className={styles.metricValue}>{suspendedCount}</div>
+          <div className={styles.metricValue}>{loading || error ? "—" : suspendedCount}</div>
           <div className={styles.metricHint}>Adhésions au statut suspendu</div>
         </article>
         <article className={styles.metric}>
           <div className={styles.metricLabel}>Résultats filtrés</div>
-          <div className={styles.metricValue}>{filtered.length}</div>
+          <div className={styles.metricValue}>{loading || error ? "—" : filtered.length}</div>
           <div className={styles.metricHint}>Correspondances actuelles</div>
         </article>
       </section>

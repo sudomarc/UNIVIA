@@ -62,9 +62,18 @@ export default function PlatformShell({ children, fullName, email }: Props) {
             UNIVIA <span aria-hidden="true">/</span>
             <span className={styles.currentPage}>{current.label}</span>
           </div>
-          <div className={styles.topMeta}>
-            <span className={styles.statusDot} aria-hidden="true" />
-            Accès plateforme sécurisé
+          <div className={styles.topActions}>
+            <div className={styles.topProfile} aria-label="Compte connecté : Super Administrateur">
+              <span className={styles.profileAvatar} aria-hidden="true">SA</span>
+              <span className={styles.profileIdentity}>
+                <strong>Super Administrateur</strong>
+                <small>{email}</small>
+              </span>
+            </div>
+            <div className={styles.topMeta}>
+              <span className={styles.statusDot} aria-hidden="true" />
+              Plateforme sécurisée
+            </div>
           </div>
         </header>
         <main className={styles.content}>{children}</main>
