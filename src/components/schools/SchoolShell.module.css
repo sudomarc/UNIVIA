@@ -10,7 +10,7 @@
 .schoolEyebrow,.roleLabel { color: var(--vc-ink-faint); font-size: 9px; font-weight: 800; letter-spacing: .11em; }
 .schoolBlock strong { color: var(--vc-ink); font-size: 13px; line-height: 1.35; }
 .schoolBlock > span:last-child { color: var(--vc-ink-soft); font-size: 11px; }
-.navigation { display: grid; gap: 5px; padding-top: 18px; }
+.navigation { display: grid; flex: 1; min-height: 0; align-content: start; gap: 5px; padding-top: 18px; overflow-y: auto; }
 .navHeading { padding: 0 10px 7px; color: var(--vc-ink-faint); font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .navItem { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 11px; border: 1px solid transparent; border-radius: 7px; color: #536579; font-size: 13px; font-weight: 600; text-decoration: none; }
 .navItem:hover { background: #f5f7fa; color: var(--vc-primary); text-decoration: none; }
@@ -43,7 +43,7 @@
   .brandMark { width: 32px; height: 32px; font-size: 16px; }
   .brandCopy strong { font-size: 16px; }
   .schoolBlock,.sidebarFooter { display: none; }
-  .navigation { display: flex; gap: 4px; padding-top: 8px; overflow-x: auto; scrollbar-width: thin; }
+  .navigation { display: flex; flex: 0 0 auto; min-height: auto; gap: 4px; padding-top: 8px; overflow-x: auto; overflow-y: visible; scrollbar-width: thin; }
   .navHeading { display: none; }
   .navItem { min-height: 37px; flex: 0 0 auto; padding: 0 10px; font-size: 11px; }
   .navIndicator { display: none; }
