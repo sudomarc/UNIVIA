@@ -36,6 +36,7 @@ export default function LoginForm() {
       });
       const body = (await res.json().catch(() => ({ error: "erreur" }))) as {
         error?: string;
+        role?: string;
         redirectTo?: string;
       };
 
@@ -44,7 +45,12 @@ export default function LoginForm() {
         return;
       }
 
-      router.replace(next ?? body.redirectTo ?? "/dashboard");
+      // A DEV account always enters the platform console, never a remembered
+      // tenant deep-link supplied before authentication.
+      const destination = body.role === "dev"
+        ? body.redirectTo ?? "/platform/schools"
+        : next ?? body.redirectTo ?? "/dashboard";
+      router.replace(destination);
     } catch {
       setError("Connexion au serveur impossible. Vérifiez votre réseau puis réessayez.");
     } finally {
