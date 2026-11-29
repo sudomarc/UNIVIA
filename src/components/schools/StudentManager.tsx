@@ -70,7 +70,10 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
     }
   }, [slug]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
   async function createStudent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -153,7 +156,7 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
           </tbody>
         </table>
       </div>
-      <p style={{ color: "#77869a", fontSize: 12 }}>Affichage limité aux 100 premières fiches actives. La modification et l'archivage sont encore à migrer.</p>
+      <p style={{ color: "#77869a", fontSize: 12 }}>Affichage limité aux 100 premières fiches actives. La modification et l&apos;archivage sont encore à migrer.</p>
     </section>
   );
 }
