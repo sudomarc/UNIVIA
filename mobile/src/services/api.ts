@@ -13,9 +13,56 @@ import { mapScanResponse, type ScanEtat } from "../lib/scanStatus";
 import type { FileItem } from "../lib/queue";
 import { getConfig } from "../lib/configStore";
 
+let contextToken: string | null = null;
+let contextResolved = false;
+let contextSchoolSlug: string | null = null;
+
+async function schoolScopedPath(path: string, token: string | null): Promise<string> {
+  const queryIndex = path.search(/[?#]/);
+  const pathname = queryIndex < 0 ? path : path.slice(0, queryIndex);
+  const suffix = queryIndex < 0 ? "" : path.slice(queryIndex);
+  const routes: Record<string, string> = {
+    "/api/scan/context": "/scan/context",
+    "/api/scan": "/scan",
+    "/api/dashboard": "/scan/dashboard",
+  };
+  const tenantRoute = routes[pathname];
+  if (!tenantRoute || !token) return path;
+
+  if (!contextResolved || contextToken !== token) {
+    contextToken = token;
+    contextResolved = false;
+    contextSchoolSlug = null;
+    try {
+      const base = getConfig().apiBaseUrl.replace(/\/+$/, "");
+      const response = await fetch(base + "/api/auth/context", {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      if (response.ok) {
+        const account = await response.json() as {
+          school?: { slug?: unknown } | null;
+        };
+        const slug = account.school?.slug;
+        if (typeof slug === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+          contextSchoolSlug = slug;
+        }
+        contextResolved = true;
+      }
+    } catch {
+      // Keep the legacy route when the context endpoint is unreachable.
+    }
+  }
+
+  return contextSchoolSlug
+    ? `/api/schools/${encodeURIComponent(contextSchoolSlug)}${tenantRoute}${suffix}`
+    : path;
+}
+
 async function api<T>(path: string, init?: RequestInit): Promise<{ status: number; body: T | null }> {
   const token = await accessToken();
-  const url = getConfig().apiBaseUrl + path;
+  const resolvedPath = await schoolScopedPath(path, token);
+  const url = getConfig().apiBaseUrl.replace(/\/+$/, "") + resolvedPath;
   const res = await fetch(url, {
     ...init,
     headers: {
