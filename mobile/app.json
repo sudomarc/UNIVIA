@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "VerifyCheck",
+    "name": "UNIVIA",
     "slug": "verifycheck-mobile",
     "owner": "marcopolos-team",
     "version": "1.0.0",
@@ -10,7 +10,7 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "VerifyCheck utilise la caméra pour scanner le QR code des cartes d'élèves lors du pointage."
+        "NSCameraUsageDescription": "UNIVIA utilise la caméra pour scanner le QR code des cartes d'élèves lors du pointage."
       }
     },
     "android": {
@@ -32,7 +32,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "VerifyCheck utilise la caméra pour scanner le QR code des cartes d'élèves lors du pointage.",
+          "cameraPermission": "UNIVIA utilise la caméra pour scanner le QR code des cartes d'élèves lors du pointage.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
