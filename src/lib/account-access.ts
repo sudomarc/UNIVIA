@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createServerSupabase } from "@/lib/auth";
+import { accountHomePath } from "@/lib/redirect";
 
 export type SignedInRole = "admin" | "dev" | "director" | "accountant" | "registrar" | "teacher";
 export type SignedInAccount = {
@@ -115,5 +116,5 @@ export async function resolveSignedInAccount(
 }
 
 export function accountHome(account: SignedInAccount): string {
-  return account.school ? `/${account.school.slug}` : "/dashboard";
+  return accountHomePath(account.role, account.school?.slug ?? null);
 }
