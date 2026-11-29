@@ -133,7 +133,7 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
         </section>
 
         {!teacherMode ? (
-          <section className={workspace.sectionStack}>
+          <section id="structure" className={workspace.sectionStack + " " + workspace.anchorSection}>
             <div>
               <p className={workspace.eyebrow}>STRUCTURE ACADÉMIQUE</p>
               <h2 className={workspace.panelTitle}>Organisation des études</h2>
@@ -147,7 +147,7 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
         ) : null}
 
         {!teacherMode ? (
-          <section className={workspace.sectionStack}>
+          <section id="fees" className={workspace.sectionStack + " " + workspace.anchorSection}>
             <div>
               <p className={workspace.eyebrow}>FRAIS SCOLAIRES</p>
               <h2 className={workspace.panelTitle}>Grilles de frais</h2>
@@ -157,7 +157,7 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
           </section>
         ) : null}
 
-        <section className={workspace.sectionStack}>
+        <section id="attendance" className={workspace.sectionStack + " " + workspace.anchorSection}>
           <div>
             <p className={workspace.eyebrow}>SUIVI QUOTIDIEN</p>
             <h2 className={workspace.panelTitle}>{teacherMode ? "Présences de mes cours" : "Suivi des présences"}</h2>
@@ -185,7 +185,7 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
         </section>
 
         {!teacherMode ? (
-          <section className={workspace.sectionStack}>
+          <section id="students" className={workspace.sectionStack + " " + workspace.anchorSection}>
             <div>
               <p className={workspace.eyebrow}>DOSSIERS SCOLAIRES</p>
               <h2 className={workspace.panelTitle}>Élèves</h2>
