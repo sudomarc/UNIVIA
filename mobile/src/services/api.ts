@@ -211,7 +211,7 @@ export async function rejouerPointage(item: FileItem): Promise<"confirme" | "dou
 }
 
 /**
- * Vérifie que l'instance VerifyCheck est joignable via sa racine publique.
+ * Vérifie que l'instance UNIVIA est joignable via sa racine publique.
  * Ce contrôle ne dépend pas des permissions d'un agent et ne lit aucune donnée.
  */
 export async function verifierDisponibiliteServeur(): Promise<boolean> {
