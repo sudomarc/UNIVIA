@@ -89,7 +89,7 @@ jobs:
         run: |
           echo "EXPO_PUBLIC_SUPABASE_URL=https://hdfefhltqyxiqnuruhlp.supabase.co" > .env
           echo "EXPO_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_6QbAwQ2hnt8qCeUPVCXJ5w_MSO0APSP" >> .env
-          echo "EXPO_PUBLIC_API_BASE_URL=https://verify-check-one.vercel.app" >> .env
+          echo "EXPO_PUBLIC_API_BASE_URL=https://univiaschool.vercel.app" >> .env
 
       - name: Generate native Android project
         working-directory: mobile
@@ -139,18 +139,18 @@ jobs:
 
           if ! "$APKSIGNER" verify "$APK_PATH" >/dev/null 2>&1; then
             echo "Release APK is not signed; signing it with a temporary test key."
-            KEYSTORE="$RUNNER_TEMP/verifycheck-test.keystore"
-            SIGNED_APK="$RUNNER_TEMP/verifycheck-signed.apk"
+            KEYSTORE="$RUNNER_TEMP/univia-test.keystore"
+            SIGNED_APK="$RUNNER_TEMP/univia-signed.apk"
             keytool -genkeypair -noprompt \
               -keystore "$KEYSTORE" \
               -storepass android \
               -keypass android \
-              -alias verifycheck \
-              -dname "CN=VerifyCheck Test,O=VerifyCheck,C=GN" \
+              -alias univia \
+              -dname "CN=UNIVIA Test,O=UNIVIA,C=GN" \
               -keyalg RSA -keysize 2048 -validity 10000
             "$APKSIGNER" sign \
               --ks "$KEYSTORE" \
-              --ks-key-alias verifycheck \
+              --ks-key-alias univia \
               --ks-pass pass:android \
               --key-pass pass:android \
               --out "$SIGNED_APK" "$APK_PATH"
@@ -159,15 +159,15 @@ jobs:
 
           "$APKSIGNER" verify --verbose "$APK_PATH"
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          cp "$APK_PATH" "$GITHUB_WORKSPACE/dist/verifycheck.apk"
-          sha256sum "$GITHUB_WORKSPACE/dist/verifycheck.apk"
-          ls -lh "$GITHUB_WORKSPACE/dist/verifycheck.apk"
+          cp "$APK_PATH" "$GITHUB_WORKSPACE/dist/univia.apk"
+          sha256sum "$GITHUB_WORKSPACE/dist/univia.apk"
+          ls -lh "$GITHUB_WORKSPACE/dist/univia.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: verifycheck-apk-${{ github.run_number }}
-          path: dist/verifycheck.apk
+          name: univia-apk-${{ github.run_number }}
+          path: dist/univia.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -182,22 +182,22 @@ jobs:
       - name: Download APK artifact
         uses: actions/download-artifact@v8
         with:
-          name: verifycheck-apk-${{ github.run_number }}
+          name: univia-apk-${{ github.run_number }}
           path: dist
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: android-build-${{ github.run_number }}
-          name: "VerifyCheck Android APK #${{ github.run_number }}"
+          name: "UNIVIA Android APK #${{ github.run_number }}"
           body: |
-            Automatically built Android APK for VerifyCheck.
+            Automatically built Android APK for UNIVIA.
 
             Commit: ${{ github.sha }}
             Build run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
             This APK is signed for testing. A persistent production signing key is required for Play Store publication and seamless upgrades across separately built releases.
-          files: dist/verifycheck.apk
+          files: dist/univia.apk
           draft: false
           prerelease: false
           make_latest: true
