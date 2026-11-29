@@ -71,7 +71,7 @@ export async function POST(request: NextRequest, context: Context) {
   const option = body.option === undefined || body.option === null || body.option === "" ? null
     : typeof body.option === "string" && body.option.trim().length <= 120 ? body.option.trim() : undefined;
   const departement = body.departement === undefined || body.departement === null || body.departement === "" ? null
-    : typeof body.departement === "string" ? body.departement.trim() : undefined;
+    : typeof body.departement === "string" && DEPARTMENTS.has(body.departement.trim()) ? body.departement.trim() : undefined;
   if (!nom || nom.length > 120 || niveau === undefined || option === undefined || departement === undefined ||
       (departement !== null && niveau !== "universite")) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
