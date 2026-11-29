@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
+import { sumPagedAmounts } from "@/lib/paged-financial-totals";
 import SchoolShell from "@/components/schools/SchoolShell";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
@@ -89,17 +90,29 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   let expensesTotal = 0;
   let scheduledFees = 0;
   if (canFinance) {
-    const [payments, expenses, fees] = await Promise.all([
-      supabase.from("payments").select("montant_gnf").eq("school_id", school.id),
-      supabase.from("expenses").select("montant_gnf").eq("school_id", school.id),
-      supabase.from("fees").select("montant_gnf").eq("school_id", school.id),
-    ]);
-    if (payments.error || expenses.error || fees.error) {
+    const sumSchoolTable = (table: "payments" | "expenses" | "fees") =>
+      sumPagedAmounts(async (afterId, pageSize) => {
+        let query = supabase.from(table)
+          .select("id,montant_gnf")
+          .eq("school_id", school.id)
+          .order("id", { ascending: true })
+          .limit(pageSize);
+        if (afterId) query = query.gt("id", afterId);
+        return query;
+      });
+
+    try {
+      const [payments, expenses, fees] = await Promise.all([
+        sumSchoolTable("payments"),
+        sumSchoolTable("expenses"),
+        sumSchoolTable("fees"),
+      ]);
+      collected = payments.amount;
+      expensesTotal = expenses.amount;
+      scheduledFees = fees.amount;
+    } catch {
       throw new Error("Impossible de charger les indicateurs financiers de cet établissement.");
     }
-    collected = (payments.data ?? []).reduce((sum, row) => sum + Number(row.montant_gnf ?? 0), 0);
-    expensesTotal = (expenses.data ?? []).reduce((sum, row) => sum + Number(row.montant_gnf ?? 0), 0);
-    scheduledFees = (fees.data ?? []).reduce((sum, row) => sum + Number(row.montant_gnf ?? 0), 0);
   }
 
   let courseRows: CourseRow[] = [];

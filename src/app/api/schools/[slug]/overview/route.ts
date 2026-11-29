@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
+import { sumPagedAmounts } from "@/lib/paged-financial-totals";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
@@ -37,16 +38,30 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
 
   let finance: { collected: number; expenses: number; paymentsCount: number } | null = null;
   if (canFinance) {
-    const [payments, expenses] = await Promise.all([
-      supabase.from("payments").select("montant_gnf").eq("school_id", school.id),
-      supabase.from("expenses").select("montant_gnf").eq("school_id", school.id),
-    ]);
-    if (payments.error || expenses.error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
-    finance = {
-      collected: (payments.data ?? []).reduce((sum, row) => sum + Number(row.montant_gnf || 0), 0),
-      expenses: (expenses.data ?? []).reduce((sum, row) => sum + Number(row.montant_gnf || 0), 0),
-      paymentsCount: payments.data?.length ?? 0,
-    };
+    const sumSchoolTable = (table: "payments" | "expenses") =>
+      sumPagedAmounts(async (afterId, pageSize) => {
+        let query = supabase.from(table)
+          .select("id,montant_gnf")
+          .eq("school_id", school.id)
+          .order("id", { ascending: true })
+          .limit(pageSize);
+        if (afterId) query = query.gt("id", afterId);
+        return query;
+      });
+
+    try {
+      const [payments, expenses] = await Promise.all([
+        sumSchoolTable("payments"),
+        sumSchoolTable("expenses"),
+      ]);
+      finance = {
+        collected: payments.amount,
+        expenses: expenses.amount,
+        paymentsCount: payments.count,
+      };
+    } catch {
+      return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+    }
   }
 
   const payload = {
