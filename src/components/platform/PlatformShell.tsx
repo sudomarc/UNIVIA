@@ -16,7 +16,6 @@ const navigation = [
   { href: "/platform/establishments", label: "Établissements" },
   { href: "/platform/accounts", label: "Comptes utilisateurs" },
   { href: "/platform/activity", label: "Activité et sécurité" },
-  { href: "/platform/settings", label: "Paramètres de plateforme" },
 ];
 
 export default function PlatformShell({ children, fullName, email }: Props) {
