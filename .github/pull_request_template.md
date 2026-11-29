@@ -58,6 +58,7 @@ Consulter la [Definition of Done UNIVIA](../docs/DEFINITION_OF_DONE.md). Une cas
 - [ ] Toute modification SQL, migration, RLS, Auth, Storage sensible ou donnée d'élève a une revue humaine documentée avant merge.
 - [ ] Aucune seconde instance, base, branche Supabase distante, aucun projet staging/test ni clone n'est créé ou requis.
 - [ ] Toute opération Production dispose d'une autorisation explicite, d'une sauvegarde vérifiée et d'un plan d'exécution/retour avant d'être lancée.
+- [ ] Pour chaque niveau revendiqué (CI, Production autorisée, Production déployée et vérifiée, pilote Production ou commercialisation), les portes correspondantes de la Definition of Done sont satisfaites et leurs preuves sont jointes.
 - [ ] La documentation et les limites restantes sont à jour.
 
 ## Checklist contributeur
