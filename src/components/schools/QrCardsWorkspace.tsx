@@ -29,6 +29,8 @@ export default function QrCardsWorkspace({
   truncated?: boolean;
 }) {
   const [classId, setClassId] = useState("all");
+  const [printing, setPrinting] = useState(false);
+  const [printError, setPrintError] = useState("");
   const classNames = useMemo(() => new Map(classes.map((item) => [item.id, item.nom])), [classes]);
   const visibleStudents = useMemo(
     () => classId === "all" ? students : students.filter((student) => student.classe_id === classId),
@@ -37,6 +39,31 @@ export default function QrCardsWorkspace({
   const classTitle = classId === "all"
     ? "Toutes les classes"
     : classNames.get(classId) ?? "Classe sélectionnée";
+
+  async function printCards() {
+    if (printing || visibleStudents.length === 0) return;
+    setPrinting(true);
+    setPrintError("");
+
+    const images = Array.from(document.querySelectorAll<HTMLImageElement>("[data-qr-card]"));
+    await Promise.all(images.map((image) => image.complete
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          image.addEventListener("load", () => resolve(), { once: true });
+          image.addEventListener("error", () => resolve(), { once: true });
+        })
+    ));
+
+    const failedImages = images.filter((image) => image.naturalWidth === 0);
+    if (failedImages.length > 0) {
+      setPrintError(`${failedImages.length} code(s) QR n'ont pas pu être chargés. Vérifiez la connexion puis réessayez.`);
+      setPrinting(false);
+      return;
+    }
+
+    window.print();
+    setPrinting(false);
+  }
 
   return (
     <section className={styles.page}>
@@ -59,12 +86,13 @@ export default function QrCardsWorkspace({
         </label>
         <div className={styles.printControls}>
           <span className={styles.count}>{visibleStudents.length} carte{visibleStudents.length === 1 ? "" : "s"}</span>
-          <button type="button" className={styles.printButton} onClick={() => window.print()} disabled={visibleStudents.length === 0}>
-            Imprimer les cartes
+          <button type="button" className={styles.printButton} onClick={() => void printCards()} disabled={visibleStudents.length === 0 || printing}>
+            {printing ? "Préparation des cartes…" : "Imprimer les cartes"}
           </button>
         </div>
       </div>
 
+      {printError ? <p className={styles.printError} role="alert">{printError}</p> : null}
       {truncated ? (
         <p className={styles.notice} role="status">
           La liste atteint la limite de chargement. Utilisez le filtre par classe pour imprimer le reste des cartes.
@@ -101,6 +129,7 @@ export default function QrCardsWorkspace({
                   <img
                     src={`/api/schools/${encodeURIComponent(slug)}/cards/qr?code=${encodeURIComponent(student.code_qr)}`}
                     alt={`Code QR de ${fullName}`}
+                    data-qr-card="true"
                     width={120}
                     height={120}
                   />
