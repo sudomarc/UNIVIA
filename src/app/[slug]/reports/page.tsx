@@ -18,7 +18,7 @@ export default async function SchoolReportsPage({ params }: { params: Promise<{ 
   if (!result.ok) {
     if (result.status === 401) redirect("/login");
     if (result.status === 404) notFound();
-    redirect("/dashboard");
+    redirect(`/${slug}/dashboard`);
   }
 
   const { access } = result;
