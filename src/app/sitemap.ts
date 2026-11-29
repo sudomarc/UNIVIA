@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-/** The root and login routes are private entry points, not public landing pages. */
+/** No public routes are indexed yet. */
 export default function sitemap(): MetadataRoute.Sitemap {
   return [];
 }
