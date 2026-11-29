@@ -86,8 +86,16 @@ function AccountCard({ account, onUpdated }: {
     setBusy(true);
     setError("");
     setNotice("");
-    const payload: { full_name: string; password?: string } = { full_name: fullName };
+    const payload: { full_name?: string; password?: string } = {};
+    if (fullName.trim() && fullName.trim() !== account.full_name.trim()) {
+      payload.full_name = fullName.trim();
+    }
     if (password) payload.password = password;
+    if (Object.keys(payload).length === 0) {
+      setError("Aucune modification à enregistrer.");
+      setBusy(false);
+      return;
+    }
 
     try {
       const result = await readJson<{ password_updated: boolean; audit_warning: boolean }>(
@@ -145,7 +153,7 @@ function AccountCard({ account, onUpdated }: {
         <form onSubmit={save}>
           <div className={styles.formGrid}>
             <label className={styles.field}>
-              Nom affiché
+              Nom affiché (facultatif pour une réinitialisation seule)
               <input className={styles.input} value={fullName} onChange={(event) => setFullName(event.target.value)} required minLength={2} maxLength={100} />
             </label>
             <label className={styles.field}>
@@ -161,7 +169,7 @@ function AccountCard({ account, onUpdated }: {
             L’adresse e-mail est l’identifiant de connexion et reste inchangée ici. Le mot de passe actuel n’est jamais affiché : tu peux uniquement le remplacer. Minimum 12 caractères.
           </p>
           <div className={styles.actions} style={{ marginTop: 12 }}>
-            <button className={styles.button} type="submit" disabled={busy || fullName.trim().length < 2 || Boolean(password && password !== confirmPassword)}>
+            <button className={styles.button} type="submit" disabled={busy || Boolean(fullName.trim() && fullName.trim().length < 2) || Boolean(password && password !== confirmPassword) || (!password && (fullName.trim().length < 2 || fullName.trim() === account.full_name.trim()))}>
               {busy ? "Enregistrement…" : "Enregistrer"}
             </button>
             <button className={styles.buttonSecondary} type="button" disabled={busy} onClick={() => {
