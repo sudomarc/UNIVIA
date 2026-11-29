@@ -52,7 +52,7 @@ Une fonctionnalité peut être déclarée **terminée au niveau développement**
 - [ ] Le schéma est compatible avec les données et contrats existants ; aucune réécriture destructive de l'historique des migrations n'est faite.
 - [ ] Les clés étrangères, contraintes d'unicité, index et relations tenant-scoped nécessaires sont définis.
 - [ ] Les tests couvrent les invariants et les refus attendus, et pas seulement le chemin nominal.
-- [ ] Une migration est testée sur une base non-production isolée avant toute demande de déploiement.
+- [ ] Les migrations et scripts SQL font l'objet des validations automatisées reproductibles disponibles en CI et d'une revue humaine. La PR documente précisément ce que ces contrôles couvrent et leurs limites par rapport à PostgreSQL Production ; aucun projet ou environnement Supabase distant supplémentaire n'est créé pour les tester.
 - [ ] Le plan indique les effets de bord, la compatibilité, la sauvegarde et la stratégie de retour arrière ou de correction.
 - [ ] La revue humaine des changements SQL, migrations, RLS, Auth, Storage sensible et données d'élèves est documentée avant merge.
 
@@ -107,60 +107,57 @@ Si le changement ne touche pas un parcours, indiquer « N/A » et expliquer bri�
 - [ ] Les dépendances, variables d'environnement, limites opérationnelles et éventuels coûts sont identifiés.
 - [ ] La documentation technique ou utilisateur concernée est mise à jour.
 
-## 3. Portes de sortie par environnement
+## 3. Portes de sortie — Production unique
 
-Les niveaux ci-dessous sont distincts. Valider une étape ne valide pas automatiquement la suivante.
+UNIVIA utilise un seul projet Supabase distant : le projet **Production existant**. Aucun projet staging/test, seconde base, clone, branche Supabase distante ou environnement Preview connecté aux données réelles ne doit être créé ou utilisé. Les validations préalables s'effectuent dans le code, en CI et au moyen de tests non destructifs ; elles ne nécessitent pas de base Supabase distante supplémentaire.
 
-### Porte A — Autorisation d'entrer en staging
+### Porte A — Développement et validation CI
 
-- [ ] L'environnement est non-production, isolé de Production et identifié sans publier de secret.
-- [ ] Les variables Preview/staging pointent uniquement vers les services staging ; aucun secret Production n'est réutilisé.
-- [ ] Les données de test sont synthétiques, reproductibles et réinitialisables.
-- [ ] Le schéma et l'historique des migrations ont été rapprochés ; les écarts sont documentés.
-- [ ] Une procédure de restauration ou de recréation est connue.
-- [ ] La CI et les contrôles locaux pertinents sont exécutés et leurs résultats sont disponibles.
+- [ ] Les critères d'acceptation, les rôles, les tenants et les données concernés sont identifiés.
+- [ ] Les tests unitaires, d'intégration et E2E applicables sont exécutés avec fixtures synthétiques et mocks en CI.
+- [ ] Les scripts SQL et migrations font l'objet des contrôles automatisés disponibles et d'une revue humaine ; leurs limites sont déclarées.
+- [ ] La CI obligatoire est verte et les commandes réellement exécutées sont documentées.
+- [ ] Aucun test ne crée de donnée fictive, de compte de test ou de fichier de test dans les données réelles de Production.
+- [ ] Aucun environnement Supabase distinct ni déploiement Preview connecté à Production n'est requis.
 
-**Blocage :** sans environnement staging isolé et vérifié, aucune migration ou évolution multi-tenant ne doit être déclarée validée en staging. Une Preview connectée à Production n'est pas un staging.
+Cette porte valide les preuves disponibles dans le code et la CI. Elle ne prétend pas démontrer un comportement distant qui n'a pas été vérifié.
 
-### Porte B — Validation staging
+### Porte B — Autorisation d'une modification Supabase Production
 
-- [ ] Les migrations sont testées sur staging avec des données fictives.
-- [ ] Les scénarios utilisent au moins deux établissements et les rôles concernés.
-- [ ] Les refus inter-tenant sont vérifiés aux couches concernées : base/RLS, API, Storage, web/PWA et mobile selon le périmètre.
-- [ ] Les parcours critiques passent de bout en bout, y compris erreurs et reprise après incident pertinent.
-- [ ] Les tests de non-régression sont exécutés pour les parcours touchés.
-- [ ] Les journaux, sauvegardes, limites et procédures de rollback sont examinés.
-- [ ] Les anomalies restantes sont enregistrées, priorisées et explicitement acceptées ou bloquantes.
+- [ ] Le périmètre exact de l'opération (migration, schéma, RLS, Auth, Storage ou données) est décrit.
+- [ ] L'état cible Production a été inspecté en lecture seule et les préconditions sont documentées.
+- [ ] Les changements SQL, RLS, Auth, Storage et données d'élèves ont fait l'objet d'une revue humaine documentée.
+- [ ] Une sauvegarde adaptée est disponible et sa disponibilité/intégrité est vérifiée selon les capacités réellement fournies par le plan.
+- [ ] Le plan d'exécution, les effets, risques, compatibilités, vérifications post-opération et stratégie rollback/forward-fix sont documentés.
+- [ ] Le mainteneur a explicitement autorisé cette opération Production précise.
 
-### Porte C — Autorisation d'un pilote
+Le merge d'une PR, le succès de la CI ou l'existence d'une migration ne valent jamais autorisation de modifier Production.
 
-- [ ] La porte staging est validée et les preuves sont consultables.
-- [ ] Les scénarios UAT, rôles, jeux de données, responsables et critères de sortie du pilote sont écrits.
-- [ ] Un référent habilité de l'établissement a validé le périmètre et les résultats UAT.
-- [ ] Les limites connues, procédures de support, sauvegarde et arrêt/rollback du pilote sont documentées.
-- [ ] L'utilisation de données réelles, notamment celles d'élèves potentiellement mineurs, fait l'objet des autorisations et mesures de protection requises avant tout import.
+### Porte C — Modification Production exécutée et vérifiée
+
+- [ ] L'opération est appliquée au projet Supabase Production existant uniquement, par une personne autorisée.
+- [ ] Les commandes, horodatages, résultats et éventuels écarts sont documentés sans publier de secrets ni de données personnelles.
+- [ ] Les vérifications post-déploiement prévues sont exécutées ; les contrôles de lecture sont privilégiés.
+- [ ] Aucun jeu de données synthétique n'est injecté dans les données réelles de Production pour les besoins des tests.
+- [ ] Les anomalies, limites et actions de retour arrière/forward-fix sont suivies.
+- [ ] Le monitoring et la procédure de traitement d'incident sont disponibles.
+
+### Porte D — Autorisation d'un pilote sur Production
+
+- [ ] Les portes A à C sont satisfaites pour le périmètre concerné et les preuves sont consultables.
+- [ ] Un établissement et un référent habilité ont explicitement accepté le périmètre, les rôles et les critères de sortie du pilote.
+- [ ] Les scénarios UAT, responsables, support, limites et procédure d'arrêt sont documentés.
+- [ ] L'utilisation de données réelles, notamment celles d'élèves potentiellement mineurs, fait l'objet des autorisations et mesures de protection requises.
 - [ ] Aucun défaut critique de sécurité, d'isolation, de perte de données ou de cohérence n'est ouvert.
 
-Un établissement identifié comme cible de prospection ne doit pas être présenté comme pilote confirmé sans accord explicite.
-
-### Porte D — Autorisation de mise en production
-
-- [ ] La PR est revue, approuvée par les personnes requises et la CI est verte.
-- [ ] Les changements SQL, RLS, Auth, Storage ou données personnelles ont leur revue humaine documentée.
-- [ ] Le changement, les variables et les dépendances Production sont relus ; aucun secret n'est exposé.
-- [ ] Une sauvegarde adaptée est disponible et sa restauration est vérifiée ou couverte par une procédure opérationnelle éprouvée.
-- [ ] Le plan de déploiement, la fenêtre, les vérifications post-déploiement et le rollback sont documentés.
-- [ ] Le mainteneur a explicitement autorisé l'opération Production.
-- [ ] Les signaux de monitoring, le contact support et la procédure de traitement d'incident sont connus.
-
-Le merge d'une PR ne vaut pas autorisation d'exécuter une migration ou une opération Production.
+Un établissement ciblé pour la prospection ne doit pas être présenté comme pilote confirmé sans accord explicite.
 
 ### Porte E — Prêt à commercialiser
 
 - [ ] Les parcours de bout en bout nécessaires au périmètre vendu sont utilisables par les rôles concernés.
-- [ ] L'isolation entre établissements est démontrée et les permissions serveur sont testées.
+- [ ] L'isolation entre établissements est démontrée par des preuves reproductibles ; leurs limites sont explicites.
 - [ ] Les plans, abonnements et modules sont appliqués côté serveur, sans confusion avec les rôles.
-- [ ] La sauvegarde/restauration, le monitoring, le support, l'onboarding et la documentation par rôle sont opérationnels.
+- [ ] Les sauvegardes, possibilités de restauration, le monitoring, le support, l'onboarding et la documentation par rôle sont opérationnels.
 - [ ] Les limites connues, SLA éventuels, coûts, modalités de support et responsabilités sont explicites.
 - [ ] Les sujets contractuels, de confidentialité, de consentement, de rétention et de conformité sont validés par les référents compétents pour les marchés visés.
 - [ ] Une démonstration et un parcours d'acceptation reproductibles sont disponibles.
@@ -187,13 +184,14 @@ La description de PR doit fournir, selon le périmètre :
 
 Utiliser un état précis dans l'issue et la PR :
 
-- **Codé — non validé :** implémentation terminée, tests/validation d'environnement incomplets.
-- **Validé en staging :** porte A et porte B satisfaites avec preuves.
-- **Pilote autorisé :** porte C satisfaite.
-- **Production autorisée :** porte D satisfaite et autorisation explicite reçue.
-- **Prêt à commercialiser :** porte E satisfaite.
+- **Codé — CI non validée :** implémentation terminée, mais les contrôles automatisés applicables ne sont pas tous exécutés ou réussis.
+- **Validé en CI :** contrôles automatisés pertinents exécutés avec preuves ; cela ne signifie pas qu'une opération Production a été autorisée ou appliquée.
+- **Production autorisée :** la porte B est satisfaite et l'autorisation explicite du mainteneur pour l'opération décrite a été reçue.
+- **Production déployée et vérifiée :** la porte C est satisfaite avec preuves post-déploiement.
+- **Pilote Production autorisé :** la porte D est satisfaite.
+- **Prêt à commercialiser :** la porte E est satisfaite.
 
-Ne pas employer « terminé », « validé », « production-ready » ou « prêt à vendre » comme synonymes.
+Ne pas employer « terminé », « validé », « production-ready » ou « prêt à vendre » comme synonymes. La validation CI, l'autorisation d'une opération Production et la preuve de son exécution sont trois états distincts.
 
 ## 6. Références du dépôt
 
