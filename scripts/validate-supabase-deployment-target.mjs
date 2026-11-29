@@ -15,7 +15,7 @@ function readProjectRef(rawUrl) {
     throw new Error("NEXT_PUBLIC_SUPABASE_URL doit utiliser HTTPS.");
   }
 
-  const match = url.hostname.toLowerCase().match(/^([a-z0-9]{20})\\.supabase\\.co$/);
+  const match = url.hostname.toLowerCase().match(/^([a-z0-9]{20})\.supabase\.co$/);
   if (!match) {
     throw new Error("NEXT_PUBLIC_SUPABASE_URL doit viser un projet Supabase géré (ref.supabase.co).");
   }
@@ -26,10 +26,9 @@ function readProjectRef(rawUrl) {
 /**
  * Fait échouer les builds Vercel quand une cible de déploiement est reliée au
  * mauvais projet Supabase. Les valeurs des variables ne sont jamais affichées.
+ * @param {Record<string, string | undefined>} [env=process.env]
  */
-export function validateSupabaseDeploymentTarget(
-  env: Record<string, string | undefined> = process.env,
-) {
+export function validateSupabaseDeploymentTarget(env = process.env) {
   const deployment = env.VERCEL_ENV;
 
   // Les tests locaux et la CI GitHub utilisent des URLs factices et ne sont
