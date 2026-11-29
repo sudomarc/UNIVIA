@@ -1,13 +1,6 @@
 import type { MetadataRoute } from "next";
 
-const siteUrl = "https://univiaschool.vercel.app";
-
+/** The root and login routes are private entry points, not public landing pages. */
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [
-    {
-      url: siteUrl,
-      changeFrequency: "monthly",
-      priority: 1,
-    },
-  ];
+  return [];
 }

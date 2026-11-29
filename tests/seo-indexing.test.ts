@@ -4,11 +4,10 @@ import { readFileSync } from "node:fs";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
-test("the sitemap contains only the public UNIVIA homepage", () => {
+test("the sitemap excludes the private application entry point", () => {
   const sitemap = read("src/app/sitemap.ts");
-  assert.match(sitemap, /url:\s*siteUrl/);
-  assert.match(sitemap, /univiaschool\.vercel\.app/);
-  assert.doesNotMatch(sitemap, /login|dashboard|scanner|\/api\//i);
+  assert.match(sitemap, /return\s*\[\s*\]/);
+  assert.doesNotMatch(sitemap, /login|dashboard|platform|scanner|\/api\//i);
 });
 
 test("robots.txt references the current production domain and excludes API crawling", () => {
@@ -35,11 +34,12 @@ test("operational and auth routes are not indexable", () => {
   assert.match(read("public/scanner/index.html"), /name="robots" content="noindex,nofollow"/);
 });
 
-test("the homepage is canonical, indexable and declares truthful UNIVIA data", () => {
+test("the root route is a private login gateway, not a public homepage", () => {
   const home = read("src/app/page.tsx");
-  assert.match(home, /canonical:\s*"\/"/);
-  assert.match(home, /index:\s*true/);
-  assert.match(home, /https:\/\/univiaschool\.vercel\.app/);
-  assert.match(home, /"@type":\s*"WebSite"/);
-  assert.match(home, /name:\s*"UNIVIA"/);
+  assert.match(home, /index:\s*false/);
+  assert.match(home, /follow:\s*false/);
+  assert.match(home, /redirect\("\/login"\)/);
+  assert.match(home, /resolveSignedInAccount\(accessToken, refreshToken\)/);
+  assert.match(home, /redirect\(accountHome\(account\)\)/);
+  assert.doesNotMatch(home, /canonical:\s*"\/"|index:\s*true|Super Admin|Platform Console/);
 });
