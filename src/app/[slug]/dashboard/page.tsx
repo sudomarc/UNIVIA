@@ -5,7 +5,6 @@ import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import SchoolShell from "@/components/schools/SchoolShell";
-import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 export const metadata = { title: "Tableau de bord — UNIVIA" };
@@ -60,15 +59,11 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   const { school, role, supabase, teacherId } = access;
   const canFinance = roleCanAccess(role, "finance_read");
   const canAcademic = roleCanAccess(role, "academic_write");
-  const canManageTeam = role === "director" || role === "admin";
 
   let studentsCount = 0;
   let classesCount = 0;
   let teachersCount = 0;
   let coursesCount = 0;
-  let activeMembers = 0;
-  let suspendedMembers = 0;
-  let memberRoles: { role: string; status: string }[] = [];
 
   if (canAcademic) {
     const [students, classes, teachers, courses] = await Promise.all([
@@ -88,17 +83,6 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
     classesCount = classes.count ?? 0;
     teachersCount = teachers.count ?? 0;
     coursesCount = courses.count ?? 0;
-  }
-
-  if (canManageTeam) {
-    const admin = createSupabaseAdmin();
-    const { data, error } = await admin.from("school_memberships")
-      .select("role,status")
-      .eq("school_id", school.id);
-    if (error) throw new Error("Impossible de charger la composition de l’équipe.");
-    memberRoles = data ?? [];
-    activeMembers = memberRoles.filter((member) => member.status === "active").length;
-    suspendedMembers = memberRoles.filter((member) => member.status === "suspended").length;
   }
 
   let collected = 0;
@@ -297,8 +281,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
         {role === "admin" ? (
           <>
             <section className={styles.metrics} aria-label="Indicateurs d'administration">
-              <Metric label="Membres actifs" value={activeMembers} hint="Comptes actifs dans l’établissement" />
-              <Metric label="Accès suspendus" value={suspendedMembers} hint="Comptes sans accès opérationnel" />
+              <Metric label="Élèves" value={studentsCount} hint="Dossiers actifs de l’établissement" />
+              <Metric label="Enseignants" value={teachersCount} hint="Fiches actives" />
               <Metric label="Classes" value={classesCount} hint="Classes non archivées" />
               <Metric label="Cours" value={coursesCount} hint="Cours non archivés" />
             </section>
@@ -306,12 +290,9 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
               <article className={styles.panel}>
                 <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>Répartition de l’équipe</h2><p className={styles.panelHint}>Membres rattachés à cet établissement, par rôle.</p></div></div>
                 <div className={styles.panelList}>
-                  {["director", "admin", "accountant", "registrar", "teacher"].map((value) => (
-                    <div className={styles.listRow} key={value}>
-                      <span className={styles.listTitle}>{ROLE_LABEL[value]}</span>
-                      <span className={styles.pill}>{memberRoles.filter((member) => member.role === value && member.status === "active").length}</span>
-                    </div>
-                  ))}
+                  <div className={styles.listRow}><span className={styles.listTitle}>Dossiers élèves suivis</span><span className={styles.pill}>{studentsCount}</span></div>
+                  <div className={styles.listRow}><span className={styles.listTitle}>Enseignants actifs</span><span className={styles.pill}>{teachersCount}</span></div>
+                  <div className={styles.listRow}><span className={styles.listTitle}>Cours organisés</span><span className={styles.pill}>{coursesCount}</span></div>
                 </div>
               </article>
               <article className={styles.panel}>
