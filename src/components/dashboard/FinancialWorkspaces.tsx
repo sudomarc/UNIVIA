@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { formatGnf } from "@/lib/scolarite";
 import { CATEGORIES_DEPENSE, CATEGORIE_DEPENSE_LABEL } from "@/lib/comptabilite";
 import styles from "./Dashboard.module.css";
@@ -78,7 +78,7 @@ export function ScolariteWorkspace({
   const effectiveFeeId = availablePaymentFees.some((fee) => fee.id === feeId)
     ? feeId
     : availablePaymentFees[0]?.id ?? "";
-  async function loadFees() {
+  const loadFees = useCallback(async () => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -95,7 +95,7 @@ export function ScolariteWorkspace({
     } finally {
       setLoading(false);
     }
-  }
+  }, [selectedClassId]);
 
   async function loadPaymentHistory(id: string) {
     if (!id) {
@@ -125,7 +125,7 @@ export function ScolariteWorkspace({
     const timer = window.setTimeout(() => { void loadFees(); }, 0);
     return () => window.clearTimeout(timer);
     // selectedClassId is the only fetch filter.
-  }, [selectedClassId]);
+  }, [loadFees]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadPaymentHistory(studentId); }, 0);
