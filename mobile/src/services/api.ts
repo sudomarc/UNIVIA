@@ -18,7 +18,7 @@ let contextToken: string | null = null;
 let contextResolved = false;
 let contextSchoolSlug: string | null = null;
 
-async function schoolScopedPath(path: string, token: string | null): Promise<string> {
+async function schoolScopedPath(path: string, token: string | null): Promise<string | null> {
   const routes = [
     "/api/scan/context",
     "/api/scan",
@@ -37,7 +37,7 @@ async function schoolScopedPath(path: string, token: string | null): Promise<str
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
       });
-      if (!response.ok) return "/api/auth/context";
+      if (!response.ok) return null;
       const account = await response.json() as {
         school?: { slug?: unknown } | null;
       };
@@ -57,6 +57,7 @@ async function schoolScopedPath(path: string, token: string | null): Promise<str
 async function api<T>(path: string, init?: RequestInit): Promise<{ status: number; body: T | null }> {
   const token = await accessToken();
   const resolvedPath = await schoolScopedPath(path, token);
+  if (resolvedPath === null) throw new Error("school_context_unavailable");
   const url = getConfig().apiBaseUrl.replace(/\/+$/, "") + resolvedPath;
   const res = await fetch(url, {
     ...init,
