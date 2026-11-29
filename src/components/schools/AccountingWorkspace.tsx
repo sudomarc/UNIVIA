@@ -204,7 +204,7 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
         <h2 style={{ margin: "0 0 6px", fontSize: 19 }}>Enregistrer un règlement</h2>
         <p style={{ margin: "0 0 18px", color: "#718197", fontSize: 13, lineHeight: 1.5 }}>Recherche limitée aux informations nécessaires au rapprochement des frais de scolarité.</p>
         <form onSubmit={lookup} style={{ display: "grid", gap: 10 }}>
-          <label style={fieldStyle}>Nom ou matricule de l'élève
+          <label style={fieldStyle}>Nom ou matricule de l&apos;élève
             <input style={inputStyle} minLength={2} maxLength={80} required value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom, prénom ou code QR" />
           </label>
           <button style={buttonStyle} type="submit" disabled={loading !== null}>{loading === "lookup" ? "Recherche…" : "Rechercher l'élève"}</button>
@@ -231,7 +231,7 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
                 {selectedStudent.fees.map((fee) => <option key={fee.id} value={fee.id}>{fee.libelle} · {fee.annee_scolaire} · {MONEY(fee.montant_gnf)}</option>)}
               </select>
             </label>
-            {!selectedStudent.fees.length ? <p style={{ color: "#8a4d35", fontSize: 13 }}>Aucun frais n'est défini pour la classe de cet élève.</p> : null}
+            {!selectedStudent.fees.length ? <p style={{ color: "#8a4d35", fontSize: 13 }}>Aucun frais n&apos;est défini pour la classe de cet élève.</p> : null}
             <label style={fieldStyle}>Montant reçu (GNF)
               <input style={inputStyle} required type="number" min={1} max={2147483647} step={1} value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} />
             </label>
@@ -248,7 +248,7 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
 
       <article style={{ padding: 22, border: "1px solid #dce4ed", background: "#fff", borderRadius: 14 }}>
         <h2 style={{ margin: "0 0 6px", fontSize: 19 }}>Enregistrer une dépense</h2>
-        <p style={{ margin: "0 0 18px", color: "#718197", fontSize: 13, lineHeight: 1.5 }}>Saisie d'un libellé, d'une catégorie, d'un montant et d'une date. Aucun document bancaire n'est demandé.</p>
+        <p style={{ margin: "0 0 18px", color: "#718197", fontSize: 13, lineHeight: 1.5 }}>Saisie d&apos;un libellé, d&apos;une catégorie, d&apos;un montant et d&apos;une date. Aucun document bancaire n&apos;est demandé.</p>
         <form onSubmit={recordExpense} style={{ display: "grid", gap: 10 }}>
           <label style={fieldStyle}>Libellé
             <input style={inputStyle} required minLength={2} maxLength={160} value={expenseLabel} onChange={(event) => setExpenseLabel(event.target.value)} />
