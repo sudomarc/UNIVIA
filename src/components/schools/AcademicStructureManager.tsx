@@ -191,7 +191,7 @@ export default function AcademicStructureManager({
     <section style={{ marginTop: 28, display: "grid", gap: 16 }}>
       <header>
         <h2 style={{ margin: 0, fontSize: 20 }}>Structure pédagogique</h2>
-        <p style={{ margin: "6px 0 0", color: "#718197", fontSize: 13 }}>Crée les classes, ajoute les enseignants puis organise les cours de l'établissement.</p>
+        <p style={{ margin: "6px 0 0", color: "#718197", fontSize: 13 }}>Crée les classes, ajoute les enseignants puis organise les cours de l&apos;établissement.</p>
       </header>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,320px),1fr))", gap: 16 }}>
         <article style={{ padding: 20, border: "1px solid #dce4ed", borderRadius: 14, background: "#fff" }}>
