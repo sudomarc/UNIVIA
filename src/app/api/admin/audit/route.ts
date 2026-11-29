@@ -18,8 +18,12 @@ export async function GET(request: NextRequest) {
   }
   try {
     const admin = createSupabaseAdmin();
+    const safeProjection = params.get("safe") === "1";
+    const columns = safeProjection
+      ? "id,actor_id,actor_role,action,entity_table,entity_id,created_at"
+      : "id,actor_id,actor_role,action,entity_table,entity_id,old_data,new_data,reason,created_at";
     let query = admin.from("audit_logs").select(
-      "id,actor_id,actor_role,action,entity_table,entity_id,old_data,new_data,reason,created_at",
+      columns,
       { count: "exact" }
     ).order("created_at", { ascending: false }).range((page - 1) * perPage, page * perPage - 1);
     if (params.get("action")) query = query.eq("action", params.get("action")!);

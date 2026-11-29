@@ -44,7 +44,7 @@ export default function PlatformActivityManager() {
     const requestId = ++requestVersion.current;
     setLoading(true);
     setError("");
-    const params = new URLSearchParams({ page: "1", perPage: "100" });
+    const params = new URLSearchParams({ page: "1", perPage: "100", safe: "1" });
     if (action !== "all") params.set("action", action);
     if (entity !== "all") params.set("entity", entity);
     try {
