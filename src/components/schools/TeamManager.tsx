@@ -88,7 +88,10 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
     }
   }, [slug]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
   async function invite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
