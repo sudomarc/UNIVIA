@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { schoolScopedApiPath } from "../src/lib/tenantRouting";
+import { schoolScopedApiPath } from "../src/lib/tenantRouting.ts";
 
 test("legacy account without school membership keeps legacy endpoints", () => {
   assert.equal(schoolScopedApiPath("/api/scan/context", null), "/api/scan/context");
