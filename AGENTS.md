@@ -27,6 +27,6 @@ La cible inclut le LMD, les admissions, les espaces par rôle et les modules par
 - Aucun changement distant en Production sans autorisation explicite et sauvegarde vérifiée.
 
 ## Livraison
-- Branche dédiée (`feat/*`, `fix/*`, `docs/*`, `chore/*) et PR vers `main` ; jamais de push direct sur `main`.
+- Branche dédiée (`feat/*`, `fix/*`, `docs/*`, `chore/*`) et PR vers `main` ; jamais de push direct sur `main`.
 - La PR décrit le problème, le changement, les tests exécutés et les limites restantes.
 - Attendre une CI verte et les revues requises avant merge.
