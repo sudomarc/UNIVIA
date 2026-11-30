@@ -164,17 +164,20 @@ La matrice de capacités actuelle est :
 | `admin` | `school_read`, `academic_write`, `finance_read`, `finance_write` | Administration ; droits académiques et financiers actuels plus larges que la séparation métier cible. |
 | `registrar` | `school_read`, `academic_write` | Rôle correspondant à la Scolarité. |
 | `accountant` | `school_read`, `finance_read`, `finance_write` | Comptabilité / opérations financières. |
-| `teacher` | `school_read`, `teacher_workspace` | Enseignant, avec accès limité par affectation dans les routes concernées. |
+| `teacher` | `school_read`, `teacher_workspace` | Enseignant. Dans `school-life`, les cours sont filtrés dans la requête par `teacher_id` ; les requêtes classes/étudiants s'appuient sur les policies RLS pour limiter les lignes aux classes avec un cours actif affecté à cet enseignant. |
 | `dev` | `platform`, `school_read`, `academic_write`, `finance_read`, `finance_write`, `teacher_workspace` | Capacité de plateforme et de support technique. |
 
 **Écart à ne pas masquer :** les droits actuels de `director` et `admin` incluent tous deux l'écriture académique et financière. Le rôle `registrar` dispose de `academic_write`, et l'endpoint des frais de vie scolaire utilise actuellement cette capacité. Cela ne constitue pas encore une matrice fine Admissions / Scolarité / Direction / Comptabilité. La séparation des permissions doit être traitée dans l'issue dédiée #163 ; ce document n'élargit ni ne réduit aucun droit.
+
+
+**Vérification RLS ciblée — Supabase Production, 30 novembre 2026 (lecture seule) :** l'inspection de `pg_policies` confirme que `school roles read classes` et `school staff read students` contiennent toutes deux une condition enseignant liée à `private.current_teacher_id()` et à l'existence d'un cours actif de la même école/classe. La route ne filtre donc pas directement ces deux requêtes par enseignant ; pour un rôle `teacher`, la restriction est appliquée par PostgreSQL RLS. Le rôle plateforme DEV passe par une branche d'autorisation distincte. Cette observation ne vaut pas un test E2E de tous les chemins d'accès.
 
 ### 5.2 Routes vérifiées
 
 | Route observée | Accès constaté | Domaine et limite |
 | --- | --- | --- |
 | `GET/POST /api/schools/{slug}/students` | Lecture pour dev, director, admin, registrar et teacher (champs limités pour teacher) ; création avec `academic_write` | Liste et création de fiches étudiant ; aucun contrôle d'admission ou d'inscription LMD. |
-| `GET /api/schools/{slug}/school-life` | Teacher avec profil enseignant associé, ou rôle `academic_write` | Lecture des classes, cours et étudiants ; aucune instruction de candidature. |
+| `GET /api/schools/{slug}/school-life` | Teacher avec profil enseignant associé, ou rôle `academic_write` | La requête filtre directement les cours par `teacher_id`; les requêtes classes/étudiants ne portent que les filtres tenant/démo/archivage et dépendent des policies RLS pour la restriction par affectation des enseignants. Aucune instruction de candidature. |
 | `GET/POST /api/schools/{slug}/school-life/fees` | `academic_write` | Référentiel de frais ; permission actuelle à revoir avec la séparation financière cible. |
 | `GET /api/schools/{slug}/accounting` | `finance_read` | Consultation des règlements, dépenses et totaux de l'établissement. |
 | `POST /api/schools/{slug}/accounting/payments` | `finance_write` | Enregistrement d'un règlement après contrôle de l'étudiant, du frais et du tenant. |
