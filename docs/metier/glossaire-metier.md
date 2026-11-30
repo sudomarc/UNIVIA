@@ -93,7 +93,7 @@ Les statuts ci-dessous constituent une **proposition minimale de workflow**, pas
 
 ## 4. Correspondance avec le modèle technique actuel
 
-Cette table décrit les structures et routes trouvées dans le dépôt ; elle n'affirme pas que toutes sont complètes, sécurisées ou prêtes pour plusieurs tenants. L'inventaire exhaustif relève de [#154](https://github.com/sudomarc/UNIVIA), [#159](https://github.com/sudomarc/UNIVIA/issues/159) et [#163](https://github.com/sudomarc/UNIVIA/issues/163).
+Cette table décrit les structures et routes trouvées dans le dépôt ; elle n'affirme pas que toutes sont complètes, sécurisées ou prêtes pour plusieurs tenants. L'inventaire exhaustif relève de [#154](https://github.com/sudomarc/UNIVIA/issues/154), [#159](https://github.com/sudomarc/UNIVIA/issues/159) et [#163](https://github.com/sudomarc/UNIVIA/issues/163).
 
 | Concept métier | Structures actuelles identifiées | Routes présentes dans le dépôt | Limite connue |
 | --- | --- | --- | --- |
