@@ -23,7 +23,7 @@ L'autorisation d'une opération scolaire ordinaire requiert simultanément :
 3. une permission correspondant au rôle, à l'action et à la ressource ;
 4. un entitlement actif pour le module concerné, lorsque cette fonction est soumise à abonnement.
 
-**Accès = tenant actif ET membership actif ET permission accordée ET entitlement actif.**
+**Accès scolaire = tenant actif ET membership actif ET permission accordée ET (fonction non soumise à abonnement OU entitlement actif).**
 
 Les fonctions strictement plateforme suivent un chemin d'autorisation distinct, fondé sur le rôle plateforme et une politique d'accès support explicite et auditée.
 
@@ -73,7 +73,7 @@ Le serveur résout d'abord identité et tenant selon [ADR-0001](0001-single-scho
 - Le dépôt contient des vues/menus et des groupes de routes historiques et tenant-scoped. La matrice TypeScript ne prouve pas que toutes les API et policies RLS l'appliquent.
 - Les issues #208 et #209 suivent le catalogue commercial et le contrôle des entitlements ; aucun contrat de catalogue/entitlement n'est considéré comme validé par cette ADR.
 
-**Point de réconciliation concret :** POST /api/scolarite/reglement enregistre un paiement, alors que la matrice actuelle réserve les capacités financières à accountant et non à registrar. Il faut décider qui peut prendre le règlement (Comptabilité, caisse, Scolarité déléguée ou combinaison), puis aligner route, permissions, RLS et audit. Ne pas résoudre ce décalage en élargissant globalement le rôle Scolarité.
+**Point de réconciliation concret :** l'ancienne route `POST /api/scolarite/reglement` est protégée par `requireAdmin`, et non par la matrice `roleCanAccess`. Le garde accepte le rôle plateforme `dev`, les memberships actifs `director`/`admin` et les comptes `admin` hérités sans membership ; il refuse les rôles `accountant` et `registrar`. À l'inverse, la route tenant-scoped `POST /api/schools/{slug}/accounting/payments` utilise `resolveSchoolAccess` puis `finance_write` ; la matrice accorde cette capacité à `dev`, `director`, `admin` et `accountant`, et la policy RLS `finance roles manage payments` autorise DEV plateforme, `director`, `admin` et `accountant`. Les deux routes n'ont donc pas le même contrat d'autorisation. Il faut décider si l'ancienne route doit être retirée, redirigée ou alignée ; ne pas élargir globalement le rôle Scolarité.
 
 ## Alternatives écartées
 
