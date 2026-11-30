@@ -12,6 +12,11 @@
 -- v2.2 (2026-11-16) : comptabilité — table `expenses` (dépenses).
 --      Voir supabase/migrations/2026-11-16_depenses.sql.
 
+-- Future public tables must opt into client DML explicitly.
+-- RLS remains mandatory, but must not be the only barrier against accidental grants.
+alter default privileges for role postgres in schema public
+  revoke all privileges on tables from anon, authenticated;
+
 create table classes (
   id uuid primary key default gen_random_uuid(),
   nom text not null unique,
@@ -169,11 +174,6 @@ revoke all on attendance from anon;
 revoke all on fees from anon;
 revoke all on payments from anon;
 revoke all on expenses from anon;
-
--- Future public tables must opt into client DML explicitly.
--- RLS remains mandatory, but must not be the only barrier against accidental grants.
-alter default privileges for role postgres in schema public
-  revoke all privileges on tables from anon, authenticated;
 
 -- Policies réservées aux admins authentifiés : app_metadata.role = 'admin' (jamais user_metadata).
 -- Remplacement des anciennes policies permissives "using (true) with check (true)".
