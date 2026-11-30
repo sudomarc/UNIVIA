@@ -29,7 +29,8 @@ test("new public tables receive no implicit grants for anon or authenticated", (
     migration,
     /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\s+REVOKE ALL PRIVILEGES ON TABLES FROM anon, authenticated/i
   );
-  assert.doesNotMatch(migration, /\b(?:GRANT|REVOKE)\b[^;]*\bservice_role\b/i);
+  const migrationSql = migration.replace(/--.*$/gm, "");
+  assert.doesNotMatch(migrationSql, /\b(?:GRANT|REVOKE)\b[^;]*\bservice_role\b/i);
 });
 
 test("the baseline schema applies the same least-privilege defaults", () => {
