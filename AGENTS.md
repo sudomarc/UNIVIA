@@ -15,7 +15,7 @@ Invariants produit :
 ## Règles de travail
 
 - Avant toute modification : inspecter l'état Git, lire l'issue et les instructions applicables, dont les éventuels `AGENTS.md` locaux.
-- Travailler sur une branche dédiée (`feat/*`, `fix/*`, `docs/*`, `chore/*`) et ouvrir une PR vers `main). Ne jamais pousser directement sur `main`.
+- Travailler sur une branche dédiée (`feat/*`, `fix/*`, `docs/*`, `chore/*`) et ouvrir une PR vers `main`. Ne jamais pousser directement sur `main`.
 - Faire le changement minimal cohérent ; préserver les contrats et comportements existants.
 - Les manifests, lockfiles et workflows CI font autorité pour les versions et commandes. Ne pas deviner les versions ou les commandes.
 - Pour Next.js, consulter la documentation installée sous `node_modules/next/dist/docs/` et préserver les consignes générées par Next.js.
