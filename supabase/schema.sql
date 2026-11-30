@@ -170,6 +170,11 @@ revoke all on fees from anon;
 revoke all on payments from anon;
 revoke all on expenses from anon;
 
+-- Future public tables must opt into client DML explicitly.
+-- RLS remains mandatory, but must not be the only barrier against accidental grants.
+alter default privileges for role postgres in schema public
+  revoke all privileges on tables from anon, authenticated;
+
 -- Policies réservées aux admins authentifiés : app_metadata.role = 'admin' (jamais user_metadata).
 -- Remplacement des anciennes policies permissives "using (true) with check (true)".
 create policy "admin full access classes" on classes
