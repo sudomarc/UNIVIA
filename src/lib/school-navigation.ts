@@ -7,7 +7,7 @@ export type SchoolNavigationItem = {
 
 export function getSchoolNavigation(slug: string, role: SchoolRole): SchoolNavigationItem[] {
   const canManageAcademics = roleCanAccess(role, "academic_write");
-  const canManagePersonnel = role === "dev" || role === "director" || role === "admin";
+  const canManagePersonnel = role === "director" || role === "admin";
 
   return [
     { href: `/${slug}/dashboard`, label: "Vue générale" },

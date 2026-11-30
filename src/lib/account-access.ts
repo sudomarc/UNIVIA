@@ -47,7 +47,8 @@ export async function resolveSignedInAccount(
 
   // DEV is a platform principal. Its access must not depend on tenant tables
   // being migrated or on having a school membership.
-  if (platformRole?.is_active === true && platformRole.role === "dev") {
+  if (platformRole?.role === "dev") {
+    if (platformRole.is_active !== true) return null;
     return {
       user: { id: user.id, email: user.email ?? null },
       role: "dev",
@@ -82,18 +83,10 @@ export async function resolveSignedInAccount(
     return null;
   }
 
-  if (!membership) {
-    if (platformRole?.is_active === true && platformRole.role === "admin") {
-      return {
-        user: { id: user.id, email: user.email ?? null },
-        role: "admin",
-        school: null,
-        teacherId: null,
-        session,
-      };
-    }
-    return null;
-  }
+  // Once the membership table exists, absence of a membership is a denial.
+  // The legacy ADMIN fallback above is limited to deployments where that
+  // table is genuinely absent.
+  if (!membership) return null;
 
   if (!["director", "admin", "accountant", "registrar", "teacher"].includes(membership.role)) {
     return null;

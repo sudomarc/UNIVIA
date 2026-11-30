@@ -2,14 +2,14 @@ import "server-only";
 
 import { createServerSupabase } from "@/lib/auth";
 import { resolveSignedInAccount } from "@/lib/account-access";
-import type { SchoolRole } from "@/lib/school-permissions";
+import { resolveTenantRole, type SchoolRole } from "@/lib/school-permissions";
 
 export type SchoolAccess = {
   supabase: ReturnType<typeof createServerSupabase>;
   userId: string;
   email: string | null;
   school: { id: string; name: string; slug: string; status: string; is_demo: boolean };
-  role: "dev" | SchoolRole;
+  role: SchoolRole;
   teacherId: string | null;
   session?: { access_token: string; refresh_token: string };
 };
@@ -29,6 +29,9 @@ export async function resolveSchoolAccess(
   const account = await resolveSignedInAccount(accessToken, refreshToken);
   if (!account) return { ok: false, status: 401, error: "session_invalide" };
 
+  const role = resolveTenantRole(account.role, account.school?.slug ?? null, slug);
+  if (!role) return { ok: false, status: 403, error: "acces_etablissement_refuse" };
+
   const supabase = createServerSupabase(account.session?.access_token ?? accessToken);
   const { data: school, error } = await supabase.from("schools")
     .select("id,name,slug,status,is_demo")
@@ -37,10 +40,6 @@ export async function resolveSchoolAccess(
     .maybeSingle();
   if (error || !school) return { ok: false, status: 404, error: "etablissement_introuvable" };
 
-  if (account.role !== "dev" && account.school?.slug !== slug) {
-    return { ok: false, status: 403, error: "acces_etablissement_refuse" };
-  }
-
   return {
     ok: true,
     access: {
@@ -48,7 +47,7 @@ export async function resolveSchoolAccess(
       userId: account.user.id,
       email: account.user.email,
       school,
-      role: account.role,
+      role,
       teacherId: account.teacherId,
       session: account.session,
     },

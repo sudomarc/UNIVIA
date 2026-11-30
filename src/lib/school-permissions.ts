@@ -1,8 +1,7 @@
-export type SchoolRole = "director" | "admin" | "accountant" | "registrar" | "teacher" | "dev";
-export type SchoolCapability = "platform" | "school_read" | "academic_write" | "finance_read" | "finance_write" | "teacher_workspace";
+export type SchoolRole = "director" | "admin" | "accountant" | "registrar" | "teacher";
+export type SchoolCapability = "school_read" | "academic_write" | "finance_read" | "finance_write" | "teacher_workspace";
 
 const ROLE_CAPABILITIES: Record<SchoolRole, readonly SchoolCapability[]> = {
-  dev: ["platform", "school_read", "academic_write", "finance_read", "finance_write", "teacher_workspace"],
   director: ["school_read", "academic_write", "finance_read", "finance_write"],
   admin: ["school_read", "academic_write", "finance_read", "finance_write"],
   accountant: ["school_read", "finance_read", "finance_write"],
@@ -10,6 +9,22 @@ const ROLE_CAPABILITIES: Record<SchoolRole, readonly SchoolCapability[]> = {
   teacher: ["school_read", "teacher_workspace"],
 };
 
+export function isSchoolRole(role: unknown): role is SchoolRole {
+  return typeof role === "string" && Object.prototype.hasOwnProperty.call(ROLE_CAPABILITIES, role);
+}
+
+/** Resolve the tenant role only when an active membership selected this school. */
+export function resolveTenantRole(
+  role: unknown,
+  membershipSchoolSlug: string | null,
+  requestedSchoolSlug: string
+): SchoolRole | null {
+  if (!isSchoolRole(role) || !membershipSchoolSlug || membershipSchoolSlug !== requestedSchoolSlug) {
+    return null;
+  }
+  return role;
+}
+
 export function roleCanAccess(role: SchoolRole, capability: SchoolCapability): boolean {
-  return ROLE_CAPABILITIES[role].includes(capability);
+  return isSchoolRole(role) && ROLE_CAPABILITIES[role].includes(capability);
 }

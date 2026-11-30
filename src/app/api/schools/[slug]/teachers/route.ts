@@ -19,7 +19,7 @@ export async function GET(request: NextRequest, context: Context) {
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!["dev", "director", "admin", "registrar"].includes(access.role)) {
+  if (!["director", "admin", "registrar"].includes(access.role)) {
     return NextResponse.json({ error: "permission_enseignants_requise" }, { status: 403 });
   }
 
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest, context: Context) {
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!["dev", "director", "admin"].includes(access.role)) {
+  if (!["director", "admin"].includes(access.role)) {
     return NextResponse.json({ error: "permission_enseignants_requise" }, { status: 403 });
   }
 

@@ -69,11 +69,11 @@ Le serveur résout d'abord identité et tenant selon [ADR-0001](0001-single-scho
 - src/lib/school-permissions.ts expose roleCanAccess et une matrice coarse-grained.
 - director et admin possèdent actuellement les mêmes capacités générales ; cela ne prouve pas que leurs responsabilités ou routes doivent rester identiques.
 - accountant possède finance_read et finance_write ; registrar possède school_read et academic_write.
-- Le type SchoolRole inclut dev, bien que la migration de membership réserve les rôles de l'établissement aux fonctions scolaires et vérifie DEV au niveau plateforme.
+- La PR #261 retire `dev` de `SchoolRole` ; l'identité plateforme est résolue par un garde distinct.
 - Le dépôt contient des vues/menus et des groupes de routes historiques et tenant-scoped. La matrice TypeScript ne prouve pas que toutes les API et policies RLS l'appliquent.
 - Les issues #208 et #209 suivent le catalogue commercial et le contrôle des entitlements ; aucun contrat de catalogue/entitlement n'est considéré comme validé par cette ADR.
 
-**Point de réconciliation concret :** l'ancienne route `POST /api/scolarite/reglement` est protégée par `requireAdmin`, et non par la matrice `roleCanAccess`. Le garde accepte le rôle plateforme `dev`, les memberships actifs `director`/`admin` et les comptes `admin` hérités sans membership ; il refuse les rôles `accountant` et `registrar`. À l'inverse, la route tenant-scoped `POST /api/schools/{slug}/accounting/payments` utilise `resolveSchoolAccess` puis `finance_write` ; la matrice accorde cette capacité à `dev`, `director`, `admin` et `accountant`, et la policy RLS `finance roles manage payments` autorise DEV plateforme, `director`, `admin` et `accountant`. Les deux routes n'ont donc pas le même contrat d'autorisation. Il faut décider si l'ancienne route doit être retirée, redirigée ou alignée ; ne pas élargir globalement le rôle Scolarité.
+**Point de réconciliation concret :** l'ancienne route `POST /api/scolarite/reglement` demeure protégée par `requireAdmin`, qui exige désormais un membership actif `director` ou `admin` (ou le seul fallback pré-migration lorsque la table est réellement absente). Elle refuse toujours `accountant` et `registrar`. À l'inverse, `POST /api/schools/{slug}/accounting/payments` utilise `resolveSchoolAccess` puis `finance_write`, accordée à `director`, `admin` et `accountant`. Cet écart historique reste volontairement non résolu : la PR #261 ne l'élargit pas et ne retire pas encore l'ancienne route. La migration RLS #261 neutralise le bypass global du rôle plateforme DEV ; les permissions fines par action restent à valider.
 
 ## Alternatives écartées
 
@@ -106,3 +106,10 @@ Le serveur résout d'abord identité et tenant selon [ADR-0001](0001-single-scho
 ## Hors périmètre
 
 Cette ADR ne décide pas les prix, taxes, obligations fiscales, contrats, périodes de grâce, politique de suspension ni contenu de chaque plan. Elle ne valide pas non plus les règles académiques ou les responsabilités financières propres à un établissement.
+
+
+## Mise à jour d'implémentation — PR #261
+
+Le résolveur tenant exclut désormais le rôle plateforme DEV ; les routes plateforme sensibles utilisent `requirePlatformDev` ; les routes scolaires exigent une identité et un membership actifs. La migration RLS désactive le bypass général `private.is_platform_admin()` et exclut les identités DEV des résolveurs `current_school_id`, `current_school_role` et `current_teacher_id`.
+
+La matrice coarse-grained ne vaut pas autorisation CRUD universelle. Les différences direction/admin, les opérations financières, l'état financier minimal côté Scolarité, les corrections académiques, les exports, les accès mobiles et les entitlements restent à spécifier et tester avant toute extension.

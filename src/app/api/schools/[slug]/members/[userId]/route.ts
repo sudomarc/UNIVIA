@@ -9,7 +9,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 function canAssign(actorRole: string, targetRole: unknown): targetRole is MemberRole {
   if (!["director", "admin", "accountant", "registrar", "teacher"].includes(String(targetRole))) return false;
-  if (actorRole === "dev") return true;
   if (actorRole === "director") return targetRole !== "director";
   if (actorRole === "admin") return ["accountant", "registrar", "teacher"].includes(String(targetRole));
   return false;
@@ -26,7 +25,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   );
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
   const actor = access.access;
-  if (!["dev", "director", "admin"].includes(actor.role)) {
+  if (!["director", "admin"].includes(actor.role)) {
     return NextResponse.json({ error: "permission_gestion_equipe_requise" }, { status: 403 });
   }
   if (actor.userId === userId) return NextResponse.json({ error: "modification_propre_compte_interdite" }, { status: 409 });
@@ -62,8 +61,8 @@ export async function PATCH(request: NextRequest, context: Context) {
       .maybeSingle();
     if (targetError || !target) return NextResponse.json({ error: "membre_introuvable" }, { status: 404 });
 
-    if (actor.role !== "dev" && target.role === "director") {
-      return NextResponse.json({ error: "gestion_directeur_reservee_dev" }, { status: 403 });
+    if (target.role === "director") {
+      return NextResponse.json({ error: "gestion_directeur_reservee" }, { status: 403 });
     }
     if (actor.role === "admin" && target.role === "admin") {
       return NextResponse.json({ error: "gestion_admin_reservee_direction" }, { status: 403 });

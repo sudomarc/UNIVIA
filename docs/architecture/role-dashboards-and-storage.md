@@ -5,7 +5,7 @@
 - `/platform/schools` : annuaire des établissements, réservé aux comptes DEV.
 - `/<slug>` : redirection vers le dashboard de l'établissement.
 - `/<slug>/dashboard` : accueil adapté au rôle actif.
-- `/<slug>/team` : invitations, affectation des rôles, suspension/réactivation et association d'une fiche enseignant ; réservé à DEV, directeur et administrateur.
+- `/<slug>/team` : invitations, affectation des rôles, suspension/réactivation et association d'une fiche enseignant ; réservé aux memberships actifs `director` et `admin` de l'établissement.
 - `/<slug>/school-life` : création des classes, fiches enseignant, cours, élèves, grilles de frais et saisie des présences ; accessible à la direction et au responsable scolarité. L'enseignant dispose d'une vue limitée à ses cours et classes.
 - `/<slug>/accounting` : encaissements, dépenses, solde dérivé et saisie comptable ; accessible à la direction, à l'administration et au comptable.
 
@@ -31,18 +31,18 @@ Toutes les routes `/api/schools/<slug>/...` résolvent le slug côté serveur av
 
 ## Rôles
 
-- **DEV / Super Admin** : voit tous les établissements et peut ouvrir leur contexte pour assistance.
+- **DEV / Super Admin** : gère les métadonnées plateforme et les comptes plateforme. Il n'accède pas directement aux dossiers, paiements, présences ou documents métier d'un établissement. Aucun accès de support inter-établissements n'est activé ; une future exception doit être explicitement limitée et auditée.
 - **director** : pilotage de l'établissement, données académiques et financières, gestion d'équipe.
 - **admin** : administration opérationnelle, données académiques et financières, gestion de l'équipe selon la matrice d'attribution.
 - **accountant** : consultation financière, enregistrement des règlements et dépenses. La recherche de règlement ne renvoie que le nom, la classe et le matricule de l'élève. Pas d'accès général aux dossiers scolaires.
 - **registrar** : classes, élèves, cours et grilles de frais. Pas d'accès à la comptabilité.
 - **teacher** : ses cours, les élèves de ses classes affectées et l'enregistrement des présences de ses propres cours.
 
-Le rôle de plateforme est lu dans `app_user_roles` (DEV/anciens ADMIN). Le rôle scolaire est lu dans `school_memberships`. Les métadonnées modifiables par l'utilisateur ne sont pas une source d'autorisation. Une appartenance suspendue est un refus d'accès explicite et ne retombe pas vers le rôle ADMIN historique.
+Le rôle plateforme DEV est lu dans `app_user_roles`, séparément du rôle scolaire lu dans `school_memberships`. Les métadonnées modifiables par l'utilisateur ne sont pas une source d'autorisation. Une appartenance absente ou suspendue est un refus d'accès scolaire ; un compte `app_user_roles.admin` sans membership ne récupère pas un accès scolaire dès lors que la table des memberships existe.
 
 ## Provisionnement des établissements
 
-Le Super Admin DEV peut créer un établissement avec un nom et un slug unique depuis `/platform/schools`. L'établissement est créé actif, non-demo, sans compte ni données scolaires précréés. Le DEV ouvre ensuite son URL `/<slug>`, puis utilise la gestion d'équipe pour inviter le directeur initial.
+Le Super Admin DEV peut créer un établissement avec un nom et un slug unique depuis `/platform/schools`. L'établissement est créé actif, non-demo, sans compte ni données scolaires précréés. Le provisionnement du premier directeur doit se faire par un flux plateforme dédié ; DEV ne doit ni ouvrir le dashboard scolaire ni s'attribuer un membership.
 
 ## Invitation et cycle de vie des comptes
 
@@ -60,7 +60,7 @@ Le slug est résolu vers `schools.id` côté serveur. Les clients ne sont jamais
 
 ## Storage
 
-Les nouveaux documents doivent être téléversés dans le bucket privé `school-documents` sous le chemin `<school_uuid>/<resource>/<filename>`. Les policies contrôlent l'identifiant d'école du membership et le rôle pour SELECT, INSERT, UPDATE et DELETE.
+Les nouveaux documents doivent être téléversés dans le bucket privé `school-documents` sous le chemin `<school_uuid>/<resource>/<filename>`. Les policies contrôlent l'identifiant d'école du membership et le rôle pour SELECT, INSERT, UPDATE et DELETE. DEV ne contourne pas ces policies Storage.
 
 Le bucket historique `students` reste public pour compatibilité des URLs de photos existantes ; il ne doit pas recevoir de nouveaux documents confidentiels. La migration des anciennes photos vers un bucket privé et des URLs signées est une étape distincte avant de pouvoir considérer tout le stockage comme privé. Le bucket `school-documents` est réservé aux memberships scolaires autorisés ; les comptes DEV ne contournent pas ces politiques Storage par défaut.
 
@@ -95,7 +95,7 @@ Le scanner PWA et le client Expo possèdent désormais un chemin tenant séparé
 - `POST /api/schools/<slug>/scan` : prévisualisation QR et écriture d'une présence avec `school_id`, `updated_by` et `source='scan'`. La sélection de cours refuse les choix ambigus ; l'index unique reste l'autorité anti-doublon.
 - `GET /api/schools/<slug>/scan/dashboard` : agrégat du tableau de présence avec filtres RLS et `school_id`.
 - Les clients obtiennent l'appartenance via `/api/auth/context` et choisissent le préfixe tenant. Un compte legacy sans école continue d'utiliser les routes historiques.
-- Les clients échouent en mode fermé si le contexte d'établissement n'est pas disponible ; aucune bascule automatique vers une API non scopée n'est effectuée.
-- Le client mobile autorise les rôles DEV, ADMIN, direction, scolarité et enseignant. Le rôle comptable n'est pas un rôle de pointage.
+- Les clients échouent en mode fermé si le contexte d'établissement n'est pas disponible ; aucune bascule automatique vers une API non scopée n'est effectuée. DEV sans membership est refusé par les endpoints tenant.
+- Le client mobile et le scanner doivent être contrôlés séparément pour garantir que le rôle plateforme DEV ne devienne pas un rôle de pointage ou un accès scolaire. Cette migration des clients reste à vérifier.
 
 Cette adaptation est présente dans la branche de travail, ce qui ne constitue pas une preuve de déploiement. L'état réellement installé dans l'unique projet Supabase Production fait foi : comparer les migrations #123–#125 au schéma et à l'historique de Production par des inspections en lecture seule avant toute activation. Les tests CI utilisent des fixtures synthétiques et des mocks ; les scripts SQL fournis sont des assertions en lecture seule, à exécuter uniquement lorsque toutes leurs dépendances sont déjà présentes dans Production. Ne créer aucun projet, aucune base, aucun clone, aucune branche distante, aucun compte ou aucune ligne de test. Toute migration distante exige une sauvegarde vérifiée, une revue humaine, une autorisation explicite et un plan de retour. Les routes legacy restent en place pour la compatibilité, mais ne doivent pas être utilisées pour de nouveaux comptes tenant.

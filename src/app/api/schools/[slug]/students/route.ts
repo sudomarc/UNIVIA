@@ -21,7 +21,7 @@ export async function GET(request: NextRequest, context: Context) {
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!["dev", "director", "admin", "registrar", "teacher"].includes(access.role)) {
+  if (!["director", "admin", "registrar", "teacher"].includes(access.role)) {
     return NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 });
   }
   if (access.role === "teacher" && request.nextUrl.searchParams.get("archived") === "1") {

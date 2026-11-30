@@ -17,7 +17,7 @@ type CourseRow = {
   teacher_id: string | null;
 };
 
-const ROLES = new Set(["dev", "director", "admin", "registrar", "teacher"]);
+const ROLES = new Set(["director", "admin", "registrar", "teacher"]);
 
 export async function POST(request: NextRequest, context: Context) {
   const { slug } = await context.params;

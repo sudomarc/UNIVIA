@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import styles from "@/components/platform/PlatformConsole.module.css";
 
@@ -130,7 +129,7 @@ export default async function PlatformSchoolsPage() {
         <div>
           <p className={styles.eyebrow}>Administration centrale</p>
           <h1 className={styles.title}>Vue d’ensemble</h1>
-          <p className={styles.lead}>État des établissements, des accès et des dernières opérations administratives.</p>
+          <p className={styles.lead}>État des établissements, des accès et des dernières opérations administratives. Les dossiers scolaires restent accessibles depuis un compte actif de l’établissement.</p>
         </div>
       </header>
 
@@ -180,7 +179,7 @@ export default async function PlatformSchoolsPage() {
                     {directorMembership?.status === "suspended" ? " · Accès suspendu" : ""}
                   </div>
                   <span className={school.status === "active" ? styles.status + " " + styles.statusActive : styles.status + " " + styles.statusSuspended}>{school.status === "active" ? "Actif" : "Désactivé"}</span>
-                  {school.status === "active" ? <Link className={styles.inlineLink} href={"/" + school.slug + "/dashboard"}>Ouvrir l’espace</Link> : <span className={styles.muted}>Espace désactivé</span>}
+                  {school.status === "active" ? <span className={styles.muted}>Compte établissement requis</span> : <span className={styles.muted}>Espace désactivé</span>}
                 </div>
               );
             })}

@@ -10,12 +10,11 @@ type MemberRole = "director" | "admin" | "accountant" | "registrar" | "teacher";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function canManage(role: string): boolean {
-  return role === "dev" || role === "director" || role === "admin";
+  return role === "director" || role === "admin";
 }
 
 function canAssign(actorRole: string, targetRole: unknown): targetRole is MemberRole {
   if (!["director", "admin", "accountant", "registrar", "teacher"].includes(String(targetRole))) return false;
-  if (actorRole === "dev") return true;
   if (actorRole === "director") return targetRole !== "director";
   if (actorRole === "admin") return ["accountant", "registrar", "teacher"].includes(String(targetRole));
   return false;

@@ -64,7 +64,7 @@ Ces constats portent sur le code versionné, pas sur l'état du projet Supabase 
 
 - La migration 20261128233000_multi_school_foundation.sql crée schools et school_memberships, avec unique(user_id) et une contrainte de rôle qui exclut dev.
 - Cette migration fournit private.current_school_id(), qui résout un membership actif pour auth.uid(), et private.is_platform_admin(), qui vérifie un rôle dev actif dans app_user_roles.
-- src/lib/school-permissions.ts déclare toutefois dev dans le type SchoolRole et lui associe aussi des capacités scolaires. Cette union TypeScript mélange les domaines plateforme et établissement et doit être refactorée dans une issue d'implémentation dédiée.
+- La matrice `SchoolRole` doit contenir uniquement `director`, `admin`, `accountant`, `registrar` et `teacher`. La PR #261 retire `dev` du type scolaire et du résolveur tenant.
 - Le dépôt contient des routes historiques non préfixées et des routes /api/schools/[slug]/…. Leur présence ne prouve pas que toutes appliquent déjà le même contrôle de tenant.
 - docs/architecture/multi-school-saas.md décrit une école de démonstration nommée. L'inventaire Production du 29 novembre suivi dans [#228](https://github.com/sudomarc/UNIVIA/issues/228) n'a pas confirmé que le tenant démo actif correspond à cette identité. Ne pas déduire son propriétaire ni modifier ses données à partir de l'ancienne documentation.
 
@@ -98,3 +98,10 @@ Ces constats portent sur le code versionné, pas sur l'état du projet Supabase 
 ## Sécurité et déploiement
 
 Cette ADR n'autorise aucune migration. Toute modification de Production Supabase exige autorisation explicite du mainteneur, sauvegarde vérifiée, plan d'exécution et de retour, revue humaine et contrôles post-déploiement non destructifs. Les tests utilisent des fixtures synthétiques ou des mocks en CI.
+
+
+## Mise en œuvre — séparation DEV / établissement
+
+La PR #261 sépare les gardes plateforme et scolaires : `requirePlatformDev` protège les endpoints plateforme ; `requireAdmin` pour les API historiques exige un membership actif `director` ou `admin` (avec compatibilité uniquement si la table des memberships est absente). `resolveSchoolAccess` refuse les comptes DEV, les identités sans membership et tout slug différent du slug du membership.
+
+La migration `20261130011800_block_platform_dev_tenant_rls_bypass.sql` neutralise le bypass RLS transversal et exclut toute identité enregistrée `dev` des résolveurs SQL de tenant. Aucun mode de support transversal n'est activé. Cette migration exige revue et autorisation humaines avant tout déploiement.

@@ -2,7 +2,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import SchoolCreateForm from "@/components/schools/SchoolCreateForm";
 import styles from "./PlatformConsole.module.css";
 
@@ -94,7 +93,7 @@ export default function PlatformEstablishmentsManager() {
         <div>
           <p className={styles.eyebrow}>Administration centrale</p>
           <h1 className={styles.title}>Établissements</h1>
-          <p className={styles.lead}>Consultez les espaces, leurs directeurs et leur état d’activation.</p>
+          <p className={styles.lead}>Consultez les établissements et leurs directeurs. Les dossiers scolaires sont réservés aux comptes membres actifs de chaque établissement.</p>
         </div>
         <div className={styles.actions}>
           <button type="button" className={styles.buttonSecondary} onClick={() => void load()} disabled={loading}>
@@ -179,7 +178,7 @@ export default function PlatformEstablishmentsManager() {
                       </td>
                       <td>
                         {school.status === "active"
-                          ? <Link className={styles.inlineLink} href={"/" + school.slug + "/dashboard"}>Ouvrir l’espace</Link>
+                          ? <span className={styles.muted}>Compte établissement requis</span>
                           : <span className={styles.muted}>Indisponible</span>}
                       </td>
                     </tr>
