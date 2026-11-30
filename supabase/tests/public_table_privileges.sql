@@ -55,7 +55,7 @@ BEGIN
     WHERE d.defaclrole = 'postgres'::regrole
       AND d.defaclnamespace = 'public'::regnamespace
       AND d.defaclobjtype = 'r'
-      AND acl.grantee IN ('anon'::regrole, 'authenticated'::regrole)
+      AND acl.grantee IN (0, 'anon'::regrole, 'authenticated'::regrole)
   ) THEN
     RAISE EXCEPTION 'client_table_default_privileges_must_be_empty_in_public';
   END IF;
