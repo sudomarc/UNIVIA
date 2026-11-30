@@ -1,5 +1,13 @@
 # Architecture produit — UNIVIA (refonte 2026-11)
 
+## Référentiels métier et décisions d'architecture
+
+Le vocabulaire cible est défini dans le [glossaire métier](metier/glossaire-metier.md). Les décisions d'architecture opposables sont indexées dans [docs/architecture/adr/](architecture/adr/README.md), notamment :
+- [ADR-0001 — identité scolaire et appartenance single](architecture/adr/0001-single-school-identity.md) ;
+- [ADR-0002 — séparation rôles, permissions et entitlements](architecture/adr/0002-permissions-and-entitlements.md).
+
+Les sections historiques ci-dessous décrivent les parcours, routes et structures déjà documentés dans le dépôt. Elles ne prouvent pas que ces parcours sont complets, sécurisés ou activés en Production. En cas d'écart avec le glossaire ou une ADR acceptée, l'écart doit être traité explicitement dans une issue/PR ; ne pas déduire une nouvelle règle métier du seul nom d'une route ou d'une table.
+
 ## Utilisateurs et tâches
 
 ### Agent de pointage (PWA mobile `public/scanner/`)
