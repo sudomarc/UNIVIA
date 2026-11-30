@@ -55,4 +55,4 @@ La policy Production `finance roles manage expenses` limite lecture et écriture
 - Pas de pièce jointe ni de justificatif numérisé.
 - Pas de modification/suppression libre d'une dépense ; les corrections doivent être traçables.
 - Pas de rattachement multi-écoles sur cette route legacy.
-- Les données réelles de la table étaient absentes lors du contrôle du 28 novembre 2026 ; les parcours doivent être testés avec des données fictives avant mise en production.
+- La table Production contenait 5 lignes au contrôle en lecture seule du 30 novembre 2026 ; aucune donnée métier n'a été lue pour ce décompte. Les parcours doivent être testés en CI avec fixtures synthétiques/mocks, sans écriture de données fictives dans Production.
