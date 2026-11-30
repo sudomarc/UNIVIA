@@ -16,7 +16,7 @@ test("public table migration removes existing anon grants and structural authent
   );
   assert.match(
     migration,
-    /REVOKE TRUNCATE,\\s*REFERENCES,\\s*TRIGGER,\\s*MAINTAIN\\s+ON ALL TABLES IN SCHEMA public\\s+FROM authenticated/i
+    /REVOKE TRUNCATE,\s*REFERENCES,\s*TRIGGER,\s*MAINTAIN\s+ON ALL TABLES IN SCHEMA public\s+FROM authenticated/i
   );
   assert.doesNotMatch(
     migration,
@@ -27,21 +27,21 @@ test("public table migration removes existing anon grants and structural authent
 test("new public tables receive no implicit grants for anon or authenticated", () => {
   assert.match(
     migration,
-    /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\\s+REVOKE ALL PRIVILEGES ON TABLES FROM anon, authenticated/i
+    /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\s+REVOKE ALL PRIVILEGES ON TABLES FROM anon, authenticated/i
   );
-  assert.doesNotMatch(migration, /\\b(?:GRANT|REVOKE)\\b[^;]*\\bservice_role\\b/i);
+  assert.doesNotMatch(migration, /\b(?:GRANT|REVOKE)\b[^;]*\bservice_role\b/i);
 });
 
 test("the baseline schema applies the same least-privilege defaults", () => {
   assert.match(
     schema,
-    /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL PRIVILEGES ON TABLES FROM anon, authenticated/i
+    /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\s+REVOKE ALL PRIVILEGES ON TABLES FROM anon, authenticated/i
   );
 });
 
 test("the read-only SQL assertions cover anon, structural privileges, defaults and preserved DML", () => {
   for (const privilege of ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"]) {
-    assert.ok(assertions.includes(`' ${privilege} '`) || assertions.includes(`'${privilege}'`), `missing ${privilege} assertion`);
+    assert.ok(assertions.includes(`'${privilege}'`), `missing ${privilege} assertion`);
   }
   assert.match(assertions, /pg_default_acl/);
   assert.match(assertions, /authenticated_dml_grants_changed/);
