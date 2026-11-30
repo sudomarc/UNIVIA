@@ -1,5 +1,7 @@
--- Run only after both multi-school migrations on a disposable/staging database.
--- These assertions validate the installed authorization surface, not live user sessions.
+-- Read-only assertions for the existing Supabase Production project.
+-- Run only after confirming that all prerequisite migrations are already installed.
+-- These assertions inspect the installed authorization surface, not live user sessions;
+-- this file creates no project, account or test data and performs no DML.
 
 do $$
 declare
