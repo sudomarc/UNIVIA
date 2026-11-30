@@ -11,6 +11,8 @@ const auth = readFileSync("src/lib/auth.ts", "utf8");
 const accountAccess = readFileSync("src/lib/account-access.ts", "utf8");
 const schoolAccess = readFileSync("src/lib/school-access.ts", "utf8");
 const platformAccess = readFileSync("src/lib/platform-access.ts", "utf8");
+const tenantDashboard = readFileSync("src/app/[slug]/dashboard/page.tsx", "utf8");
+const schoolShell = readFileSync("src/components/schools/SchoolShell.tsx", "utf8");
 
 test("platform DEV cannot bypass tenant RLS", () => {
   assert.ok(migration.includes("create or replace function private.is_platform_admin()"));
@@ -52,4 +54,10 @@ test("the SQL migration changes only authorization functions and performs no dat
   assert.ok(!lowerMigration.includes("delete from public."));
   assert.ok(migration.includes("begin;"));
   assert.ok(migration.includes("commit;"));
+});
+
+
+test("school dashboard and shell do not expose a platform DEV role", () => {
+  assert.ok(!tenantDashboard.includes('role === "dev"'));
+  assert.ok(!schoolShell.includes('dev: "Super administrateur"'));
 });
