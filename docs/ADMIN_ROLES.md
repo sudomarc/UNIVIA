@@ -9,6 +9,18 @@
 - Les autorisations serveur vérifient le JWT auprès de Supabase Auth. La migration ajoute aussi `public.app_user_roles`, lue par des fonctions privées RLS, afin que la désactivation/rétrogradation ne dépende pas uniquement de la durée de vie d'un ancien JWT.
 - Les rôles d'autorisation ne sont jamais lus dans `user_metadata`.
 
+## Privilèges SQL des tables et RLS
+
+Les privilèges PostgreSQL et les policies RLS sont deux contrôles distincts :
+
+- `anon` ne reçoit aucun privilège de table dans le schéma `public`.
+- `authenticated` reçoit uniquement les opérations DML explicitement accordées par table ; les policies RLS limitent ensuite les lignes accessibles.
+- `TRUNCATE`, `REFERENCES`, `TRIGGER` et `MAINTAIN` ne sont pas des permissions de rôle applicatif et ne doivent pas être accordés aux rôles clients.
+- Les privilèges par défaut du propriétaire `postgres` dans `public` n'accordent aucun privilège implicite à `anon` ou `authenticated` pour les futures tables. Toute nouvelle migration doit activer RLS puis accorder explicitement les opérations DML nécessaires à chaque rôle.
+- Les privilèges de `service_role` ne sont pas modifiés par cette règle ; sa clé reste exclusivement côté serveur.
+
+Le contrôle SQL non destructif correspondant est `supabase/tests/public_table_privileges.sql`. Une policy RLS ne protège pas une table contre `TRUNCATE` accordé au rôle appelant.
+
 ## Configuration serveur obligatoire
 
 Les routes de gestion des utilisateurs et le bootstrap initial utilisent la clé privilégiée Supabase. Définir dans les environnements **serveur uniquement** (Vercel Production/Preview et environnement local):
