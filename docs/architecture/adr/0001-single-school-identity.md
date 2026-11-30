@@ -39,7 +39,9 @@ Un parent/tuteur peut être associé à plusieurs étudiants **du même établis
 
 Le futur modèle doit porter explicitement school_id sur l'association, garantir par clés étrangères composites que le parent, l'étudiant et l'association relèvent du même tenant, permettre révocation/audit/consentement, et exposer uniquement les informations autorisées pour les étudiants liés.
 
-Une relation parent–étudiant entre deux établissements différents est interdite par défaut. Un besoin différent exige une décision d'architecture et une validation juridique/institutionnelle distinctes. Le modèle exact d'identité parent (compte unique ou compte distinct par établissement) reste à décider avant le développement du portail.
+**Résolution serveur des identités portail :** un parent/tuteur n'a pas de school_membership et ne doit pas en recevoir un pour accéder au portail. Le serveur authentifie son identité portail, charge les associations parent–étudiant actives qui appartiennent à un établissement donné, puis autorise uniquement les dossiers des étudiants effectivement liés. Le school_id est dérivé de l'association persistée et vérifiée, jamais d'un school_id, slug ou ID d'étudiant librement fourni par le client. Les endpoints portail utilisent ce chemin distinct ; ils ne réutilisent pas un résolveur réservé aux memberships scolaires comme resolveSchoolAccess. Un parent peut voir plusieurs étudiants autorisés du même établissement, mais pas les dossiers d'un autre établissement au travers de cette relation.
+
+Une relation parent–étudiant entre deux établissements différents est interdite par défaut. Un besoin différent exige une décision d'architecture et une validation juridique/institutionnelle distinctes. Le modèle exact d'identité parent (compte unique ou compte distinct par établissement) reste à décider avant le développement du portail ; tant qu'une décision séparée n'existe pas, une identité portail ne doit pas agréger implicitement plusieurs tenants.
 
 ### 4. Candidats et étudiants
 
@@ -48,7 +50,7 @@ Les comptes candidats et les futurs espaces étudiants sont des identités de po
 ## Invariants techniques
 
 - **Unicité DB :** une contrainte unique sur school_memberships.user_id empêche une identité de posséder deux memberships, y compris lorsqu'un membership est suspendu.
-- **Résolution serveur :** le tenant courant est résolu depuis l'identité authentifiée et son membership actif ; le client ne choisit pas le tenant.
+- **Résolution serveur :** pour le personnel scolaire, le tenant courant est résolu depuis l'identité authentifiée et son membership actif ; pour un parent/tuteur, il est résolu depuis une association parent–étudiant active vérifiée côté serveur. Le client ne choisit jamais le tenant.
 - **Cohérence de route :** un slug dans /api/schools/[slug]/… est un sélecteur de ressource. Le serveur compare l'établissement ciblé au membership du demandeur.
 - **RLS :** les policies vérifient tenant et rôle effectif ; une policy permissive additionnelle ne doit pas élargir les droits involontairement.
 - **Relations :** les clés étrangères composites (school_id, id) empêchent les relations entre lignes de tenants différents.
@@ -84,12 +86,13 @@ Ces constats portent sur le code versionné, pas sur l'état du projet Supabase 
 ## Tests de conformité requis
 
 - [ ] Une identité ne peut pas créer un deuxième membership, actif ou suspendu.
-- [ ] Une identité sans membership scolaire ne peut lire aucune donnée scolaire via une route scolaire.
+- [ ] Une identité sans membership scolaire est refusée sur les routes du personnel scolaire ; une identité parent/tuteur sans membership n'accède qu'aux étudiants reliés par une association active vérifiée côté serveur.
 - [ ] Un utilisateur de A ne peut pas lire, créer, modifier, supprimer, exporter ou référencer une ressource de B.
 - [ ] Changer slug, school_id, ID étudiant, cours ou règlement ne contourne pas le tenant.
 - [ ] Une session ou un membership suspendu est refusé dans les API et traitements concernés.
 - [ ] Un enseignant multi-école utilise des identités distinctes ; chacune ne voit que ses affectations.
 - [ ] Un parent peut voir plusieurs étudiants autorisés dans un établissement, mais aucune relation inter-tenant n'est possible.
+- [ ] Un client ne peut pas choisir un school_id ou un slug portail : le tenant est résolu depuis l'association parent–étudiant active ; toute association révoquée ou inter-tenant est refusée.
 - [ ] DEV ne crée pas de membership scolaire et chaque accès transversal est contrôlé/audité.
 
 ## Sécurité et déploiement
