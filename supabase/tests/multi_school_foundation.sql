@@ -1,5 +1,6 @@
--- Run after the multi-school migration on a disposable/staging database.
--- Plain SQL assertions are used so the file does not require pgTAP.
+-- Read-only assertions for the existing Supabase Production project.
+-- Run only after confirming that the prerequisite migration is already installed.
+-- This file creates no project, account, school or test row and performs no DML.
 
 do $$
 declare

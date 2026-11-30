@@ -1,6 +1,7 @@
 -- UNIVIA multi-school foundation + production demonstration school.
 -- Additive only: existing records are assigned to the legacy school; no production
--- migration is executed by this PR. Apply only after backup, staging validation and review.
+-- migration is executed by this PR. Apply to the existing Production project only after
+-- a verified backup, CI/code checks, human review and explicit maintainer authorization.
 
 begin;
 

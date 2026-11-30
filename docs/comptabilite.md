@@ -1,10 +1,15 @@
 # Comptabilité
 
-> **État du code (branche de travail)** : consultation du grand livre, export CSV, impression et saisie des dépenses sont disponibles dans l'interface et les API.
+> **État du code — 30 novembre 2026** : consultation du grand livre, export CSV, impression et saisie des dépenses sont présents dans l'interface et les API. Le test de navigation confirme que la vue `comptabilite` est activée dans le code ; cela ne vaut pas recette fonctionnelle de bout en bout.
 >
-> **État observé dans le projet Supabase connecté `univia` au 28 novembre 2026** : la table `expenses` existe, RLS est activé, aucun droit `anon` n'est accordé et la table était vide lors du contrôle en lecture seule. Les tables financières sont présentes dans la base mais leurs migrations de création ne figurent pas dans l'historique Supabase consulté ; réconcilier cette dérive de schéma avant toute reconstruction ou déploiement.
+> **État Supabase Production vérifié en lecture seule — 30 novembre 2026** : `public.expenses` contient 5 lignes, possède `school_id` et RLS est activé. La policy installée limite lecture et écriture à DEV plateforme, direction, administration et comptabilité dans le tenant courant.
 >
-> **Limite multi-écoles** : ce module legacy ne contient pas de `school_id`. Il ne doit pas être utilisé comme module comptable des nouveaux comptes tenant ; ceux-ci utilisent `/api/schools/<slug>/accounting/...`.
+> **Historique de migration** : le fichier `2026-11-16_depenses.sql` ne figure pas dans l'historique des migrations Production consulté. La présence de la table et de ses lignes ne prouve pas la provenance du schéma. Cette dérive reste suivie dans #157.
+>
+> **Réserve de sécurité** : l'audit ACL a relevé `TRUNCATE`, `REFERENCES`, `TRIGGER` et `MAINTAIN` accordés directement à `authenticated` sur `expenses` et les autres tables métier. RLS ne neutralise pas `TRUNCATE`. Le correctif est suivi dans #163 et n'a pas été appliqué sur Production.
+>
+> **Limite multi-écoles** : les routes legacy restent distinctes des API tenant-scoped `/api/schools/<slug>/accounting/...`. Les nouveaux parcours d'établissement doivent utiliser les routes tenant-scoped et leurs contrôles `finance_read` / `finance_write`, pas déduire l'appartenance depuis un slug fourni par le navigateur.
+
 
 ## Objectif
 
@@ -42,9 +47,7 @@ Les recettes sont les lignes de `payments` du module Scolarité. Aucun moyen de 
 
 ## Sécurité observée
 
-Dans le projet Supabase connecté, la policy sur `expenses` utilise `private.is_operational_user()`, fondée sur le rôle actif dans `app_user_roles`. Les privilèges `anon` de lecture/écriture sont absents ; RLS est activé. Cela décrit le schéma legacy vérifié, pas les futures policies des écoles.
-
-Les routes legacy protègent l'accès avec la session d'application puis RLS. Les nouveaux comptes tenant ne doivent utiliser que les endpoints comptables tenant, où le rôle comptable et le `school_id` sont vérifiés.
+La policy Production `finance roles manage expenses` limite lecture et écriture aux identités DEV plateforme, director, admin et accountant, sous condition du tenant courant. Cette règle RLS ne remplace pas le contrôle des privilèges SQL de table : l'ACL excédentaire observée sur `authenticated` est suivie dans #163. Aucun changement Production n'a été appliqué pendant cet audit.
 
 ## Limites restantes
 
@@ -52,4 +55,4 @@ Les routes legacy protègent l'accès avec la session d'application puis RLS. Le
 - Pas de pièce jointe ni de justificatif numérisé.
 - Pas de modification/suppression libre d'une dépense ; les corrections doivent être traçables.
 - Pas de rattachement multi-écoles sur cette route legacy.
-- Les données réelles de la table étaient absentes lors du contrôle du 28 novembre 2026 ; les parcours doivent être testés avec des données fictives avant mise en production.
+- La table Production contenait 5 lignes au contrôle en lecture seule du 30 novembre 2026 ; aucune donnée métier n'a été lue pour ce décompte. Les parcours doivent être testés en CI avec fixtures synthétiques/mocks, sans écriture de données fictives dans Production.

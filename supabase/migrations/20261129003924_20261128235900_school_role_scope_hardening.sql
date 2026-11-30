@@ -1,6 +1,7 @@
 -- Hardening: prevent cross-class attendance references and constrain
 -- teacher activity records to the classes assigned to that teacher.
--- Apply only after staging tests and explicit approval; never auto-applied here.
+-- Apply to the existing Production project only after source review, CI checks,
+-- a verified backup and explicit maintainer authorization; never auto-applied here.
 
 begin;
 

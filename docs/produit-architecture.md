@@ -1,5 +1,21 @@
 # Architecture produit — UNIVIA (refonte 2026-11)
 
+## Vocabulaire métier et responsabilités
+
+Le glossaire versionné est maintenu dans [`docs/GLOSSAIRE_METIER.md`](./GLOSSAIRE_METIER.md). Il distingue notamment la candidature, la décision d'admission, l'inscription administrative et l'inscription pédagogique, et sépare les responsabilités d'Admissions, de Scolarité, de la Direction et de la Comptabilité.
+
+**Règle produit validée pour le MVP pilote :** les admissions sont traitées manuellement hors UNIVIA ; le workflow candidat complet est post-MVP. Une fiche `students` ne prouve pas, à elle seule, une admission ou une inscription. Les transitions proposées pour le futur workflow restent à valider par l'établissement avant de devenir des statuts ou des règles applicatives.
+
+## Décisions d'architecture
+
+Les contrats d'identité et d'autorisation sont consignés dans les [ADR UNIVIA](architecture/adr/README.md) :
+- [ADR-0001 — identité scolaire et appartenance single](architecture/adr/0001-single-school-identity.md) ;
+- [ADR-0002 — séparation rôles, permissions et entitlements](architecture/adr/0002-permissions-and-entitlements.md).
+
+Une ADR acceptée formalise la cible ; elle ne prouve pas que toutes les routes, policies RLS ou interfaces la respectent déjà. Les écarts observés restent à traiter dans les issues d'implémentation correspondantes.
+
+
+
 ## Utilisateurs et tâches
 
 ### Agent de pointage (PWA mobile `public/scanner/`)

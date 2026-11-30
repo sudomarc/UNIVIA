@@ -45,14 +45,15 @@ Cette PR est une fondation de base de données, pas la livraison complète des d
 
 ## Ordre de mise en service
 
-1. Examiner cette migration et la tester sur une base Supabase de staging restaurée depuis une sauvegarde.
-2. Exécuter les assertions de `supabase/tests/multi_school_foundation.sql`.
-3. Vérifier les politiques RLS avec au moins deux utilisateurs de deux écoles différentes, plus un compte DEV.
-4. Vérifier les grants et l'exposition Data API de `schools` et `school_memberships` dans les paramètres API Supabase.
+1. Relire les migrations et exécuter les contrôles statiques/SQL disponibles dans la CI. Comparer leur portée au schéma et à l'historique du seul projet Supabase Production au moyen d'inspections en lecture seule. Ne créer ni projet, ni base, ni branche distante de test.
+2. Exécuter les assertions de `supabase/tests/multi_school_foundation.sql` uniquement après confirmation que les migrations prérequises sont déjà présentes dans Production. Ce script est en lecture seule : il ne crée ni école, ni compte Auth, ni ligne de test et ne modifie aucune donnée.
+3. Vérifier les autorisations et l'isolation inter-écoles avec des fixtures synthétiques et des mocks dans les tests applicatifs, puis inspecter les politiques réellement installées par des requêtes SQL en lecture seule. Ne pas écrire ou tenter de modifier des données réelles pour simuler des rôles.
+4. Vérifier les grants et l'exposition Data API de `schools` et `school_memberships` dans le projet Production par inspection des paramètres et métadonnées, sans modification distante.
 5. Ajouter le contexte école à toutes les routes web, scanner et mobile.
 6. Construire le sélecteur d'école DEV et les dashboards dédiés à chaque rôle.
 7. Ajouter les politiques Storage multi-écoles.
-8. Seulement après validation et revue, planifier l'application de la migration en production.
+8. Planifier toute application de migration sur Production seulement après revue humaine, autorisation explicite, sauvegarde vérifiée et plan d'exécution/retour.
+
 
 ## Rollback
 
