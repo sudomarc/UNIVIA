@@ -76,15 +76,16 @@ Le bucket historique `students` reste public pour compatibilité des URLs de pho
 
 ## Mise en service
 
-1. Tester toutes les migrations multi-écoles et de permissions, notamment `20261128235000_school_roles_storage.sql`, `20261128235900_school_role_scope_hardening.sql` et `20261128235930_school_schedule_conflict_scope.sql`, dans une base de staging restaurée.
-2. Créer deux écoles, puis tester la création de classes, enseignants, cours et élèves avec des comptes distincts par rôle.
-3. Créer des comptes distincts par rôle et deux écoles ; tester les refus inter-écoles, les suspensions, les changements de rôle et le refus des anciens endpoints hors tenant.
-4. Vérifier les opérations financières avec un compte comptable : lookup minimal, règlement, détection de doublon et dépense.
-5. Vérifier l'enregistrement des présences par un enseignant, y compris le refus d'un cours ou d'une classe non attribué.
-6. Tester les chemins Storage valides et invalides, y compris upsert (INSERT + SELECT + UPDATE).
+1. Relire les migrations multi-écoles et de permissions ; exécuter les contrôles statiques et applicatifs de la CI avec des fixtures synthétiques et des mocks. Comparer les migrations au schéma et à l'historique du seul projet Production par inspection en lecture seule.
+2. Exécuter `supabase/tests/school_roles_storage.sql` uniquement après avoir confirmé que toutes ses migrations prérequises sont déjà installées dans Production. Ce fichier contient des assertions en lecture seule ; il ne provisionne ni école, ni compte Auth, ni donnée.
+3. Tester les refus inter-écoles, les suspensions, les changements de rôle et le refus des anciens endpoints au niveau applicatif avec des fixtures/mocks. Compléter par l'inspection en lecture seule des politiques RLS installées. Ne pas créer de comptes ni de lignes fictives dans Production ; ne pas déclarer un test RLS d'exécution réussi s'il n'a pas réellement été réalisé sans écriture de données.
+4. Tester le lookup financier minimal, le règlement, la détection de doublon et la dépense avec des fixtures/mocks ; aucune écriture de test dans les données financières Production.
+5. Tester l'enregistrement des présences et les refus d'un cours ou d'une classe non attribué avec des fixtures/mocks ; aucune présence de test dans Production.
+6. Vérifier les chemins Storage valides/invalides et les règles upsert avec des tests isolés/mocks, puis inspecter les policies installées en lecture seule. Ne pas téléverser de fichier de test dans le Storage Production.
 7. Migrer les endpoints historiques non couverts (modification/suppression élèves, classes, cours, enseignants), le scanner et le client mobile vers le contexte tenant.
 8. Migrer les anciennes photos publiques si la confidentialité est requise.
-9. Appliquer les migrations en production seulement après approbation explicite.
+9. Appliquer les migrations sur Production seulement après revue humaine, autorisation explicite, sauvegarde vérifiée et plan d'exécution/retour.
+
 
 ## Scanner PWA et client mobile multi-écoles
 
@@ -97,4 +98,4 @@ Le scanner PWA et le client Expo possèdent désormais un chemin tenant séparé
 - Les clients échouent en mode fermé si le contexte d'établissement n'est pas disponible ; aucune bascule automatique vers une API non scopée n'est effectuée.
 - Le client mobile autorise les rôles DEV, ADMIN, direction, scolarité et enseignant. Le rôle comptable n'est pas un rôle de pointage.
 
-Cette adaptation est seulement dans la branche de travail, non déployée. Elle dépend des migrations #123–#125 : le projet Supabase connecté observé le 28 novembre 2026 ne contient pas encore `schools`, `school_memberships` ou les colonnes `school_id`. Il faut appliquer et vérifier les migrations sur une base de staging avant d'activer les nouveaux comptes. Les routes legacy restent en place pour la compatibilité, mais ne doivent pas être utilisées pour de nouveaux comptes tenant.
+Cette adaptation est présente dans la branche de travail, ce qui ne constitue pas une preuve de déploiement. L'état réellement installé dans l'unique projet Supabase Production fait foi : comparer les migrations #123–#125 au schéma et à l'historique de Production par des inspections en lecture seule avant toute activation. Les tests CI utilisent des fixtures synthétiques et des mocks ; les scripts SQL fournis sont des assertions en lecture seule, à exécuter uniquement lorsque toutes leurs dépendances sont déjà présentes dans Production. Ne créer aucun projet, aucune base, aucun clone, aucune branche distante, aucun compte ou aucune ligne de test. Toute migration distante exige une sauvegarde vérifiée, une revue humaine, une autorisation explicite et un plan de retour. Les routes legacy restent en place pour la compatibilité, mais ne doivent pas être utilisées pour de nouveaux comptes tenant.
