@@ -1,10 +1,13 @@
 # Frais de scolarité
 
-> **État du code (branche de travail)** : consultation, création des frais, saisie des règlements, historique et export CSV sont disponibles dans l'interface et les API.
+> **État du code — 30 novembre 2026** : les écrans Scolarité, les routes historiques et les routes tenant-scoped sont présents. Le test `tests/dashboard-navigation.test.ts` confirme que la vue `scolarite` est activée dans le code. Cela ne constitue pas une preuve de recette de bout en bout.
 >
-> **État observé dans le projet Supabase connecté `univia` au 28 novembre 2026** : les tables `fees` et `payments` existent, RLS est activé, les accès `anon` sont refusés et aucune ligne n'était présente lors du contrôle en lecture seule. Les migrations d'origine de ces tables ne figurent pas dans l'historique Supabase consulté ; le mode de création du schéma doit donc être réconcilié avant une nouvelle livraison de base.
+> **État Supabase Production vérifié en lecture seule — 30 novembre 2026** : `public.fees` contient 8 lignes et `public.payments` 70 lignes ; les deux tables possèdent `school_id` et RLS est activé. Les policies installées sont tenant-scoped. `fees` autorise la lecture aux rôles DEV plateforme, direction, administration, comptabilité et scolarité ; l'écriture est réservée à DEV, direction, administration et scolarité. `payments` autorise lecture et écriture à DEV, direction, administration et comptabilité.
 >
-> **Limite multi-écoles** : ce module legacy ne possède pas encore de colonne `school_id` dans la base connectée. Il est destiné aux comptes legacy ADMIN/DEV et ne doit pas remplacer les endpoints tenant `/api/schools/<slug>/...`.
+> **Historique de migration** : les fichiers `2026-11-16_frais_scolarite.sql` et `2026-11-16_depenses.sql` ne figurent pas dans l'historique des migrations Production consulté. Les objets et données présents ne prouvent pas leur provenance. Cette dérive reste suivie dans #157 ; ne pas réparer l'historique ni rejouer les scripts sans revue.
+>
+> **Réserve de sécurité** : l'audit ACL a relevé `TRUNCATE`, `REFERENCES`, `TRIGGER` et `MAINTAIN` accordés directement à `authenticated` sur les tables métier, dont `fees` et `payments`. RLS ne neutralise pas `TRUNCATE`. Le correctif est suivi dans #163 et n'a pas été appliqué sur Production.
+
 
 ## Objectif
 
