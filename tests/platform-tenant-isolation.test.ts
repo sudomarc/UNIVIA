@@ -46,7 +46,10 @@ test("legacy school guard denies platform DEV and unassigned users after members
 });
 
 test("the SQL migration changes only authorization functions and performs no data writes", () => {
-  assert.ok(!/\\b(insert into|update public\\.|delete from public\\.)/i.test(migration));
+  const lowerMigration = migration.toLowerCase();
+  assert.ok(!lowerMigration.includes("insert into public."));
+  assert.ok(!lowerMigration.includes("update public."));
+  assert.ok(!lowerMigration.includes("delete from public."));
   assert.ok(migration.includes("begin;"));
   assert.ok(migration.includes("commit;"));
 });
