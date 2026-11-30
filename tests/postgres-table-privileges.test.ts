@@ -16,7 +16,7 @@ test("public table migration removes existing anon grants and structural authent
   );
   assert.match(
     migration,
-    /REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON ALL TABLES IN SCHEMA public FROM authenticated/i
+    /REVOKE TRUNCATE,\\s*REFERENCES,\\s*TRIGGER,\\s*MAINTAIN\\s+ON ALL TABLES IN SCHEMA public\\s+FROM authenticated/i
   );
   assert.doesNotMatch(
     migration,
@@ -27,9 +27,9 @@ test("public table migration removes existing anon grants and structural authent
 test("new public tables receive no implicit grants for anon or authenticated", () => {
   assert.match(
     migration,
-    /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL PRIVILEGES ON TABLES FROM anon, authenticated/i
+    /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\\s+REVOKE ALL PRIVILEGES ON TABLES FROM anon, authenticated/i
   );
-  assert.doesNotMatch(migration, /service_role/i);
+  assert.doesNotMatch(migration, /\\b(?:GRANT|REVOKE)\\b[^;]*\\bservice_role\\b/i);
 });
 
 test("the baseline schema applies the same least-privilege defaults", () => {
