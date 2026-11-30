@@ -4,7 +4,7 @@
   "main": "index.ts",
   "type": "module",
   "dependencies": {
-    "@react-native-async-storage/async-storage": "~1.23.1",
+    "@react-native-async-storage/async-storage": "~3.1.1",
     "@supabase/supabase-js": "^2.45.0",
     "expo": "~51.0.0",
     "expo-barcode-scanner": "~13.0.1",
