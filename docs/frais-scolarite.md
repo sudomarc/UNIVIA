@@ -65,4 +65,4 @@ Les routes historiques protègent l'accès avec la session d'application puis RL
 
 ## Tests à exécuter
 
-`npm test` doit couvrir l'agrégation par année et par `fee_id`, les règlements partiels, les doublons, les trop-perçus et les refus d'association élève/frais incohérente. Les tests d'intégration Supabase doivent être exécutés avec des comptes fictifs ADMIN et DEV dans un environnement non productif.
+`npm test` doit couvrir l'agrégation par année et par `fee_id`, les règlements partiels, les doublons, les trop-perçus et les refus d'association élève/frais incohérente. La CI doit utiliser des fixtures synthétiques et des mocks ; aucun projet Supabase distant non productif n'est autorisé et aucune écriture de test ne doit être faite dans Production. Les contrôles post-déploiement autorisés sont strictement non destructifs.
