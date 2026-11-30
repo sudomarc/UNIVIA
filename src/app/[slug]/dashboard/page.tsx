@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
@@ -11,7 +10,6 @@ import styles from "@/components/schools/SchoolWorkspace.module.css";
 export const metadata = { title: "Tableau de bord — UNIVIA" };
 
 const ROLE_LABEL: Record<string, string> = {
-  dev: "Super administrateur",
   director: "Directeur",
   admin: "Administrateur",
   accountant: "Comptable",
@@ -145,9 +143,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
         ? "Pilotage de la scolarité"
         : role === "admin"
           ? "Administration opérationnelle"
-          : role === "dev"
-            ? "Vue de contrôle de l’établissement"
-            : "Pilotage de l’établissement";
+          : "Pilotage de l’établissement";
 
   const lead = role === "teacher"
     ? "Votre planning et vos classes, limités aux affectations de votre compte."
@@ -157,9 +153,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
         ? "Vue de travail des effectifs et de l’organisation pédagogique."
         : role === "admin"
           ? "État des ressources scolaires et des accès de l’équipe."
-          : role === "dev"
-            ? "Contexte de consultation de l’établissement depuis la console centrale."
-            : "Indicateurs académiques, financiers et administratifs de votre établissement.";
+          : "Indicateurs académiques, financiers et administratifs de votre établissement.";
 
   return (
     <SchoolShell schoolName={school.name} slug={slug} role={role} email={access.email}>
@@ -316,23 +310,6 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
           </>
         ) : null}
 
-        {role === "dev" ? (
-          <>
-            <section className={styles.metrics} aria-label="Indicateurs de l’établissement en consultation">
-              <Metric label="Élèves" value={studentsCount} hint="Contexte scolaire consulté" />
-              <Metric label="Classes" value={classesCount} hint="Classes non archivées" />
-              <Metric label="Enseignants" value={teachersCount} hint="Fiches actives" />
-              <Metric label="Contexte" value="Plateforme" hint="Consultation de l’établissement" />
-            </section>
-            <section className={styles.panel}>
-              <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>Contexte d’assistance</h2><p className={styles.panelHint}>Vous consultez un établissement depuis le rôle de plateforme DEV.</p></div></div>
-              <div className={styles.panelBody}>
-                <p className={styles.lead}>Les données restent isolées par établissement. Les permissions de plateforme ne modifient pas les rôles des utilisateurs scolaires.</p>
-                <Link className={styles.inlineLink} href="/platform/schools">Retour à la console Super Admin</Link>
-              </div>
-            </section>
-          </>
-        ) : null}
       </div>
     </SchoolShell>
   );

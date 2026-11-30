@@ -16,7 +16,6 @@ type Props = {
 };
 
 const ROLE_LABEL: Record<SchoolRole, string> = {
-  dev: "Super administrateur",
   director: "Directeur",
   admin: "Administrateur",
   accountant: "Comptable",
