@@ -42,7 +42,7 @@
       "@xmldom/xmldom": "0.8.15"
     },
     "cacache": {
-      "glob": "14.0.2",
+      "glob": "14.0.7",
       "minimatch": "11.0.1"
     },
     "fast-xml-parser": "5.12.0",
