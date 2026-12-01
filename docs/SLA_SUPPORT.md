@@ -79,3 +79,37 @@ Un SLA contractuel ne peut être rédigé qu'après obtention et archivage des p
 - [ ] Approbation du propriétaire produit et revue juridique enregistrées
 
 **Jusqu'à validation de cette checklist, ce document reste interne, non contractuel et ne constitue aucun engagement de service.**
+
+## 7. Registre opérationnel minimal disponible
+
+Le dépôt peut porter les données suivantes une fois la migration revue et autorisée :
+
+- demandes tenant-aware avec catégorie, gravité, priorité, statut, responsable et historique ;
+- incidents tenant-aware avec sévérité, états de détection, confinement, récupération, résolution et clôture ;
+- événements de cycle de vie liés au ticket ou incident ;
+- séparation des voies technique, produit, sécurité, données personnelles et finance.
+
+Ces structures ne prouvent pas elles-mêmes :
+
+- une disponibilité mesurée ;
+- une capacité de support ;
+- un délai de prise en charge ;
+- un RPO ou RTO ;
+- une notification légale ;
+- un exercice d'incident réussi ;
+- un engagement contractuel.
+
+## 8. Exercice synthétique requis
+
+Avant toute revendication opérationnelle, réaliser et conserver un exercice synthétique contenant :
+
+- deux établissements fictifs ;
+- une demande P0 simulée ;
+- un incident avec confinement avant restauration ;
+- les rôles directeur/admin autorisés ;
+- un refus inter-tenant ;
+- une escalade sécurité ou données personnelles ;
+- une communication interne simulée ;
+- une clôture avec actions correctives ;
+- les identifiants de requête et les horodatages ;
+- aucune donnée réelle d'étudiant.
