@@ -8,8 +8,8 @@ import { Env } from "../env.ts";
  * Principe de sécurité :
  * - la session admin est stockée dans des cookies httpOnly (access/refresh JWT) ;
  * - tout endpoint sensible vérifie le JWT auprès de Supabase (`auth.getUser`) ;
- * - le rôle admin est lu dans `app_metadata` (jamais `user_metadata`) ;
- * - RLS + policies SQL restreignent les données au rôle admin côté base.
+ * - les API scolaires historiques exigent un membership actif (requireAdmin) ;
+ * - les API plateforme utilisent un garde DEV distinct (requirePlatformDev).
  */
 
 export const SESSION_COOKIE = "vc_access";
@@ -151,20 +151,54 @@ export async function requireAdmin(
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (roleError || !roleRow || roleRow.is_active !== true ||
-      (roleRow.role !== "admin" && roleRow.role !== "dev")) {
+  if (roleError) {
     return { ok: false, status: 403, error: "role_admin_requis" };
   }
 
-  return {
-    ok: true,
-    user: {
-      id: user.id,
-      email: user.email ?? null,
-      role: roleRow.role,
-    },
-    session,
-  };
+  // A platform DEV is never a school administrator. Platform endpoints use
+  // the separate requirePlatformDev guard and must not inherit tenant access.
+  if (roleRow?.role === "dev") {
+    return { ok: false, status: 403, error: "role_admin_requis" };
+  }
+  const isLegacyAdmin = roleRow?.role === "admin" && roleRow.is_active === true;
+
+  // A school membership, not the old platform role registry, grants access.
+  // This prevents a school user downgraded to accountant/registrar/teacher or
+  // suspended from retaining access to legacy ADMIN APIs.
+  const { data: membership, error: membershipError } = await roleClient
+    .from("school_memberships")
+    .select("role,status")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (membershipError) {
+    // Before the tenant foundation is installed, the table is absent from the
+    // Data API. Preserve legacy ADMIN access only for that specific condition.
+    const missingMembershipTable = membershipError.code === "PGRST205" || membershipError.code === "42P01";
+    if (isLegacyAdmin && missingMembershipTable) {
+      return {
+        ok: true,
+        user: { id: user.id, email: user.email ?? null, role: "admin" },
+        session,
+      };
+    }
+    return { ok: false, status: 403, error: "role_admin_requis" };
+  }
+
+  if (membership) {
+    if (membership.status !== "active" || (membership.role !== "director" && membership.role !== "admin")) {
+      return { ok: false, status: 403, error: "role_admin_requis" };
+    }
+    return {
+      ok: true,
+      user: { id: user.id, email: user.email ?? null, role: "admin" },
+      session,
+    };
+  }
+
+  // With the membership table installed, an unassigned account has no school
+  // authority. Legacy fallback is allowed only when that table is absent.
+  return { ok: false, status: 403, error: "role_admin_requis" };
 }
 
 /**

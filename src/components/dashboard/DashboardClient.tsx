@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { buildAbsences, formatPresenceAt, STATUT_LABEL, statutEleve, type StatutPresence } from "@/lib/absences";
 import { formatGnf } from "@/lib/scolarite";
+import { libelleSolde } from "@/lib/comptabilite";
+import { ComptabiliteWorkspace, ScolariteWorkspace } from "./FinancialWorkspaces";
 import { studentPhotoSrc } from "@/lib/student-photo-url";
 import { getDashboardFilters, isDashboardViewEnabled, isDeveloperView, type DashboardView } from "@/lib/dashboard-navigation";
 import { StudentsManager, CoursesManager, AttendanceManager, UsersManager, AuditManager, PasswordManager, DeveloperWorkspace, DemoDataManager, DeveloperSettings } from "./ManagementViews";
@@ -216,6 +218,11 @@ export default function DashboardClient() {
   const [classeNom, setClasseNom] = useState<string>("");
 
   const [statutScolarite, setStatutScolarite] = useState<"" | StatutFrais>("");
+  const [anneeScolaire, setAnneeScolaire] = useState(() => {
+    const now = new Date();
+    const start = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+    return `${start}-${start + 1}`;
+  });
   const [scolarite, setScolarite] = useState<ScolariteData | null>(null);
   const [scolariteError, setScolariteError] = useState<string | null>(null);
   const [scolariteLoading, setScolariteLoading] = useState(false);
@@ -300,7 +307,7 @@ export default function DashboardClient() {
   // Service scolarité : chargé à la demande (vue Scolarité), avec cache mémoire.
   useEffect(() => {
     if (vue !== "scolarite") return;
-    const key = `${classe}|${statutScolarite}`;
+    const key = `${classe}|${statutScolarite}|${anneeScolaire}`;
     const cached = scolariteCache.current.get(key);
     if (cached) {
       setScolarite(cached);
@@ -315,6 +322,7 @@ export default function DashboardClient() {
       const params = new URLSearchParams();
       if (classe) params.set("classe", classe);
       if (statutScolarite) params.set("statut", statutScolarite);
+      if (anneeScolaire) params.set("annee_scolaire", anneeScolaire);
       try {
         const res = await fetch(`/api/scolarite?${params.toString()}`, { credentials: "same-origin", cache: "no-store" });
         if (res.status === 401) {
@@ -338,7 +346,7 @@ export default function DashboardClient() {
     return () => {
       cancelled = true;
     };
-  }, [vue, classe, statutScolarite, scolariteReload, router]);
+  }, [vue, classe, statutScolarite, anneeScolaire, scolariteReload, router]);
 
   // Service comptabilité : chargé à la demande (vue Comptabilité), avec cache mémoire.
   useEffect(() => {
@@ -385,9 +393,9 @@ export default function DashboardClient() {
 
   // « Réessayer » : invalide le cache de la vue concernée et relance la requête.
   const retryScolarite = useCallback(() => {
-    scolariteCache.current.delete(`${classe}|${statutScolarite}`);
+    scolariteCache.current.delete(`${classe}|${statutScolarite}|${anneeScolaire}`);
     setScolariteReload((n) => n + 1);
-  }, [classe, statutScolarite]);
+  }, [classe, statutScolarite, anneeScolaire]);
 
   const retryComptabilite = useCallback(() => {
     comptabiliteCache.current.delete(`${periodeFrom}|${periodeTo}`);
@@ -433,9 +441,10 @@ export default function DashboardClient() {
     const params = new URLSearchParams();
     if (classe) params.set("classe", classe);
     if (statutScolarite) params.set("statut", statutScolarite);
+      if (anneeScolaire) params.set("annee_scolaire", anneeScolaire);
     const q = params.toString();
     return `/api/scolarite/export${q ? `?${q}` : ""}`;
-  }, [classe, statutScolarite]);
+  }, [classe, statutScolarite, anneeScolaire]);
 
   const comptabiliteExportUrl = useMemo(() => {
     const params = new URLSearchParams();
@@ -1045,6 +1054,15 @@ export default function DashboardClient() {
           {/* ---------------------------------------------- SCOLARITÉ */}
           {vue === "scolarite" && (
             <>
+              <ScolariteWorkspace
+                key={classe}
+                classes={data.classes}
+                students={data.eleves.map((student) => ({ id: student.id, nom: student.nom, classe_id: student.classe_id }))}
+                selectedClassId={classe}
+                schoolYear={anneeScolaire}
+                onSchoolYearChange={setAnneeScolaire}
+                onChanged={retryScolarite}
+              />
               <div className={styles.actionsRow}>
                 <div className={styles.inlineFilter}>
                   <span>Statut</span>
@@ -1168,6 +1186,7 @@ export default function DashboardClient() {
           {/* ------------------------------------------- COMPTABILITÉ */}
           {vue === "comptabilite" && (
             <>
+              <ComptabiliteWorkspace onChanged={retryComptabilite} />
               <div className={styles.actionsRow}>
                 <div className={styles.inlineFilter}>
                   <span>Du</span>
@@ -1218,7 +1237,7 @@ export default function DashboardClient() {
                     </div>
                     <div>
                       <span className={styles.kpi}>{formatGnf(comptabilite.totaux.solde_gnf)}</span>
-                      <span className={styles.kpiLabel}>solde</span>
+                      <span className={styles.kpiLabel}>{libelleSolde(comptabilite.totaux.solde_gnf)}</span>
                     </div>
                     <div>
                       <span className={styles.kpi}>{comptabilite.totaux.nb_ecritures}</span>

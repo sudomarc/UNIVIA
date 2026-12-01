@@ -1,10 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import {
-  REFRESH_COOKIE,
-  requestAccessToken,
-  requireAdmin,
-  setSessionCookies,
-} from "@/lib/auth";
+import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
+import { requirePlatformDev } from "@/lib/platform-access";
 
 function isSecureAccountRedirect(value: string | undefined): boolean {
   if (!value) return false;
@@ -19,15 +15,12 @@ function isSecureAccountRedirect(value: string | undefined): boolean {
 
 /** DEV-only, read-only environment diagnostics. Never returns secret values. */
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(
+  const auth = await requirePlatformDev(
     requestAccessToken(request),
     request.cookies.get(REFRESH_COOKIE)?.value
   );
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
-  if (auth.user.role !== "dev") {
-    return NextResponse.json({ error: "role_dev_requis" }, { status: 403 });
   }
 
   const response = NextResponse.json({
@@ -59,6 +52,6 @@ export async function GET(request: NextRequest) {
       },
     ],
   });
-  if (auth.session) setSessionCookies(response, auth.session);
+  if (auth.access.session) setSessionCookies(response, auth.access.session);
   return response;
 }

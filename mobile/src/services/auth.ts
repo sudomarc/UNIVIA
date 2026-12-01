@@ -1,8 +1,8 @@
 /**
- * Session d'authentification admin de l'app mobile.
- * Supabase Auth natif (email + mot de passe) — le rôle admin est vérifié côté
- * serveur (`app_metadata.role`), et chaque appel API porte le JWT en Bearer.
- * Les tokens sont persistés par supabase-js dans AsyncStorage (rn mode).
+ * Session d'authentification UNIVIA mobile.
+ * Supabase Auth natif (email + mot de passe) — le rôle et l'établissement sont
+ * vérifiés via /api/auth/context, puis chaque appel API porte le JWT en Bearer.
+ * Les tokens sont persistés par supabase-js dans AsyncStorage (React Native).
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -40,6 +40,29 @@ export async function login(email: string, password: string): Promise<LoginResul
       password,
     });
     if (error || !data.session) return { ok: false, error: "identifiants" };
+
+    const config = getConfig();
+    let accountResponse: Response;
+    try {
+      accountResponse = await fetch(
+        config.apiBaseUrl.replace(/\/+$/, "") + "/api/auth/context",
+        { headers: { Authorization: `Bearer ${data.session.access_token}` } }
+      );
+    } catch {
+      await supabase().auth.signOut().catch(() => {});
+      return { ok: false, error: "reseau" };
+    }
+
+    if (!accountResponse.ok) {
+      await supabase().auth.signOut().catch(() => {});
+      return { ok: false, error: "role" };
+    }
+    const account = await accountResponse.json() as { role?: unknown };
+    const allowedRoles = new Set(["dev", "admin", "director", "registrar", "teacher"]);
+    if (typeof account.role !== "string" || !allowedRoles.has(account.role)) {
+      await supabase().auth.signOut().catch(() => {});
+      return { ok: false, error: "role" };
+    }
     return { ok: true, email: data.user.email ?? email.trim() };
   } catch {
     return { ok: false, error: "reseau" };

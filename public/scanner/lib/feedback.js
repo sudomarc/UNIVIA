@@ -1,4 +1,4 @@
-// VerifyCheck — feedback du scanner : son (WebAudio) + vibration.
+// UNIVIA — feedback du scanner : son (WebAudio) + vibration.
 // Aucun fichier audio : tout est généré, pour rester offline et léger.
 
 window.VC = window.VC || {};

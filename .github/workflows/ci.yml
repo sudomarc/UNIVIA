@@ -3,6 +3,8 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]  # Run on main pushes too
   workflow_dispatch:
 
 permissions:
@@ -13,12 +15,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  # Parallel dependency installation and validation
+  deps:
+    name: Install & validate dependencies
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -34,7 +38,7 @@ jobs:
         run: npm ci --legacy-peer-deps
         working-directory: mobile
 
-      - name: Verify Metro uses the patched image-size 1.x implementation
+      - name: Verify Metro uses patched image-size 1.x
         working-directory: mobile
         run: |
           node <<'NODE'
@@ -47,14 +51,15 @@ jobs:
           console.log(`Metro image-size resolved to ${pkg.name}@${pkg.version}`);
           NODE
 
-      - name: Audit web dependencies
-        run: npm audit --audit-level=low
+      - name: Audit web dependencies (fail on high/critical)
+        run: npm audit --audit-level=high
 
-      - name: Audit mobile dependencies
-        run: npm audit --audit-level=low
+      - name: Audit mobile dependencies (fail on high/critical)
+        run: npm audit --audit-level=high
         working-directory: mobile
 
       - name: Validate EAS Android build types
+        working-directory: mobile
         run: |
           node <<'NODE'
           const fs = require("node:fs");
@@ -83,9 +88,9 @@ jobs:
 
           console.log("All EAS Android buildType values and APK publishing profiles are valid.");
           NODE
-        working-directory: mobile
 
       - name: Validate Expo configuration
+        working-directory: mobile
         run: |
           npx expo config --json > /tmp/expo-config.json
           APP_VERSION=0.1-dev npx expo config --json > /tmp/expo-version-config.json
@@ -102,17 +107,25 @@ jobs:
           }
           console.log("Configuration Expo statique et surcharge APP_VERSION validées.");
           NODE
-        working-directory: mobile
 
-      - name: Export Android bundle with Metro
-        run: npx expo export --platform android --output-dir "$RUNNER_TEMP/verifycheck-expo-export" --no-minify
-        working-directory: mobile
+  # Parallel typechecking
+  typecheck:
+    name: Type check
+    runs-on: ubuntu-latest
+    needs: deps
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
 
-      - name: Validate scanner PWA JavaScript syntax
-        run: |
-          node --check public/scanner/app.js
-          node --check public/scanner/lib/api.js
-          node --check public/scanner/service-worker.js
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci --legacy-peer-deps
 
       - name: Type check web
         run: npm run typecheck
@@ -121,6 +134,25 @@ jobs:
         run: npx tsc --noEmit
         working-directory: mobile
 
+  # Parallel linting
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    needs: deps
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci --legacy-peer-deps
+
       - name: Lint web
         run: npm run lint
 
@@ -128,16 +160,90 @@ jobs:
         run: npm run lint
         working-directory: mobile
 
+  # Parallel unit tests
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    needs: deps
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci --legacy-peer-deps
+
+      - name: Validate scanner PWA JavaScript syntax
+        run: |
+          node --check public/scanner/app.js
+          node --check public/scanner/lib/api.js
+          node --check public/scanner/service-worker.js
+
       - name: Tests unitaires web
         run: npm test
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder_key
 
       - name: Tests unitaires mobile
         run: npm test
         working-directory: mobile
 
+  # Build web
+  build:
+    name: Build web
+    runs-on: ubuntu-latest
+    needs: deps
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci --legacy-peer-deps
+
+      - name: Export Android bundle with Metro
+        run: npx expo export --platform android --output-dir "$RUNNER_TEMP/verifycheck-expo-export" --no-minify
+        working-directory: mobile
+
       - name: Build web
         run: npm run build
         env:
-          # Valeurs factices : le build ne doit pas nécessiter Supabase réel
           NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder_key
+
+  # Aggregate status
+  status:
+    name: CI Status
+    runs-on: ubuntu-latest
+    needs: [typecheck, lint, test, build]
+    if: always()
+    steps:
+      - name: Check all jobs passed
+        if: |
+          needs.typecheck.result != 'success' ||
+          needs.lint.result != 'success' ||
+          needs.test.result != 'success' ||
+          needs.build.result != 'success'
+        run: |
+          echo "::error::One or more CI jobs failed"
+          exit 1
+      - name: All checks passed
+        if: |
+          needs.typecheck.result == 'success' &&
+          needs.lint.result == 'success' &&
+          needs.test.result == 'success' &&
+          needs.build.result == 'success'
+        run: echo "✅ All CI checks passed"

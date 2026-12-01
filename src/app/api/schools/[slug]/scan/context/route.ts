@@ -1,0 +1,75 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccess } from "@/lib/school-access";
+import { isCourseActive, schoolInstant } from "@/lib/time";
+
+type Context = { params: Promise<{ slug: string }> };
+
+function canScan(role: string): boolean {
+  return ["dev", "director", "admin", "registrar", "teacher"].includes(role);
+}
+
+export async function GET(request: NextRequest, context: Context) {
+  const { slug } = await context.params;
+  const auth = await resolveSchoolAccess(
+    requestAccessToken(request),
+    slug,
+    request.cookies.get(REFRESH_COOKIE)?.value
+  );
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
+  const { access } = auth;
+  if (!canScan(access.role)) {
+    return NextResponse.json({ error: "permission_pointage_requise" }, { status: 403 });
+  }
+  if (access.role === "teacher" && !access.teacherId) {
+    return NextResponse.json({ error: "profil_enseignant_non_associe" }, { status: 409 });
+  }
+
+  const now = schoolInstant();
+  let coursesQuery = access.supabase.from("courses")
+    .select("id,nom,classe_id,salle,jour_semaine,heure_debut,heure_fin,teacher_id")
+    .eq("school_id", access.school.id)
+    .eq("is_demo", access.school.is_demo)
+    .eq("jour_semaine", now.jourSemaine)
+    .is("archived_at", null)
+    .order("heure_debut")
+    .limit(500);
+  if (access.role === "teacher") coursesQuery = coursesQuery.eq("teacher_id", access.teacherId!);
+
+  const { data: courses, error: coursesError } = await coursesQuery;
+  if (coursesError) return NextResponse.json({ error: "cours_indisponibles" }, { status: 500 });
+
+  const courseRows = courses ?? [];
+  const classIds = [...new Set(courseRows.map((course) => course.classe_id))];
+  const classesResult = classIds.length
+    ? await access.supabase.from("classes").select("id,nom")
+        .eq("school_id", access.school.id)
+        .eq("is_demo", access.school.is_demo)
+        .is("archived_at", null)
+        .in("id", classIds)
+        .order("nom")
+    : { data: [], error: null };
+
+  if (classesResult.error) {
+    return NextResponse.json({ error: "classes_indisponibles" }, { status: 500 });
+  }
+
+  const response = NextResponse.json({
+    jour: now.jour,
+    heure: now.heure,
+    fuseau: "Africa/Conakry",
+    classes: classesResult.data ?? [],
+    cours: courseRows.map((course) => ({
+      id: course.id,
+      nom: course.nom,
+      classe_id: course.classe_id,
+      salle: course.salle,
+      heure_debut: course.heure_debut,
+      heure_fin: course.heure_fin,
+      actif: isCourseActive(course.heure_debut, course.heure_fin, now),
+    })),
+  });
+  if (access.session) setSessionCookies(response, access.session);
+  return response;
+}

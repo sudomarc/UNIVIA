@@ -63,18 +63,18 @@ export default function AuthCompleteClient() {
           confirm_password: confirmPassword,
         }),
       });
-      const body = await response.json().catch(() => ({})) as { error?: string };
+      const body = await response.json().catch(() => ({})) as { error?: string; redirectTo?: string };
       if (!response.ok) {
         const errors: Record<string, string> = {
           lien_expire_ou_invalide: "Le lien a expiré ou n'est plus valide. Demande un nouveau lien.",
-          role_admin_requis: "Ce compte n'a pas encore été autorisé sur VerifyCheck.",
+          acces_non_autorise: "Ce compte n'a pas encore été autorisé sur UNIVIA.",
           definition_mot_de_passe_impossible: "Supabase n'a pas accepté ce mot de passe. Vérifie la politique de mot de passe du projet.",
           champs_invalides: "Le lien ou les mots de passe fournis sont invalides.",
         };
         throw new Error(errors[body.error ?? ""] ?? "Impossible de finaliser le compte.");
       }
       setCompleted(true);
-      router.replace("/dashboard");
+      router.replace(body.redirectTo ?? "/dashboard");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossible de finaliser le compte.");
@@ -84,8 +84,8 @@ export default function AuthCompleteClient() {
   }
 
   return (
-    <form onSubmit={submit} className={styles.card} aria-label="Finaliser le compte VerifyCheck">
-      <p className={styles.brand}>UCAO · VerifyCheck</p>
+    <form onSubmit={submit} className={styles.card} aria-label="Finaliser le compte UNIVIA">
+      <p className={styles.brand}>UNIVIA · Gestion scolaire</p>
       <h1 className={styles.subtitle}>{invite?.type === "recovery" ? "Réinitialiser le mot de passe" : "Activer le compte"}</h1>
       {completed ? (
         <p role="status">Compte finalisé. Redirection vers le tableau de bord…</p>

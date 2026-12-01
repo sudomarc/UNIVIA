@@ -11,20 +11,48 @@ updates:
         applies-to: security-updates
         patterns:
           - "*"
+      typescript-eslint:
+        patterns:
+          - "@typescript-eslint/*"
+          - "typescript-eslint"
 
   - package-ecosystem: "npm"
     directory: "/mobile"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    ignore:
+      # Expo SDK major upgrades must be reviewed as a coordinated SDK/RN
+      # migration, not as standalone native-module updates.
+      - dependency-name: "expo"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "expo-*"
+        update-types:
+          - "version-update:semver-major"
+      # TypeScript major upgrades need a separate compatibility review.
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-major"
     groups:
       mobile-security-updates:
         applies-to: security-updates
         patterns:
           - "*"
+      expo-sdk-compatible:
+        patterns:
+          - "expo"
+          - "expo-*"
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns:
+          - "*"

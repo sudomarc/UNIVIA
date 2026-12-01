@@ -6,6 +6,7 @@ import {
   formatGnf,
   isReglementDuplicate,
   statutFrais,
+  validateFrais,
   validateReglement,
 } from "../src/lib/scolarite.ts";
 import type { FraisRow, ReglementRow } from "../src/lib/scolarite.ts";
@@ -150,4 +151,44 @@ test("validateReglement : rejette les saisies invalides", () => {
 test("formatGnf : milliers séparés + suffixe", () => {
   assert.ok(formatGnf(750000).startsWith("750"));
   assert.ok(formatGnf(750000).endsWith("GNF"));
+});
+
+test("buildScolarite : les règlements restent imputés au frais et à l'année concernés", () => {
+  const result = buildScolarite({
+    classes: [{ id: "cl-1", nom: "10e A" }, { id: "cl-2", nom: "11e B" }],
+    eleves: [
+      { id: "st-1", nom: "Alpha Barry", classe_id: "cl-1" },
+      { id: "st-2", nom: "Fatou Camara", classe_id: "cl-2" },
+    ],
+    frais: [
+      { id: "fee-old", classe_id: "cl-1", libelle: "T1", annee_scolaire: "2025-2026", montant_gnf: 300000 },
+      { id: "fee-current", classe_id: "cl-1", libelle: "T1", annee_scolaire: "2026-2027", montant_gnf: 500000 },
+      { id: "fee-other-class", classe_id: "cl-2", libelle: "T1", annee_scolaire: "2026-2027", montant_gnf: 900000 },
+    ],
+    reglements: [
+      reg("p-old", "st-1", "fee-old", 100000),
+      reg("p-current", "st-1", "fee-current", 150000),
+      reg("p-wrong-class", "st-1", "fee-other-class", 800000),
+    ],
+  }, { annee_scolaire: "2026-2027" });
+
+  assert.equal(result.lignes[0]?.attendu_gnf, 500000);
+  assert.equal(result.lignes[0]?.regle_gnf, 150000);
+  assert.equal(result.lignes[0]?.solde_gnf, 350000);
+  assert.equal(result.lignes[1]?.attendu_gnf, 900000);
+  assert.equal(result.lignes[1]?.regle_gnf, 0);
+});
+
+test("validateFrais : valide une grille et rejette année ou montant incohérents", () => {
+  const base = {
+    classe_id: "11111111-1111-4111-8111-111111111111",
+    libelle: "Scolarité T1",
+    annee_scolaire: "2026-2027",
+    montant_gnf: 500000,
+    echeance: "2026-12-31",
+  };
+  assert.deepEqual(validateFrais(base), { ok: true });
+  assert.deepEqual(validateFrais({ ...base, annee_scolaire: "2026-2028" }), { ok: false, error: "annee_scolaire_invalide" });
+  assert.deepEqual(validateFrais({ ...base, montant_gnf: -1 }), { ok: false, error: "montant_invalide" });
+  assert.deepEqual(validateFrais({ ...base, classe_id: "bad" }), { ok: false, error: "classe_invalide" });
 });

@@ -1,6 +1,6 @@
 /**
- * Écran de connexion — auth admin (email + mot de passe, Supabase Auth natif).
- * Le rôle admin est revérifié côté serveur à chaque appel API (RLS + Bearer).
+ * Écran de connexion — compte scolaire autorisé (email + mot de passe).
+ * Le rôle et l'établissement sont vérifiés côté serveur avant d'ouvrir le scanner.
  * Habillage Enterprise Light.
  */
 
@@ -20,7 +20,7 @@ import { theme } from "../theme";
 
 const ERREURS: Record<string, string> = {
   identifiants: "Identifiants invalides.",
-  role: "Ce compte n'est pas un compte admin.",
+  role: "Ce compte n'a pas les droits nécessaires pour scanner.",
   champs: "Email et mot de passe requis.",
   reseau: "Réseau indisponible — réessaie.",
 };
@@ -43,10 +43,10 @@ export function LoginScreen({ onConnecte }: { onConnecte: (email: string) => voi
   return (
     <KeyboardAvoidingView style={s.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={s.card}>
-        <Text style={s.brand}>VerifyCheck</Text>
+        <Text style={s.brand}>UNIVIA</Text>
         <Text style={s.subtitle}>Pointage scolaire · Conakry</Text>
 
-        <Text style={s.label}>Email de la direction</Text>
+        <Text style={s.label}>Adresse e-mail du compte scolaire</Text>
         <TextInput
           style={s.input}
           placeholder="nom.ecole@exemple.gn"

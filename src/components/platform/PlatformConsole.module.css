@@ -1,0 +1,89 @@
+
+.page { width: min(1440px, 100%); margin: 0 auto; padding: 32px 34px 52px; display: grid; gap: 24px; }
+.pageHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+.eyebrow { margin: 0 0 8px; color: #758396; font-size: 10px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+.title { margin: 0; color: #192c41; font-size: clamp(24px, 3vw, 30px); line-height: 1.18; letter-spacing: -.025em; }
+.lead { margin: 9px 0 0; color: #69798c; font-size: 13px; line-height: 1.6; }
+.actions { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+.button, .buttonSecondary, .buttonDanger {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 39px; padding: 0 13px;
+  border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 12px; font-weight: 700;
+  cursor: pointer; text-decoration: none;
+}
+.button { background: #17365d; color: #fff; }
+.button:hover { background: #0f2a4a; text-decoration: none; }
+.buttonSecondary { background: #fff; border-color: #d9e1ea; color: #39516c; }
+.buttonSecondary:hover { background: #f6f8fa; text-decoration: none; }
+.buttonDanger { background: #fff; border-color: #e8caca; color: #9b3838; }
+.buttonDanger:hover { background: #fff6f6; }
+.button:disabled, .buttonSecondary:disabled, .buttonDanger:disabled { opacity: .55; cursor: not-allowed; }
+.metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; }
+.metric { min-width: 0; padding: 18px 19px; background: #fff; border: 1px solid #e1e7ee; border-radius: 10px; }
+.metricLabel { color: #708095; font-size: 11px; font-weight: 650; }
+.metricValue { margin-top: 9px; color: #1e344c; font-size: 29px; font-weight: 760; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.metricHint { margin-top: 4px; color: #8793a1; font-size: 10px; }
+.panel { background: #fff; border: 1px solid #e1e7ee; border-radius: 10px; overflow: hidden; }
+.panelHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 19px; border-bottom: 1px solid #edf1f5; }
+.panelTitle { margin: 0; color: #263b52; font-size: 14px; font-weight: 750; }
+.panelHint { margin: 4px 0 0; color: #8190a0; font-size: 11px; }
+.panelBody { padding: 18px 19px; }
+.schoolList { display: grid; }
+.schoolRow { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(150px, 1fr) 105px auto; align-items: center; gap: 14px; padding: 14px 19px; border-bottom: 1px solid #edf1f5; }
+.schoolRow:last-child { border-bottom: 0; }
+.schoolName { color: #263b52; font-size: 12px; font-weight: 750; }
+.schoolSlug { margin-top: 3px; color: #8995a3; font-size: 10px; }
+.director { color: #55677b; font-size: 11px; overflow-wrap: anywhere; }
+.status { display: inline-flex; justify-self: start; padding: 4px 7px; border-radius: 5px; font-size: 10px; font-weight: 750; }
+.statusActive { background: #eaf5ef; color: #1c694b; }
+.statusSuspended { background: #fbefeb; color: #995039; }
+.tableWrap { width: 100%; overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
+.table th { padding: 12px 14px; border-bottom: 1px solid #e8edf2; background: #fafbfd; color: #718094; font-size: 10px; font-weight: 750; letter-spacing: .04em; white-space: nowrap; }
+.table td { padding: 13px 14px; border-bottom: 1px solid #edf1f5; color: #42566d; vertical-align: middle; }
+.table tr:last-child td { border-bottom: 0; }
+.primaryText { color: #263b52; font-weight: 700; }
+.secondaryText { margin-top: 3px; color: #8995a3; font-size: 10px; }
+.toolbar { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+.field { display: grid; gap: 6px; min-width: 160px; color: #5c6d81; font-size: 11px; font-weight: 650; }
+.fieldWide { flex: 1 1 280px; }
+.input, .select {
+  width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #d8e0e9; border-radius: 7px;
+  background: #fff; color: #24384e; font: inherit; font-size: 12px;
+}
+.input:focus, .select:focus { outline: 3px solid rgba(49,91,134,.16); border-color: #52759a; }
+.empty, .error, .notice { padding: 20px; color: #758396; font-size: 12px; text-align: center; }
+.error { color: #9b3838; background: #fff7f7; }
+.notice { color: #1b6549; background: #f0f8f3; }
+.muted { color: #7b8998; font-size: 11px; }
+.inlineLink { color: #285781; font-size: 11px; font-weight: 750; white-space: nowrap; }
+.inlineLink:hover { text-decoration: underline; }
+.editor { display: grid; gap: 14px; padding: 15px; background: #f7f9fb; border: 1px solid #e4eaf0; border-radius: 8px; }
+.editorGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.activityList { display: grid; }
+.activityRow { display: grid; grid-template-columns: 155px minmax(130px, .8fr) minmax(160px, 1fr) minmax(110px, .7fr); gap: 14px; align-items: center; padding: 14px 18px; border-bottom: 1px solid #edf1f5; }
+.activityRow:last-child { border-bottom: 0; }
+.activityDate { color: #78879a; font-size: 10px; }
+.activityAction { color: #2b4057; font-size: 12px; font-weight: 750; }
+.activityEntity { color: #586b80; font-size: 11px; overflow-wrap: anywhere; }
+.activityActor { color: #8793a1; font-size: 10px; }
+.emptyState { padding: 42px 22px; text-align: center; }
+.emptyTitle { margin: 0; color: #31465d; font-size: 14px; font-weight: 750; }
+.emptyText { max-width: 570px; margin: 8px auto 0; color: #77879a; font-size: 12px; line-height: 1.7; }
+@media (max-width: 1100px) {
+  .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .schoolRow { grid-template-columns: minmax(160px, 1fr) minmax(140px, 1fr) 95px auto; }
+}
+@media (max-width: 720px) {
+  .page { padding: 24px 16px 36px; gap: 18px; }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .metric { padding: 14px; }
+  .metricValue { font-size: 25px; }
+  .panelHeader, .panelBody { padding-left: 14px; padding-right: 14px; }
+  .schoolRow { grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; padding: 13px 14px; }
+  .schoolRow > :nth-child(2) { grid-column: 1 / -1; }
+  .schoolRow > :nth-child(3) { grid-column: 1; }
+  .schoolRow > :nth-child(4) { grid-column: 2; grid-row: 2 / span 2; }
+  .editorGrid { grid-template-columns: 1fr; }
+  .activityRow { grid-template-columns: 1fr 1fr; gap: 5px 12px; padding: 13px 14px; }
+  .activityDate { grid-column: 1 / -1; }
+}

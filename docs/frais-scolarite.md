@@ -1,96 +1,68 @@
-# Frais de scolarité — note de conception (proposition, 2026-11)
+# Frais de scolarité
 
-> Statut : **IMPLÉMENTÉ (code + migration fournis)** — migration **non appliquée**
-> en base (validation humaine requise avant exécution SQL).
-> Logique métier : `src/lib/scolarite.ts` (tests : `tests/scolarite.test.ts`).
-> Migration : `supabase/migrations/2026-11-16_frais_scolarite.sql`.
-> API : `/api/scolarite`, `/api/scolarite/export`, `/api/scolarite/reglement`.
-> Vue dashboard : **Scolarité**.
-> Ce document décrit l'intention, les données minimales et les écrans.
+> **État du code — 30 novembre 2026** : les écrans Scolarité, les routes historiques et les routes tenant-scoped sont présents. Le test `tests/dashboard-navigation.test.ts` confirme que la vue `scolarite` est activée dans le code. Cela ne constitue pas une preuve de recette de bout en bout.
+>
+> **État Supabase Production vérifié en lecture seule — 30 novembre 2026** : `public.fees` contient 8 lignes et `public.payments` 70 lignes ; les deux tables possèdent `school_id` et RLS est activé. Les policies installées sont tenant-scoped. `fees` autorise la lecture aux rôles DEV plateforme, direction, administration, comptabilité et scolarité ; l'écriture est réservée à DEV, direction, administration et scolarité. `payments` autorise lecture et écriture à DEV, direction, administration et comptabilité.
+>
+> **Historique de migration** : les fichiers `2026-11-16_frais_scolarite.sql` et `2026-11-16_depenses.sql` ne figurent pas dans l'historique des migrations Production consulté. Les objets et données présents ne prouvent pas leur provenance. Cette dérive reste suivie dans #157 ; ne pas réparer l'historique ni rejouer les scripts sans revue.
+>
+> **Réserve de sécurité** : l'audit ACL a relevé `TRUNCATE`, `REFERENCES`, `TRIGGER` et `MAINTAIN` accordés directement à `authenticated` sur les tables métier, dont `fees` et `payments`. RLS ne neutralise pas `TRUNCATE`. Le correctif est suivi dans #163 et n'a pas été appliqué sur Production.
+
 
 ## Objectif
 
-Suivre, côté direction, l'état des **frais de scolarité** par élève et par
-année scolaire : montant attendu, montant réglé, solde, échéances. Purement
-**administratif** : ne touche ni au scan QR, ni aux présences.
+Suivre les frais par classe et année scolaire : montant attendu, paiements imputés à un frais précis, solde et historique. Les montants sont des entiers en GNF. Aucun numéro de carte bancaire, coordonnées bancaires ou pièce d'identité n'est stocké.
 
-## Principes (contraintes du projet)
-
-- Budget **0 $** : uniquement services gratuits (Supabase free tier, Vercel).
-- **Minimisation des données** : élèves possiblement mineurs → on ne stocke
-  **aucune** donnée de paiement sensible (pas de numéro de carte, pas de
-  coordonnées bancaires, pas de pièce d'identité). Uniquement des **montants**
-  et un **statut**.
-- Toute évolution de schéma nécessite la **validation humaine** (règle
-  `AGENTS.md`) — c'est le but de cette note.
-- Connexion faible : écrans légers, montants en **GNF** (franc guinéen),
-  pas de dépendance lourde.
-
-## Données minimales proposées (schéma NON appliqué)
-
-Deux tables, dérivées du modèle existant (`students`, `classes`) :
+## Données
 
 ```text
-fees            (1 ligne = 1 frais attendu pour une classe / une période)
-  id            uuid
-  classe_id     uuid  -> classes(id)
-  libelle       text        -- ex. « Scolarité T1 2026-2027 »
-  annee_scolaire text       -- ex. « 2026-2027 »
-  montant_gnf   integer     -- montant attendu (> 0)
-  echeance      date        -- date limite indicative
-  created_at    timestamptz
+fees
+  id              uuid
+  classe_id       uuid -> classes(id)
+  libelle         text
+  annee_scolaire  text       -- AAAA-AAAA, deux années consécutives
+  montant_gnf     integer    -- > 0
+  echeance        date null
 
-payments        (1 ligne = 1 règlement reçu pour un élève)
-  id            uuid
-  student_id    uuid  -> students(id)
-  fee_id        uuid  -> fees(id)
-  montant_gnf   integer     -- montant réglé (> 0)
-  recu_le       date        -- date du règlement
-  note          text null   -- référence libre (reçu papier, etc.)
-  created_at    timestamptz
+payments
+  id              uuid
+  student_id      uuid -> students(id)
+  fee_id          uuid -> fees(id)
+  montant_gnf     integer    -- > 0
+  recu_le          date
+  note             text null
 ```
 
-Règles de calcul (dérivées, **non stockées**) :
+Les paiements sont attribués au couple élève/frais. Le calcul par année n'additionne que les paiements rattachés aux frais de l'année sélectionnée ; un paiement lié à un frais d'une autre classe est ignoré dans l'agrégation et refusé à la création.
 
-- `attendu(eleve, fee)` = `fees.montant_gnf` si l'élève est dans `fees.classe_id`.
-- `regle(eleve, fee)` = somme des `payments.montant_gnf` correspondants.
-- `solde` = `attendu - regle` ; statut = **réglé** (solde ≤ 0), **partiel**
-  (0 < regle < attendu), **impayé** (regle = 0).
-- Anti-doublon : un `payment` identique (même élève, même frais, même montant,
-  même date) doit être signalé, sans le bloquer arbitrairement.
+## API
 
-## Écrans envisagés (Direction)
+- `GET /api/scolarite` : synthèse par élève ; filtres `classe`, `statut` et `annee_scolaire`.
+- `GET /api/scolarite/frais` : liste des frais, filtrable par classe.
+- `POST /api/scolarite/frais` : créer un frais pour une classe et une année.
+- `GET /api/scolarite/reglements?student_id=...` : historique des règlements d'un élève (100 dernières entrées au maximum).
+- `POST /api/scolarite/reglement` : enregistrer un règlement ; l'API vérifie que l'élève et le frais appartiennent à la même classe.
+- `GET /api/scolarite/export` : export CSV avec filtres de classe, statut et année.
 
-1. Vue **Frais** : par classe et par période — attendu, réglé, solde, taux de
-   recouvrement.
-2. Vue **Élèves** : solde par élève, historique des règlements (montant + date).
-3. **Export CSV** (mêmes filtres que l'export absences : classe / période) et
-   **impression** de la liste des impayés.
-4. Saisie d'un règlement (montant + date + note), avec confirmation.
+Les routes historiques protègent l'accès avec la session d'application puis RLS. La policy actuellement observée dans le projet connecté s'appuie sur `private.is_operational_user()`, qui lit le rôle actif dans `app_user_roles`. Aucun droit de lecture/écriture n'est accordé au rôle PostgreSQL `anon`.
 
-## Sécurité / RLS
+## Calcul et règles
 
-- `fees` et `payments` : **RLS activé**, accès **admin uniquement**
-  (même politique que `classes` / `students` / `attendance`).
-- Aucune lecture publique ; aucune donnée de paiement sensible.
-- Suppression = **soft delete** envisagée (`deleted_at`) plutôt qu'un `delete`
-  physique, pour l'auditabilité.
+- Frais attendu : somme des frais de la classe pour l'année sélectionnée.
+- Réglé : somme des paiements imputés à ces frais exacts pour cet élève.
+- Solde : attendu moins réglé. Un solde négatif est conservé et représente un trop-perçu.
+- Statut : réglé, partiel, impayé ou sans frais.
+- Doublon : même élève, frais, montant et date ; il est signalé au client sans être bloqué automatiquement.
+- Les paiements ne doivent jamais être acceptés pour un frais d'une autre classe que celle de l'élève.
 
-## Hors périmètre (v1)
+## Limites restantes
 
-- Pas de paiement en ligne / passerelle (budget 0 $, pas de données bancaires).
-- Pas de rappels SMS/e-mail (coût, consentement).
-- Pas de gestion de la cantine, du transport ou des fournitures.
-- Pas de lien avec le scan/présence.
+- Pas de modification, archivage ou suppression des frais dans l'interface.
+- Pas de remboursement ni d'annulation de paiement ; toute correction nécessite un processus d'audit explicite.
+- Pas de gestion individuelle des bourses/remises dans la V1.
+- Pas de rattachement multi-écoles dans les routes legacy ; les workflows tenant utilisent les endpoints propres à chaque école.
+- La présence de tables en base ne prouve pas qu'elles proviennent des migrations versionnées du dépôt. Avant de reconstruire un environnement, il faut réconcilier le schéma réel avec les migrations suivies dans Git.
 
-## Décisions à valider (Patrick)
+## Tests à exécuter
 
-1. Vocabulaire : **frais** par **classe** (simple) ou par **élève** (plus fin) ?
-2. Granularité : une période (T1/T2/T3), un trimestre, ou un montant annuel ?
-3. Un `fees` par classe suffit-il, ou faut-il des frais individuels (bourses,
-   réductions) ?
-4. Faut-il tracer l'**agent** qui saisit un règlement (audit) ?
-5. Validation du schéma ci-dessus avant d'écrire la migration.
-
-Une fois ces points tranchés, la suite : migration incrémentale + tables +
-RLS + tests unitaires (règles de solde) + écran Direction.
+`npm test` doit couvrir l'agrégation par année et par `fee_id`, les règlements partiels, les doublons, les trop-perçus et les refus d'association élève/frais incohérente. La CI doit utiliser des fixtures synthétiques et des mocks ; aucun projet Supabase distant non productif n'est autorisé et aucune écriture de test ne doit être faite dans Production. Les contrôles post-déploiement autorisés sont strictement non destructifs.

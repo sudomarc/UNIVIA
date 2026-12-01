@@ -1,6 +1,6 @@
 {
-  "name": "VerifyCheck — Scanner de présence",
-  "short_name": "VerifyCheck",
+  "name": "UNIVIA — Scanner de présence",
+  "short_name": "UNIVIA",
   "description": "Scanner la carte QR d'un élève pour marquer sa présence au cours.",
   "lang": "fr",
   "dir": "ltr",

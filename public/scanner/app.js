@@ -1,4 +1,4 @@
-// VerifyCheck — contrôleur de l'écran scan (données RÉELLES).
+// UNIVIA — contrôleur de l'écran scan (données RÉELLES).
 // Flux : connexion → contexte (classe/cours actifs serveur) → caméra →
 // POST /api/scan → état métier affiché. Hors ligne : file IndexedDB « EN ATTENTE ».
 

@@ -1,0 +1,99 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccess } from "@/lib/school-access";
+import { roleCanAccess } from "@/lib/school-permissions";
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import { isReglementDuplicate, validateReglement } from "@/lib/scolarite";
+import { isIsoDate } from "@/lib/dashboard";
+import { applyRateLimit } from "@/lib/rate-limit";
+
+type Context = { params: Promise<{ slug: string }> };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function POST(request: NextRequest, context: Context) {
+  const { slug } = await context.params;
+  const auth = await resolveSchoolAccess(
+    requestAccessToken(request),
+    slug,
+    request.cookies.get(REFRESH_COOKIE)?.value
+  );
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const { access } = auth;
+  if (!roleCanAccess(access.role, "finance_write")) {
+    return NextResponse.json({ error: "permission_finance_requise" }, { status: 403 });
+  }
+
+  const rateLimit = applyRateLimit(request, { max: 30, windowMs: 60_000, keyPrefix: "tenant:accounting:payment" });
+  if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
+
+  let payload: unknown;
+  try { payload = await request.json(); } catch {
+    return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
+  }
+  const body = payload as {
+    student_id?: unknown;
+    fee_id?: unknown;
+    montant_gnf?: unknown;
+    recu_le?: unknown;
+    note?: unknown;
+  };
+  if (typeof body.student_id !== "string" || !UUID.test(body.student_id) ||
+      typeof body.fee_id !== "string" || !UUID.test(body.fee_id) ||
+      (body.note !== undefined && body.note !== null &&
+        (typeof body.note !== "string" || body.note.length > 500))) {
+    return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
+  }
+
+  const valid = validateReglement(body);
+  if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 });
+  if (!isIsoDate(String(body.recu_le))) return NextResponse.json({ error: "date_invalide" }, { status: 400 });
+
+  // Accountants may record a payment without receiving unrestricted access to
+  // student records. The service client verifies only the two submitted IDs,
+  // scoped to the already-authorized school, and never returns student data.
+  let admin;
+  try { admin = createSupabaseAdmin(); } catch {
+    return NextResponse.json({ error: "configuration_admin_indisponible" }, { status: 503 });
+  }
+  const [{ data: student, error: studentError }, { data: fee, error: feeError }] = await Promise.all([
+    admin.from("students").select("id,classe_id,is_demo")
+      .eq("id", body.student_id).eq("school_id", access.school.id).is("archived_at", null).maybeSingle(),
+    admin.from("fees").select("id,classe_id")
+      .eq("id", body.fee_id).eq("school_id", access.school.id).maybeSingle(),
+  ]);
+  if (studentError || feeError) return NextResponse.json({ error: "verification_dossiers_impossible" }, { status: 500 });
+  if (!student || !fee || student.classe_id !== fee.classe_id || Boolean(student.is_demo) !== access.school.is_demo) {
+    return NextResponse.json({ error: "eleve_ou_frais_invalide" }, { status: 400 });
+  }
+
+  const { data: existing, error: readError } = await access.supabase.from("payments")
+    .select("id,student_id,fee_id,montant_gnf,recu_le,note")
+    .eq("school_id", access.school.id)
+    .eq("student_id", body.student_id)
+    .eq("fee_id", body.fee_id);
+  if (readError) return NextResponse.json({ error: "verification_doublon_impossible" }, { status: 500 });
+
+  const duplicate = isReglementDuplicate((existing ?? []) as never, {
+    student_id: body.student_id as string,
+    fee_id: body.fee_id as string,
+    montant_gnf: body.montant_gnf as number,
+    recu_le: body.recu_le as string,
+  });
+
+  const { data, error } = await access.supabase.from("payments").insert({
+    school_id: access.school.id,
+    student_id: body.student_id as string,
+    fee_id: body.fee_id as string,
+    montant_gnf: body.montant_gnf as number,
+    recu_le: body.recu_le as string,
+    note: typeof body.note === "string" ? body.note.trim() || null : null,
+  }).select("id,student_id,fee_id,montant_gnf,recu_le,note").single();
+  if (error) return NextResponse.json({ error: "reglement_impossible" }, { status: 500 });
+
+  const response = NextResponse.json({ payment: data, doublon: duplicate }, { status: 201 });
+  if (access.session) setSessionCookies(response, access.session);
+  return response;
+}

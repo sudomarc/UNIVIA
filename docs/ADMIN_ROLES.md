@@ -1,75 +1,82 @@
-# Rôles ADMIN / DEV et jeu de test UNIVIA
+# Rôles plateforme et scolaires UNIVIA
 
 ## Modèle d'autorisation
 
-- **ADMIN** : opérations académiques (étudiants, cours, présence, scan, consultation).
-- **DEV** : mêmes opérations, plus gestion des comptes, attribution des rôles, activation/désactivation, réinitialisation de mot de passe et lecture du journal d'audit.
-- Un ADMIN ne peut pas créer de comptes ni modifier son rôle.
-- Le dernier compte DEV actif ne peut pas être rétrogradé ni désactivé.
-- Les autorisations serveur vérifient le JWT auprès de Supabase Auth. La migration ajoute aussi `public.app_user_roles`, lue par des fonctions privées RLS, afin que la désactivation/rétrogradation ne dépende pas uniquement de la durée de vie d'un ancien JWT.
-- Les rôles d'autorisation ne sont jamais lus dans `user_metadata`.
+UNIVIA sépare strictement l'identité plateforme et l'appartenance à un établissement.
+
+- **DEV / Super Admin plateforme** : rôle dans `app_user_roles` (`role = 'dev'`, actif). Il administre les métadonnées plateforme via les routes dédiées. Il n'est ni membre scolaire ni autorisé par défaut à lire ou modifier les dossiers, paiements, présences, fichiers ou autres données métier des établissements.
+- **Rôles scolaires** : `director`, `admin`, `accountant`, `registrar` et `teacher`, portés par un enregistrement `school_memberships` actif et unique. Le tenant est dérivé de ce membership, jamais d'un slug fourni par le client.
+- **API historiques** : `requireAdmin` admet les memberships actifs `director` et `admin` uniquement. Le mécanisme de compatibilité ancien n'est conservé que lorsque la table `school_memberships` est réellement absente ; une table présente sans membership entraîne un refus.
+- **Comptes suspendus ou sans membership** : aucun accès scolaire. Un compte plateforme DEV ne devient jamais implicitement un membre d'un établissement.
+- **Abonnement et permissions** : l'abonnement active un module ; il ne donne pas de permission individuelle. Le contrôle des entitlements reste distinct et est suivi dans #208 et #209.
+
+Les routes plateforme sensibles utilisent `requirePlatformDev`. Les routes scolaires utilisent `resolveSchoolAccess`, un rôle de `SchoolRole`, une permission adaptée à l'action et la policy RLS. Aucun rôle n'est dérivé de `user_metadata`.
+
+Le support inter-établissements n'est pas activé. Toute future exception nécessitera un motif, un tenant et des ressources explicitement limités, une durée courte, une approbation et une trace d'audit. Le rôle DEV seul ne confère pas cette autorisation.
+
+## Privilèges SQL des tables et RLS
+
+Les privilèges PostgreSQL et les policies RLS sont deux contrôles distincts :
+
+- `anon` ne reçoit aucun privilège de table dans `public`.
+- `authenticated` reçoit uniquement les opérations DML accordées explicitement par table ; RLS limite ensuite les lignes.
+- `TRUNCATE`, `REFERENCES`, `TRIGGER` et `MAINTAIN` ne sont pas des permissions de rôle applicatif.
+- Les privilèges par défaut de `postgres` dans `public` n'accordent aucun accès implicite aux rôles clients sur les futures tables. Toute nouvelle table doit activer RLS puis déclarer les privilèges DML requis.
+- La migration `20261130011800_block_platform_dev_tenant_rls_bypass.sql` neutralise le bypass général `private.is_platform_admin()`. Les handlers plateforme qui accèdent aux métadonnées utilisent `service_role` côté serveur après le garde DEV ; cette clé ne doit jamais exposer implicitement les dossiers scolaires.
+- Les privilèges `service_role` ne sont pas modifiés par la règle ACL ; sa clé reste serveur uniquement.
+
+Les assertions SQL en lecture seule sont `supabase/tests/public_table_privileges.sql` et `supabase/tests/platform_role_tenant_isolation.sql`. Leur présence dans le dépôt ne prouve pas qu'elles ont été exécutées sur Production.
 
 ## Configuration serveur obligatoire
 
-Les routes de gestion des utilisateurs et le bootstrap initial utilisent la clé privilégiée Supabase. Définir dans les environnements **serveur uniquement** (Vercel Production/Preview et environnement local):
+Définir côté serveur uniquement :
 
 - `SUPABASE_SERVICE_ROLE_KEY`
-- `AUTH_ACCOUNT_REDIRECT_URL`, par exemple `https://app.example.edu/auth/complete`
+- `AUTH_ACCOUNT_REDIRECT_URL`, URL HTTPS se terminant par `/auth/complete`.
 
-Ajouter l'URL HTTPS exacte dans **Supabase Auth → URL Configuration → Redirect URLs**. Vérifier que les modèles d'e-mail d'invitation et de réinitialisation respectent le `redirectTo` reçu (notamment s'ils utilisent une URL `SiteURL` codée en dur). Le même redirect est utilisé par l'interface publique de finalisation pour définir le mot de passe.
-
-Ne jamais préfixer cette variable par `NEXT_PUBLIC_`, `EXPO_PUBLIC_`, ni la placer dans l'application mobile, un fichier commité ou un log.
+Ne jamais préfixer une clé privilégiée par `NEXT_PUBLIC_` ou `EXPO_PUBLIC_`, ni la placer dans un client mobile, un fichier commité ou un log. L'URL doit également être autorisée dans Supabase Auth Redirect URLs et compatible avec les modèles d'e-mail.
 
 ## Initialiser le premier compte DEV
 
-Avant le premier bootstrap, confirmer auprès du propriétaire l'adresse exacte de la boîte qui recevra l'invitation. Ne jamais corriger une adresse supposée à partir d'une faute de frappe ni créer un alias arbitraire. Le script synchronise le rôle dans `app_user_roles` et `app_metadata.role`; il peut aussi être relancé pour resynchroniser ces deux sources après une modification contrôlée du registre.
-
-Après application de la migration, avec Node.js et les variables serveur disponibles:
+Confirmer l'adresse exacte auprès du propriétaire avant le bootstrap. Ne pas corriger une adresse supposée ni inventer un alias.
 
 ```bash
 BOOTSTRAP_DEV_EMAIL='adresse-verifiee@domaine-reel' \
 CONFIRM_BOOTSTRAP_DEV_EMAIL='adresse-verifiee@domaine-reel' \
-BOOTSTRAP_DEV_NAME='Développeur UCAO' \
+BOOTSTRAP_DEV_NAME='Développeur UNIVIA' \
 node scripts/bootstrap-dev-user.mjs
 ```
 
-Le script utilise également `AUTH_ACCOUNT_REDIRECT_URL` pour rediriger l'invitation vers le formulaire public de définition du premier mot de passe. Le script est idempotent sur l'adresse exacte: il retrouve le compte Auth ou envoie une invitation, inscrit le rôle dans `app_user_roles`, puis dans `app_metadata.role`. Aucun mot de passe temporaire n'est écrit, affiché ou commité. L'invitation dépend de la configuration SMTP Supabase. Si un compte existe déjà, le titulaire doit renouveler sa session après le changement de rôle.
+Le script utilise `AUTH_ACCOUNT_REDIRECT_URL`, n'écrit aucun mot de passe temporaire et doit être exécuté après application de la migration requise. L'invitation dépend de la configuration SMTP Supabase.
 
-## Jeu d'essai disponible toute la journée
+## Jeux de démonstration et accès DEV
 
-La migration crée une classe clairement marquée `[TEST UNIQUEMENT] UNIVIA — disponibilité 24/7`, trois étudiants fictifs et sept cours quotidiens de 00:00 à 23:59 (un par jour de semaine). Ces lignes ont `is_demo = true`.
+Les enregistrements synthétiques `is_demo = true` ne constituent pas une autorisation de support. Le rôle DEV ne contourne plus RLS pour les lire directement. L'ancienne interface de scan et de consultation DEV n'est pas un accès plateforme autorisé par la nouvelle séparation ; elle reste indisponible tant qu'un mode de démonstration isolé et explicitement autorisé n'a pas été conçu et testé.
 
-- Seul DEV peut voir et scanner ces données.
-- Les requêtes normales du dashboard, les listes ADMIN et les données opérationnelles excluent les données de démonstration.
-- Le mode de test DEV est explicite (`?demo=1`).
-- Les codes QR sont des identifiants synthétiques dérivés de l'identifiant de la classe de test; ils ne représentent aucun étudiant réel.
+Aucune donnée fictive, compte de test ou ligne de vérification ne doit être créée dans Production. La CI utilise des fixtures synthétiques ou des mocks.
 
-Les données de test n'apparaîtront qu'après application de la migration. Elles ne sont pas insérées dans la base depuis le navigateur.
+## Espace plateforme
 
-## Suppression définitive
+Les écrans plateforme donnent accès aux métadonnées des établissements, aux comptes plateforme et aux journaux explicitement autorisés. Ils ne doivent pas proposer de lien direct vers `/<slug>/dashboard`. Le travail métier est effectué depuis un compte actif rattaché à l'établissement.
 
-L'archivage est l'opération normale et conserve les historiques. La suppression physique existe uniquement avec une confirmation textuelle explicite `SUPPRIMER DEFINITIVEMENT`. Le schéma actuel utilise des relations `ON DELETE CASCADE`: supprimer un étudiant ou un cours peut donc supprimer ses présences et, pour un étudiant, ses règlements associés. L'interface doit avertir l'utilisateur avant l'opération. Aucun nettoyage massif n'est exécuté automatiquement.
+Les endpoints `/api/admin/users`, `/api/admin/users/[id]`, `/api/admin/users/[id]/reset`, `/api/admin/audit` et `/api/admin/system` utilisent le garde `requirePlatformDev`. Les routes `/api/platform/*` restent réservées à l'identité plateforme.
 
-## Migration et séquence de mise en service
+## Limites métier qui restent à valider
 
-1. Sauvegarder la base de production.
-2. Vérifier le diff de la migration `20261124190000_academic_management_dev_roles.sql` sur une base non productive.
-3. Appliquer la migration dans le cadre du processus de déploiement validé.
-4. Configurer `SUPABASE_SERVICE_ROLE_KEY` côté serveur.
-5. Confirmer l'adresse du premier DEV et exécuter le script de bootstrap.
-6. Vérifier la connexion DEV, l'accès aux écrans développeur et le scan d'un QR de démonstration.
-7. Vérifier avec un compte ADMIN que les données de test et les fonctions de gestion des comptes restent inaccessibles.
+- Les capacités actuelles (`school_read`, `academic_write`, `finance_read`, `finance_write`, `teacher_workspace`) sont des regroupements et non des autorisations CRUD universelles.
+- Les différences précises entre `director` et `admin` doivent être décidées par action.
+- Les droits financiers doivent distinguer consultation, saisie, approbation, annulation, remboursement, rapprochement et export.
+- Le périmètre financier minimal visible par Scolarité n'est pas encore spécifié.
+- L'incohérence entre l'ancienne route `POST /api/scolarite/reglement` et la route tenant `POST /api/schools/{slug}/accounting/payments` reste à arbitrer ; la présente correction ne l'élargit pas.
+- Le périmètre des exports, du mobile, du scanner et des entitlements doit faire l'objet de contrôles complémentaires.
 
-Ne pas déployer les nouvelles routes avant l'application de la migration correspondante.
+## Suppression et données sensibles
 
+L'archivage conserve les historiques. Une suppression physique peut déclencher des cascades sur présences et règlements ; elle doit être explicitement confirmée et précédée d'un avertissement adapté. Aucun nettoyage massif n'est exécuté automatiquement.
 
-## Espace développeur dans le dashboard
+## Mise en service
 
-- ADMIN et DEV partagent les vues de suivi et de gestion académique. Le menu affiche séparément le groupe technique DEV uniquement lorsque le rôle effectif renvoyé par `app_user_roles` est `dev`.
-- Le groupe DEV expose des pages dédiées : espace développeur, comptes et rôles, jeux de test, journal d'audit détaillé et paramètres de l'application.
-- La page Comptes et rôles permet les invitations, l'attribution des rôles, l'activation/désactivation et les demandes de réinitialisation. Le serveur et la base protègent le dernier DEV actif.
-- La page Jeux de test bascule explicitement entre les données réelles et le jeu de démonstration isolé ; les données de test ne sont pas visibles aux comptes ADMIN.
-- La page Journal d'audit détaillé permet de filtrer et lire les anciennes/nouvelles valeurs, alors que le tableau de bord commun n'affiche que le résumé d'activité.
-- La page Paramètres de l'application est actuellement en lecture seule : `/api/admin/system` indique l'environnement et les états de configuration sans renvoyer de clé, valeur secrète ou URL de redirection. L'édition des secrets reste dans Vercel/Supabase.
-- Le client récupère le rôle effectif via `/api/auth/context`, indépendamment du chargement des données académiques, afin qu'une erreur de données ne fasse pas disparaître le menu DEV.
-- Les filtres de date, classe et cours ne sont rendus que dans les vues académiques qui les utilisent ; les écrans de comptes, d'audit, de jeux de test, de paramètres et de sécurité n'affichent pas ce bandeau.
+1. Revoir les diffs de code et de migration, puis exécuter CI avec fixtures et mocks.
+2. Vérifier l'installation préalable des migrations avant d'exécuter les assertions SQL en lecture seule.
+3. Examiner refus inter-tenant, memberships absents/suspendus, rôles, exports, mobile, RLS et Storage.
+4. N'appliquer aucune migration sur Production sans revue humaine, autorisation explicite, sauvegarde vérifiée, plan d'exécution et rollback.

@@ -1,53 +1,35 @@
-# Comptabilité — note de conception (implémenté, 2026-11)
+# Comptabilité
 
-> Statut : **IMPLÉMENTÉ (code + migration fournis)** — migration **non appliquée**
-> en base (validation humaine requise avant exécution SQL).
-> Logique métier : `src/lib/comptabilite.ts` (tests : `tests/comptabilite.test.ts`).
-> Migration : `supabase/migrations/2026-11-16_depenses.sql`.
-> API : `/api/comptabilite`, `/api/comptabilite/export`, `/api/comptabilite/depense`.
-> Vue dashboard : **Comptabilité**.
+> **État du code — 30 novembre 2026** : consultation du grand livre, export CSV, impression et saisie des dépenses sont présents dans l'interface et les API. Le test de navigation confirme que la vue `comptabilite` est activée dans le code ; cela ne vaut pas recette fonctionnelle de bout en bout.
+>
+> **État Supabase Production vérifié en lecture seule — 30 novembre 2026** : `public.expenses` contient 5 lignes, possède `school_id` et RLS est activé. La policy installée limite lecture et écriture à DEV plateforme, direction, administration et comptabilité dans le tenant courant.
+>
+> **Historique de migration** : le fichier `2026-11-16_depenses.sql` ne figure pas dans l'historique des migrations Production consulté. La présence de la table et de ses lignes ne prouve pas la provenance du schéma. Cette dérive reste suivie dans #157.
+>
+> **Réserve de sécurité** : l'audit ACL a relevé `TRUNCATE`, `REFERENCES`, `TRIGGER` et `MAINTAIN` accordés directement à `authenticated` sur `expenses` et les autres tables métier. RLS ne neutralise pas `TRUNCATE`. Le correctif est suivi dans #163 et n'a pas été appliqué sur Production.
+>
+> **Limite multi-écoles** : les routes legacy restent distinctes des API tenant-scoped `/api/schools/<slug>/accounting/...`. Les nouveaux parcours d'établissement doivent utiliser les routes tenant-scoped et leurs contrôles `finance_read` / `finance_write`, pas déduire l'appartenance depuis un slug fourni par le navigateur.
+
 
 ## Objectif
 
-Offrir à la direction une vue financière simple : **recettes** (règlements de
-frais de scolarité) et **dépenses** (saisies par la direction), avec un **solde**
-et une répartition des dépenses par catégorie.
+Suivre les flux financiers simples d'un établissement : les recettes viennent des règlements de frais de scolarité, les dépenses sont saisies par la direction et le solde est calculé à la lecture. Les montants sont des entiers en GNF.
 
-C'est le complément du service **Scolarité** (`docs/frais-scolarite.md`) : la
-scolarité suit ce qui est **dû** par élève ; la comptabilité suit les **flux**
-encaissés et dépensés.
-
-## Principes (contraintes du projet)
-
-- Budget **0 $** : services gratuits uniquement.
-- **Minimisation** : libellé + montant GNF + date + catégorie. Aucun justificatif
-  numérisé, aucune donnée bancaire, aucun numéro de pièce d'identité.
-- Montants en **GNF** (entiers > 0).
-- Toute évolution de schéma nécessite la **validation humaine** (AGENTS.md).
-
-## Données (schéma appliqué après validation)
+## Données
 
 ```text
-expenses        (1 ligne = 1 dépense)
+expenses
   id            uuid
-  libelle       text        -- ex. « Carburant groupe »
-  categorie     text        -- salaires | fournitures | entretien | transport | energie | loyer | autre
+  libelle       text
+  categorie     text        -- salaires | fournitures | entretien | transport
+                              -- energie | loyer | autre
   montant_gnf   integer     -- > 0
   date_depense  date
   note          text null
   created_at    timestamptz
 ```
 
-**Recettes** = table `payments` (règlements de frais, voir scolarité).
-
-Règles de calcul (dérivées, **non stockées**) :
-
-- `recettes` = somme des `payments.montant_gnf` sur la période ;
-- `dépenses` = somme des `expenses.montant_gnf` sur la période ;
-- `solde` = `recettes − dépenses` (négatif = déficit, affiché explicitement) ;
-- `par_categorie` = dépenses regroupées par catégorie, triées décroissant.
-
-Filtre de période **inclusif** `[from, to]` (dates ISO optionnelles).
+Les recettes sont les lignes de `payments` du module Scolarité. Aucun moyen de paiement, coordonnées bancaires, justificatif numérisé ou numéro de carte n'est conservé.
 
 ## Rémunération des enseignants (module distinct)
 
@@ -65,28 +47,29 @@ Ce relevé n'est ni une écriture comptable ni un service complet de paie légal
 
 ## Écrans envisagés (Direction)
 
-1. Vue **Comptabilité** : indicateurs (recettes / dépenses / solde / écritures),
-   **grand livre** trié par date, **dépenses par catégorie**.
-2. Filtre **période** (du / au).
-3. **Export CSV** du grand livre + **impression**.
-4. Saisie d'une dépense (libellé, catégorie, montant, date, note).
+- `GET /api/comptabilite?from=...&to=...` : grand livre et synthèse.
+- `POST /api/comptabilite/depense` : saisir une dépense.
+- `GET /api/comptabilite/export?from=...&to=...` : export CSV.
+- La saisie vérifie le libellé, la catégorie autorisée, le montant entier positif, la date ISO et limite les notes.
 
-## Sécurité / RLS
+## Calcul
 
-- `expenses` : **RLS activé**, accès **admin uniquement** (même politique que
-  `fees` / `payments`).
-- Aucun droit `anon` ; aucune donnée sensible.
+- Recettes = somme des paiements sur la période inclusive.
+- Dépenses = somme des dépenses sur la période inclusive.
+- Solde = recettes moins dépenses ; un solde négatif est explicitement présenté comme un déficit.
+- Les dépenses sont agrégées par catégorie et triées par montant décroissant.
 
-## Hors périmètre (v1)
+## Sécurité observée
 
 - Pas de comptabilité en partie double, pas de plan comptable normé.
 - Pas de TVA, pas de rapprochement bancaire, ni de gestion complète de paie (cotisations, retenues, virements ou déclarations).
 - Pas de justificatifs numérisés ni de pièces jointes.
 - Pas d'export comptable vers un logiciel tiers.
 
-## Décisions à valider (Patrick)
+## Limites restantes
 
-1. Catégories de dépenses : la liste proposée suffit-elle ?
-2. Faut-il tracer l'**agent** qui saisit une dépense (audit) ?
-3. Une période par **année scolaire** ou par mois civil ?
-4. Validation du schéma `expenses` avant d'écrire/appliquer la migration.
+- Pas de comptabilité en partie double, TVA, rapprochement bancaire ou paie détaillée.
+- Pas de pièce jointe ni de justificatif numérisé.
+- Pas de modification/suppression libre d'une dépense ; les corrections doivent être traçables.
+- Pas de rattachement multi-écoles sur cette route legacy.
+- La table Production contenait 5 lignes au contrôle en lecture seule du 30 novembre 2026 ; aucune donnée métier n'a été lue pour ce décompte. Les parcours doivent être testés en CI avec fixtures synthétiques/mocks, sans écriture de données fictives dans Production.

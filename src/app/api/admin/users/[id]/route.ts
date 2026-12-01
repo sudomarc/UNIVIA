@@ -1,17 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, requireAdmin, setSessionCookies } from "@/lib/auth";
+import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
+import { requirePlatformDev } from "@/lib/platform-access";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 
 type Context = { params: Promise<{ id: string }> };
 
 async function guardDev(request: NextRequest) {
-  const auth = await requireAdmin(
+  const auth = await requirePlatformDev(
     requestAccessToken(request),
     request.cookies.get(REFRESH_COOKIE)?.value
   );
   if (!auth.ok) return { response: NextResponse.json({ error: auth.error }, { status: auth.status }) };
-  if (auth.user.role !== "dev") return { response: NextResponse.json({ error: "role_dev_requis" }, { status: 403 }) };
-  return { auth };
+  return { auth: auth.access };
 }
 
 export async function PATCH(request: NextRequest, context: Context) {

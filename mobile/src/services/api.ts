@@ -12,10 +12,53 @@ import { accessToken } from "./auth";
 import { mapScanResponse, type ScanEtat } from "../lib/scanStatus";
 import type { FileItem } from "../lib/queue";
 import { getConfig } from "../lib/configStore";
+import { schoolScopedApiPath } from "../lib/tenantRouting";
+
+let contextToken: string | null = null;
+let contextResolved = false;
+let contextSchoolSlug: string | null = null;
+
+async function schoolScopedPath(path: string, token: string | null): Promise<string | null> {
+  const routes = [
+    "/api/scan/context",
+    "/api/scan",
+    "/api/dashboard",
+  ];
+  const pathname = path.split(/[?#]/, 1)[0];
+  if (!routes.includes(pathname) || !token) return path;
+
+  if (!contextResolved || contextToken !== token) {
+    contextToken = token;
+    contextResolved = false;
+    contextSchoolSlug = null;
+    try {
+      const base = getConfig().apiBaseUrl.replace(/\/+$/, "");
+      const response = await fetch(base + "/api/auth/context", {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      if (!response.ok) return null;
+      const account = await response.json() as {
+        school?: { slug?: unknown } | null;
+      };
+      const slug = account.school?.slug;
+      if (typeof slug === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+        contextSchoolSlug = slug;
+      }
+      contextResolved = true;
+    } catch {
+      throw new Error("school_context_unavailable");
+    }
+  }
+
+  return schoolScopedApiPath(path, contextSchoolSlug);
+}
 
 async function api<T>(path: string, init?: RequestInit): Promise<{ status: number; body: T | null }> {
   const token = await accessToken();
-  const url = getConfig().apiBaseUrl + path;
+  const resolvedPath = await schoolScopedPath(path, token);
+  if (resolvedPath === null) throw new Error("school_context_unavailable");
+  const url = getConfig().apiBaseUrl.replace(/\/+$/, "") + resolvedPath;
   const res = await fetch(url, {
     ...init,
     headers: {
@@ -169,7 +212,7 @@ export async function rejouerPointage(item: FileItem): Promise<"confirme" | "dou
 }
 
 /**
- * Vérifie que l'instance VerifyCheck est joignable via sa racine publique.
+ * Vérifie que l'instance UNIVIA est joignable via sa racine publique.
  * Ce contrôle ne dépend pas des permissions d'un agent et ne lit aucune donnée.
  */
 export async function verifierDisponibiliteServeur(): Promise<boolean> {

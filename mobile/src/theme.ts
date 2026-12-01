@@ -1,5 +1,5 @@
 /**
- * Thème mobile VerifyCheck — direction « Enterprise Light ».
+ * Thème mobile UNIVIA — direction « Enterprise Light ».
  *
  * Tokens réutilisés par tous les écrans. Aucune couleur magique en dur dans les
  * composants : tout passe par ce thème.

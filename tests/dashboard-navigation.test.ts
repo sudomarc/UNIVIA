@@ -7,9 +7,9 @@ import {
   type DashboardView,
 } from "../src/lib/dashboard-navigation.ts";
 
-test("les sections financières restent désactivées", () => {
-  assert.equal(isDashboardViewEnabled("scolarite"), false);
-  assert.equal(isDashboardViewEnabled("comptabilite"), false);
+test("les sections financières sont activées lorsque leurs workflows sont disponibles", () => {
+  assert.equal(isDashboardViewEnabled("scolarite"), true);
+  assert.equal(isDashboardViewEnabled("comptabilite"), true);
 });
 
 test("les vues académiques communes restent accessibles", () => {
