@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
   }
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = supabase;
 
   const params = request.nextUrl.searchParams;
   const status = params.get("status");
@@ -161,7 +161,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "programme_invalide" }, { status: 400 });
   }
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = supabase;
 
   // Vérifier que le programme existe et est ouvert
   const { data: program, error: programError } = await supabaseAdmin.from("admission_programs")
