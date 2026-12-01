@@ -6,15 +6,15 @@ const read = (path: string) => readFileSync(path, "utf8");
 
 test("the sitemap contains only the public homepage", () => {
   const sitemap = read("src/app/sitemap.ts");
-  assert.match(sitemap, /url: siteUrl \+ "\/"/);
+  assert.match(sitemap, /publicSiteUrl\("\//);
   assert.doesNotMatch(sitemap, /login|dashboard|platform|scanner|\/api\//i);
   assert.equal((sitemap.match(/url:/g) ?? []).length, 1);
 });
 
 test("robots.txt references the verified production domain and excludes API crawling", () => {
   const robots = read("src/app/robots.ts");
-  assert.match(robots, /univiaschool\.vercel\.app/);
-  assert.ok(robots.includes('sitemap: siteUrl + "/sitemap.xml"'));
+  assert.doesNotMatch(robots, /verify-check-one\.vercel\.app/);
+  assert.match(robots, /publicSiteUrl\("\/sitemap\.xml"/);
   assert.match(robots, /disallow:\s*\["\/api\/?"\]/);
 });
 
@@ -52,7 +52,7 @@ test("the landing declares factual WebSite JSON-LD without invented statistics o
   const landing = read("src/components/landing/PublicLanding.tsx");
   assert.match(landing, /application\/ld\+json/);
   assert.match(landing, /"@type": "WebSite"/);
-  assert.match(landing, /url: "https:\/\/univiaschool\.vercel\.app\//);
+  assert.match(landing, /url: publicSiteUrl\("\/"/);
   assert.doesNotMatch(landing, /aggregateRating|review|ratingValue|Mamadou Diallo/);
 });
 

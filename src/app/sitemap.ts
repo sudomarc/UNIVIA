@@ -1,12 +1,11 @@
 import type { MetadataRoute } from "next";
-
-const siteUrl = "https://univiaschool.vercel.app";
+import { publicSiteUrl } from "@/lib/public-site";
 
 /** Only the public landing page is indexed; authenticated workspaces are excluded. */
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     {
-      url: siteUrl + "/",
+      url: publicSiteUrl("/"),
       changeFrequency: "monthly",
       priority: 1,
     },

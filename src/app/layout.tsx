@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
+import { PUBLIC_SITE_URL } from "@/lib/public-site";
 import "./globals.css";
 
-const siteUrl = "https://univiaschool.vercel.app";
-
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: new URL(PUBLIC_SITE_URL),
   title: {
     default: "UNIVIA — Gestion scolaire",
     template: "%s | UNIVIA",

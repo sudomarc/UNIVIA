@@ -7,6 +7,7 @@ import Security from "./Security";
 import FAQ from "./FAQ";
 import CTA from "./CTA";
 import Footer from "./Footer";
+import { publicSiteUrl } from "@/lib/public-site";
 
 export default function PublicLanding() {
   return (
@@ -18,7 +19,7 @@ export default function PublicLanding() {
             "@context": "https://schema.org",
             "@type": "WebSite",
             name: "UNIVIA",
-            url: "https://univiaschool.vercel.app/",
+            url: publicSiteUrl("/"),
             description:
               "Outil de suivi des présences, des dossiers étudiants et du pointage QR pour les établissements d’enseignement.",
             inLanguage: "fr-GN",
