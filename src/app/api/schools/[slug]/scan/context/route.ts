@@ -26,11 +26,14 @@ export async function GET(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "profil_enseignant_non_associe" }, { status: 409 });
   }
 
-  const { data: schoolSettings } = await access.supabase
+  const { data: schoolSettings, error: settingsError } = await access.supabase
     .from("school_settings")
     .select("timezone")
     .eq("school_id", access.school.id)
     .maybeSingle();
+  if (settingsError) {
+    return NextResponse.json({ error: "parametres_indisponibles" }, { status: 500 });
+  }
   const timezone = schoolSettings?.timezone ?? "Africa/Conakry";
   const now = schoolInstant(new Date(), timezone);
   let coursesQuery = access.supabase.from("courses")
