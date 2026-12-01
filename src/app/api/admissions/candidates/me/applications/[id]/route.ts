@@ -32,7 +32,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "candidate:application:read" });
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = supabase;
 
   const { data: application, error } = await supabaseAdmin.from("applications")
     .select(`
@@ -100,7 +100,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     return NextResponse.json({ error: "aucune_modification" }, { status: 400 });
   }
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = supabase;
 
   const { data: application, error: appError } = await supabaseAdmin.from("applications")
     .select("id, status, admission_program_id")
@@ -177,7 +177,7 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   const rl = applyRateLimit(request, { max: 5, windowMs: 60_000, keyPrefix: "candidate:application:delete" });
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = supabase;
 
   const { data: application, error: appError } = await supabaseAdmin.from("applications")
     .select("id, status")
