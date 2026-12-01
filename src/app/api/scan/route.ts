@@ -100,7 +100,15 @@ export async function POST(request: NextRequest) {
   const salle = typeof body.salle === "string" ? body.salle.trim() || undefined : undefined;
   const cours = typeof body.cours === "string" ? body.cours.trim() || undefined : undefined;
 
-  const now = schoolInstant();
+  const { data: schoolSettings, error: settingsError } = await supabase
+    .from("school_settings")
+    .select("timezone")
+    .eq("school_id", schoolId)
+    .maybeSingle();
+  if (settingsError) {
+    return respondJson({ error: "parametres_indisponibles" }, { status: 500 });
+  }
+  const now = schoolInstant(new Date(), schoolSettings?.timezone ?? "Africa/Conakry");
 
   // 1) Élève par code QR (tenant-scoped)
   const { data: student, error: studentError } = await supabase
