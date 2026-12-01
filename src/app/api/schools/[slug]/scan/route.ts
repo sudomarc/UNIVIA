@@ -90,7 +90,15 @@ export async function POST(request: NextRequest, context: Context) {
   const codeQr = body.code_qr.trim();
   const salle = typeof body.salle === "string" ? body.salle.trim() || undefined : undefined;
   const cours = typeof body.cours === "string" ? body.cours.trim() || undefined : undefined;
-  const now = schoolInstant();
+  const { data: schoolSettings, error: settingsError } = await access.supabase
+    .from("school_settings")
+    .select("timezone")
+    .eq("school_id", access.school.id)
+    .maybeSingle();
+  if (settingsError) {
+    return respondJson({ error: "parametres_indisponibles" }, { status: 500 });
+  }
+  const now = schoolInstant(new Date(), schoolSettings?.timezone ?? "Africa/Conakry");
 
   const { data: student, error: studentError } = await access.supabase
     .from("students")
