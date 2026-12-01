@@ -669,6 +669,8 @@ create trigger prevent_course_schedule_conflicts
   for each row execute function private.prevent_course_schedule_conflicts();
 
 -- Gestion des enseignants, activités réellement enseignées et salaires mensuels.
+alter table public.courses
+  add column teacher_attendance_tracking_from date not null default current_date;
 create unique index teachers_email_active_idx
   on public.teachers (lower(email), is_demo)
   where email is not null and archived_at is null;
@@ -682,10 +684,13 @@ create index courses_teacher_schedule_active_idx
 create table public.teacher_activities (
   id uuid primary key default gen_random_uuid(),
   teacher_id uuid not null references public.teachers(id) on delete restrict,
+  course_id uuid references public.courses(id) on delete restrict,
   activity_date date not null,
   subject text not null check (length(btrim(subject)) between 1 and 120),
   classe_id uuid references public.classes(id) on delete set null,
-  hours numeric(5,2) not null check (hours > 0 and hours <= 24),
+  hours numeric(5,2) not null check (hours >= 0 and hours <= 24),
+  planned_hours numeric(5,2),
+  attendance_status text not null default 'present',
   note text,
   validated boolean not null default false,
   validated_at timestamptz,
@@ -697,11 +702,34 @@ create table public.teacher_activities (
   constraint teacher_activity_validation_check check (
     (validated is false and validated_at is null)
     or (validated is true and validated_at is not null)
+  ),
+  constraint teacher_activity_session_check check (
+    (
+      course_id is null
+      and attendance_status = 'present'
+      and planned_hours is null
+      and hours > 0
+    )
+    or (
+      course_id is not null
+      and planned_hours is not null
+      and planned_hours between 0.01 and 24
+      and (
+        (attendance_status = 'present' and hours > 0 and hours <= planned_hours)
+        or (attendance_status in ('absent', 'cancelled') and hours = 0)
+      )
+    )
   )
 );
 create index teacher_activities_month_idx
   on public.teacher_activities (teacher_id, activity_date desc)
   where validated is true;
+create unique index teacher_activities_course_session_idx
+  on public.teacher_activities (course_id, activity_date)
+  where course_id is not null;
+create index teacher_activities_attendance_month_idx
+  on public.teacher_activities (is_demo, activity_date, course_id)
+  where course_id is not null;
 
 create table public.teacher_payrolls (
   id uuid primary key default gen_random_uuid(),
@@ -812,6 +840,73 @@ create trigger validate_teacher_payroll_scope
   before insert on public.teacher_payrolls
   for each row execute function private.validate_teacher_data_scope();
 
+create or replace function private.validate_teacher_activity_course_assignment()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  course_teacher_id uuid;
+  course_class_id uuid;
+  course_is_demo boolean;
+  course_weekday integer;
+  course_planned_hours numeric(5,2);
+begin
+  if new.course_id is null then
+    return new;
+  end if;
+
+  select c.teacher_id, c.classe_id, c.is_demo, c.jour_semaine,
+    round((extract(epoch from (c.heure_fin - c.heure_debut)) / 3600)::numeric, 2)
+    into course_teacher_id, course_class_id, course_is_demo, course_weekday, course_planned_hours
+  from public.courses c
+  where c.id = new.course_id;
+
+  if not found
+    or course_teacher_id is distinct from new.teacher_id
+    or course_class_id is distinct from new.classe_id
+    or course_is_demo is distinct from new.is_demo
+    or course_weekday is distinct from extract(dow from new.activity_date)::integer
+    or course_planned_hours is distinct from new.planned_hours
+  then
+    raise exception 'teacher_course_assignment_mismatch' using errcode = '23514';
+  end if;
+
+  return new;
+end;
+$$;
+revoke all on function private.validate_teacher_activity_course_assignment() from public, anon, authenticated;
+create trigger validate_teacher_activity_course_assignment
+  before insert or update of course_id, teacher_id, classe_id, is_demo, activity_date, planned_hours
+  on public.teacher_activities
+  for each row execute function private.validate_teacher_activity_course_assignment();
+
+create or replace function private.reset_teacher_attendance_tracking_start()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.classe_id is distinct from old.classe_id
+    or new.teacher_id is distinct from old.teacher_id
+    or new.jour_semaine is distinct from old.jour_semaine
+    or new.heure_debut is distinct from old.heure_debut
+    or new.heure_fin is distinct from old.heure_fin
+    or new.archived_at is distinct from old.archived_at
+  then
+    new.teacher_attendance_tracking_from := current_date;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.reset_teacher_attendance_tracking_start() from public, anon, authenticated;
+create trigger reset_teacher_attendance_tracking_start
+  before update of classe_id, teacher_id, jour_semaine, heure_debut, heure_fin, archived_at
+  on public.courses
+  for each row execute function private.reset_teacher_attendance_tracking_start();
+
 create or replace function private.prepare_teacher_payroll_snapshot()
 returns trigger
 language plpgsql
@@ -842,6 +937,7 @@ begin
   where a.teacher_id = new.teacher_id
     and a.is_demo = new.is_demo
     and a.validated is true
+    and a.attendance_status = 'present'
     and a.activity_date >= new.month_start
     and a.activity_date < (new.month_start + interval '1 month')::date;
   new.salary_gnf := round(new.total_hours * new.hourly_rate_gnf)::bigint;
@@ -939,6 +1035,28 @@ revoke all on function private.prevent_finalized_teacher_activity_change() from 
 create trigger prevent_finalized_teacher_activity_change
   before insert or update or delete on public.teacher_activities
   for each row execute function private.prevent_finalized_teacher_activity_change();
+
+create or replace function private.prevent_teacher_session_edit_on_validation()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if old.validated is false and new.validated is true and (
+    new.course_id is distinct from old.course_id
+    or new.planned_hours is distinct from old.planned_hours
+    or new.attendance_status is distinct from old.attendance_status
+  ) then
+    raise exception 'teacher_activity_validation_only' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.prevent_teacher_session_edit_on_validation() from public, anon, authenticated;
+create trigger prevent_teacher_session_edit_on_validation
+  before update on public.teacher_activities
+  for each row execute function private.prevent_teacher_session_edit_on_validation();
 
 create trigger audit_teachers_changes after insert or update or delete on public.teachers
   for each row execute function private.audit_row_change();

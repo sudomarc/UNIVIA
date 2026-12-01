@@ -37,3 +37,18 @@ test("payroll rounds fractional GNF to the nearest integer", () => {
   );
   assert.equal(rows[0]?.salary_gnf, 2500);
 });
+
+test("payroll excludes absent and cancelled course sessions", () => {
+  const rows = calculateTeacherPayroll(
+    [{ id: "t1", nom: "Barry", prenom: null, hourly_rate_gnf: 10000 }],
+    [
+      { teacher_id: "t1", activity_date: "2026-11-02", hours: 2, validated: true, attendance_status: "present" },
+      { teacher_id: "t1", activity_date: "2026-11-03", hours: 0, validated: true, attendance_status: "absent" },
+      { teacher_id: "t1", activity_date: "2026-11-04", hours: 0, validated: true, attendance_status: "cancelled" },
+    ],
+    "2026-11"
+  );
+
+  assert.equal(rows[0]?.total_hours, 2);
+  assert.equal(rows[0]?.salary_gnf, 20000);
+});

@@ -63,6 +63,7 @@ function errorLabel(value: string): string {
     compte_existant: "Un compte existe déjà pour cette adresse.",
     import_refuse: "Import annulé : corrige les lignes signalées avant de recommencer.",
     cours_introuvable: "Le cours demandé n'existe plus.",
+    cours_avec_activites_enseignant: "Ce cours a un historique de présence enseignant et ne peut pas être supprimé. Archive-le pour conserver les relevés.",
     enseignants_indisponibles: "La liste des enseignants est indisponible. Vérifie que la migration de gestion des enseignants est appliquée.",
     enseignant_indisponible: "Impossible de charger cet enseignant.",
     enseignant_invalide: "L’enseignant doit être actif et appartenir au même jeu de données que la classe.",
@@ -603,7 +604,7 @@ export function CoursesManager({ demoMode, classes, onChanged }: SharedProps) {
     } catch (err) { setError(errorLabel(err instanceof Error ? err.message : "modification_impossible")); }
   };
   const deleteCourse = async (course: Course) => {
-    if (!window.confirm(`Supprimer définitivement « ${course.nom} » ? Les pointages liés peuvent être supprimés avec le cours. Cette action est irréversible.`)) return;
+    if (!window.confirm(`Supprimer définitivement « ${course.nom} » ? Les pointages élèves liés seront supprimés. La suppression sera bloquée si un relevé enseignant est lié ; archive le cours pour conserver cet historique.`)) return;
     try {
       await responseJson(await fetch(`/api/courses/${course.id}`, {
         method: "DELETE", credentials: "same-origin", headers: { "Content-Type": "application/json" },

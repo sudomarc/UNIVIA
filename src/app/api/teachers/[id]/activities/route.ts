@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, requireAdmin, createServerSupabase, setSessionCookies } from "@/lib/auth";
 import { isIsoDate } from "@/lib/dashboard";
 import { applyRateLimit } from "@/lib/rate-limit";
-import { schoolInstant } from "@/lib/time";
+import { minutesOf, schoolInstant } from "@/lib/time";
 
 type Context = { params: Promise<{ id: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "parametre_invalide" }, { status: 400 });
   }
   const { data, error, count } = await supabase.from("teacher_activities")
-    .select("id,teacher_id,activity_date,subject,classe_id,hours,note,validated,validated_at,created_at,classes(nom)", { count: "exact" })
+    .select("id,teacher_id,course_id,activity_date,subject,classe_id,hours,planned_hours,attendance_status,note,validated,validated_at,created_at,classes(nom),courses(nom)", { count: "exact" })
     .eq("teacher_id", id).eq("is_demo", includeDemo)
     .order("activity_date", { ascending: false }).order("created_at", { ascending: false })
     .range((page - 1) * perPage, page * perPage - 1);
@@ -55,15 +55,29 @@ export async function POST(request: NextRequest, context: Context) {
   const date = typeof body.activity_date === "string" ? body.activity_date : "";
   const subject = typeof body.subject === "string" ? body.subject.trim() : "";
   const hours = body.hours;
+  const courseId = body.course_id === undefined || body.course_id === null || body.course_id === ""
+    ? null : typeof body.course_id === "string" ? body.course_id : undefined;
+  const attendanceStatus = body.attendance_status === undefined ? "present" : body.attendance_status;
   const note = body.note === undefined || body.note === "" ? null
     : typeof body.note === "string" && body.note.trim().length <= 500 ? body.note.trim() : undefined;
   const classeId = body.classe_id === undefined || body.classe_id === "" ? null
     : typeof body.classe_id === "string" ? body.classe_id : undefined;
-  if (!isIsoDate(date) || date > schoolInstant().jour ||
-      !subject || subject.length > 120 ||
-      typeof hours !== "number" || !Number.isFinite(hours) || hours <= 0 || hours > 24 ||
-      Math.abs(hours * 100 - Math.round(hours * 100)) > 1e-8 || note === undefined ||
-      (classeId !== null && (classeId === undefined || !UUID.test(classeId)))) {
+  const now = schoolInstant();
+  if (!isIsoDate(date) || (date > now.jour && !(courseId && attendanceStatus === "cancelled")) ||
+      courseId === undefined ||
+      !["present", "absent", "cancelled"].includes(String(attendanceStatus)) ||
+      typeof hours !== "number" || !Number.isFinite(hours) || hours < 0 || hours > 24 ||
+      Math.abs(hours * 100 - Math.round(hours * 100)) > 1e-8 || note === undefined) {
+    return NextResponse.json({ error: "champs_activite_invalides" }, { status: 400 });
+  }
+
+  if (courseId === null && (
+    attendanceStatus !== "present" || !subject || subject.length > 120 || hours <= 0 ||
+    (classeId !== null && (classeId === undefined || !UUID.test(classeId)))
+  )) {
+    return NextResponse.json({ error: "champs_activite_invalides" }, { status: 400 });
+  }
+  if (courseId !== null && !UUID.test(courseId)) {
     return NextResponse.json({ error: "champs_activite_invalides" }, { status: 400 });
   }
 
@@ -74,9 +88,37 @@ export async function POST(request: NextRequest, context: Context) {
   if (teacherError) return NextResponse.json({ error: "enseignant_indisponible" }, { status: 500 });
   if (!teacher || teacher.archived_at) return NextResponse.json({ error: "enseignant_introuvable" }, { status: 404 });
 
-  if (classeId) {
+  let activitySubject = subject;
+  let activityClassId = classeId ?? null;
+  let plannedHours: number | null = null;
+  if (courseId) {
+    const { data: course, error: courseError } = await supabase.from("courses")
+      .select("id,nom,classe_id,teacher_id,jour_semaine,heure_debut,heure_fin,is_demo,archived_at")
+      .eq("id", courseId).eq("teacher_id", id).eq("is_demo", includeDemo)
+      .is("archived_at", null).maybeSingle();
+    if (courseError) return NextResponse.json({ error: "cours_indisponible" }, { status: 500 });
+    if (!course) return NextResponse.json({ error: "cours_introuvable" }, { status: 404 });
+    if (new Date(`${date}T00:00:00.000Z`).getUTCDay() !== course.jour_semaine) {
+      return NextResponse.json({ error: "date_hors_emploi_du_temps" }, { status: 400 });
+    }
+    if (attendanceStatus !== "cancelled" && date === now.jour &&
+        minutesOf(course.heure_fin) > minutesOf(now.heure)) {
+      return NextResponse.json({ error: "seance_pas_terminee" }, { status: 400 });
+    }
+
+    plannedHours = Math.round((minutesOf(course.heure_fin) - minutesOf(course.heure_debut)) / 60 * 100) / 100;
+    if (attendanceStatus === "present" ? hours <= 0 || hours > plannedHours : hours !== 0) {
+      return NextResponse.json({ error: "heures_seance_invalides" }, { status: 400 });
+    }
+    activitySubject = course.nom;
+    activityClassId = course.classe_id;
+  } else if (attendanceStatus !== "present") {
+    return NextResponse.json({ error: "champs_activite_invalides" }, { status: 400 });
+  }
+
+  if (!courseId && activityClassId) {
     const { data: classroom, error: classError } = await supabase.from("classes")
-      .select("id,is_demo").eq("id", classeId).eq("is_demo", includeDemo).is("archived_at", null).maybeSingle();
+      .select("id,is_demo").eq("id", activityClassId).eq("is_demo", includeDemo).is("archived_at", null).maybeSingle();
     if (classError) return NextResponse.json({ error: "classe_indisponible" }, { status: 500 });
     if (!classroom) return NextResponse.json({ error: "classe_invalide" }, { status: 400 });
   }
@@ -88,10 +130,20 @@ export async function POST(request: NextRequest, context: Context) {
   if (payroll) return NextResponse.json({ error: "paie_deja_finalisee" }, { status: 409 });
 
   const { data, error } = await supabase.from("teacher_activities").insert({
-    teacher_id: id, activity_date: date, subject, classe_id: classeId, hours, note,
-    is_demo: includeDemo, created_by: auth.user.id,
-  }).select("id,teacher_id,activity_date,subject,classe_id,hours,note,validated,validated_at,created_at").single();
-  if (error?.code === "23514") return NextResponse.json({ error: "paie_deja_finalisee" }, { status: 409 });
+    teacher_id: id, course_id: courseId, activity_date: date, subject: activitySubject,
+    classe_id: activityClassId, hours, planned_hours: plannedHours,
+    attendance_status: attendanceStatus, note, is_demo: includeDemo, created_by: auth.user.id,
+  }).select("id,teacher_id,course_id,activity_date,subject,classe_id,hours,planned_hours,attendance_status,note,validated,validated_at,created_at").single();
+  if (error?.code === "23505" && courseId) {
+    return NextResponse.json({ error: "seance_deja_enregistree" }, { status: 409 });
+  }
+  if (error?.code === "23514") {
+    const payrollFinalized = error.message.includes("teacher_payroll_finalized");
+    return NextResponse.json(
+      { error: payrollFinalized ? "paie_deja_finalisee" : "champs_activite_invalides" },
+      { status: payrollFinalized ? 409 : 400 }
+    );
+  }
   if (error) return NextResponse.json({ error: "enregistrement_activite_impossible" }, { status: 500 });
   const response = NextResponse.json({ activity: data }, { status: 201 });
   if (auth.session) setSessionCookies(response, auth.session);

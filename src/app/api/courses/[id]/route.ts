@@ -103,7 +103,16 @@ export async function DELETE(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "confirmation_requise" }, { status: 400 });
   }
   const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
+  const { count, error: activitiesError } = await supabase.from("teacher_activities")
+    .select("id", { count: "exact", head: true }).eq("course_id", id);
+  if (activitiesError) return NextResponse.json({ error: "suppression_impossible" }, { status: 500 });
+  if ((count ?? 0) > 0) {
+    return NextResponse.json({ error: "cours_avec_activites_enseignant" }, { status: 409 });
+  }
   const { error } = await supabase.from("courses").delete().eq("id", id);
+  if (error?.code === "23503") {
+    return NextResponse.json({ error: "cours_avec_activites_enseignant" }, { status: 409 });
+  }
   if (error) return NextResponse.json({ error: "suppression_impossible" }, { status: 500 });
   const response = NextResponse.json({ ok: true, history_deleted: true });
   if (auth.session) setSessionCookies(response, auth.session);

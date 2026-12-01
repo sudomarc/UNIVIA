@@ -30,12 +30,16 @@ type Activity = {
   id: string;
   activity_date: string;
   subject: string;
+  course_id: string | null;
   classe_id: string | null;
   hours: number | string;
+  planned_hours: number | string | null;
+  attendance_status: "present" | "absent" | "cancelled";
   note: string | null;
   validated: boolean;
   validated_at: string | null;
   classes?: { nom: string } | null;
+  courses?: { nom: string } | null;
 };
 type PayrollRow = {
   teacher_id: string;
@@ -46,6 +50,18 @@ type PayrollRow = {
   finalized_at?: string;
 };
 type ApiBody = { error?: string };
+type ClassAttendance = {
+  classe_id: string;
+  class_name: string;
+  honored_sessions: number;
+  planned_sessions: number;
+  cancelled_sessions: number;
+  attendance_rate_percent: number | null;
+};
+
+function isAttendanceStatus(value: string): value is "present" | "absent" | "cancelled" {
+  return value === "present" || value === "absent" || value === "cancelled";
+}
 
 const DAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 const TODAY = new Intl.DateTimeFormat("fr-CA", {
@@ -72,12 +88,27 @@ function teacherName(teacher: Pick<Teacher, "prenom" | "nom">): string {
   return [teacher.prenom, teacher.nom].filter(Boolean).join(" ");
 }
 
+function scheduledCourseHours(course: Course): number {
+  const toMinutes = (time: string) => {
+    const [hours, minutes] = time.split(":").map(Number);
+    return hours * 60 + minutes;
+  };
+  return Math.round((toMinutes(course.heure_fin) - toMinutes(course.heure_debut)) / 60 * 100) / 100;
+}
+
 function errorText(error: unknown): string {
   const labels: Record<string, string> = {
     enseignants_indisponibles: "Impossible de charger les enseignants.",
     emploi_du_temps_indisponible: "Impossible de charger les emplois du temps.",
     historique_activites_indisponible: "Impossible de charger l’historique des activités.",
     paie_indisponible: "Impossible de charger le calcul des salaires.",
+    cours_indisponible: "Impossible de charger le cours sélectionné.",
+    cours_introuvable: "Ce cours n’est pas affecté à cet enseignant ou n’est plus actif.",
+    date_hors_emploi_du_temps: "La date choisie ne correspond pas au jour prévu dans l’emploi du temps.",
+    seance_pas_terminee: "La présence ne peut être enregistrée qu’après la fin du cours.",
+    heures_seance_invalides: "Les heures doivent être positives et ne pas dépasser la durée prévue du cours.",
+    seance_deja_enregistree: "La présence de ce cours est déjà enregistrée pour cette date.",
+    modification_activite_impossible: "Impossible de corriger cette activité.",
     email_enseignant_duplique: "Cette adresse e-mail est déjà utilisée par un enseignant actif.",
     creation_enseignant_impossible: "Impossible de créer la fiche enseignant.",
     modification_enseignant_impossible: "Impossible de modifier la fiche enseignant.",
@@ -108,15 +139,20 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [activityPage, setActivityPage] = useState(1);
   const [activityTotal, setActivityTotal] = useState(0);
+  const [editingActivityId, setEditingActivityId] = useState("");
   const [activityForm, setActivityForm] = useState({
-    activity_date: TODAY, subject: "", classe_id: "", hours: "", note: "",
+    activity_date: TODAY, course_id: "", attendance_status: "present" as "present" | "absent" | "cancelled",
+    subject: "", classe_id: "", hours: "", note: "",
   });
   const [payroll, setPayroll] = useState<{
     month: string;
     finalized: boolean;
     rows: PayrollRow[];
+    classAttendance: ClassAttendance[];
   } | null>(null);
   const [month, setMonth] = useState(CURRENT_MONTH);
+  const [payrollTeacherId, setPayrollTeacherId] = useState("");
+  const [payrollClassId, setPayrollClassId] = useState("");
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -169,7 +205,14 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
     try {
       const params = new URLSearchParams({ month });
       if (demoMode) params.set("demo", "1");
-      const result = await responseJson<{ month: string; finalized: boolean; rows: PayrollRow[] }>(
+      if (payrollTeacherId) params.set("teacher_id", payrollTeacherId);
+      if (payrollClassId) params.set("class_id", payrollClassId);
+      const result = await responseJson<{
+        month: string;
+        finalized: boolean;
+        rows: PayrollRow[];
+        classAttendance: ClassAttendance[];
+      }>(
         await fetch(`/api/teachers/payroll?${params}`, { credentials: "same-origin", cache: "no-store" })
       );
       setPayroll(result);
@@ -177,7 +220,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
       setError(errorText(err));
       setPayroll(null);
     }
-  }, [demoMode, month]);
+  }, [demoMode, month, payrollClassId, payrollTeacherId]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- Load payroll data when the selected month changes.
   useEffect(() => { void loadPayroll(); }, [loadPayroll]);
@@ -208,6 +251,8 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
         }
       ));
       setSelectedId(result.teacher.id);
+      setActivityForm((current) => ({ ...current, course_id: "", attendance_status: "present" }));
+      setEditingActivityId("");
       setNotice(editingId ? "Fiche enseignant mise à jour." : "Enseignant inscrit.");
       resetForm();
       if (!editingId) setTeacherPage(1);
@@ -248,18 +293,39 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
     setError("");
     setNotice("");
     try {
-      await responseJson(await fetch(`/api/teachers/${selectedId}/activities`, {
-        method: "POST",
+      await responseJson(await fetch(
+        editingActivityId
+          ? `/api/teachers/activities/${editingActivityId}`
+          : `/api/teachers/${selectedId}/activities`,
+        {
+        method: editingActivityId ? "PATCH" : "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...activityForm,
-          hours: Number(activityForm.hours),
+          activity_date: activityForm.activity_date,
+          course_id: activityForm.course_id || null,
+          attendance_status: activityForm.course_id ? activityForm.attendance_status : "present",
+          subject: activityForm.course_id ? undefined : activityForm.subject,
+          classe_id: activityForm.course_id ? undefined : activityForm.classe_id,
+          hours: activityForm.course_id && activityForm.attendance_status !== "present"
+            ? 0 : Number(activityForm.hours),
+          note: activityForm.note,
           is_demo: demoMode,
         }),
       }));
-      setActivityForm((current) => ({ ...current, subject: "", classe_id: "", hours: "", note: "" }));
-      setNotice("Activité enregistrée ; elle sera payée après validation.");
+      setEditingActivityId("");
+      setActivityForm((current) => ({
+        ...current,
+        course_id: "",
+        attendance_status: "present",
+        subject: "",
+        classe_id: "",
+        hours: "",
+        note: "",
+      }));
+      setNotice(editingActivityId
+        ? "Correction enregistrée ; la séance reste à valider."
+        : "Activité enregistrée ; sa présence et ses heures seront prises en compte après validation.");
       await Promise.all([loadActivities(), loadPayroll()]);
     } catch (err) {
       setError(errorText(err));
@@ -269,7 +335,10 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
   };
 
   const validateActivity = async (activity: Activity) => {
-    if (!window.confirm(`Valider ${Number(activity.hours)} h de ${activity.subject} le ${activity.activity_date} ?`)) return;
+    const description = activity.attendance_status === "cancelled" ? "confirmer l’annulation"
+      : activity.attendance_status === "absent" ? "confirmer l’absence"
+        : `valider ${Number(activity.hours)} h`;
+    if (!window.confirm(`${description} de ${activity.subject} le ${activity.activity_date} ?`)) return;
     setError("");
     try {
       await responseJson(await fetch(`/api/teachers/activities/${activity.id}`, {
@@ -278,7 +347,11 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ validated: true }),
       }));
-      setNotice("Heures validées ; elles sont incluses dans le calcul mensuel.");
+      setNotice(activity.attendance_status === "cancelled"
+        ? "Annulation validée ; la séance est exclue du taux de présence."
+        : activity.attendance_status === "absent"
+          ? "Absence validée."
+          : "Heures validées ; elles sont incluses dans le calcul mensuel.");
       await Promise.all([loadActivities(), loadPayroll()]);
     } catch (err) {
       setError(errorText(err));
@@ -292,13 +365,13 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
     setError("");
     setNotice("");
     try {
-      const result = await responseJson<{ rows: PayrollRow[] }>(await fetch("/api/teachers/payroll", {
+      await responseJson<{ rows: PayrollRow[] }>(await fetch("/api/teachers/payroll", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ month, is_demo: demoMode }),
       }));
-      setPayroll({ month, finalized: true, rows: result.rows });
+      await loadPayroll();
       setNotice("Paie mensuelle finalisée et enregistrée. Les activités de ce mois sont maintenant verrouillées.");
     } catch (err) {
       setError(errorText(err));
@@ -308,7 +381,12 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
   };
 
   const selectedTeacher = teachers.find((teacher) => teacher.id === selectedId);
+  const selectedCourse = selectedTeacher?.courses.find((course) => course.id === activityForm.course_id);
   const filteredClasses = classes.filter((item) => Boolean(item.is_demo) === demoMode);
+  const payrollRows = (payroll?.rows ?? []).filter((row) =>
+    !payrollTeacherId || row.teacher_id === payrollTeacherId
+  );
+  const needsActualHours = !selectedCourse || activityForm.attendance_status === "present";
   const currentPayrollMonth = month === CURRENT_MONTH;
 
   return (
@@ -361,7 +439,12 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
             {teachers.map((teacher) => (
               <tr key={teacher.id}>
                 <td className={styles.name}>
-                  <button className={styles.buttonSecondary} type="button" aria-pressed={selectedId === teacher.id} onClick={() => { setSelectedId(teacher.id); setActivityPage(1); }}>
+                  <button className={styles.buttonSecondary} type="button" aria-pressed={selectedId === teacher.id} onClick={() => {
+                    setSelectedId(teacher.id);
+                    setActivityPage(1);
+                    setEditingActivityId("");
+                    setActivityForm((current) => ({ ...current, course_id: "", attendance_status: "present" }));
+                  }}>
                     {teacherName(teacher)}
                   </button>
                 </td>
@@ -374,6 +457,8 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
                   <button className={styles.buttonSecondary} type="button" onClick={() => {
                     setSelectedId(teacher.id);
                     setActivityPage(1);
+                    setEditingActivityId("");
+                    setActivityForm((current) => ({ ...current, course_id: "", attendance_status: "present" }));
                     setEditingId(teacher.id);
                     setForm({
                       nom: teacher.nom, prenom: teacher.prenom ?? "", email: teacher.email ?? "",
@@ -422,50 +507,117 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
           </div>
 
           <div className={styles.panel}>
-            <h2 className={styles.panelTitle}>Saisir une activité enseignée</h2>
+            <h2 className={styles.panelTitle}>{editingActivityId ? "Corriger une activité en attente" : "Enregistrer une séance ou une activité"}</h2>
             <form onSubmit={addActivity}>
               <div className={styles.formGrid}>
                 <label className={styles.field}>Date *
-                  <input className={styles.input} type="date" max={TODAY} required value={activityForm.activity_date} onChange={(event) => setActivityForm({ ...activityForm, activity_date: event.target.value })} />
+                  <input
+                    className={styles.input}
+                    type="date"
+                    max={selectedCourse && activityForm.attendance_status === "cancelled" ? undefined : TODAY}
+                    required
+                    value={activityForm.activity_date}
+                    onChange={(event) => setActivityForm({ ...activityForm, activity_date: event.target.value })}
+                  />
                 </label>
-                <label className={styles.field}>Matière *
-                  <input className={styles.input} required maxLength={120} value={activityForm.subject} onChange={(event) => setActivityForm({ ...activityForm, subject: event.target.value })} />
-                </label>
-                <label className={styles.field}>Classe
-                  <select className={styles.select} value={activityForm.classe_id} onChange={(event) => setActivityForm({ ...activityForm, classe_id: event.target.value })}>
-                    <option value="">Aucune classe liée</option>
-                    {filteredClasses.map((classOption) => <option key={classOption.id} value={classOption.id}>{classOption.nom}</option>)}
+                <label className={styles.field}>Cours planifié
+                  <select className={styles.select} value={activityForm.course_id} onChange={(event) => setActivityForm({
+                    ...activityForm,
+                    course_id: event.target.value,
+                    attendance_status: "present",
+                  })}>
+                    <option value="">Activité hors emploi du temps</option>
+                    {selectedTeacher.courses.map((course) => (
+                      <option key={course.id} value={course.id}>
+                        {course.nom} · {course.classes?.nom ?? "Classe"} · {DAYS[course.jour_semaine] ?? "—"}
+                      </option>
+                    ))}
                   </select>
                 </label>
-                <label className={styles.field}>Heures réellement enseignées *
-                  <input className={styles.input} type="number" min="0.01" max="24" step="0.01" required value={activityForm.hours} onChange={(event) => setActivityForm({ ...activityForm, hours: event.target.value })} />
-                </label>
+                {selectedCourse ? (
+                  <label className={styles.field}>Présence à la séance *
+                    <select className={styles.select} value={activityForm.attendance_status} onChange={(event) => {
+                      const status = event.target.value;
+                      if (isAttendanceStatus(status)) setActivityForm({ ...activityForm, attendance_status: status });
+                    }}>
+                      <option value="present">Présent</option>
+                      <option value="absent">Absent</option>
+                      <option value="cancelled">Séance annulée</option>
+                    </select>
+                  </label>
+                ) : (
+                  <>
+                    <label className={styles.field}>Matière *
+                      <input className={styles.input} required maxLength={120} value={activityForm.subject} onChange={(event) => setActivityForm({ ...activityForm, subject: event.target.value })} />
+                    </label>
+                    <label className={styles.field}>Classe
+                      <select className={styles.select} value={activityForm.classe_id} onChange={(event) => setActivityForm({ ...activityForm, classe_id: event.target.value })}>
+                        <option value="">Aucune classe liée</option>
+                        {filteredClasses.map((classOption) => <option key={classOption.id} value={classOption.id}>{classOption.nom}</option>)}
+                      </select>
+                    </label>
+                  </>
+                )}
+                {needsActualHours ? (
+                  <label className={styles.field}>{selectedCourse ? "Heures réellement effectuées *" : "Heures réellement enseignées *"}
+                    <input className={styles.input} type="number" min="0.01" max={selectedCourse ? scheduledCourseHours(selectedCourse) : 24} step="0.01" required value={activityForm.hours} onChange={(event) => setActivityForm({ ...activityForm, hours: event.target.value })} />
+                  </label>
+                ) : (
+                  <p className={styles.hint}>Aucune heure n’est retenue pour une absence ou une séance annulée.</p>
+                )}
                 <label className={styles.field}>Note (facultative)
                   <input className={styles.input} maxLength={500} value={activityForm.note} onChange={(event) => setActivityForm({ ...activityForm, note: event.target.value })} />
                 </label>
               </div>
               <div className={styles.actions} style={{ marginTop: 12 }}>
-                <button className={styles.button} type="submit" disabled={busy || Boolean(selectedTeacher.archived_at)}>{busy ? "Enregistrement…" : "Enregistrer l’activité"}</button>
+                <button className={styles.button} type="submit" disabled={busy || Boolean(selectedTeacher.archived_at)}>{busy ? "Enregistrement…" : editingActivityId ? "Enregistrer la correction" : "Enregistrer l’activité"}</button>
+                {editingActivityId && <button className={styles.buttonSecondary} type="button" onClick={() => {
+                  setEditingActivityId("");
+                  setActivityForm({
+                    activity_date: TODAY, course_id: "", attendance_status: "present",
+                    subject: "", classe_id: "", hours: "", note: "",
+                  });
+                }}>Annuler la correction</button>}
               </div>
             </form>
-            <p className={styles.hint}>Une activité n’entre dans le salaire qu’après validation. Les heures d’un mois finalisé sont verrouillées.</p>
+            <p className={styles.hint}>Les activités libres et les séances présentes n’entrent dans le salaire qu’après validation. Les heures d’un mois finalisé sont verrouillées.</p>
           </div>
 
           <div className={styles.panel}>
             <h2 className={styles.panelTitle}>Historique des activités</h2>
             <div className={styles.tableWrap}>
               <table className={styles.table}>
-                <thead><tr><th>Date</th><th>Matière</th><th>Classe</th><th>Heures</th><th>Note</th><th>État</th><th>Action</th></tr></thead>
+                <thead><tr><th>Date</th><th>Matière</th><th>Classe</th><th>Heures (effectuées / prévues)</th><th>Note</th><th>État</th><th>Action</th></tr></thead>
                 <tbody>
                   {activities.map((activity) => (
                     <tr key={activity.id}>
                       <td>{activity.activity_date}</td>
                       <td className={styles.name}>{activity.subject}</td>
                       <td>{activity.classes?.nom ?? "—"}</td>
-                      <td>{Number(activity.hours).toFixed(2)}</td>
+                      <td>{activity.course_id
+                        ? `${Number(activity.hours).toFixed(2)} / ${Number(activity.planned_hours).toFixed(2)} h`
+                        : `${Number(activity.hours).toFixed(2)} h`}</td>
                       <td>{activity.note ?? "—"}</td>
-                      <td><span className={activity.validated ? styles.status : styles.statusWarning}>{activity.validated ? "Validée" : "À valider"}</span></td>
-                      <td>{activity.validated ? "—" : <button className={styles.buttonSecondary} type="button" onClick={() => void validateActivity(activity)}>Valider les heures</button>}</td>
+                      <td><span className={activity.validated ? styles.status : styles.statusWarning}>
+                        {activity.attendance_status === "cancelled" ? "Annulée" : activity.attendance_status === "absent" ? "Absence" : "Présence"}
+                        {" · "}{activity.validated ? "validée" : "à valider"}
+                      </span></td>
+                      <td>{activity.validated ? "—" : <div className={styles.actions}>
+                        <button className={styles.buttonSecondary} type="button" onClick={() => void validateActivity(activity)}>Valider</button>
+                        <button className={styles.buttonSecondary} type="button" onClick={() => {
+                          setEditingActivityId(activity.id);
+                          setActivityForm({
+                            activity_date: activity.activity_date,
+                            course_id: activity.course_id ?? "",
+                            attendance_status: activity.attendance_status,
+                            subject: activity.course_id ? "" : activity.subject,
+                            classe_id: activity.course_id ? "" : activity.classe_id ?? "",
+                            hours: String(activity.hours),
+                            note: activity.note ?? "",
+                          });
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}>Corriger</button>
+                      </div>}</td>
                     </tr>
                   ))}
                   {activities.length === 0 && <tr><td colSpan={7} className={styles.empty}>Aucune activité enregistrée.</td></tr>}
@@ -489,18 +641,35 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
           <label className={styles.field} style={{ maxWidth: 220 }}>Mois de paie
             <input className={styles.input} type="month" max={CURRENT_MONTH} value={month} onChange={(event) => setMonth(event.target.value)} />
           </label>
+          <label className={styles.field} style={{ maxWidth: 240 }}>Enseignant
+            <select className={styles.select} value={payrollTeacherId} onChange={(event) => setPayrollTeacherId(event.target.value)}>
+              <option value="">Tous les enseignants</option>
+              {(payroll?.rows ?? []).map((row) => (
+                <option key={row.teacher_id} value={row.teacher_id}>{row.teacher_name}</option>
+              ))}
+            </select>
+          </label>
+          <label className={styles.field} style={{ maxWidth: 240 }}>Classe
+            <select className={styles.select} value={payrollClassId} onChange={(event) => setPayrollClassId(event.target.value)}>
+              <option value="">Toutes les classes</option>
+              {filteredClasses.map((classOption) => (
+                <option key={classOption.id} value={classOption.id}>{classOption.nom}</option>
+              ))}
+            </select>
+          </label>
           <button className={styles.buttonSecondary} type="button" onClick={() => void loadPayroll()}>Actualiser le calcul</button>
           <button className={styles.button} type="button" disabled={busy || currentPayrollMonth || !payroll || payroll.finalized} onClick={() => void finalizePayroll()}>
             {payroll?.finalized ? "Paie finalisée" : "Finaliser la paie"}
           </button>
         </div>
-        <p className={styles.hint}>Salaire = heures réellement enseignées et validées × tarif horaire. Les activités en attente sont exclues. La finalisation n’est possible qu’après la clôture du mois et rend le relevé immuable.</p>
+        <p className={styles.hint}>Salaire = heures réellement enseignées et validées × tarif horaire. Les activités en attente, absences et annulations sont exclues. Le taux est calculé jusqu’à hier selon l’emploi du temps actif : les présences validées sont rapportées aux séances planifiées terminées, hors annulations validées. Une séance non enregistrée ou en attente reste au dénominateur sans compter comme présence. Une séance partielle validée compte comme présente, mais seules les heures réellement effectuées sont payées. La finalisation n’est possible qu’après la clôture du mois et rend le relevé immuable.</p>
+        <p className={styles.hint}>Les filtres limitent le récapitulatif affiché ; la finalisation enregistre toujours le mois complet pour tous les enseignants et toutes les classes.</p>
         {payroll?.finalized && <p className={styles.success} role="status">Relevé finalisé le {payroll.rows[0]?.finalized_at ? new Date(payroll.rows[0].finalized_at).toLocaleDateString("fr-FR") : "—"}.</p>}
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead><tr><th>Enseignant</th><th>Heures validées</th><th>Tarif / h</th><th>Salaire {payroll?.finalized ? "final" : "estimé"}</th></tr></thead>
             <tbody>
-              {(payroll?.rows ?? []).map((row) => (
+              {payrollRows.map((row) => (
                 <tr key={row.teacher_id}>
                   <td className={styles.name}>{row.teacher_name}</td>
                   <td>{Number(row.total_hours).toFixed(2)} h</td>
@@ -508,7 +677,29 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
                   <td className={styles.name}>{formatGnf(Number(row.salary_gnf))}</td>
                 </tr>
               ))}
-              {payroll && payroll.rows.length === 0 && <tr><td colSpan={4} className={styles.empty}>Aucun enseignant actif pour cette période.</td></tr>}
+              {payroll && payrollRows.length === 0 && <tr><td colSpan={4} className={styles.empty}>Aucun enseignant actif pour cette période.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <h3 className={styles.panelTitle} style={{ marginTop: 20 }}>Taux de présence par classe</h3>
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead><tr><th>Classe</th><th>Séances honorées</th><th>Séances prévues</th><th>Annulations exclues</th><th>Taux</th></tr></thead>
+            <tbody>
+              {(payroll?.classAttendance ?? []).map((row) => (
+                <tr key={row.classe_id}>
+                  <td className={styles.name}>{row.class_name}</td>
+                  <td>{row.honored_sessions}</td>
+                  <td>{row.planned_sessions}</td>
+                  <td>{row.cancelled_sessions}</td>
+                  <td className={styles.name}>{row.attendance_rate_percent === null
+                    ? "—"
+                    : `${row.attendance_rate_percent.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} %`}</td>
+                </tr>
+              ))}
+              {payroll && payroll.classAttendance.length === 0 && (
+                <tr><td colSpan={5} className={styles.empty}>Aucune séance terminée planifiée pour cette période.</td></tr>
+              )}
             </tbody>
           </table>
         </div>

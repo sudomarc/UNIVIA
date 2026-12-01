@@ -10,6 +10,7 @@ export type TeacherActivityInput = {
   activity_date: string;
   hours: number | string;
   validated: boolean;
+  attendance_status?: "present" | "absent" | "cancelled";
 };
 
 export type TeacherPayrollRow = {
@@ -39,7 +40,9 @@ export function calculateTeacherPayroll(
   const hundredthsByTeacher = new Map<string, number>();
 
   for (const activity of activities) {
-    if (!activity.validated || activity.activity_date < start || activity.activity_date >= endDate) continue;
+    if (!activity.validated || activity.attendance_status === "absent" ||
+        activity.attendance_status === "cancelled" || activity.activity_date < start ||
+        activity.activity_date >= endDate) continue;
     const hours = Number(activity.hours);
     if (!Number.isFinite(hours) || hours <= 0) continue;
     const hundredths = Math.round(hours * 100);

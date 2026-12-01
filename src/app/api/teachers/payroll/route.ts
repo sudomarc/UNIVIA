@@ -1,8 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, requireAdmin, createServerSupabase, setSessionCookies } from "@/lib/auth";
+import { calculateTeacherClassAttendance, type TeacherCourseSession } from "@/lib/teacher-attendance";
 import { calculateTeacherPayroll, isPayrollMonth } from "@/lib/teacher-payroll";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { schoolInstant } from "@/lib/time";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function payrollMonth(request: NextRequest): string {
   return request.nextUrl.searchParams.get("month") ?? schoolInstant().jour.slice(0, 7);
@@ -19,35 +22,94 @@ export async function GET(request: NextRequest) {
   if (!isPayrollMonth(month) || month > currentMonth) {
     return NextResponse.json({ error: "mois_invalide" }, { status: 400 });
   }
+  const teacherId = request.nextUrl.searchParams.get("teacher_id");
+  const classId = request.nextUrl.searchParams.get("class_id");
+  if ((teacherId && !UUID.test(teacherId)) || (classId && !UUID.test(classId))) {
+    return NextResponse.json({ error: "filtre_invalide" }, { status: 400 });
+  }
   const includeDemo = auth.user.role === "dev" && request.nextUrl.searchParams.get("demo") === "1";
   const monthStart = `${month}-01`;
   const nextMonth = new Date(`${monthStart}T00:00:00.000Z`);
   nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
   const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
-
-  const { data: finalizedRows, error: finalizedError } = await supabase.from("teacher_payrolls")
+  const finalizedQuery = supabase.from("teacher_payrolls")
     .select("teacher_id,teacher_name,total_hours,hourly_rate_gnf,salary_gnf,finalized_at")
     .eq("month_start", monthStart).eq("is_demo", includeDemo)
     .order("teacher_name");
-  if (finalizedError) return NextResponse.json({ error: "paie_indisponible" }, { status: 500 });
+  let courseQuery = supabase.from("courses")
+    .select("id,classe_id,jour_semaine,teacher_id,teacher_attendance_tracking_from,classes(nom)")
+    .eq("is_demo", includeDemo).is("archived_at", null).not("teacher_id", "is", null);
+  let activityQuery = supabase.from("teacher_activities")
+    .select("teacher_id,course_id,classe_id,activity_date,hours,validated,attendance_status")
+    .eq("is_demo", includeDemo)
+    .gte("activity_date", monthStart).lt("activity_date", nextMonth.toISOString().slice(0, 10));
+  if (teacherId) courseQuery = courseQuery.eq("teacher_id", teacherId);
+  if (classId) {
+    courseQuery = courseQuery.eq("classe_id", classId);
+    activityQuery = activityQuery.eq("classe_id", classId);
+  }
+
+  const [{ data: finalizedRows, error: finalizedError }, { data: courses, error: coursesError },
+    { data: activities, error: activitiesError }] = await Promise.all([
+    finalizedQuery,
+    courseQuery,
+    activityQuery,
+  ]);
+  if (finalizedError || coursesError || activitiesError) {
+    return NextResponse.json({ error: "paie_indisponible" }, { status: 500 });
+  }
+  const courseSchedules = (courses ?? []).map((course) => ({
+    id: course.id,
+    classe_id: course.classe_id,
+    class_name: course.classes[0]?.nom ?? "Classe",
+    jour_semaine: course.jour_semaine,
+    attendance_tracking_from: course.teacher_attendance_tracking_from,
+  }));
+  const courseSessions: TeacherCourseSession[] = [];
+  for (const activity of activities ?? []) {
+    if (activity.course_id === null) continue;
+    if (activity.attendance_status !== "present" &&
+        activity.attendance_status !== "absent" &&
+        activity.attendance_status !== "cancelled") {
+      return NextResponse.json({ error: "paie_indisponible" }, { status: 500 });
+    }
+    courseSessions.push({
+      course_id: activity.course_id,
+      activity_date: activity.activity_date,
+      attendance_status: activity.attendance_status,
+      validated: activity.validated,
+    });
+  }
+  const classAttendance = calculateTeacherClassAttendance(
+    courseSchedules,
+    courseSessions,
+    month,
+    schoolInstant().jour
+  );
   if (finalizedRows?.length) {
-    const response = NextResponse.json({ month, finalized: true, rows: finalizedRows });
+    const rows = classId
+      ? calculateTeacherPayroll(
+        finalizedRows.map((row) => ({
+          id: row.teacher_id,
+          nom: row.teacher_name,
+          prenom: null,
+          hourly_rate_gnf: row.hourly_rate_gnf,
+        })),
+        activities ?? [],
+        month
+      )
+      : finalizedRows;
+    const response = NextResponse.json({ month, finalized: true, rows, classAttendance });
     if (auth.session) setSessionCookies(response, auth.session);
     return response;
   }
 
-  const [{ data: teachers, error: teachersError }, { data: activities, error: activitiesError }] = await Promise.all([
-    supabase.from("teachers")
-      .select("id,nom,prenom,hourly_rate_gnf")
-      .eq("is_demo", includeDemo).order("nom"),
-    supabase.from("teacher_activities")
-      .select("teacher_id,activity_date,hours,validated")
-      .eq("is_demo", includeDemo).eq("validated", true)
-      .gte("activity_date", monthStart).lt("activity_date", nextMonth.toISOString().slice(0, 10)),
-  ]);
-  if (teachersError || activitiesError) return NextResponse.json({ error: "paie_indisponible" }, { status: 500 });
+  const { data: teachers, error: teachersError } = await supabase.from("teachers")
+    .select("id,nom,prenom,hourly_rate_gnf")
+    .eq("is_demo", includeDemo).order("nom");
+  if (teachersError) return NextResponse.json({ error: "paie_indisponible" }, { status: 500 });
   const rows = calculateTeacherPayroll(teachers ?? [], activities ?? [], month);
-  const response = NextResponse.json({ month, finalized: false, rows });
+  const response = NextResponse.json({ month, finalized: false, rows, classAttendance });
   if (auth.session) setSessionCookies(response, auth.session);
   return response;
 }
@@ -79,7 +141,7 @@ export async function POST(request: NextRequest) {
       .select("id,nom,prenom,hourly_rate_gnf")
       .eq("is_demo", includeDemo).order("nom"),
     supabase.from("teacher_activities")
-      .select("teacher_id,activity_date,hours,validated")
+      .select("teacher_id,activity_date,hours,validated,attendance_status")
       .eq("is_demo", includeDemo).eq("validated", true)
       .gte("activity_date", monthStart).lt("activity_date", nextMonth.toISOString().slice(0, 10)),
   ]);

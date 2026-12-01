@@ -49,6 +49,20 @@ Règles de calcul (dérivées, **non stockées**) :
 
 Filtre de période **inclusif** `[from, to]` (dates ISO optionnelles).
 
+## Rémunération des enseignants (module distinct)
+
+- Le tarif horaire est défini sur la fiche enseignant, en GNF.
+- Une séance liée à un cours planifié est enregistrée comme présente, absente ou annulée.
+- Le taux par classe et par mois est calculé sur les séances planifiées terminées : présences validées / séances prévues, les annulations validées étant exclues. Une séance partielle validée compte comme une présence.
+- Le suivi démarre à la création ou à la dernière modification de l'affectation/du créneau ; les activités historiques libres ne sont pas requalifiées automatiquement en présences de cours.
+- Le salaire est calculé séparément : heures effectuées et validées × tarif horaire. Les absences et annulations ne génèrent aucune heure payée.
+- Pour une séance partielle, seules les heures réellement effectuées sont rémunérées.
+- Les activités libres restent prises en compte dans le salaire, mais pas dans le taux de présence par classe.
+- Le récapitulatif mensuel peut être filtré par enseignant et classe.
+- Une activité peut être corrigée avant validation ; une activité validée est immuable.
+
+Ce relevé n'est ni une écriture comptable ni un service complet de paie légale, de virement ou de déclarations sociales.
+
 ## Écrans envisagés (Direction)
 
 1. Vue **Comptabilité** : indicateurs (recettes / dépenses / solde / écritures),
@@ -66,7 +80,7 @@ Filtre de période **inclusif** `[from, to]` (dates ISO optionnelles).
 ## Hors périmètre (v1)
 
 - Pas de comptabilité en partie double, pas de plan comptable normé.
-- Pas de TVA, pas de rapprochement bancaire, pas de paie détaillée.
+- Pas de TVA, pas de rapprochement bancaire, ni de gestion complète de paie (cotisations, retenues, virements ou déclarations).
 - Pas de justificatifs numérisés ni de pièces jointes.
 - Pas d'export comptable vers un logiciel tiers.
 
