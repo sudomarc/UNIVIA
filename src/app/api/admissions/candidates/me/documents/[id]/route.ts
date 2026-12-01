@@ -31,7 +31,7 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   const rl = applyRateLimit(request, { max: 10, windowMs: 60_000, keyPrefix: "candidate:document:delete" });
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = supabase;
 
   // Récupérer le document et vérifier l'appartenance
   interface ApplicationStatus {
