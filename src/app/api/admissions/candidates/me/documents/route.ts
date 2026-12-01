@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "fichier_requis" }, { status: 400 });
   }
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = supabase;
 
   // Vérifier que la candidature appartient au candidat et est en brouillon ou soumise
   const { data: application, error: appError } = await supabaseAdmin.from("applications")
@@ -125,7 +125,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "application_id_invalide" }, { status: 400 });
   }
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = supabase;
 
   let query = supabaseAdmin.from("application_documents")
     .select(`
