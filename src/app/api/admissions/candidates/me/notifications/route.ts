@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
   const page = Math.max(1, Number(params.get("page") ?? 1));
   const perPage = Math.max(1, Math.min(20, Number(params.get("perPage") ?? 10)));
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = supabase;
 
   let query = supabaseAdmin.from("candidate_notifications")
     .select("id, application_id, notification_type, title, message, is_read, read_at, created_at")
@@ -89,7 +89,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = supabase;
 
   let query = supabaseAdmin.from("candidate_notifications")
     .update({ is_read: true, read_at: new Date().toISOString() })
