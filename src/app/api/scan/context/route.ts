@@ -27,11 +27,16 @@ export async function GET(request: NextRequest) {
   }
 
   const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
-  const { data: schoolSettings } = await supabase
+  const { data: schoolSettings, error: settingsError } = await supabase
     .from("school_settings")
     .select("timezone")
     .eq("school_id", schoolId)
     .maybeSingle();
+  if (settingsError) {
+    const response = NextResponse.json({ error: "parametres_indisponibles" }, { status: 500 });
+    if (auth.session) setSessionCookies(response, auth.session);
+    return response;
+  }
   const timezone = schoolSettings?.timezone ?? "Africa/Conakry";
   const now = schoolInstant(new Date(), timezone);
   const [classesRes, coursesRes] = await Promise.all([
