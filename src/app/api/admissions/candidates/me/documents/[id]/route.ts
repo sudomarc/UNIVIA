@@ -29,7 +29,7 @@ const rl = applyRateLimit(request, { max: 10, windowMs: 60_000, keyPrefix: "cand
 
 const { data: document, error: docError } = await supabaseAdmin.from("application_documents")
     .select(`
-      id, storage_path, application_id,
+      id, storage_path, application_id, document_type, file_name, file_size, mime_type, uploaded_at, verified,
       applications!inner(candidate_id, status)
     `)
     .eq("id", id)
@@ -45,20 +45,39 @@ const appStatus = (document.applications as ApplicationStatus[])?.[0]?.status;
     return candidateJson(auth, { error: "suppression_interdite" }, { status: 400 });
   }
 
-  // Supprimer le fichier du storage
+  // Keep a bounded in-memory backup so a failed DB delete can restore the file.
+  let backup: Uint8Array | null = null;
   if (document.storage_path) {
+    const { data: storedFile, error: downloadError } = await supabaseAdmin.storage
+      .from("admission-documents")
+      .download(document.storage_path);
+    if (downloadError || !storedFile) {
+      return candidateJson(auth, { error: "lecture_document_impossible" }, { status: 502 });
+    }
+    backup = new Uint8Array(await storedFile.arrayBuffer());
+
     const { error: storageError } = await supabaseAdmin.storage
       .from("admission-documents")
       .remove([document.storage_path]);
     if (storageError) {
-      // On continue même si erreur storage, pour supprimer l'enregistrement en base
-      console.error("Erreur suppression storage:", storageError);
+      return candidateJson(auth, { error: "suppression_fichier_impossible" }, { status: 502 });
     }
   }
 
-  // Supprimer l'enregistrement en base
   const { error: deleteError } = await supabaseAdmin.from("application_documents").delete().eq("id", id);
-  if (deleteError) return candidateJson(auth, { error: "suppression_impossible" }, { status: 500 });
+  if (deleteError) {
+    if (backup && document.storage_path) {
+      const { error: restoreError } = await supabaseAdmin.storage.from("admission-documents").upload(
+        document.storage_path,
+        backup,
+        { contentType: document.mime_type, upsert: true }
+      );
+      if (restoreError) {
+        return candidateJson(auth, { error: "suppression_et_restauration_impossibles" }, { status: 500 });
+      }
+    }
+    return candidateJson(auth, { error: "suppression_impossible" }, { status: 500 });
+  }
 
   return candidateJson(auth, { ok: true });
 }
