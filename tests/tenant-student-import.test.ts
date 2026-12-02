@@ -29,10 +29,10 @@ test("tenant and demo flags are derived from server context, not request fields"
 });
 
 test("import has a bounded batch size and delegates identifiers to the database", () => {
-  assert.match(source, /MAX_ROWS\\s*=\\s*500/);
-  assert.match(source, /sourceRows\\.set/);
+  assert.match(source, /MAX_ROWS\s*=\s*500/);
+  assert.match(source, /sourceRows\.set/);
   assert.doesNotMatch(source, /code_qr/);
-  assert.doesNotMatch(ui, /row\\.code_qr/);
+  assert.doesNotMatch(ui, /row\.code_qr/);
   assert.match(source, /matricules:/);
 });
 
