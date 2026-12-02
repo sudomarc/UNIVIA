@@ -73,7 +73,7 @@ create table if not exists public.applications (
   reviewed_by uuid references auth.users(id) on delete set null,
   decided_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
 -- 4. PIÈCES JOINTES / DOCUMENTS CANDIDATURE
@@ -442,6 +442,12 @@ declare
   actor_role text;
   actor_id uuid;
 begin
+  -- application_events is cascade-deleted with its application; do not try to
+  -- insert a child audit row after the parent has already been deleted.
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+
   if tg_op = 'INSERT' then
     new_row := to_jsonb(new);
     row_id := (new_row ->> 'id')::uuid;
@@ -449,9 +455,6 @@ begin
     old_row := to_jsonb(old);
     new_row := to_jsonb(new);
     row_id := (new_row ->> 'id')::uuid;
-  else
-    old_row := to_jsonb(old);
-    row_id := (old_row ->> 'id')::uuid;
   end if;
 
   actor_id := (select auth.uid());
@@ -482,7 +485,6 @@ begin
     actor_id, actor_role, old_row, new_row
   );
 
-  if tg_op = 'DELETE' then return old; end if;
   return new;
 end;
 $$;
