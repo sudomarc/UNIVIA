@@ -14,6 +14,8 @@ const application = read("src/app/api/admissions/candidates/me/applications/[id]
 const documents = read("src/app/api/admissions/candidates/me/documents/route.ts");
 const document = read("src/app/api/admissions/candidates/me/documents/[id]/route.ts");
 const notifications = read("src/app/api/admissions/candidates/me/notifications/route.ts");
+const passwordHashMigration = read("supabase/migrations/20261203000002_candidate_password_hash_deprecation.sql");
+const envExample = read(".env.example");
 
 test("candidate sessions validate a JWT and active confirmed profile, then rotate HTTP-only cookies", () => {
   assert.match(helper, /auth\.getUser\(accessToken\)/);
@@ -29,6 +31,9 @@ test("candidate registration uses Auth sign-up and never writes password hashes"
   assert.match(register, /createSupabaseAdmin\(\)/);
   assert.doesNotMatch(register, /auth\.admin\.createUser/);
   assert.doesNotMatch(register, /password_hash/);
+  assert.match(passwordHashMigration, /alter column password_hash drop not null/);
+  assert.match(envExample, /AUTH_CANDIDATE_EMAIL_CONFIRM_REDIRECT_URL/);
+  assert.match(envExample, /AUTH_PASSWORD_RESET_REDIRECT_URL/);
 });
 
 test("candidate login and session never return access or refresh tokens in JSON", () => {
