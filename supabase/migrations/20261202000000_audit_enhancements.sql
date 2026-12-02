@@ -90,6 +90,8 @@ $;
 revoke all on function private.audit_row_change() from public, anon, authenticated;
 
 -- 5. Fonction pour logger les opérations support manuelles
+drop function if exists private.log_support_action(text, text, uuid, text, jsonb, jsonb);
+
 create or replace function private.log_support_action(
   p_actor_id uuid,
   p_actor_role text,
@@ -111,7 +113,7 @@ declare
 begin
   -- This RPC is service-role-only. The trusted server route supplies the
   -- actor identity after requirePlatformDev has verified the caller.
-  if p_actor_id is null or p_actor_role <> 'dev' then
+  if p_actor_id is null or p_actor_role is distinct from 'dev' then
     raise exception 'verified platform actor required'
       using errcode = '42501';
   end if;
