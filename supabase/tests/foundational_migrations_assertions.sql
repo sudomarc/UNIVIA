@@ -113,7 +113,9 @@ begin
   end;
 
   insert into public.candidates(id, email, password_hash, full_name)
-  values (candidate_a, 'candidate-a@example.invalid', 'synthetic-hash', 'Synthetic Candidate');
+  values
+    (candidate_a, 'candidate-a@example.invalid', 'synthetic-hash', 'Synthetic Candidate'),
+    (candidate_b, 'candidate-b@example.invalid', 'synthetic-hash', 'Synthetic Candidate B');
 
   insert into public.admission_programs(
     id, school_id, program_id, academic_year_id, is_published
@@ -145,7 +147,7 @@ begin
   -- The application cannot point to an admission program belonging to another school.
   begin
     insert into public.applications(candidate_id, admission_program_id, school_id, reference)
-    values (candidate_a, admission_program_a, school_b, 'SYNTHETIC-APP-CROSS');
+    values (candidate_b, admission_program_a, school_b, 'SYNTHETIC-APP-CROSS');
     raise exception 'cross_school_application_was_accepted';
   exception when foreign_key_violation then
     null;
