@@ -15,7 +15,8 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 
   const auth = await resolveCandidateSession(request);
   if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-  const { user, accessToken } = auth;const rl = applyRateLimit(request, { max: 10, windowMs: 60_000, keyPrefix: "candidate:document:delete" });
+  const { user, accessToken } = auth;
+const rl = applyRateLimit(request, { max: 10, windowMs: 60_000, keyPrefix: "candidate:document:delete" });
   if (!rl.allowed) return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
 
   const supabaseAdmin = createServerSupabase(accessToken);
