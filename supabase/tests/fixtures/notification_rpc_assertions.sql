@@ -70,7 +70,7 @@ BEGIN
   -- Service-side callers still cannot cross the recipient/tenant boundary.
   BEGIN
     PERFORM public.send_notification(
-      '00000000-0000-0000-0000-000000000002',
+      '00000000-0000-0000-0000-000000000003',
       'support.ticket.created',
       '{"reference":"SUP-CROSS","status":"nouveau"}'::jsonb,
       ARRAY['in_app']::notification_channel[],
