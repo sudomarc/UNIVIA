@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 
 import { createServerSupabase } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
