@@ -86,10 +86,13 @@ begin
   if tg_op = 'DELETE' then return old; end if;
   return new;
 end;
-$$;
+$;
+revoke all on function private.audit_row_change() from public, anon, authenticated;
 
 -- 5. Fonction pour logger les opérations support manuelles
 create or replace function private.log_support_action(
+  p_actor_id uuid,
+  p_actor_role text,
   p_action text,
   p_entity_table text,
   p_entity_id uuid,
@@ -97,22 +100,30 @@ create or replace function private.log_support_action(
   p_old_data jsonb default null,
   p_new_data jsonb default null
 )
-returns void
+returns uuid
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $
 declare
+  v_audit_id uuid;
   v_school uuid;
 begin
+  -- This RPC is service-role-only. The trusted server route supplies the
+  -- actor identity after requirePlatformDev has verified the caller.
+  if p_actor_id is null or p_actor_role <> 'dev' then
+    raise exception 'verified platform actor required'
+      using errcode = '42501';
+  end if;
+
   v_school := (select private.current_school_id());
 
   insert into public.audit_logs (
     actor_id, actor_role, action, entity_table, entity_id,
     old_data, new_data, reason, school_id
   ) values (
-    (select auth.uid()),
-    (select private.current_app_role()),
+    p_actor_id,
+    p_actor_role,
     p_action,
     p_entity_table,
     p_entity_id,
@@ -120,13 +131,15 @@ begin
     p_new_data,
     p_reason,
     v_school
-  );
-end;
-$$;
+  ) returning id into v_audit_id;
 
-revoke all on function private.log_support_action(text, text, uuid, text, jsonb, jsonb)
+  return v_audit_id;
+end;
+$;
+
+revoke all on function private.log_support_action(uuid, text, text, text, uuid, text, jsonb, jsonb)
   from public, anon, authenticated;
-grant execute on function private.log_support_action(text, text, uuid, text, jsonb, jsonb)
+grant execute on function private.log_support_action(uuid, text, text, text, uuid, text, jsonb, jsonb)
   to service_role;
 
 -- 6. Fonction pour logger les événements d'authentification
