@@ -262,13 +262,13 @@ export default function StudentImport({ slug, classes }: { slug: string; classes
           <p className={styles.success}>{rows.length} ligne(s) prêtes à être importées dans cet établissement.</p>
           <div className={styles.tableWrap} style={{ marginTop: 12 }}>
             <table className={styles.table}>
-              <thead><tr>{["Ligne", "Étudiant", "Matricule QR", "Classe", "E-mail"].map((label) => <th key={label}>{label}</th>)}</tr></thead>
+              <thead><tr>{["Ligne", "Étudiant", "Matricule (après import)", "Classe", "E-mail"].map((label) => <th key={label}>{label}</th>)}</tr></thead>
               <tbody>
                 {rows.slice(0, 20).map((row, index) => (
                   <tr key={String(index)}>
                     <td>{index + 2}</td>
                     <td>{[row.prenom, row.nom].filter(Boolean).join(" ")}</td>
-                    <td>{row.code_qr}</td>
+                    <td>Attribué à l’import</td>
                     <td>{classes.find((item) => item.id === row.classe_id)?.nom ?? "—"}</td>
                     <td>{row.email ?? "—"}</td>
                   </tr>
