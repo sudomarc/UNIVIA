@@ -299,6 +299,47 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder_key
 
+  postgres-migrations:
+    name: PostgreSQL 17 — migrations fondatrices LMD et Admissions
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_migration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_migration_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: univia_migration_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Bootstrap synthetic Supabase-compatible dependencies
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/foundational_migrations_bootstrap.sql
+
+      - name: Apply LMD and Admissions migrations on PostgreSQL 17
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000000_lmd_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203000001_admissions_system.sql
+
+      - name: Assert schema, tenant constraints and partial uniqueness
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/foundational_migrations_assertions.sql
+
   # E2E Tests - syntax validation and Playwright configuration check
   e2e:
     name: E2E Config Validation
@@ -333,7 +374,7 @@ jobs:
   status:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [typecheck, lint, test, build, e2e]
+    needs: [typecheck, lint, test, build, e2e, postgres-migrations]
     if: always()
     steps:
       - name: Check all jobs passed
@@ -343,7 +384,8 @@ jobs:
           needs.test.result != 'success' ||
           needs.build.result != 'success' ||
           (
-            needs.e2e.result != 'success' &&
+            needs.postgres-migrations.result != 'success' ||
+          (needs.e2e.result != 'success' &&
             !(
               github.event_name == 'pull_request' &&
               github.event.pull_request.draft &&
@@ -360,7 +402,8 @@ jobs:
           needs.test.result == 'success' &&
           needs.build.result == 'success' &&
           (
-            needs.e2e.result == 'success' ||
+            needs.postgres-migrations.result == 'success' &&
+          (needs.e2e.result == 'success' ||
             (
               github.event_name == 'pull_request' &&
               github.event.pull_request.draft &&
