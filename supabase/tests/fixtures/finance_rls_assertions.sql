@@ -1,3 +1,27 @@
+DO $$
+BEGIN
+  IF (
+    SELECT count(*) FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'payments'
+      AND 'authenticated' = ANY(roles)
+      AND cmd IN ('SELECT', 'ALL')
+  ) <> 1 THEN
+    RAISE EXCEPTION 'payments_must_have_one_non_overlapping_read_policy';
+  END IF;
+
+  IF (
+    SELECT count(*) FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'expenses'
+      AND 'authenticated' = ANY(roles)
+      AND cmd IN ('SELECT', 'ALL')
+  ) <> 1 THEN
+    RAISE EXCEPTION 'expenses_must_have_one_non_overlapping_read_policy';
+  END IF;
+END;
+$$;
+
 -- Behavioral tests for accountant-only student finance RLS.
 -- Run after the DEV bypass and finance policies migrations on the CI fixture.
 GRANT USAGE ON SCHEMA auth TO authenticated;
