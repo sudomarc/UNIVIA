@@ -1,5 +1,7 @@
 -- UNIVIA — Socle académique LMD (Licence-Master-Doctorat).
 -- Additive migration: préserve les tables historiques (classes, students, courses, attendance).
+-- EXCEPTION PRÉ-DÉPLOIEMENT APPROUVÉE LE 2026-12-02 : correction ciblée autorisée par le mainteneur,
+-- car cette migration n'est pas enregistrée dans l'historique Supabase Production. Ne pas généraliser cette exception.
 -- À exécuter après 20261129003915_20261128233000_multi_school_foundation.sql
 -- et 20261129003920_20261128235000_school_roles_storage.sql.
 
@@ -104,6 +106,7 @@ create index if not exists programs_lmd_level_idx on public.programs (lmd_level_
 -- 6. VERSIONS DE MAQUETTE PÉDAGOGIQUE (CURRICULUM)
 create table if not exists public.curriculum_versions (
   id uuid primary key default gen_random_uuid(),
+  school_id uuid not null references public.schools(id) on delete restrict,
   program_id uuid not null references public.programs(id) on delete cascade,
   version text not null, -- ex. "2026-v1", "2027-v2"
   academic_year_id uuid not null references public.academic_years(id) on delete restrict,
@@ -268,7 +271,7 @@ to service_role;
 -- Policies : isolation par school_id + rôles
 -- Années académiques
 create policy "school roles read academic_years" on public.academic_years
-forall to authenticated using (
+for all to authenticated using (
   (select private.is_platform_admin())
   or (
     school_id = (select private.current_school_id())
@@ -281,7 +284,7 @@ forall to authenticated using (
 
 -- Semestres
 create policy "school roles read semesters" on public.semesters
-forall to authenticated using (
+for all to authenticated using (
   (select private.is_platform_admin())
   or (
     academic_year_id in (select id from public.academic_years where school_id = (select private.current_school_id()))
@@ -297,7 +300,7 @@ forall to authenticated using (
 
 -- Facultés
 create policy "school roles read faculties" on public.faculties
-forall to authenticated using (
+for all to authenticated using (
   (select private.is_platform_admin())
   or (school_id = (select private.current_school_id()) and is_active
       and (select private.current_school_role()) in ('director','admin','registrar','accountant'))
@@ -308,7 +311,7 @@ forall to authenticated using (
 
 -- Départements
 create policy "school roles read departments" on public.departments
-forall to authenticated using (
+for all to authenticated using (
   (select private.is_platform_admin())
   or (school_id = (select private.current_school_id()) and is_active
       and (select private.current_school_role()) in ('director','admin','registrar','accountant'))
@@ -319,7 +322,7 @@ forall to authenticated using (
 
 -- Niveaux LMD
 create policy "school roles read lmd_levels" on public.lmd_levels
-forall to authenticated using (
+for all to authenticated using (
   (select private.is_platform_admin())
   or (school_id = (select private.current_school_id()) and (select private.current_school_role()) in ('director','admin','registrar'))
 ) with check (
@@ -329,7 +332,7 @@ forall to authenticated using (
 
 -- Programmes
 create policy "school roles read programs" on public.programs
-forall to authenticated using (
+for all to authenticated using (
   (select private.is_platform_admin())
   or (school_id = (select private.current_school_id()) and is_active
       and (select private.current_school_role()) in ('director','admin','registrar','accountant'))
@@ -340,7 +343,7 @@ forall to authenticated using (
 
 -- Versions maquette
 create policy "school roles read curriculum_versions" on public.curriculum_versions
-forall to authenticated using (
+for all to authenticated using (
   (select private.is_platform_admin())
   or (
     program_id in (select id from public.programs where school_id = (select private.current_school_id()))
@@ -356,7 +359,7 @@ forall to authenticated using (
 
 -- UE
 create policy "school roles read ues" on public.ues
-forall to authenticated using (
+for all to authenticated using (
   (select private.is_platform_admin())
   or (
     curriculum_version_id in (select id from public.curriculum_versions where program_id in (select id from public.programs where school_id = (select private.current_school_id())))
@@ -372,7 +375,7 @@ forall to authenticated using (
 
 -- EC
 create policy "school roles read ecs" on public.ecs
-forall to authenticated using (
+for all to authenticated using (
   (select private.is_platform_admin())
   or (
     ue_id in (select id from public.ues where curriculum_version_id in (select id from public.curriculum_versions where program_id in (select id from public.programs where school_id = (select private.current_school_id()))))
@@ -388,7 +391,7 @@ forall to authenticated using (
 
 -- Inscriptions administratives
 create policy "school roles read admin_enrollments" on public.administrative_enrollments
-forall to authenticated using (
+for all to authenticated using (
   (select private.is_platform_admin())
   or (school_id = (select private.current_school_id())
       and (select private.current_school_role()) in ('director','admin','registrar','accountant'))
@@ -399,7 +402,7 @@ forall to authenticated using (
 
 -- Inscriptions pédagogiques
 create policy "school roles read ped_enrollments" on public.pedagogical_enrollments
-forall to authenticated using (
+for all to authenticated using (
   (select private.is_platform_admin())
   or (
     administrative_enrollment_id in (select id from public.administrative_enrollments where school_id = (select private.current_school_id()))
@@ -415,7 +418,7 @@ forall to authenticated using (
 
 -- Règles académiques
 create policy "school roles read academic_rules" on public.academic_rules
-forall to authenticated using (
+for all to authenticated using (
   (select private.is_platform_admin())
   or (school_id = (select private.current_school_id())
       and (select private.current_school_role()) in ('director','admin','registrar'))
@@ -424,81 +427,64 @@ forall to authenticated using (
   or (school_id = (select private.current_school_id()) and (select private.current_school_role()) in ('director','admin','registrar'))
 );
 
--- Clés étrangères composites pour empêcher les références inter-écoles
-alter table public.semesters
-  add constraint semesters_academic_year_school_fk
-  foreign key (academic_year_id) references public.academic_years(id) on delete cascade;
+-- Index uniques nécessaires aux cibles des clés étrangères composites.
+-- Les PK simples restent utiles ; ces index garantissent aussi l'appartenance au tenant.
+create unique index academic_years_id_school_uidx on public.academic_years (id, school_id);
+create unique index academic_years_school_id_uidx on public.academic_years (school_id, id);
+create unique index faculties_id_school_uidx on public.faculties (id, school_id);
+create unique index departments_id_school_uidx on public.departments (id, school_id);
+create unique index lmd_levels_id_school_uidx on public.lmd_levels (id, school_id);
+create unique index programs_id_school_uidx on public.programs (id, school_id);
+create unique index programs_school_id_uidx on public.programs (school_id, id);
+create unique index students_school_id_uidx on public.students (school_id, id);
+create unique index curriculum_versions_id_school_uidx on public.curriculum_versions (id, school_id);
+create unique index curriculum_versions_school_id_uidx on public.curriculum_versions (school_id, id);
 
+-- Clés étrangères composites : chaque relation métier conserve le même établissement.
 alter table public.departments
   add constraint departments_faculty_school_fk
-  foreign key (faculty_id, school_id) references public.faculties (id, school_id) on delete restrict;
+  foreign key (faculty_id, school_id)
+  references public.faculties (id, school_id) on delete restrict;
 
 alter table public.programs
   add constraint programs_department_school_fk
-  foreign key (department_id, school_id) references public.departments (id, school_id) on delete restrict;
+  foreign key (department_id, school_id)
+  references public.departments (id, school_id) on delete restrict;
 
 alter table public.programs
   add constraint programs_lmd_level_school_fk
-  foreign key (lmd_level_id, school_id) references public.lmd_levels (id, school_id) on delete restrict;
+  foreign key (lmd_level_id, school_id)
+  references public.lmd_levels (id, school_id) on delete restrict;
 
 alter table public.curriculum_versions
   add constraint curriculum_versions_program_school_fk
-  foreign key (program_id) references public.programs(id) on delete cascade;
+  foreign key (program_id, school_id)
+  references public.programs (id, school_id) on delete cascade;
 
-alter table public.ues
-  add constraint ues_curriculum_version_school_fk
-  foreign key (curriculum_version_id) references public.curriculum_versions(id) on delete cascade;
-
-alter table public.ues
-  add constraint ues_semester_school_fk
-  foreign key (semester_id) references public.semesters(id) on delete restrict;
-
-alter table public.ecs
-  add constraint ecs_ue_school_fk
-  foreign key (ue_id) references public.ues(id) on delete cascade;
+alter table public.curriculum_versions
+  add constraint curriculum_versions_academic_year_school_fk
+  foreign key (academic_year_id, school_id)
+  references public.academic_years (id, school_id) on delete restrict;
 
 alter table public.administrative_enrollments
   add constraint admin_enrollments_student_school_fk
-  foreign key (school_id, student_id) references public.students (school_id, id) on delete cascade;
+  foreign key (school_id, student_id)
+  references public.students (school_id, id) on delete cascade;
 
 alter table public.administrative_enrollments
   add constraint admin_enrollments_program_school_fk
-  foreign key (school_id, program_id) references public.programs (school_id, id) on delete restrict;
+  foreign key (school_id, program_id)
+  references public.programs (school_id, id) on delete restrict;
 
 alter table public.administrative_enrollments
   add constraint admin_enrollments_academic_year_school_fk
-  foreign key (school_id, academic_year_id) references public.academic_years (school_id, id) on delete restrict;
+  foreign key (school_id, academic_year_id)
+  references public.academic_years (school_id, id) on delete restrict;
 
 alter table public.administrative_enrollments
   add constraint admin_enrollments_curriculum_version_school_fk
-  foreign key (school_id, curriculum_version_id) references public.curriculum_versions (id, school_id) on delete restrict;
-
-alter table public.pedagogical_enrollments
-  add constraint ped_enrollments_admin_school_fk
-  foreign key (administrative_enrollment_id) references public.administrative_enrollments(id) on delete cascade;
-
-alter table public.pedagogical_enrollments
-  add constraint ped_enrollments_ue_school_fk
-  foreign key (ue_id) references public.ues(id) on delete cascade;
-
-alter table public.pedagogical_enrollments
-  add constraint ped_enrollments_semester_school_fk
-  foreign key (semester_id) references public.semesters(id) on delete restrict;
-
-alter table public.academic_rules
-  add constraint academic_rules_school_fk
-  foreign key (school_id) references public.schools(id) on delete restrict;
-
--- Index uniques composés pour isolation inter-écoles
-create unique index academic_years_school_label_uidx on public.academic_years (school_id, label);
-create unique index semesters_academic_year_number_uidx on public.semesters (academic_year_id, number);
-create unique index faculties_school_name_uidx on public.faculties (school_id, name);
-create unique index departments_school_name_uidx on public.departments (school_id, name);
-create unique index lmd_levels_school_code_uidx on public.lmd_levels (school_id, code);
-create unique index programs_school_code_uidx on public.programs (school_id, code);
-create unique index curriculum_versions_program_version_uidx on public.curriculum_versions (program_id, version);
-create unique index ues_curriculum_version_code_uidx on public.ues (curriculum_version_id, code);
-create unique index ecs_ue_code_uidx on public.ecs (ue_id, code);
+  foreign key (school_id, curriculum_version_id)
+  references public.curriculum_versions (school_id, id) on delete restrict;
 
 -- Audit triggers
 drop trigger if exists audit_academic_years_changes on public.academic_years;
