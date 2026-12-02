@@ -224,21 +224,13 @@ create policy "users manage own preferences" on public.user_notification_prefere
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
--- Event log: lecture pour admin/DEV, écriture système
+-- Event log: lecture limitée à la Direction/Administration du tenant courant.
+-- Platform DEV n'a pas de bypass direct sur les événements scolaires.
 create policy "school admin read event log" on public.system_event_log
   for select to authenticated
   using (
-    exists (
-      select 1 from public.school_memberships m
-      where m.school_id = system_event_log.school_id
-        and m.user_id = auth.uid()
-        and m.status = 'active'
-        and m.role in ('director', 'admin')
-    )
-    or exists (
-      select 1 from public.app_user_roles r
-      where r.user_id = auth.uid() and r.role = 'dev'
-    )
+    school_id = (select private.current_school_id())
+    and (select private.current_school_role()) in ('director', 'admin')
   );
 
 -- Webhook subscriptions: admin école
