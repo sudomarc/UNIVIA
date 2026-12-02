@@ -64,7 +64,7 @@ begin
           updated_at = now()
     returning next_value - 1 into v_number;
 
-    new.matricule := 'UNV-' || lpad(v_number::text, 6, '0');
+    new.matricule := 'UNV-' || lpad(v_number::text, greatest(6, length(v_number::text)), '0');
     -- Never trust a client-supplied QR value. Keep the token opaque and distinct
     -- from the human-readable matricule.
     new.code_qr := 'UV-' || upper(replace(gen_random_uuid()::text, '-', ''));
@@ -89,9 +89,8 @@ begin
       on conflict (school_id, token_hash) do nothing;
     end if;
 
-    if new.code_qr is null or length(new.code_qr) < 32 then
-      raise exception 'replacement QR token is invalid' using errcode = '22023';
-    end if;
+    -- Ignore the proposed value: rotation always issues a fresh server-side token.
+    new.code_qr := 'UV-' || upper(replace(gen_random_uuid()::text, '-', ''));
   end if;
 
   return new;
