@@ -14,6 +14,7 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
   const { user, accessToken } = auth;
 
+
   const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "candidate:applications" });
   if (!rl.allowed) {
     return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
@@ -110,6 +111,7 @@ export async function POST(request: NextRequest) {
   if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
   const { user, accessToken } = auth;
 
+
   const rl = applyRateLimit(request, { max: 10, windowMs: 60_000, keyPrefix: "candidate:applications:create" });
   if (!rl.allowed) {
     return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
@@ -131,7 +133,7 @@ export async function POST(request: NextRequest) {
     return candidateJson(auth, { error: "programme_invalide" }, { status: 400 });
   }
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = createServerSupabase(accessToken);
 
   // Vérifier que le programme existe et est ouvert
   const { data: program, error: programError } = await supabaseAdmin.from("admission_programs")
