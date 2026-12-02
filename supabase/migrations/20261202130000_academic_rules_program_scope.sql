@@ -73,14 +73,14 @@ create or replace function private.require_program_scoped_academic_rule()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if new.program_id is null or new.curriculum_version_id is null then
     raise exception 'new academic rules must be scoped to a program and curriculum version' using errcode = '23514';
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function private.require_program_scoped_academic_rule() from public, anon, authenticated;
 drop trigger if exists academic_rules_require_program_scope on public.academic_rules;
 create trigger academic_rules_require_program_scope
