@@ -35,7 +35,7 @@ begin
     'school staff manage students',
     'school roles read courses',
     'school staff insert attendance',
-    'finance roles read payments',
+    'finance roles manage payments',
     'finance roles manage expenses',
     'school documents read own school',
     'school documents upload own school',
@@ -50,16 +50,24 @@ begin
     end if;
   end loop;
 
-  if not exists (
-    select 1 from pg_policies
+  if (
+    select count(*) from pg_policies
     where schemaname = 'public'
       and tablename = 'payments'
-      and policyname = 'finance roles read payments'
-      and position('accountant' in coalesce(qual, '')) > 0
-      and position('director' in coalesce(qual, '')) = 0
-      and position('admin' in coalesce(qual, '')) = 0
-  ) then
-    raise exception 'payments_read_policy_must_be_accountant_only';
+      and 'authenticated' = any(roles)
+      and cmd in ('SELECT', 'ALL')
+  ) <> 1 then
+    raise exception 'payments_must_have_one_non_overlapping_read_policy';
+  end if;
+
+  if (
+    select count(*) from pg_policies
+    where schemaname = 'public'
+      and tablename = 'expenses'
+      and 'authenticated' = any(roles)
+      and cmd in ('SELECT', 'ALL')
+  ) <> 1 then
+    raise exception 'expenses_must_have_one_non_overlapping_read_policy';
   end if;
 
   if not exists (
@@ -75,18 +83,6 @@ begin
       and position('admin' in coalesce(with_check, '')) = 0
   ) then
     raise exception 'payments_manage_policy_must_be_accountant_only';
-  end if;
-
-  if not exists (
-    select 1 from pg_policies
-    where schemaname = 'public'
-      and tablename = 'expenses'
-      and policyname = 'finance roles read expenses'
-      and position('accountant' in coalesce(qual, '')) > 0
-      and position('director' in coalesce(qual, '')) = 0
-      and position('admin' in coalesce(qual, '')) = 0
-  ) then
-    raise exception 'expenses_read_policy_must_be_accountant_only';
   end if;
 
   if not exists (
