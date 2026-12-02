@@ -34,16 +34,16 @@ export async function POST(request: NextRequest) {
   const date_of_birth = typeof body.date_of_birth === "string" ? body.date_of_birth : null;
   const nationality = typeof body.nationality === "string" ? body.nationality.trim() : null;
   const validBirthDate = date_of_birth === null || (
-    /^\\d{4}-\\d{2}-\\d{2}$/.test(date_of_birth) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(date_of_birth) &&
     !Number.isNaN(Date.parse(`${date_of_birth}T00:00:00.000Z`)) &&
     new Date(`${date_of_birth}T00:00:00.000Z`).toISOString().slice(0, 10) === date_of_birth
   );
 
-  if (!isValidEmailAddress(email) || password.length < 8 || password.length > 72 ||
+  if (!isValidEmailAddress(email) || password.length < 8 || new TextEncoder().encode(password).length > 72 ||
       !validText(full_name, 200) ||
-      phone !== null && !validText(phone, 32) ||
-      date_of_birth !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date_of_birth) ||
-      nationality !== null && !validText(nationality, 100)) {
+      (phoneProvided && (phone === null || !/^\+?[0-9\s().-]{7,32}$/.test(phone))) ||
+      (birthDateProvided && (date_of_birth === null || !validBirthDate)) ||
+      (nationalityProvided && (nationality === null || !validText(nationality, 100)))) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
