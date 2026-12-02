@@ -56,7 +56,7 @@ alter table public.academic_rules
   alter column grade_submission_deadline_days drop default;
 
 -- Clients may create drafts but cannot mark them active or forge validation metadata.
-revoke insert, update on public.academic_rules from authenticated;
+revoke insert, update, delete on public.academic_rules from authenticated;
 grant insert (
   school_id, program_id, curriculum_version_id, academic_year_id,
   allow_credit_compensation, compensation_threshold, max_compensated_credits,
