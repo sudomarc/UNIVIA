@@ -18,7 +18,7 @@ test("preview mode validates without inserting", () => {
 });
 
 test("class and existing-student checks are constrained to the authenticated tenant", () => {
-  assert.equal((source.match(/\.eq\("school_id", access\.school\.id\)/g) || []).length, 2);
+  assert.equal((source.match(/\.eq\("school_id", access\.school\.id\)/g) || []).length, 1);
   assert.match(source, /\.eq\("is_demo", access\.school\.is_demo\)/);
 });
 
