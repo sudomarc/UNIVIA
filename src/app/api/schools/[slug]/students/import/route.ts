@@ -84,6 +84,7 @@ export async function POST(request: NextRequest, context: Context) {
 
   const errors: Array<{ row: number; error: string }> = [];
   const normalized: NormalizedRow[] = [];
+  const sourceRows = new Map<NormalizedRow, number>();
 
   (body.rows as ImportRow[]).forEach((row, index) => {
     if (!row || typeof row !== "object" || Array.isArray(row)) {
@@ -112,7 +113,7 @@ export async function POST(request: NextRequest, context: Context) {
     if (telephone === undefined) errors.push({ row: index + 2, error: "telephone_invalide" });
     if (nom && prenom !== undefined && UUID.test(classeId) &&
         email !== undefined && telephone !== undefined) {
-      normalized.push({
+      const normalizedRow: NormalizedRow = {
         nom,
         prenom,
         classe_id: classeId,
@@ -120,7 +121,9 @@ export async function POST(request: NextRequest, context: Context) {
         telephone,
         school_id: access.school.id,
         is_demo: access.school.is_demo,
-      });
+      };
+      normalized.push(normalizedRow);
+      sourceRows.set(normalizedRow, index + 2);
     }
   });
 
@@ -140,7 +143,7 @@ export async function POST(request: NextRequest, context: Context) {
   const validClassIds = new Set((classes ?? []).map((item) => item.id));
   normalized.forEach((row) => {
     if (!validClassIds.has(row.classe_id)) {
-      const sourceRow = sourceRowsByCode.get(row.code_qr)?.[0] ?? 0;
+      const sourceRow = sourceRows.get(row) ?? 0;
       errors.push({ row: sourceRow, error: "classe_inconnue_ou_incompatible" });
     }
   });
