@@ -12,7 +12,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export async function GET(request: NextRequest) {
   const auth = await resolveCandidateSession(request);
   if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-  const { user, accessToken } = auth;const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "candidate:notifications" });
+  const { user, accessToken } = auth;
+const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "candidate:notifications" });
   if (!rl.allowed) return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
 
   const params = request.nextUrl.searchParams;
@@ -43,7 +44,8 @@ export async function GET(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const auth = await resolveCandidateSession(request);
   if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-  const { user, accessToken } = auth;const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "candidate:notifications:read" });
+  const { user, accessToken } = auth;
+const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "candidate:notifications:read" });
   if (!rl.allowed) return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
 
   let payload: unknown;
@@ -62,7 +64,7 @@ export async function PATCH(request: NextRequest) {
     return candidateJson(auth, { error: "champs_invalides" }, { status: 400 });
   }
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = createServerSupabase(accessToken);
 
   let query = supabaseAdmin.from("candidate_notifications")
     .update({ is_read: true, read_at: new Date().toISOString() })
