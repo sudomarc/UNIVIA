@@ -50,5 +50,10 @@ BEGIN
    insert into public.academic_rules (school_id, academic_year_id, program_id, curriculum_version_id) values ('aaaaaaaa-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001');
    raise exception 'incomplete_rule_unexpectedly_succeeded';
  exception when check_violation then null; end;
+ begin
+   insert into public.academic_rules (school_id, academic_year_id, program_id, curriculum_version_id, allow_credit_compensation, compensation_threshold, max_compensated_credits, allow_makeup_exams, makeup_grade_cap, allow_repeat_year, max_repeat_count, min_credits_to_progress, require_all_mandatory_ue, ue_validation_threshold, ec_validation_threshold, enrollment_deadline_days, grade_submission_deadline_days)
+   values ('aaaaaaaa-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001',false,10,0,false,12,false,0,0,true,10,10,30,15);
+   raise exception 'mismatched_version_year_unexpectedly_succeeded';
+ exception when foreign_key_violation then null; end;
 END;
 $$;
