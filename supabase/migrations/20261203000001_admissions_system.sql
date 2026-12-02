@@ -1,5 +1,7 @@
 -- UNIVIA — Système d'admissions et candidatures.
 -- Additive migration: préserve les tables existantes.
+-- EXCEPTION PRÉ-DÉPLOIEMENT APPROUVÉE LE 2026-12-02 : correction ciblée autorisée par le mainteneur,
+-- car cette migration n'est pas enregistrée dans l'historique Supabase Production. Ne pas généraliser cette exception.
 -- À exécuter après 20261129003920_20261128235000_school_roles_storage.sql.
 
 begin;
@@ -72,9 +74,6 @@ create table if not exists public.applications (
   decided_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  -- Unicité : un candidat ne peut avoir qu'une candidature active par programme/année
-  constraint applications_unique_active unique (candidate_id, admission_program_id, status)
-    where status in ('draft', 'submitted', 'under_review', 'additional_docs_requested')
 );
 
 -- 4. PIÈCES JOINTES / DOCUMENTS CANDIDATURE
@@ -97,7 +96,7 @@ create table if not exists public.application_events (
   id uuid primary key default gen_random_uuid(),
   application_id uuid not null references public.applications(id) on delete cascade,
   event_type text not null
-    check (event_type in ('created', 'draft_saved', 'submitted', 'draft_resumed', 'doc_uploaded', 'doc_removed', 'review_started', 'additional_docs_requested', 'additional_docs_provided', 'accepted', 'rejected', 'withdrawn', 'cancelled', 'converted_to_student')),
+    check (event_type in ('created', 'draft_saved', 'submitted', 'draft_resumed', 'doc_uploaded', 'doc_removed', 'review_started', 'additional_docs_requested', 'additional_docs_provided', 'accepted', 'rejected', 'withdrawn', 'cancelled', 'converted_to_student', 'updated')),
   actor_id uuid references auth.users(id) on delete set null,
   actor_role text not null check (actor_role in ('candidate', 'admin', 'registrar', 'director', 'dev')),
   old_data jsonb,
@@ -130,6 +129,27 @@ create index if not exists applications_candidate_idx on public.applications (ca
 create index if not exists applications_school_idx on public.applications (school_id);
 create index if not exists applications_status_idx on public.applications (status);
 create index if not exists applications_admission_program_idx on public.applications (admission_program_id);
+
+-- Une seule candidature active par candidat et programme (quel que soit son statut actif).
+create unique index applications_unique_active_uidx
+  on public.applications (candidate_id, admission_program_id)
+  where status in ('draft', 'submitted', 'under_review', 'additional_docs_requested');
+
+-- Empêche les références d'admission de traverser les établissements.
+create unique index admission_programs_id_school_uidx
+  on public.admission_programs (id, school_id);
+alter table public.admission_programs
+  add constraint admission_programs_program_school_fk
+  foreign key (program_id, school_id)
+  references public.programs (id, school_id) on delete restrict;
+alter table public.admission_programs
+  add constraint admission_programs_academic_year_school_fk
+  foreign key (academic_year_id, school_id)
+  references public.academic_years (id, school_id) on delete restrict;
+alter table public.applications
+  add constraint applications_admission_program_school_fk
+  foreign key (admission_program_id, school_id)
+  references public.admission_programs (id, school_id) on delete restrict;
 create index if not exists application_documents_application_idx on public.application_documents (application_id);
 create index if not exists application_events_application_idx on public.application_events (application_id);
 create index if not exists application_events_created_at_idx on public.application_events (created_at desc);
@@ -266,8 +286,20 @@ create policy "school staff read application documents" on public.application_do
     )
   );
 
-create policy "school staff manage application documents" on public.application_documents
-  for insert, update, delete to authenticated
+create policy "school staff insert application documents" on public.application_documents
+  for insert to authenticated
+  with check (
+    (select private.is_platform_admin())
+    or (
+      application_id in (
+        select id from public.applications where school_id = (select private.current_school_id())
+      )
+      and (select private.current_school_role()) in ('director','admin','registrar')
+    )
+  );
+
+create policy "school staff update application documents" on public.application_documents
+  for update to authenticated
   using (
     (select private.is_platform_admin())
     or (
@@ -278,6 +310,18 @@ create policy "school staff manage application documents" on public.application_
     )
   )
   with check (
+    (select private.is_platform_admin())
+    or (
+      application_id in (
+        select id from public.applications where school_id = (select private.current_school_id())
+      )
+      and (select private.current_school_role()) in ('director','admin','registrar')
+    )
+  );
+
+create policy "school staff delete application documents" on public.application_documents
+  for delete to authenticated
+  using (
     (select private.is_platform_admin())
     or (
       application_id in (
