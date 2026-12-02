@@ -42,5 +42,13 @@ BEGIN
    values ('aaaaaaaa-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001',true);
    raise exception 'unvalidated_rule_activation_unexpectedly_succeeded';
  exception when check_violation or insufficient_privilege then null; end;
+ begin
+   insert into public.academic_rules (school_id, academic_year_id) values ('aaaaaaaa-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001');
+   raise exception 'new_unscoped_rule_unexpectedly_succeeded';
+ exception when check_violation then null; end;
+ begin
+   insert into public.academic_rules (school_id, academic_year_id, program_id, curriculum_version_id) values ('aaaaaaaa-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001');
+   raise exception 'incomplete_rule_unexpectedly_succeeded';
+ exception when check_violation then null; end;
 END;
 $$;
