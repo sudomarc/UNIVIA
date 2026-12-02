@@ -110,9 +110,11 @@ export async function POST(request: NextRequest, context: Context) {
       values.makeup_grade_cap < 0 || values.makeup_grade_cap > 20 ||
       values.ue_validation_threshold < 0 || values.ue_validation_threshold > 20 ||
       values.ec_validation_threshold < 0 || values.ec_validation_threshold > 20 ||
-      values.max_compensated_credits < 0 || values.max_repeat_count < 0 ||
-      values.min_credits_to_progress < 0 ||
-      values.enrollment_deadline_days < 0 || values.grade_submission_deadline_days < 0 ||
+      values.max_compensated_credits < 0 || values.max_compensated_credits > 300 ||
+      values.max_repeat_count < 0 || values.max_repeat_count > 20 ||
+      values.min_credits_to_progress < 0 || values.min_credits_to_progress > 300 ||
+      values.enrollment_deadline_days < 0 || values.enrollment_deadline_days > 365 ||
+      values.grade_submission_deadline_days < 0 || values.grade_submission_deadline_days > 365 ||
       !Number.isInteger(values.max_compensated_credits) || !Number.isInteger(values.max_repeat_count) ||
       !Number.isInteger(values.min_credits_to_progress) || !Number.isInteger(values.enrollment_deadline_days) ||
       !Number.isInteger(values.grade_submission_deadline_days)) {
