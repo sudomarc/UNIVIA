@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { sendNotification } from "@/lib/notifications";
 import { canTransitionTicket, type TicketStatus } from "@/lib/support-process";
 
 type Context = { params: Promise<{ slug: string; id: string }> };
@@ -109,20 +110,21 @@ export async function PATCH(request: NextRequest, context: Context) {
     message: null,
   });
 
-  await access.supabase.rpc("send_notification", {
-    p_user_id: ticket.requester_id ?? access.userId,
-    p_template_code: "support.ticket.status_changed",
-    p_data: {
+  await sendNotification(requestAccessToken(request) ?? "", {
+    userId: ticket.requester_id ?? access.userId,
+    templateCode: "support.ticket.status_changed",
+    data: {
       reference: ticket.reference,
       status: nextStatus,
       from_status: ticket.status,
       to_status: nextStatus,
     },
-    p_channels: ["in_app"],
-    p_priority: "normal",
-    p_school_id: access.school.id,
-    p_action_url: `/${slug}/support`,
-    p_action_label: "Voir le ticket",
+    channels: ["in_app"],
+    priority: "normal",
+    schoolId: access.school.id,
+    schoolSlug: slug,
+    actionUrl: `/${slug}/support`,
+    actionLabel: "Voir le support",
   });
 
   const response = NextResponse.json({ ticket: data });
