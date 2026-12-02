@@ -56,6 +56,35 @@ begin
   perform set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000001', false);
   update public.students set code_qr = v_new_qr where id = v_first.id;
 
+  select code_qr into v_new_qr from public.students where id = v_first.id;
+  if v_new_qr = v_old_qr or v_new_qr !~ '^UV-[A-F0-9]{32}
+  if not exists (
+    select 1 from public.student_qr_token_history
+    where school_id = v_first.school_id
+      and student_id = v_first.id
+      and token_hash = md5(v_old_qr)
+      and revoked_by = '30000000-0000-0000-0000-000000000001'
+  ) then
+    raise exception 'old_qr_must_be_recorded_as_revoked';
+  end if;
+
+  update public.students set archived_at = now() where id = v_second.id;
+  insert into public.students (school_id, nom)
+  values ('10000000-0000-0000-0000-000000000001', 'Student Three')
+  returning matricule into v_first.matricule;
+  if v_first.matricule <> 'UNV-000003' then
+    raise exception 'archived_matricule_must_not_be_reused';
+  end if;
+
+  if has_table_privilege('authenticated', 'public.student_matricule_counters', 'SELECT')
+     or has_table_privilege('authenticated', 'public.student_qr_token_history', 'SELECT') then
+    raise exception 'internal_identifier_tables_must_not_be_readable_by_authenticated';
+  end if;
+end;
+$$;
+ then
+    raise exception 'rotation_must_issue_a_fresh_server_generated_qr';
+  end if;
   if exists (select 1 from public.students where code_qr = v_old_qr) then
     raise exception 'rotated_qr_must_not_remain_active';
   end if;
