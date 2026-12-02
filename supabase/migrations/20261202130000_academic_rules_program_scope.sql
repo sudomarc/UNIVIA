@@ -59,13 +59,13 @@ alter table public.academic_rules
 alter table public.academic_rules
   add constraint academic_rules_complete_values_check check (
     program_id is null or (
-      allow_credit_compensation is not null and compensation_threshold between 0 and 20 and
-      max_compensated_credits between 0 and 300 and allow_makeup_exams is not null and
-      makeup_grade_cap between 0 and 20 and allow_repeat_year is not null and
-      max_repeat_count between 0 and 20 and min_credits_to_progress between 0 and 300 and
-      require_all_mandatory_ue is not null and ue_validation_threshold between 0 and 20 and
-      ec_validation_threshold between 0 and 20 and enrollment_deadline_days between 0 and 365 and
-      grade_submission_deadline_days between 0 and 365
+      allow_credit_compensation is not null and compensation_threshold is not null and compensation_threshold between 0 and 20 and
+      max_compensated_credits is not null and max_compensated_credits between 0 and 300 and allow_makeup_exams is not null and
+      makeup_grade_cap is not null and makeup_grade_cap between 0 and 20 and allow_repeat_year is not null and
+      max_repeat_count is not null and max_repeat_count between 0 and 20 and min_credits_to_progress is not null and min_credits_to_progress between 0 and 300 and
+      require_all_mandatory_ue is not null and ue_validation_threshold is not null and ue_validation_threshold between 0 and 20 and
+      ec_validation_threshold is not null and ec_validation_threshold between 0 and 20 and enrollment_deadline_days is not null and enrollment_deadline_days between 0 and 365 and
+      grade_submission_deadline_days is not null and grade_submission_deadline_days between 0 and 365
     )
   );
 
