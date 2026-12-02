@@ -1,4 +1,4 @@
-import "server-only";
+"use server";
 
 import { createServerSupabase } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
@@ -301,7 +301,7 @@ export async function getUserNotificationPreferences(
 ): Promise<UserNotificationPreferences | null> {
   const supabase = createServerSupabase(accessToken);
 
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  const { data: { user }, error: userError } = await supabase.auth.getUser(accessToken);
   if (userError || !user) return null;
 
   const { data, error } = await supabase
@@ -331,8 +331,8 @@ export async function updateUserNotificationPreferences(
   const { error } = await supabase
     .from("user_notification_preferences")
     .upsert({
-      user_id: user.id,
       ...prefs,
+      user_id: user.id,
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
 
