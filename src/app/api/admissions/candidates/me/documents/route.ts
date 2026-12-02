@@ -14,7 +14,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export async function POST(request: NextRequest) {
   const auth = await resolveCandidateSession(request);
   if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-  const { user, accessToken } = auth;const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "candidate:documents:upload" });
+  const { user, accessToken } = auth;
+const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "candidate:documents:upload" });
   if (!rl.allowed) return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
 
   const contentType = request.headers.get("content-type");
@@ -92,13 +93,14 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const auth = await resolveCandidateSession(request);
   if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-  const { user, accessToken } = auth;const params = request.nextUrl.searchParams;
+  const { user, accessToken } = auth;
+const params = request.nextUrl.searchParams;
   const applicationId = params.get("application_id");
   if (applicationId && !UUID.test(applicationId)) {
     return candidateJson(auth, { error: "application_id_invalide" }, { status: 400 });
   }
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = createServerSupabase(accessToken);
 
   let query = supabaseAdmin.from("application_documents")
     .select(`
