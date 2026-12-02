@@ -11,6 +11,7 @@ export type CandidateSession = {
   ok: true;
   user: User;
   accessToken: string;
+  candidate: { id: string; is_active: boolean };
   refreshedSession?: {
     access_token: string;
     refresh_token: string;
@@ -70,24 +71,38 @@ export async function resolveCandidateSession(request: NextRequest): Promise<Can
   if (accessToken) {
     const client = createServerSupabase(accessToken);
     const { data, error } = await client.auth.getUser(accessToken);
-    if (!error && data.user) {
-      return { ok: true, user: data.user, accessToken };
+    if (!error && data.user?.email_confirmed_at) {
+      const { data: candidate, error: candidateError } = await client.from("candidates")
+        .select("id,is_active")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      if (!candidateError && candidate?.is_active) {
+        return { ok: true, user: data.user, accessToken, candidate };
+      }
     }
   }
 
   if (refreshToken) {
     const client = createServerSupabase();
     const { data, error } = await client.auth.refreshSession({ refresh_token: refreshToken });
-    if (!error && data.session && data.user) {
-      return {
-        ok: true,
-        user: data.user,
-        accessToken: data.session.access_token,
-        refreshedSession: {
-          access_token: data.session.access_token,
-          refresh_token: data.session.refresh_token,
-        },
-      };
+    if (!error && data.session && data.user?.email_confirmed_at) {
+      const userClient = createServerSupabase(data.session.access_token);
+      const { data: candidate, error: candidateError } = await userClient.from("candidates")
+        .select("id,is_active")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      if (!candidateError && candidate?.is_active) {
+        return {
+          ok: true,
+          user: data.user,
+          accessToken: data.session.access_token,
+          candidate,
+          refreshedSession: {
+            access_token: data.session.access_token,
+            refresh_token: data.session.refresh_token,
+          },
+        };
+      }
     }
   }
 
