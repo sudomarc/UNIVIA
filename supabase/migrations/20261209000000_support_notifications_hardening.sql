@@ -148,11 +148,11 @@ $$;
 revoke all on function public.send_notification(
   uuid, text, jsonb, notification_channel[],
   notification_priority, uuid, text, text, uuid
-) from public, anon;
+) from public, anon, authenticated;
 
 grant execute on function public.send_notification(
   uuid, text, jsonb, notification_channel[],
   notification_priority, uuid, text, text, uuid
-) to authenticated, service_role;
+) to service_role;
 
 commit;
