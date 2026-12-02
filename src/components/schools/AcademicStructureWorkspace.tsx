@@ -27,11 +27,11 @@ type UE = {
 };
 type AcademicRules = {
   id: string; school_id: string; program_id: string | null; curriculum_version_id: string | null; academic_year_id: string; is_active: boolean;
-  allow_credit_compensation: boolean; compensation_threshold: number; max_compensated_credits: number;
-  allow_makeup_exams: boolean; makeup_grade_cap: number; allow_repeat_year: boolean; max_repeat_count: number;
-  min_credits_to_progress: number; require_all_mandatory_ue: boolean;
-  ue_validation_threshold: number; ec_validation_threshold: number;
-  enrollment_deadline_days: number; grade_submission_deadline_days: number;
+  allow_credit_compensation: boolean | null; compensation_threshold: number | null; max_compensated_credits: number | null;
+  allow_makeup_exams: boolean | null; makeup_grade_cap: number | null; allow_repeat_year: boolean | null; max_repeat_count: number | null;
+  min_credits_to_progress: number | null; require_all_mandatory_ue: boolean | null;
+  ue_validation_threshold: number | null; ec_validation_threshold: number | null;
+  enrollment_deadline_days: number | null; grade_submission_deadline_days: number | null;
 };
 
 type Tab = "structure" | "calendar" | "curriculum" | "rules";
@@ -755,25 +755,41 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
       {!loading && tab === "rules" ? (
         <article className={styles.panel}>
           <h2 className={styles.panelTitle}>Règles académiques</h2>
-          <p className={styles.hint}>Les règles sont créées une fois par année académique. L&apos;API n&apos;expose pas encore leur modification ou leur suppression.</p>
-          <label className={styles.field} style={{ maxWidth: 360, marginTop: 14 }}>Année académique
-            <select className={styles.select} value={yearId} onChange={(event) => setYearId(event.target.value)}>
-              <option value="">Choisir une année</option>
-              {years.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select>
-          </label>
+          <p className={styles.hint}>Une configuration est propre à un programme, une version de maquette et une année. Toute nouvelle configuration reste inactive jusqu’à validation institutionnelle.</p>
+          <div className={styles.formGrid} style={{ marginTop: 14 }}>
+            <label className={styles.field}>Programme
+              <select className={styles.select} value={programId} onChange={(event) => setProgramId(event.target.value)}>
+                <option value="">Choisir un programme</option>
+                {programs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label className={styles.field}>Version de maquette
+              <select className={styles.select} value={versionId} onChange={(event) => setVersionId(event.target.value)}>
+                <option value="">Choisir une version</option>
+                {versionsForProgram.map((item) => <option key={item.id} value={item.id}>{item.version}</option>)}
+              </select>
+            </label>
+            <label className={styles.field}>Année académique
+              <select className={styles.select} value={yearId} onChange={(event) => setYearId(event.target.value)}>
+                <option value="">Choisir une année</option>
+                {years.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </label>
+          </div>
           {existingRules ? (
             <div className={styles.manager} style={{ marginTop: 14 }}>
-              <span className={styles.statusSuccess}>Règles définies pour cette année</span>
+              <span className={existingRules.is_active ? styles.statusSuccess : styles.status}> {existingRules.is_active ? "Règles validées et actives" : "Brouillon — en attente de validation officielle"}</span>
               <div className={styles.formGrid}>
-                <div><span className={styles.muted}>Seuil UE</span><strong>{existingRules.ue_validation_threshold}/20</strong></div>
-                <div><span className={styles.muted}>Seuil EC</span><strong>{existingRules.ec_validation_threshold}/20</strong></div>
-                <div><span className={styles.muted}>Compensation</span><strong>{existingRules.allow_credit_compensation ? "Autorisée" : "Non autorisée"}</strong></div>
-                <div><span className={styles.muted}>Rattrapage</span><strong>{existingRules.allow_makeup_exams ? "Autorisé" : "Non autorisé"}</strong></div>
-                <div><span className={styles.muted}>Redoublement</span><strong>{existingRules.allow_repeat_year ? "Autorisé" : "Non autorisé"}</strong></div>
-                <div><span className={styles.muted}>Crédits minimum</span><strong>{existingRules.min_credits_to_progress}</strong></div>
+                <div><span className={styles.muted}>Seuil UE</span><strong>{existingRules.ue_validation_threshold === null ? "Non défini" : `${existingRules.ue_validation_threshold}/20`}</strong></div>
+                <div><span className={styles.muted}>Seuil EC</span><strong>{existingRules.ec_validation_threshold === null ? "Non défini" : `${existingRules.ec_validation_threshold}/20`}</strong></div>
+                <div><span className={styles.muted}>Compensation</span><strong>{existingRules.allow_credit_compensation === null ? "Non défini" : existingRules.allow_credit_compensation ? "Autorisée" : "Non autorisée"}</strong></div>
+                <div><span className={styles.muted}>Rattrapage</span><strong>{existingRules.allow_makeup_exams === null ? "Non défini" : existingRules.allow_makeup_exams ? "Autorisé" : "Non autorisé"}</strong></div>
+                <div><span className={styles.muted}>Redoublement</span><strong>{existingRules.allow_repeat_year === null ? "Non défini" : existingRules.allow_repeat_year ? "Autorisé" : "Non autorisé"}</strong></div>
+                <div><span className={styles.muted}>Crédits minimum</span><strong>{existingRules.min_credits_to_progress ?? "Non défini"}</strong></div>
               </div>
             </div>
+          ) : !programId || !versionId || !yearId ? (
+            <p className={styles.hint}>Sélectionnez un programme, une version de maquette et une année pour configurer les règles correspondantes.</p>
           ) : (
             <form onSubmit={createRules} className={styles.manager} style={{ marginTop: 16 }}>
               <div className={styles.formGrid}>
@@ -802,11 +818,16 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                 ] as const).map(([key,label]) => (
                   <label className={styles.preferenceRow} key={key}>
                     <span>{label}</span>
-                    <input type="checkbox" checked={ruleValues[key]} onChange={(event) => setRuleValues((current) => ({ ...current, [key]: event.target.checked }))} />
+                    <select className={styles.select} value={ruleValues[key] === null ? "" : ruleValues[key] ? "true" : "false"}
+                      onChange={(event) => setRuleValues((current) => ({ ...current, [key]: event.target.value === "" ? null : event.target.value === "true" }))}>
+                      <option value="">À définir</option>
+                      <option value="true">Oui</option>
+                      <option value="false">Non</option>
+                    </select>
                   </label>
                 ))}
               </div>
-              <button className={styles.button} type="submit" disabled={busy !== null || !yearId}>{busy === "rules" ? "Création…" : "Enregistrer les règles"}</button>
+              <button className={styles.button} type="submit" disabled={busy !== null || !yearId || !programId || !versionId}>{busy === "rules" ? "Création…" : "Enregistrer le brouillon"}</button>
             </form>
           )}
         </article>
