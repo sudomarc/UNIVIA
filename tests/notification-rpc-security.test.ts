@@ -33,8 +33,9 @@ test("authenticated users cannot insert or rewrite notification content", () => 
 });
 
 test("server notification helper validates tenant and uses the privileged client only server-side", () => {
-  assert.match(helper, /import "server-only"/);
+  assert.match(helper, /^"use server";/);
   assert.match(helper, /createSupabaseAdmin/);
+  assert.match(helper, /auth\.getUser\(accessToken\)/);
   assert.match(helper, /SUPPORT_NOTIFICATION_RULES/);
   assert.match(helper, /school_memberships/);
   assert.match(helper, /destinataire_hors_tenant/);
