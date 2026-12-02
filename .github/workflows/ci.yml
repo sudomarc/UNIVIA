@@ -329,11 +329,59 @@ jobs:
           cd e2e
           npx tsc --noEmit
 
+  postgres-notifications:
+    name: PostgreSQL notification RPC authorization integration test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_notifications_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_notifications_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Prepare synthetic tenant identities
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_notifications_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/notification_rpc_setup.sql
+
+      - name: Apply tenant isolation and notification migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_notifications_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261130011800_block_platform_dev_tenant_rls_bypass.sql
+          psql -h localhost -U postgres -d univia_notifications_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261207000000_notifications_event_log.sql
+          psql -h localhost -U postgres -d univia_notifications_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261209000000_support_notifications_hardening.sql
+
+      - name: Verify notification RPC grants and tenant behavior
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_notifications_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/notification_rpc_assertions.sql
+
 # Aggregate status
   status:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [typecheck, lint, test, build, e2e]
+    needs: [typecheck, lint, test, build, e2e, postgres-notifications]
     if: always()
     steps:
       - name: Check all jobs passed
