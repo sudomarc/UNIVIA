@@ -15,7 +15,7 @@ create type event_category as enum (
 -- 2. TEMPLATES DE NOTIFICATION
 create table if not exists public.notification_templates (
   id uuid primary key default gen_random_uuid(),
-  code text not null unique check (code ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*
+  code text not null unique check (code ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$'),
   name text not null,
   description text,
   category event_category not null,
