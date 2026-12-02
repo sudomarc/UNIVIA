@@ -1,5 +1,17 @@
+-- Exercise the INSERT trigger under the same database role used by authenticated API requests.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000001', false);
+insert into public.students (id, school_id, nom, code_qr)
+values (
+  '20000000-0000-0000-0000-000000000002',
+  '10000000-0000-0000-0000-000000000001',
+  'Student One',
+  'CLIENT-SPOOFED-QR'
+);
+reset role;
+
 -- Assertions for permanent matricules and revocable QR tokens; synthetic data only.
-do $$
+do $
 declare
   v_first public.students%rowtype;
   v_second public.students%rowtype;
@@ -17,9 +29,8 @@ begin
     raise exception 'legacy_qr_must_be_preserved';
   end if;
 
-  insert into public.students (school_id, nom, code_qr)
-  values ('10000000-0000-0000-0000-000000000001', 'Student One', 'CLIENT-SPOOFED-QR')
-  returning * into v_first;
+  select * into v_first from public.students
+  where id = '20000000-0000-0000-0000-000000000002';
 
   insert into public.students (school_id, nom)
   values ('10000000-0000-0000-0000-000000000001', 'Student Two')
