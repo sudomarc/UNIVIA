@@ -20,7 +20,7 @@ BEGIN
     RAISE EXCEPTION 'service_role_must_execute_send_notification';
   END IF;
   IF NOT has_function_privilege('service_role',
-    'public.log_system_event(text,event_category,text,uuid,text,uuid,text,jsonb,uuid,uuid)',
+    'public.log_system_event(text,event_category,text,text,uuid,text,uuid,jsonb,uuid,uuid)',
     'EXECUTE') THEN
     RAISE EXCEPTION 'service_role_must_execute_log_system_event';
   END IF;
