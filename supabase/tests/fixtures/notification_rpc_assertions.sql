@@ -101,6 +101,8 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
   SELECT count(id) INTO visible_count FROM public.user_notifications;
   IF visible_count <> 1 THEN RAISE EXCEPTION 'user_must_read_only_own_notifications'; END IF;
+  SELECT count(id) INTO visible_count FROM public.system_event_log;
+  IF visible_count <> 0 THEN RAISE EXCEPTION 'platform_dev_must_not_read_school_event_log'; END IF;
 
   UPDATE public.user_notifications
   SET status = 'read', read_at = now()
@@ -131,6 +133,12 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
   SELECT count(id) INTO visible_count FROM public.user_notifications;
   IF visible_count <> 0 THEN RAISE EXCEPTION 'other_user_must_not_read_notification'; END IF;
+  SELECT count(id) INTO visible_count FROM public.system_event_log;
+  IF visible_count <> 1 THEN RAISE EXCEPTION 'same_school_director_must_read_event_log'; END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000003', false);
+  SELECT count(id) INTO visible_count FROM public.system_event_log;
+  IF visible_count <> 0 THEN RAISE EXCEPTION 'cross_tenant_admin_must_not_read_event_log'; END IF;
 END;
 $$;
 RESET ROLE;
