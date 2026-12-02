@@ -17,6 +17,7 @@ declare
   program_b constant uuid := 'bbbbbbbb-0000-4000-8000-000000000004';
   curriculum_a constant uuid := 'aaaaaaaa-0000-4000-8000-000000000005';
   student_a constant uuid := 'aaaaaaaa-0000-4000-8000-000000000006';
+  student_b constant uuid := 'bbbbbbbb-0000-4000-8000-000000000006';
   candidate_a constant uuid := 'aaaaaaaa-0000-4000-8000-000000000007';
   candidate_b constant uuid := 'bbbbbbbb-0000-4000-8000-000000000007';
   admission_program_a constant uuid := 'aaaaaaaa-0000-4000-8000-000000000008';
@@ -90,7 +91,25 @@ begin
     curriculum_a, school_a, program_a, '2026-v1', year_a, date '2026-09-01', 180
   );
 
-  insert into public.students(id, school_id) values (student_a, school_a);
+  insert into public.students(id, school_id) values (student_a, school_a), (student_b, school_b);
+
+  insert into public.administrative_enrollments(
+    school_id, student_id, program_id, academic_year_id, curriculum_version_id, enrollment_number
+  ) values (
+    school_a, student_a, program_a, year_a, curriculum_a, 'SYNTHETIC-ENROLL-001'
+  );
+
+  -- An administrative enrollment cannot attach a student from another school.
+  begin
+    insert into public.administrative_enrollments(
+      school_id, student_id, program_id, academic_year_id, curriculum_version_id, enrollment_number
+    ) values (
+      school_a, student_b, program_a, year_a, curriculum_a, 'SYNTHETIC-ENROLL-CROSS'
+    );
+    raise exception 'cross_school_student_enrollment_was_accepted';
+  exception when foreign_key_violation then
+    null;
+  end;
 
   -- A department cannot reference a faculty owned by another school.
   begin
