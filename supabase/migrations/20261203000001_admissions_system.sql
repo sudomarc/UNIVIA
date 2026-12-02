@@ -2,7 +2,8 @@
 -- Additive migration: préserve les tables existantes.
 -- EXCEPTION PRÉ-DÉPLOIEMENT APPROUVÉE LE 2026-12-02 : correction ciblée autorisée par le mainteneur,
 -- car cette migration n'est pas enregistrée dans l'historique Supabase Production. Ne pas généraliser cette exception.
--- À exécuter après 20261129003920_20261128235000_school_roles_storage.sql.
+-- À exécuter après 20261129003920_20261128235000_school_roles_storage.sql
+-- et 20261201000000_lmd_foundation.sql (programmes et années académiques).
 
 begin;
 
