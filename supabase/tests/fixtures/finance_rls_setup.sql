@@ -19,7 +19,6 @@ CREATE TABLE public.payments (
   montant_gnf bigint NOT NULL
 );
 CREATE TABLE public.expenses (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   school_id uuid NOT NULL,
   montant_gnf bigint NOT NULL
 );
