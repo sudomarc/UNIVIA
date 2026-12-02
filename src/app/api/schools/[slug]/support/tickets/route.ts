@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { sendNotification } from "@/lib/notifications";
 import {
   createSupportReference,
   isSupportCategory,
@@ -105,15 +106,16 @@ export async function POST(request: NextRequest, context: Context) {
     message: null,
   });
 
-  await access.supabase.rpc("send_notification", {
-    p_user_id: access.userId,
-    p_template_code: "support.ticket.created",
-    p_data: { reference: data.reference, status: data.status },
-    p_channels: ["in_app"],
-    p_priority: "normal",
-    p_school_id: access.school.id,
-    p_action_url: `/${slug}/support`,
-    p_action_label: "Voir le support",
+  await sendNotification(requestAccessToken(request) ?? "", {
+    userId: access.userId,
+    templateCode: "support.ticket.created",
+    data: { reference: data.reference, status: data.status },
+    channels: ["in_app"],
+    priority: "normal",
+    schoolId: access.school.id,
+    schoolSlug: slug,
+    actionUrl: `/${slug}/support`,
+    actionLabel: "Voir le support",
   });
 
   const response = NextResponse.json({ ticket: data }, { status: 201 });
