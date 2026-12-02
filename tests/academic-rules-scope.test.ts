@@ -17,6 +17,8 @@ test("academic rules are scoped to a program, a curriculum version, and an acade
 test("new rules remain inactive and validation metadata is not writable by authenticated clients", () => {
   assert.match(migration, /is_active boolean not null default false/);
   assert.match(migration, /academic_rules_active_requires_validation_check/);
+  assert.match(migration, /academic_rules_complete_values_check/);
+  assert.match(migration, /require_program_scoped_academic_rule/);
   assert.match(migration, /revoke insert, update, delete on public\.academic_rules from authenticated/);
   assert.match(migration, /grant insert \([\s\S]*grade_submission_deadline_days/);
   assert.match(route, /is_active/);
