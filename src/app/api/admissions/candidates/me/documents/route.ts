@@ -4,6 +4,15 @@ import { candidateJson, resolveCandidateSession } from "@/lib/candidate-auth";
 import { applyRateLimit } from "@/lib/rate-limit";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const ALLOWED_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+]);
 
 /**
  * POST /api/admissions/candidates/me/documents
@@ -37,6 +46,9 @@ const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "cand
   if (!file || typeof file === "string" || !("arrayBuffer" in file)) {
     return candidateJson(auth, { error: "fichier_requis" }, { status: 400 });
   }
+  if (file.size <= 0 || file.size > MAX_FILE_SIZE || !ALLOWED_MIME_TYPES.has(file.type)) {
+    return candidateJson(auth, { error: "fichier_non_autorise" }, { status: 400 });
+  }
 
   const supabaseAdmin = createServerSupabase(accessToken);
 
@@ -55,8 +67,9 @@ const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "cand
 
   // Upload vers Supabase Storage
   const fileBuffer = await file.arrayBuffer();
-  const fileName = `${user.id}/${applicationId}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-  const mimeType = file.type || "application/octet-stream";
+  const extension = file.name.includes(".") ? file.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "").slice(0, 10) : "";
+  const fileName = `${user.id}/${applicationId}/${crypto.randomUUID()}${extension ? `.${extension}` : ""}`;
+  const mimeType = file.type;
 
   const { data: uploadData, error: uploadError } = await supabaseAdmin.storage
     .from("admission-documents")
@@ -79,7 +92,10 @@ const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "cand
 
   if (docError) {
     // Tentative de nettoyage du fichier uploadé
-    await supabaseAdmin.storage.from("admission-documents").remove([uploadData.path]);
+    const { error: cleanupError } = await supabaseAdmin.storage.from("admission-documents").remove([uploadData.path]);
+    if (cleanupError) {
+      return candidateJson(auth, { error: "enregistrement_et_nettoyage_impossibles" }, { status: 500 });
+    }
     return candidateJson(auth, { error: "enregistrement_impossible" }, { status: 500 });
   }
 
