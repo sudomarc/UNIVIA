@@ -27,9 +27,17 @@ export async function POST(request: NextRequest) {
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
   const full_name = typeof body.full_name === "string" ? body.full_name.trim() : "";
-  const phone = body.phone === undefined || body.phone === "" ? null : typeof body.phone === "string" ? body.phone.trim() : null;
-  const date_of_birth = body.date_of_birth === undefined || body.date_of_birth === "" ? null : typeof body.date_of_birth === "string" ? body.date_of_birth : null;
-  const nationality = body.nationality === undefined || body.nationality === "" ? null : typeof body.nationality === "string" ? body.nationality.trim() : null;
+  const phoneProvided = body.phone !== undefined && body.phone !== null && body.phone !== "";
+  const birthDateProvided = body.date_of_birth !== undefined && body.date_of_birth !== null && body.date_of_birth !== "";
+  const nationalityProvided = body.nationality !== undefined && body.nationality !== null && body.nationality !== "";
+  const phone = typeof body.phone === "string" ? body.phone.trim() : null;
+  const date_of_birth = typeof body.date_of_birth === "string" ? body.date_of_birth : null;
+  const nationality = typeof body.nationality === "string" ? body.nationality.trim() : null;
+  const validBirthDate = date_of_birth === null || (
+    /^\\d{4}-\\d{2}-\\d{2}$/.test(date_of_birth) &&
+    !Number.isNaN(Date.parse(`${date_of_birth}T00:00:00.000Z`)) &&
+    new Date(`${date_of_birth}T00:00:00.000Z`).toISOString().slice(0, 10) === date_of_birth
+  );
 
   if (!isValidEmailAddress(email) || password.length < 8 || password.length > 72 ||
       !validText(full_name, 200) ||
@@ -58,7 +66,7 @@ export async function POST(request: NextRequest) {
   });
 
   if (error || !data.user) {
-    return NextResponse.json({ error: error?.code === "user_already_exists" ? "email_deja_utilise" : "inscription_impossible" }, { status: error?.code === "user_already_exists" ? 409 : 400 });
+    return NextResponse.json({ error: (error?.code === "user_already_exists" || error?.code === "email_exists") ? "email_deja_utilise" : "inscription_impossible" }, { status: (error?.code === "user_already_exists" || error?.code === "email_exists") ? 409 : 400 });
   }
   if (data.user.identities?.length === 0) {
     return NextResponse.json({ error: "email_deja_utilise" }, { status: 409 });
