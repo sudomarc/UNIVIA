@@ -14,7 +14,6 @@ CREATE TABLE public.school_memberships (
   teacher_id uuid
 );
 CREATE TABLE public.payments (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   school_id uuid NOT NULL,
   student_id uuid NOT NULL,
   montant_gnf bigint NOT NULL
@@ -90,4 +89,3 @@ VALUES
 
 GRANT USAGE ON SCHEMA private TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.payments, public.expenses TO authenticated;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
