@@ -308,7 +308,7 @@ declare
   v_template public.notification_templates%rowtype;
   v_prefs public.user_notification_preferences%rowtype;
   v_notification_id uuid;
-  v_channel notification_channel;
+  v_channel public.notification_channel;
   v_notification public.user_notifications%rowtype;
 begin
   if p_school_id is null then
