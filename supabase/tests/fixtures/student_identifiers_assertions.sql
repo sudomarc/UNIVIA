@@ -11,7 +11,7 @@ values (
 reset role;
 
 -- Assertions for permanent matricules and revocable QR tokens; synthetic data only.
-do $
+do $$
 declare
   v_first public.students%rowtype;
   v_second public.students%rowtype;
