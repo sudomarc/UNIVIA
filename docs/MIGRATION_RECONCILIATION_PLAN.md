@@ -285,3 +285,34 @@ Ce document doit être mis à jour après chaque étape :
 ---
 
 **Prochaine étape** : Exécuter lecture seule Production → Compléter tableau Section 4 → Définir plan exact.
+
+---
+
+## 3. Exception pré-déploiement — migrations fondatrices LMD et Admissions (2026-12-02)
+
+### Autorisation et périmètre
+
+Le mainteneur a explicitement autorisé le 2 décembre 2026 une correction pré-déploiement, limitée aux deux migrations suivantes, après constat qu'elles ne figurent pas dans l'historique des migrations Supabase Production inspecté :
+
+- `20261201000000_lmd_foundation.sql`
+- `20261203000001_admissions_system.sql`
+
+Cette autorisation est une exception ciblée à la règle générale de non-réécriture de l'historique : elle s'applique uniquement à ces fichiers non enregistrés comme appliqués en Production. Elle ne permet ni de modifier une migration déjà appliquée, ni de réparer/insérer une entrée dans l'historique distant, ni de lancer `db push`, `migration repair`, `apply_migration` ou toute autre opération Production.
+
+### Corrections attendues dans la PR dédiée
+
+- LMD : ajouter le rattachement `school_id` à `curriculum_versions`, créer les index uniques requis par les clés étrangères composites, et faire porter les relations programme/année/maquette/étudiant sur le même établissement.
+- LMD : corriger les clauses de policies `FOR ALL` afin d'utiliser la syntaxe PostgreSQL.
+- Admissions : déplacer l'unicité conditionnelle des candidatures actives vers un index unique partiel PostgreSQL ; l'unicité porte sur candidat + programme, indépendamment du statut actif.
+- Admissions : remplacer la policy multi-commandes invalide par des policies INSERT, UPDATE et DELETE séparées.
+- Admissions : autoriser le type d'événement `updated` déjà produit par le trigger d'audit.
+
+### Validation obligatoire
+
+La PR doit exécuter les deux migrations dans cet ordre sur un PostgreSQL 17 éphémère, initialisé avec des tables et fonctions minimales synthétiques. Les assertions doivent vérifier la création des objets, l'existence des index/contraintes, le refus des références inter-établissements, l'unicité des candidatures actives et les commandes des policies RLS.
+
+Cette validation CI ne prouve ni la compatibilité avec toutes les particularités du schéma Production, ni l'état de ses données, grants, policies ou objets Storage. Elle ne remplace pas une revue humaine SQL/RLS.
+
+### État Production et garde-fou
+
+Aucune connexion d'écriture à Supabase Production n'est utilisée par cette PR. Aucune migration n'est appliquée, aucun historique distant n'est réparé et aucune donnée réelle n'est lue ou modifiée. Une éventuelle livraison Production reste soumise à un plan distinct, une sauvegarde vérifiée, une revue humaine et une autorisation explicite supplémentaire.
