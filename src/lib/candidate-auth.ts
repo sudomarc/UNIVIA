@@ -3,6 +3,7 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import type { User } from "@supabase/supabase-js";
 import { createServerSupabase } from "@/lib/auth";
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
 
 export const CANDIDATE_ACCESS_COOKIE = "sb-candidate-access-token";
 export const CANDIDATE_REFRESH_COOKIE = "sb-candidate-refresh-token";
@@ -71,7 +72,11 @@ export async function resolveCandidateSession(request: NextRequest): Promise<Can
   if (accessToken) {
     const client = createServerSupabase(accessToken);
     const { data, error } = await client.auth.getUser(accessToken);
-    if (!error && data.user?.email_confirmed_at) {
+    if (!error && data.user) {
+      if (!data.user.email_confirmed_at) {
+        await createSupabaseAdmin().auth.admin.signOut(accessToken, "global");
+        return { ok: false };
+      }
       const { data: candidate, error: candidateError } = await client.from("candidates")
         .select("id,is_active")
         .eq("id", data.user.id)
@@ -79,13 +84,21 @@ export async function resolveCandidateSession(request: NextRequest): Promise<Can
       if (!candidateError && candidate?.is_active) {
         return { ok: true, user: data.user, accessToken, candidate };
       }
+      if (!candidateError) {
+        await createSupabaseAdmin().auth.admin.signOut(accessToken, "global");
+        return { ok: false };
+      }
     }
   }
 
   if (refreshToken) {
     const client = createServerSupabase();
     const { data, error } = await client.auth.refreshSession({ refresh_token: refreshToken });
-    if (!error && data.session && data.user?.email_confirmed_at) {
+    if (!error && data.session && data.user) {
+      if (!data.user.email_confirmed_at) {
+        await createSupabaseAdmin().auth.admin.signOut(data.session.access_token, "global");
+        return { ok: false };
+      }
       const userClient = createServerSupabase(data.session.access_token);
       const { data: candidate, error: candidateError } = await userClient.from("candidates")
         .select("id,is_active")
@@ -102,6 +115,10 @@ export async function resolveCandidateSession(request: NextRequest): Promise<Can
             refresh_token: data.session.refresh_token,
           },
         };
+      }
+      if (!candidateError) {
+        await createSupabaseAdmin().auth.admin.signOut(data.session.access_token, "global");
+        return { ok: false };
       }
     }
   }
