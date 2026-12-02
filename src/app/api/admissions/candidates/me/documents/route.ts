@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabase } from "@/lib/auth";
+import { candidateJson, resolveCandidateSession } from "@/lib/candidate-auth";
 import { applyRateLimit } from "@/lib/rate-limit";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -11,28 +12,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * Ce endpoint crée l'enregistrement en base après upload réussi.
  */
 export async function POST(request: NextRequest) {
-  const accessToken = request.cookies.get("sb-candidate-access-token")?.value;
-  const refreshToken = request.cookies.get("sb-candidate-refresh-token")?.value;
-
-  const supabase = createServerSupabase(accessToken);
-  let user = null;
-  if (accessToken) {
-    const { data: { user: u }, error } = await supabase.auth.getUser(accessToken);
-    if (!error && u) user = u;
-  }
-  if (!user && refreshToken) {
-    const { data: refreshed, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
-    if (!error && refreshed.session) user = refreshed.session.user;
-  }
-
-  if (!user) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-
-  const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "candidate:documents:upload" });
-  if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
+  const auth = await resolveCandidateSession(request);
+  if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
+  const { user, accessToken } = auth;const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "candidate:documents:upload" });
+  if (!rl.allowed) return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
 
   const contentType = request.headers.get("content-type");
   if (!contentType || !contentType.includes("multipart/form-data")) {
-    return NextResponse.json({ error: "content_type_invalide" }, { status: 400 });
+    return candidateJson(auth, { error: "content_type_invalide" }, { status: 400 });
   }
 
   const formData = await request.formData();
@@ -41,16 +28,16 @@ export async function POST(request: NextRequest) {
   const file = formData.get("file");
 
   if (!applicationId || !UUID.test(applicationId as string)) {
-    return NextResponse.json({ error: "application_id_invalide" }, { status: 400 });
+    return candidateJson(auth, { error: "application_id_invalide" }, { status: 400 });
   }
   if (!documentType || typeof documentType !== "string") {
-    return NextResponse.json({ error: "document_type_requis" }, { status: 400 });
+    return candidateJson(auth, { error: "document_type_requis" }, { status: 400 });
   }
   if (!file || typeof file === "string" || !("arrayBuffer" in file)) {
-    return NextResponse.json({ error: "fichier_requis" }, { status: 400 });
+    return candidateJson(auth, { error: "fichier_requis" }, { status: 400 });
   }
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = createServerSupabase(accessToken);
 
   // Vérifier que la candidature appartient au candidat et est en brouillon ou soumise
   const { data: application, error: appError } = await supabaseAdmin.from("applications")
@@ -59,10 +46,10 @@ export async function POST(request: NextRequest) {
     .eq("candidate_id", user.id)
     .maybeSingle();
 
-  if (appError) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
-  if (!application) return NextResponse.json({ error: "candidature_introuvable" }, { status: 404 });
+  if (appError) return candidateJson(auth, { error: "erreur_base" }, { status: 500 });
+  if (!application) return candidateJson(auth, { error: "candidature_introuvable" }, { status: 404 });
   if (!["draft", "submitted"].includes(application.status)) {
-    return NextResponse.json({ error: "ajout_document_interdit" }, { status: 400 });
+    return candidateJson(auth, { error: "ajout_document_interdit" }, { status: 400 });
   }
 
   // Upload vers Supabase Storage
@@ -77,7 +64,7 @@ export async function POST(request: NextRequest) {
       upsert: false,
     });
 
-  if (uploadError) return NextResponse.json({ error: "upload_impossible" }, { status: 500 });
+  if (uploadError) return candidateJson(auth, { error: "upload_impossible" }, { status: 500 });
 
   // Enregistrer le document en base
   const { data: document, error: docError } = await supabaseAdmin.from("application_documents").insert({
@@ -92,10 +79,10 @@ export async function POST(request: NextRequest) {
   if (docError) {
     // Tentative de nettoyage du fichier uploadé
     await supabaseAdmin.storage.from("admission-documents").remove([uploadData.path]);
-    return NextResponse.json({ error: "enregistrement_impossible" }, { status: 500 });
+    return candidateJson(auth, { error: "enregistrement_impossible" }, { status: 500 });
   }
 
-  return NextResponse.json({ document }, { status: 201 });
+  return candidateJson(auth, { document }, { status: 201 });
 }
 
 /**
@@ -103,26 +90,12 @@ export async function POST(request: NextRequest) {
  * Liste les documents du candidat (filtrés par candidature).
  */
 export async function GET(request: NextRequest) {
-  const accessToken = request.cookies.get("sb-candidate-access-token")?.value;
-  const refreshToken = request.cookies.get("sb-candidate-refresh-token")?.value;
-
-  const supabase = createServerSupabase(accessToken);
-  let user = null;
-  if (accessToken) {
-    const { data: { user: u }, error } = await supabase.auth.getUser(accessToken);
-    if (!error && u) user = u;
-  }
-  if (!user && refreshToken) {
-    const { data: refreshed, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
-    if (!error && refreshed.session) user = refreshed.session.user;
-  }
-
-  if (!user) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-
-  const params = request.nextUrl.searchParams;
+  const auth = await resolveCandidateSession(request);
+  if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
+  const { user, accessToken } = auth;const params = request.nextUrl.searchParams;
   const applicationId = params.get("application_id");
   if (applicationId && !UUID.test(applicationId)) {
-    return NextResponse.json({ error: "application_id_invalide" }, { status: 400 });
+    return candidateJson(auth, { error: "application_id_invalide" }, { status: 400 });
   }
 
   const supabaseAdmin = createServerSupabase(user.id);
@@ -139,7 +112,7 @@ export async function GET(request: NextRequest) {
   if (applicationId) query = query.eq("application_id", applicationId);
 
   const { data, error } = await query;
-  if (error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+  if (error) return candidateJson(auth, { error: "erreur_base" }, { status: 500 });
 
-  return NextResponse.json({ documents: data ?? [] });
+  return candidateJson(auth, { documents: data ?? [] });
 }
