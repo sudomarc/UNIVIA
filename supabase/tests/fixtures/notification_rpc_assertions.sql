@@ -10,7 +10,7 @@ BEGIN
     RAISE EXCEPTION 'authenticated_must_not_execute_send_notification';
   END IF;
   IF has_function_privilege('authenticated',
-    'public.log_system_event(text,event_category,text,uuid,text,uuid,text,jsonb,uuid,uuid)',
+    'public.log_system_event(text,event_category,text,text,uuid,text,uuid,jsonb,uuid,uuid)',
     'EXECUTE') THEN
     RAISE EXCEPTION 'authenticated_must_not_execute_log_system_event';
   END IF;
@@ -84,10 +84,11 @@ BEGIN
   END;
 
   PERFORM public.log_system_event(
-    'support.test', 'communication'::event_category, 'info',
+    'support.test', 'communication'::event_category,
+    'synthetic notification RPC test', 'info',
     '00000000-0000-0000-0000-000000000001', 'user',
     '10000000-0000-0000-0000-000000000001',
-    'synthetic notification RPC test', '{}'::jsonb, NULL, NULL
+    '{}'::jsonb, NULL, NULL
   );
 END;
 $$;
