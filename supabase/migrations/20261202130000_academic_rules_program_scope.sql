@@ -55,6 +55,36 @@ alter table public.academic_rules
   alter column enrollment_deadline_days drop default,
   alter column grade_submission_deadline_days drop default;
 
+alter table public.academic_rules
+  add constraint academic_rules_complete_values_check check (
+    program_id is null or (
+      allow_credit_compensation is not null and compensation_threshold between 0 and 20 and
+      max_compensated_credits >= 0 and allow_makeup_exams is not null and
+      makeup_grade_cap between 0 and 20 and allow_repeat_year is not null and
+      max_repeat_count >= 0 and min_credits_to_progress >= 0 and
+      require_all_mandatory_ue is not null and ue_validation_threshold between 0 and 20 and
+      ec_validation_threshold between 0 and 20 and enrollment_deadline_days between 0 and 365 and
+      grade_submission_deadline_days between 0 and 365
+    )
+  );
+
+create or replace function private.require_program_scoped_academic_rule()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if new.program_id is null or new.curriculum_version_id is null then
+    raise exception 'new academic rules must be scoped to a program and curriculum version' using errcode = '23514';
+  end if;
+  return new;
+end;
+$;
+revoke all on function private.require_program_scoped_academic_rule() from public, anon, authenticated;
+drop trigger if exists academic_rules_require_program_scope on public.academic_rules;
+create trigger academic_rules_require_program_scope
+before insert on public.academic_rules
+for each row execute function private.require_program_scoped_academic_rule();
 -- Clients may create drafts but cannot mark them active or forge validation metadata.
 revoke insert, update, delete on public.academic_rules from authenticated;
 grant insert (
