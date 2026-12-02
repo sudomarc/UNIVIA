@@ -133,7 +133,6 @@ export async function POST(request: NextRequest, context: Context) {
     academic_year_id,
     program_id,
     curriculum_version_id,
-    is_active: false,
     ...booleans,
     ...values,
   }).select("id,school_id,program_id,curriculum_version_id,academic_year_id,is_active,rule_source,validated_at,validated_by,allow_credit_compensation,compensation_threshold,max_compensated_credits,allow_makeup_exams,makeup_grade_cap,allow_repeat_year,max_repeat_count,min_credits_to_progress,require_all_mandatory_ue,ue_validation_threshold,ec_validation_threshold,enrollment_deadline_days,grade_submission_deadline_days,created_at,updated_at").single();
