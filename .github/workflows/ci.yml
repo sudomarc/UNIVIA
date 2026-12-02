@@ -383,9 +383,9 @@ jobs:
           needs.lint.result != 'success' ||
           needs.test.result != 'success' ||
           needs.build.result != 'success' ||
+          needs.postgres-migrations.result != 'success' ||
           (
-            needs.postgres-migrations.result != 'success' ||
-          (needs.e2e.result != 'success' &&
+            needs.e2e.result != 'success' &&
             !(
               github.event_name == 'pull_request' &&
               github.event.pull_request.draft &&
@@ -401,9 +401,9 @@ jobs:
           needs.lint.result == 'success' &&
           needs.test.result == 'success' &&
           needs.build.result == 'success' &&
+          needs.postgres-migrations.result == 'success' &&
           (
-            needs.postgres-migrations.result == 'success' &&
-          (needs.e2e.result == 'success' ||
+            needs.e2e.result == 'success' ||
             (
               github.event_name == 'pull_request' &&
               github.event.pull_request.draft &&
