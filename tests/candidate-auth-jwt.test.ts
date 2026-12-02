@@ -38,8 +38,8 @@ test("candidate registration uses Auth sign-up and never writes password hashes"
 
 test("candidate login and session never return access or refresh tokens in JSON", () => {
   assert.match(login, /setCandidateSessionCookies/);
-  assert.doesNotMatch(login, /return NextResponse\.json\(\{[\s\S]*access_token/);
-  assert.doesNotMatch(login, /return NextResponse\.json\(\{[\s\S]*refresh_token/);
+  assert.doesNotMatch(login, /NextResponse\.json\(\{[^}]*\baccess_token\b/);
+  assert.doesNotMatch(login, /NextResponse\.json\(\{[^}]*\brefresh_token\b/);
   assert.doesNotMatch(session, /access_token:/);
   assert.doesNotMatch(session, /refresh_token:/);
   assert.match(session, /candidateJson\(auth/);
