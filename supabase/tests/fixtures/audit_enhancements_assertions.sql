@@ -55,7 +55,7 @@ DO $$
 DECLARE visible_count bigint;
 BEGIN
   PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
-  SELECT count(*) INTO visible_count FROM public.audit_logs;
+  SELECT count(action) INTO visible_count FROM public.audit_logs;
   IF visible_count <> 0 THEN RAISE EXCEPTION 'platform_dev_must_not_read_school_audit'; END IF;
 
   PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
@@ -80,6 +80,14 @@ BEGIN
     '{"approved":true}'::jsonb
   );
   IF logged_id IS NULL THEN RAISE EXCEPTION 'audit_rpc_must_return_inserted_id'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.audit_logs
+    WHERE id = logged_id
+      AND actor_id = '00000000-0000-0000-0000-000000000001'
+      AND actor_role = 'dev'
+  ) THEN
+    RAISE EXCEPTION 'audit_rpc_must_preserve_verified_actor_identity';
+  END IF;
 END;
 $$;
 RESET ROLE;
