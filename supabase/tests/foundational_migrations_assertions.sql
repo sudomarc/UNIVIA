@@ -18,6 +18,7 @@ declare
   curriculum_a constant uuid := 'aaaaaaaa-0000-4000-8000-000000000005';
   student_a constant uuid := 'aaaaaaaa-0000-4000-8000-000000000006';
   candidate_a constant uuid := 'aaaaaaaa-0000-4000-8000-000000000007';
+  candidate_b constant uuid := 'bbbbbbbb-0000-4000-8000-000000000007';
   admission_program_a constant uuid := 'aaaaaaaa-0000-4000-8000-000000000008';
   application_a constant uuid := 'aaaaaaaa-0000-4000-8000-000000000009';
 begin
