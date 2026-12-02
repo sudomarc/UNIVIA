@@ -86,7 +86,7 @@ begin
   if tg_op = 'DELETE' then return old; end if;
   return new;
 end;
-$;
+$$;
 revoke all on function private.audit_row_change() from public, anon, authenticated;
 
 -- 5. Fonction pour logger les opérations support manuelles
@@ -106,7 +106,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_audit_id uuid;
   v_school uuid;
@@ -137,7 +137,7 @@ begin
 
   return v_audit_id;
 end;
-$;
+$$;
 
 revoke all on function private.log_support_action(uuid, text, text, text, uuid, text, jsonb, jsonb)
   from public, anon, authenticated;
