@@ -28,6 +28,9 @@ BEGIN
   IF has_table_privilege('authenticated', 'public.user_notifications', 'INSERT') THEN
     RAISE EXCEPTION 'authenticated_must_not_insert_notifications_directly';
   END IF;
+  IF has_table_privilege('authenticated', 'public.system_event_log', 'INSERT') THEN
+    RAISE EXCEPTION 'authenticated_must_not_insert_system_events_directly';
+  END IF;
   IF NOT has_column_privilege('authenticated', 'public.user_notifications', 'status', 'UPDATE')
      OR NOT has_column_privilege('authenticated', 'public.user_notifications', 'read_at', 'UPDATE') THEN
     RAISE EXCEPTION 'authenticated_must_update_notification_read_state';
