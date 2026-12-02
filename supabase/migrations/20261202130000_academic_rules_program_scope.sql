@@ -4,7 +4,8 @@ begin;
 alter table public.programs
   add constraint programs_id_school_unique unique (id, school_id);
 alter table public.curriculum_versions
-  add constraint curriculum_versions_id_program_unique unique (id, program_id);
+  add constraint curriculum_versions_id_program_unique unique (id, program_id),
+  add constraint curriculum_versions_id_year_program_unique unique (id, academic_year_id, program_id);
 alter table public.academic_years
   add constraint academic_years_id_school_unique unique (id, school_id);
 
@@ -23,7 +24,7 @@ alter table public.academic_rules
   add constraint academic_rules_program_school_fk
     foreign key (program_id, school_id) references public.programs(id, school_id) on delete restrict,
   add constraint academic_rules_version_program_fk
-    foreign key (curriculum_version_id, program_id) references public.curriculum_versions(id, program_id) on delete restrict,
+    foreign key (curriculum_version_id, academic_year_id, program_id) references public.curriculum_versions(id, academic_year_id, program_id) on delete restrict,
   add constraint academic_rules_year_school_fk
     foreign key (academic_year_id, school_id) references public.academic_years(id, school_id) on delete restrict,
   add constraint academic_rules_program_version_pair_check
