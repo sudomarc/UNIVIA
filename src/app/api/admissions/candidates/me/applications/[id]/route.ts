@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabase } from "@/lib/auth";
+import { candidateJson, resolveCandidateSession } from "@/lib/candidate-auth";
 import { applyRateLimit } from "@/lib/rate-limit";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -12,27 +13,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const { id } = await context.params;
   if (!UUID.test(id)) return NextResponse.json({ error: "identifiant_invalide" }, { status: 400 });
 
-  const accessToken = request.cookies.get("sb-candidate-access-token")?.value;
-  const refreshToken = request.cookies.get("sb-candidate-refresh-token")?.value;
+  const auth = await resolveCandidateSession(request);
+  if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
+  const { user, accessToken } = auth;const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "candidate:application:read" });
+  if (!rl.allowed) return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
 
-  const supabase = createServerSupabase(accessToken);
-
-  let user = null;
-  if (accessToken) {
-    const { data: { user: u }, error } = await supabase.auth.getUser(accessToken);
-    if (!error && u) user = u;
-  }
-  if (!user && refreshToken) {
-    const { data: refreshed, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
-    if (!error && refreshed.session) user = refreshed.session.user;
-  }
-
-  if (!user) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-
-  const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "candidate:application:read" });
-  if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
-
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = createServerSupabase(accessToken);
 
   const { data: application, error } = await supabaseAdmin.from("applications")
     .select(`
@@ -51,10 +37,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     .eq("candidate_id", user.id)
     .maybeSingle();
 
-  if (error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
-  if (!application) return NextResponse.json({ error: "candidature_introuvable" }, { status: 404 });
+  if (error) return candidateJson(auth, { error: "erreur_base" }, { status: 500 });
+  if (!application) return candidateJson(auth, { error: "candidature_introuvable" }, { status: 404 });
 
-  return NextResponse.json({ application });
+  return candidateJson(auth, { application });
 }
 
 /**
@@ -65,31 +51,17 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   const { id } = await context.params;
   if (!UUID.test(id)) return NextResponse.json({ error: "identifiant_invalide" }, { status: 400 });
 
-  const accessToken = request.cookies.get("sb-candidate-access-token")?.value;
-  const refreshToken = request.cookies.get("sb-candidate-refresh-token")?.value;
-
-  const supabase = createServerSupabase(accessToken);
-  let user = null;
-  if (accessToken) {
-    const { data: { user: u }, error } = await supabase.auth.getUser(accessToken);
-    if (!error && u) user = u;
-  }
-  if (!user && refreshToken) {
-    const { data: refreshed, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
-    if (!error && refreshed.session) user = refreshed.session.user;
-  }
-
-  if (!user) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-
-  const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "candidate:application:update" });
-  if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
+  const auth = await resolveCandidateSession(request);
+  if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
+  const { user, accessToken } = auth;const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "candidate:application:update" });
+  if (!rl.allowed) return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
 
   let payload: unknown;
   try { payload = await request.json(); } catch {
-    return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
+    return candidateJson(auth, { error: "corps_invalide" }, { status: 400 });
   }
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
+    return candidateJson(auth, { error: "corps_invalide" }, { status: 400 });
   }
 
   const body = payload as Record<string, unknown>;
@@ -97,7 +69,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   const submit = body.submit === true;
 
   if (form_data === undefined && !submit) {
-    return NextResponse.json({ error: "aucune_modification" }, { status: 400 });
+    return candidateJson(auth, { error: "aucune_modification" }, { status: 400 });
   }
 
   const supabaseAdmin = createServerSupabase(user.id);
@@ -108,15 +80,15 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     .eq("candidate_id", user.id)
     .maybeSingle();
 
-  if (appError) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
-  if (!application) return NextResponse.json({ error: "candidature_introuvable" }, { status: 404 });
+  if (appError) return candidateJson(auth, { error: "erreur_base" }, { status: 500 });
+  if (!application) return candidateJson(auth, { error: "candidature_introuvable" }, { status: 404 });
 
   // Vérifier les transitions de statut autorisées
   const currentStatus = application.status;
 
   if (submit) {
     if (currentStatus !== "draft") {
-      return NextResponse.json({ error: "seul_brouillon_soumittable" }, { status: 400 });
+      return candidateJson(auth, { error: "seul_brouillon_soumittable" }, { status: 400 });
     }
 
     // Vérifier champs obligatoires selon le programme
@@ -129,9 +101,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       .select("id, status, submitted_at")
       .maybeSingle();
 
-    if (updateError) return NextResponse.json({ error: "soumission_impossible" }, { status: 500 });
+    if (updateError) return candidateJson(auth, { error: "soumission_impossible" }, { status: 500 });
 
-    return NextResponse.json({ application: updated });
+    return candidateJson(auth, { application: updated });
   }
 
   // Mise à jour du brouillon
@@ -142,12 +114,12 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       .select("id, form_data, updated_at")
       .maybeSingle();
 
-    if (updateError) return NextResponse.json({ error: "mise_a_jour_impossible" }, { status: 500 });
+    if (updateError) return candidateJson(auth, { error: "mise_a_jour_impossible" }, { status: 500 });
 
-    return NextResponse.json({ application: updated });
+    return candidateJson(auth, { application: updated });
   }
 
-  return NextResponse.json({ error: "action_inconnue" }, { status: 400 });
+  return candidateJson(auth, { error: "action_inconnue" }, { status: 400 });
 }
 
 /**
@@ -158,24 +130,10 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   const { id } = await context.params;
   if (!UUID.test(id)) return NextResponse.json({ error: "identifiant_invalide" }, { status: 400 });
 
-  const accessToken = request.cookies.get("sb-candidate-access-token")?.value;
-  const refreshToken = request.cookies.get("sb-candidate-refresh-token")?.value;
-
-  const supabase = createServerSupabase(accessToken);
-  let user = null;
-  if (accessToken) {
-    const { data: { user: u }, error } = await supabase.auth.getUser(accessToken);
-    if (!error && u) user = u;
-  }
-  if (!user && refreshToken) {
-    const { data: refreshed, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
-    if (!error && refreshed.session) user = refreshed.session.user;
-  }
-
-  if (!user) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-
-  const rl = applyRateLimit(request, { max: 5, windowMs: 60_000, keyPrefix: "candidate:application:delete" });
-  if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
+  const auth = await resolveCandidateSession(request);
+  if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
+  const { user, accessToken } = auth;const rl = applyRateLimit(request, { max: 5, windowMs: 60_000, keyPrefix: "candidate:application:delete" });
+  if (!rl.allowed) return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
 
   const supabaseAdmin = createServerSupabase(user.id);
 
@@ -185,16 +143,16 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
     .eq("candidate_id", user.id)
     .maybeSingle();
 
-  if (appError) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
-  if (!application) return NextResponse.json({ error: "candidature_introuvable" }, { status: 404 });
+  if (appError) return candidateJson(auth, { error: "erreur_base" }, { status: 500 });
+  if (!application) return candidateJson(auth, { error: "candidature_introuvable" }, { status: 404 });
 
   // Seules les brouillons ou candidatures retirées peuvent être supprimées
   if (!["draft", "withdrawn"].includes(application.status)) {
-    return NextResponse.json({ error: "suppression_interdite" }, { status: 400 });
+    return candidateJson(auth, { error: "suppression_interdite" }, { status: 400 });
   }
 
   const { error } = await supabaseAdmin.from("applications").delete().eq("id", id);
-  if (error) return NextResponse.json({ error: "suppression_impossible" }, { status: 500 });
+  if (error) return candidateJson(auth, { error: "suppression_impossible" }, { status: 500 });
 
-  return NextResponse.json({ ok: true });
+  return candidateJson(auth, { ok: true });
 }
