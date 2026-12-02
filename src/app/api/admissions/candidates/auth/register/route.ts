@@ -47,10 +47,14 @@ export async function POST(request: NextRequest) {
 
   // signUp (anon key) owns password handling and sends the Auth confirmation email.
   const supabase = createServerSupabase();
+  const confirmationRedirect = process.env.AUTH_CANDIDATE_EMAIL_CONFIRM_REDIRECT_URL;
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { data: { full_name } },
+    options: {
+      data: { full_name },
+      ...(confirmationRedirect?.startsWith("https://") ? { emailRedirectTo: confirmationRedirect } : {}),
+    },
   });
 
   if (error || !data.user) {
