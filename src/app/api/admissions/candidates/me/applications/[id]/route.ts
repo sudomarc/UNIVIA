@@ -15,7 +15,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
 
   const auth = await resolveCandidateSession(request);
   if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-  const { user, accessToken } = auth;const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "candidate:application:read" });
+  const { user, accessToken } = auth;
+const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "candidate:application:read" });
   if (!rl.allowed) return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
 
   const supabaseAdmin = createServerSupabase(accessToken);
@@ -53,7 +54,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 
   const auth = await resolveCandidateSession(request);
   if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-  const { user, accessToken } = auth;const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "candidate:application:update" });
+  const { user, accessToken } = auth;
+const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "candidate:application:update" });
   if (!rl.allowed) return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
 
   let payload: unknown;
@@ -72,7 +74,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     return candidateJson(auth, { error: "aucune_modification" }, { status: 400 });
   }
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = createServerSupabase(accessToken);
 
   const { data: application, error: appError } = await supabaseAdmin.from("applications")
     .select("id, status, admission_program_id")
@@ -132,10 +134,11 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 
   const auth = await resolveCandidateSession(request);
   if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-  const { user, accessToken } = auth;const rl = applyRateLimit(request, { max: 5, windowMs: 60_000, keyPrefix: "candidate:application:delete" });
+  const { user, accessToken } = auth;
+const rl = applyRateLimit(request, { max: 5, windowMs: 60_000, keyPrefix: "candidate:application:delete" });
   if (!rl.allowed) return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = createServerSupabase(accessToken);
 
   const { data: application, error: appError } = await supabaseAdmin.from("applications")
     .select("id, status")
