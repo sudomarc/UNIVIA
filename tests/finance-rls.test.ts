@@ -36,8 +36,8 @@ test("finance RLS migration replaces overlapping legacy policies in one transact
   assert.match(migration, /drop policy if exists "finance roles read expenses"/);
   assert.doesNotMatch(migration, /create policy "finance roles read payments"/);
   assert.doesNotMatch(migration, /create policy "finance roles read expenses"/);
-  assert.match(migration, /create policy "finance roles manage payments"[\\s\\S]*?for all to authenticated/i);
-  assert.match(migration, /create policy "finance roles manage expenses"[\\s\\S]*?for all to authenticated/i);
+  assert.match(migration, /create policy "finance roles manage payments"[\s\S]*?for all to authenticated/i);
+  assert.match(migration, /create policy "finance roles manage expenses"[\s\S]*?for all to authenticated/i);
   assert.match(migration, /drop policy if exists "finance roles manage expenses"/);
   for (const legacyPolicy of [
     "admin full access payments",
