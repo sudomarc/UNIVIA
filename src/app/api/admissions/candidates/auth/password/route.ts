@@ -65,6 +65,14 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "token_recuperation_invalide_ou_expire" }, { status: 401 });
   }
 
+  const admin = createSupabaseAdmin();
+  const { data: candidate, error: candidateError } = await admin.from("candidates")
+    .select("id,is_active").eq("id", data.user.id).maybeSingle();
+  if (candidateError || !candidate?.is_active) {
+    await admin.auth.admin.signOut(data.session.access_token, "local");
+    return NextResponse.json({ error: "token_recuperation_invalide_ou_expire" }, { status: 401 });
+  }
+
   const userClient = createServerSupabase(data.session.access_token);
   const { error: updateError } = await userClient.auth.updateUser({ password });
   if (updateError) return NextResponse.json({ error: "mise_a_jour_impossible" }, { status: 400 });
