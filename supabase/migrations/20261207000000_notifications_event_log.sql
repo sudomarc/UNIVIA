@@ -402,11 +402,11 @@ grant execute on function public.send_notification(
 create or replace function public.log_system_event(
   p_event_type text,
   p_category event_category,
+  p_message text,
   p_severity text default 'info',
   p_actor_id uuid default null,
   p_actor_type text default 'system',
   p_school_id uuid default null,
-  p_message text,
   p_details jsonb default '{}'::jsonb,
   p_correlation_id uuid default null,
   p_causation_id uuid default null
@@ -435,10 +435,10 @@ end;
 $$;
 
 revoke all on function public.log_system_event(
-  text, event_category, text, uuid, text, uuid, text, jsonb, uuid, uuid
+  text, event_category, text, text, uuid, text, uuid, jsonb, uuid, uuid
 ) from public, anon, authenticated;
 grant execute on function public.log_system_event(
-  text, event_category, text, uuid, text, uuid, text, jsonb, uuid, uuid
+  text, event_category, text, text, uuid, text, uuid, jsonb, uuid, uuid
 ) to service_role;
 
 -- Templates par défaut
@@ -893,10 +893,10 @@ end;
 $$;
 
 revoke all on function public.log_system_event(
-  text, event_category, text, uuid, text, uuid, text, jsonb, uuid, uuid
+  text, event_category, text, text, uuid, text, uuid, jsonb, uuid, uuid
 ) from public, anon, authenticated;
 grant execute on function public.log_system_event(
-  text, event_category, text, uuid, text, uuid, text, jsonb, uuid, uuid
+  text, event_category, text, text, uuid, text, uuid, jsonb, uuid, uuid
 ) to service_role;
 
 -- Templates par défaut
