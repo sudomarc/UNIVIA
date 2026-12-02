@@ -35,7 +35,7 @@ BEGIN
  if has_column_privilege('authenticated','public.academic_rules','is_active','INSERT') or has_column_privilege('authenticated','public.academic_rules','validated_by','INSERT') then
    raise exception 'authenticated_must_not_activate_or_validate_rules';
  end if;
- if has_table_privilege('authenticated','public.academic_rules','UPDATE') then raise exception 'authenticated_must_not_update_rule_validation_state'; end if;
+ if has_table_privilege('authenticated','public.academic_rules','UPDATE') or has_table_privilege('authenticated','public.academic_rules','DELETE') then raise exception 'authenticated_must_not_update_or_delete_rule_history'; end if;
 
  begin
    insert into public.academic_rules (school_id, academic_year_id, program_id, curriculum_version_id, is_active)
