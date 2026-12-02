@@ -1,22 +1,27 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabase } from "@/lib/auth";
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import { clearCandidateSessionCookies, CANDIDATE_ACCESS_COOKIE, CANDIDATE_REFRESH_COOKIE } from "@/lib/candidate-auth";
 
-/**
- * POST /api/admissions/candidates/auth/logout
- * Déconnexion candidat.
- */
 export async function POST(request: NextRequest) {
-  const supabase = createServerSupabase();
+  const accessToken = request.cookies.get(CANDIDATE_ACCESS_COOKIE)?.value;
+  const refreshToken = request.cookies.get(CANDIDATE_REFRESH_COOKIE)?.value;
+  const admin = createSupabaseAdmin();
 
-  // Récupérer le refresh token depuis le cookie
-  const refreshToken = request.cookies.get("sb-candidate-refresh-token")?.value;
-
-  if (refreshToken) {
-    await supabase.auth.signOut();
+  try {
+    let tokenToRevoke = accessToken;
+    if (!tokenToRevoke && refreshToken) {
+      const { data } = await createServerSupabase().auth.refreshSession({ refresh_token: refreshToken });
+      tokenToRevoke = data.session?.access_token;
+    }
+    if (tokenToRevoke) {
+      await admin.auth.admin.signOut(tokenToRevoke, "local");
+    }
+  } catch {
+    // Cookies are cleared even if the remote revocation endpoint is unavailable.
   }
 
   const response = NextResponse.json({ ok: true });
-  response.cookies.delete("sb-candidate-access-token");
-  response.cookies.delete("sb-candidate-refresh-token");
+  clearCandidateSessionCookies(response);
   return response;
 }
