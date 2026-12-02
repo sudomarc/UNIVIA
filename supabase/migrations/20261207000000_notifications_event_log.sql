@@ -182,9 +182,10 @@ revoke all on public.notification_templates, public.user_notifications,
 from anon, authenticated;
 
 grant select on public.notification_templates to authenticated;
-grant select, insert, update on public.user_notifications to authenticated;
+grant select on public.user_notifications to authenticated;
+grant update (status, read_at) on public.user_notifications to authenticated;
 grant select, insert, update on public.user_notification_preferences to authenticated;
-grant select, insert on public.system_event_log to authenticated;
+grant select on public.system_event_log to authenticated;
 grant select, insert, update on public.webhook_subscriptions to authenticated;
 grant select on public.webhook_deliveries to authenticated;
 
@@ -215,12 +216,7 @@ create policy "users read own notifications" on public.user_notifications
 create policy "users update own notifications" on public.user_notifications
   for update to authenticated
   using (user_id = auth.uid())
-  with check (user_id = auth.uid());
-
--- Système peut insérer notifications
-create policy "system insert notifications" on public.user_notifications
-  for insert to authenticated
-  with check (true); -- Via RPC/trigger
+  with check (user_id = auth.uid() and status in ('read', 'archived'));
 
 -- Préférences: utilisateur gère les siennes
 create policy "users manage own preferences" on public.user_notification_preferences
@@ -323,6 +319,19 @@ declare
   v_channel notification_channel;
   v_notification public.user_notifications%rowtype;
 begin
+  if p_school_id is null then
+    raise exception 'school_id is required';
+  end if;
+
+  if not exists (
+    select 1 from public.school_memberships m
+    where m.school_id = p_school_id
+      and m.user_id = p_user_id
+      and m.status = 'active'
+  ) then
+    raise exception 'notification recipient is outside school';
+  end if;
+
   -- Récupérer template
   select * into v_template
   from public.notification_templates
@@ -366,8 +375,8 @@ begin
       p_school_id,
       p_template_code,
       -- Remplacer variables simples dans title/body
-      replace(v_template.subject_template ?? p_template_code, '{user}', auth.uid()::text),
-      replace(v_template.body_template ?? '', '{user}', auth.uid()::text),
+      replace(v_template.subject_template ?? p_template_code, '{user}', coalesce(auth.uid()::text, p_user_id::text)),
+      replace(v_template.body_template ?? '', '{user}', coalesce(auth.uid()::text, p_user_id::text)),
       v_channel,
       p_priority,
       'pending',
@@ -382,9 +391,12 @@ begin
 end;
 $$;
 
+revoke all on function public.send_notification(
+  uuid, text, jsonb, notification_channel[], notification_priority, uuid, text, text, uuid
+) from public, anon, authenticated;
 grant execute on function public.send_notification(
   uuid, text, jsonb, notification_channel[], notification_priority, uuid, text, text, uuid
-) to authenticated, service_role;
+) to service_role;
 
 -- FONCTION: Logger événement système
 create or replace function public.log_system_event(
@@ -422,9 +434,12 @@ begin
 end;
 $$;
 
+revoke all on function public.log_system_event(
+  text, event_category, text, uuid, text, uuid, text, jsonb, uuid, uuid
+) from public, anon, authenticated;
 grant execute on function public.log_system_event(
   text, event_category, text, uuid, text, uuid, text, jsonb, uuid, uuid
-) to authenticated, service_role;
+) to service_role;
 
 -- Templates par défaut
 insert into public.notification_templates (code, name, description, category, subject_template, body_template, default_channels, default_priority, required_variables) values
