@@ -299,7 +299,7 @@ Le mainteneur a explicitement autorisé le 2 décembre 2026 une correction pré-
 
 Cette autorisation est une exception ciblée à la règle générale de non-réécriture de l'historique : elle s'applique uniquement à ces fichiers non enregistrés comme appliqués en Production. Elle ne permet ni de modifier une migration déjà appliquée, ni de réparer/insérer une entrée dans l'historique distant, ni de lancer `db push`, `migration repair`, `apply_migration` ou toute autre opération Production.
 
-### Corrections attendues dans la PR dédiée
+### Corrections livrées dans la PR #333
 
 - LMD : ajouter le rattachement `school_id` à `curriculum_versions`, créer les index uniques requis par les clés étrangères composites, et faire porter les relations programme/année/maquette/étudiant sur le même établissement.
 - LMD : corriger les clauses de policies `FOR ALL` afin d'utiliser la syntaxe PostgreSQL.
@@ -307,9 +307,9 @@ Cette autorisation est une exception ciblée à la règle générale de non-ré�
 - Admissions : remplacer la policy multi-commandes invalide par des policies INSERT, UPDATE et DELETE séparées.
 - Admissions : autoriser le type d'événement `updated` déjà produit par le trigger d'audit.
 
-### Validation obligatoire
+### Validation CI — résultat observé
 
-La PR doit exécuter les deux migrations dans cet ordre sur un PostgreSQL 17 éphémère, initialisé avec des tables et fonctions minimales synthétiques. Les assertions doivent vérifier la création des objets, l'existence des index/contraintes, le refus des références inter-établissements, l'unicité des candidatures actives et les commandes des policies RLS.
+Run GitHub Actions #46996741436 : SUCCESS sur le commit `27605ff6ff63454767c6b8208fc0b082f68a2f46`. Les deux migrations ont été exécutées dans l'ordre sur PostgreSQL 17 éphémère ; les assertions de schéma, index, FK multi-tenant, unicité partielle, policies documents et événement de décision ont réussi. Les jobs dépendances, tests unitaires web/mobile, TypeScript web/mobile, lint web/mobile, build web et `CI Status` ont également réussi. E2E Config Validation a été ignoré car la PR #333 est en brouillon ; le gate global accepte explicitement ce cas.
 
 Cette validation CI ne prouve ni la compatibilité avec toutes les particularités du schéma Production, ni l'état de ses données, grants, policies ou objets Storage. Elle ne remplace pas une revue humaine SQL/RLS.
 
