@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 
 type SchoolClass = { id: string; nom: string; niveau: string | null; option: string | null };
-type Teacher = { id: string; nom: string; prenom: string | null; email?: string | null; hourly_rate_gnf?: number };
+type Teacher = { id: string; nom: string; prenom: string | null; email?: string | null; rate_per_2_hours_gnf?: number };
 type Course = {
   id: string;
   nom: string;
@@ -66,7 +66,7 @@ export default function AcademicStructureManager({
   const [teacherFirstName, setTeacherFirstName] = useState("");
   const [teacherEmail, setTeacherEmail] = useState("");
   const [teacherPhone, setTeacherPhone] = useState("");
-  const [hourlyRate, setHourlyRate] = useState("0");
+  const [ratePer2Hours, setRatePer2Hours] = useState("0");
   const [courseName, setCourseName] = useState("");
   const [courseClass, setCourseClass] = useState("");
   const [courseTeacher, setCourseTeacher] = useState("");
@@ -139,7 +139,7 @@ export default function AcademicStructureManager({
           prenom: teacherFirstName || null,
           email: teacherEmail || null,
           telephone: teacherPhone || null,
-          hourly_rate_gnf: Number(hourlyRate),
+          rate_per_2_hours_gnf: Number(ratePer2Hours),
         }),
       }));
       setTeachers((items) => [...items, result.teacher].sort((a, b) => a.nom.localeCompare(b.nom, "fr")));
@@ -147,7 +147,7 @@ export default function AcademicStructureManager({
       setTeacherFirstName("");
       setTeacherEmail("");
       setTeacherPhone("");
-      setHourlyRate("0");
+      setRatePer2Hours("0");
       setNotice("Enseignant créé. Tu peux maintenant inviter son compte depuis « Gérer l'équipe ».");
     } catch (cause) {
       setError(friendlyError(cause instanceof Error ? cause.message : "creation_enseignant_impossible"));
@@ -229,8 +229,13 @@ export default function AcademicStructureManager({
             <label style={labelStyle}>Téléphone
               <input maxLength={32} style={inputStyle} value={teacherPhone} onChange={(event) => setTeacherPhone(event.target.value)} />
             </label>
-            <label style={labelStyle}>Tarif horaire (GNF)
-              <input type="number" min={0} max={1000000000} step={1} required style={inputStyle} value={hourlyRate} onChange={(event) => setHourlyRate(event.target.value)} />
+            <label style={labelStyle}>Tarif pour 2 h (GNF)
+              <input type="number" min={0} max={2000000000} step={1} required style={inputStyle} value={ratePer2Hours} onChange={(event) => setRatePer2Hours(event.target.value)} />
+            </label>
+            <label style={labelStyle}>Équivalent pour 1 h (GNF)
+              <output style={{ ...inputStyle, display: "block" }}>
+                {((Number(ratePer2Hours) || 0) / 2).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} GNF
+              </output>
             </label>
             <button type="submit" disabled={busy !== null} style={buttonStyle}>{busy === "teacher" ? "Création…" : "Créer l'enseignant"}</button>
           </form>

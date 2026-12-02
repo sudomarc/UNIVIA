@@ -168,7 +168,7 @@ Optimisations pour un usage léger à Conakry (réseau 2G/3G intermittent) :
 - `POST /api/students/import` — import atomique d'un lot de 1 à 500 lignes déjà analysées (CSV/XLSX analysé côté navigateur).
 - `GET/POST /api/courses` — consultation paginée, filtres et création.
 - `PATCH/DELETE /api/courses/:id` — modification, archivage/réactivation ou suppression physique après confirmation.
-- `GET/POST /api/teachers`, `PATCH /api/teachers/:id` — inscription, fiche, tarif horaire et archivage d'un enseignant.
+- `GET/POST /api/teachers`, `PATCH /api/teachers/:id` — inscription, fiche, tarif pour 2 heures et archivage d'un enseignant.
 - `GET/POST /api/teachers/:id/activities`, `PATCH /api/teachers/activities/:id` — historique des heures réellement enseignées et validation par l'administration.
 - `GET/POST /api/teachers/payroll?month=YYYY-MM` — calcul sur les seules activités validées ; finalisation possible après la clôture du mois.
 - `GET/POST /api/attendance` — historique paginé et saisie manuelle.
@@ -181,7 +181,7 @@ Optimisations pour un usage léger à Conakry (réseau 2G/3G intermittent) :
 
 ### Modèle additionnel
 
-La migration `supabase/migrations/20261128221000_teacher_management.sql` ajoute les fiches enseignants, la relation enseignant-cours, les activités enseignées avec statut de validation, et les relevés de salaire mensuels immuables. La paie est calculée en GNF à partir des activités validées (heures × tarif horaire) ; elle n'est pas déduite des présences des élèves ni du seul emploi du temps. La clôture d'une paie conserve un instantané par enseignant et bloque ensuite les modifications d'activités du mois.
+Les migrations `supabase/migrations/20261128221000_teacher_management.sql` et `supabase/migrations/20261202125052_teacher_pay_rate_per_two_hours.sql` ajoutent les fiches enseignants, la relation enseignant-cours, les activités enseignées avec statut de validation, les tarifs de référence pour 2 heures et les relevés de salaire mensuels immuables. La paie est calculée en GNF à partir des activités validées (heures × tarif pour 2 heures ÷ 2) ; elle n'est pas déduite des présences des élèves ni du seul emploi du temps. La clôture d'une paie conserve un instantané par enseignant et bloque ensuite les modifications d'activités du mois.
 
 La migration `supabase/migrations/20261124190000_academic_management_dev_roles.sql` ajoute les champs `prenom`, `email`, `telephone`, `archived_at`, `is_demo`, `created_at` et `updated_at` aux étudiants, `enseignant`, `archived_at`, `is_demo` et les horodatages aux cours/classes, ainsi que `statut`, `source`, `motif`, `updated_by` et `updated_at` aux présences. Les champs supplémentaires sont additifs et n'effacent pas les enregistrements préexistants.
 

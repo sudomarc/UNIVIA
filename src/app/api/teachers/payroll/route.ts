@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
   nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
   const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
   const finalizedQuery = supabase.from("teacher_payrolls")
-    .select("teacher_id,teacher_name,total_hours,hourly_rate_gnf,salary_gnf,finalized_at")
+    .select("teacher_id,teacher_name,total_hours,rate_per_2_hours_gnf,salary_gnf,finalized_at")
     .eq("month_start", monthStart)
     .eq("school_id", schoolId)
     .eq("is_demo", includeDemo)
@@ -102,7 +102,7 @@ export async function GET(request: NextRequest) {
           id: row.teacher_id,
           nom: row.teacher_name,
           prenom: null,
-          hourly_rate_gnf: row.hourly_rate_gnf,
+          rate_per_2_hours_gnf: row.rate_per_2_hours_gnf,
         })),
         activities ?? [],
         month
@@ -118,7 +118,7 @@ const [
     { data: activities2, error: activitiesError2 }
   ] = await Promise.all([
     supabase.from("teachers")
-      .select("id,nom,prenom,hourly_rate_gnf")
+      .select("id,nom,prenom,rate_per_2_hours_gnf")
       .eq("school_id", schoolId)
       .eq("is_demo", includeDemo).order("nom"),
     supabase.from("teacher_activities")
@@ -165,7 +165,7 @@ export async function POST(request: NextRequest) {
   const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
   const [{ data: teachers, error: teachersError }, { data: activities, error: activitiesError }] = await Promise.all([
     supabase.from("teachers")
-      .select("id,nom,prenom,hourly_rate_gnf")
+      .select("id,nom,prenom,rate_per_2_hours_gnf")
       .eq("school_id", schoolId)
       .eq("is_demo", includeDemo).order("nom"),
     supabase.from("teacher_activities")
@@ -183,11 +183,11 @@ export async function POST(request: NextRequest) {
     teacher_name: row.teacher_name,
     month_start: monthStart,
     total_hours: row.total_hours,
-    hourly_rate_gnf: row.hourly_rate_gnf,
+    rate_per_2_hours_gnf: row.rate_per_2_hours_gnf,
     salary_gnf: row.salary_gnf,
     is_demo: includeDemo,
     finalized_by: auth.user.id,
-  }))).select("teacher_id,teacher_name,total_hours,hourly_rate_gnf,salary_gnf,finalized_at");
+  }))).select("teacher_id,teacher_name,total_hours,rate_per_2_hours_gnf,salary_gnf,finalized_at");
   if (error) {
     const alreadyFinalized = error.code === "23505";
     return NextResponse.json({ error: alreadyFinalized ? "paie_deja_finalisee" : "finalisation_paie_impossible" }, { status: alreadyFinalized ? 409 : 500 });

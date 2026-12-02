@@ -2,7 +2,7 @@ export type TeacherPayrollInput = {
   id: string;
   nom: string;
   prenom: string | null;
-  hourly_rate_gnf: number;
+  rate_per_2_hours_gnf: number;
 };
 
 export type TeacherActivityInput = {
@@ -17,7 +17,7 @@ export type TeacherPayrollRow = {
   teacher_id: string;
   teacher_name: string;
   total_hours: number;
-  hourly_rate_gnf: number;
+  rate_per_2_hours_gnf: number;
   salary_gnf: number;
 };
 
@@ -58,8 +58,8 @@ export function calculateTeacherPayroll(
       teacher_id: teacher.id,
       teacher_name: [teacher.prenom, teacher.nom].filter(Boolean).join(" "),
       total_hours: totalHoursHundredths / 100,
-      hourly_rate_gnf: teacher.hourly_rate_gnf,
-      salary_gnf: Math.round((totalHoursHundredths * teacher.hourly_rate_gnf) / 100),
+      rate_per_2_hours_gnf: teacher.rate_per_2_hours_gnf,
+      salary_gnf: Math.round((totalHoursHundredths * teacher.rate_per_2_hours_gnf) / 200),
     };
   });
 }

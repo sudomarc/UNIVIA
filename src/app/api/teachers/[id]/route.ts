@@ -27,7 +27,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   const body = payload as Record<string, unknown>;
   const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
   const { data: current, error: currentError } = await supabase.from("teachers")
-    .select("id,nom,prenom,email,telephone,hourly_rate_gnf,archived_at,is_demo")
+    .select("id,nom,prenom,email,telephone,rate_per_2_hours_gnf,archived_at,is_demo")
     .eq("id", id).eq("school_id", schoolId).maybeSingle();
   if (currentError) return NextResponse.json({ error: "enseignant_indisponible" }, { status: 500 });
   if (!current) return NextResponse.json({ error: "enseignant_introuvable" }, { status: 404 });
@@ -52,12 +52,12 @@ export async function PATCH(request: NextRequest, context: Context) {
       changes.email = body.email.trim().toLowerCase();
     } else return NextResponse.json({ error: "email_invalide" }, { status: 400 });
   }
-  if (body.hourly_rate_gnf !== undefined) {
-    const rate = body.hourly_rate_gnf;
-    if (typeof rate !== "number" || !Number.isSafeInteger(rate) || rate < 0 || rate > 1_000_000_000) {
+  if (body.rate_per_2_hours_gnf !== undefined) {
+    const rate = body.rate_per_2_hours_gnf;
+    if (typeof rate !== "number" || !Number.isSafeInteger(rate) || rate < 0 || rate > 2_000_000_000) {
       return NextResponse.json({ error: "tarif_invalide" }, { status: 400 });
     }
-    changes.hourly_rate_gnf = rate;
+    changes.rate_per_2_hours_gnf = rate;
   }
   if (body.archived !== undefined) {
     if (typeof body.archived !== "boolean") return NextResponse.json({ error: "statut_invalide" }, { status: 400 });
@@ -67,7 +67,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   changes.updated_at = new Date().toISOString();
 
   const { data, error } = await supabase.from("teachers").update(changes).eq("id", id).eq("school_id", schoolId)
-    .select("id,nom,prenom,email,telephone,hourly_rate_gnf,archived_at,is_demo,created_at").single();
+    .select("id,nom,prenom,email,telephone,rate_per_2_hours_gnf,archived_at,is_demo,created_at").single();
   if (error) {
     const duplicateEmail = error.code === "23505";
     return NextResponse.json({ error: duplicateEmail ? "email_enseignant_duplique" : "modification_enseignant_impossible" }, { status: duplicateEmail ? 409 : 500 });

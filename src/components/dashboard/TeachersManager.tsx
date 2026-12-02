@@ -22,7 +22,7 @@ type Teacher = {
   prenom: string | null;
   email: string | null;
   telephone: string | null;
-  hourly_rate_gnf: number;
+  rate_per_2_hours_gnf: number;
   archived_at: string | null;
   courses: Course[];
 };
@@ -45,7 +45,7 @@ type PayrollRow = {
   teacher_id: string;
   teacher_name: string;
   total_hours: number | string;
-  hourly_rate_gnf: number | string;
+  rate_per_2_hours_gnf: number | string;
   salary_gnf: number | string;
   finalized_at?: string;
 };
@@ -71,6 +71,10 @@ const TODAY = new Intl.DateTimeFormat("fr-CA", {
   day: "2-digit",
 }).format(new Date());
 const CURRENT_MONTH = TODAY.slice(0, 7);
+
+function formatHourlyGnf(ratePer2Hours: number | string): string {
+  return `${(Number(ratePer2Hours) / 2).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} GNF`;
+}
 
 async function responseJson<T>(response: Response): Promise<T> {
   const body: unknown = await response.json().catch(() => null);
@@ -134,7 +138,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
   const [archived, setArchived] = useState(false);
   const [editingId, setEditingId] = useState("");
   const [form, setForm] = useState({
-    nom: "", prenom: "", email: "", telephone: "", hourly_rate_gnf: "",
+    nom: "", prenom: "", email: "", telephone: "", rate_per_2_hours_gnf: "",
   });
   const [activities, setActivities] = useState<Activity[]>([]);
   const [activityPage, setActivityPage] = useState(1);
@@ -227,7 +231,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
 
   const resetForm = () => {
     setEditingId("");
-    setForm({ nom: "", prenom: "", email: "", telephone: "", hourly_rate_gnf: "" });
+    setForm({ nom: "", prenom: "", email: "", telephone: "", rate_per_2_hours_gnf: "" });
   };
 
   const saveTeacher = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -238,7 +242,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
     try {
       const payload = {
         ...form,
-        hourly_rate_gnf: Number(form.hourly_rate_gnf),
+        rate_per_2_hours_gnf: Number(form.rate_per_2_hours_gnf),
         is_demo: demoMode,
       };
       const result = await responseJson<{ teacher: Teacher }>(await fetch(
@@ -417,8 +421,13 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
             <label className={styles.field}>Téléphone
               <input className={styles.input} type="tel" maxLength={32} value={form.telephone} onChange={(event) => setForm({ ...form, telephone: event.target.value })} />
             </label>
-            <label className={styles.field}>Tarif horaire (GNF) *
-              <input className={styles.input} type="number" min="0" max="1000000000" step="1" required value={form.hourly_rate_gnf} onChange={(event) => setForm({ ...form, hourly_rate_gnf: event.target.value })} />
+            <label className={styles.field}>Tarif pour 2 h (GNF) *
+              <input className={styles.input} type="number" min="0" max="2000000000" step="1" required value={form.rate_per_2_hours_gnf} onChange={(event) => setForm({ ...form, rate_per_2_hours_gnf: event.target.value })} />
+            </label>
+            <label className={styles.field}>Équivalent pour 1 h
+              <output className={styles.input} style={{ display: "block" }}>
+                {formatHourlyGnf(Number(form.rate_per_2_hours_gnf) || 0)}
+              </output>
             </label>
           </div>
           <div className={styles.actions} style={{ marginTop: 12 }}>
@@ -434,7 +443,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
 
       <div className={styles.tableWrap}>
         <table className={styles.table}>
-          <thead><tr><th>Enseignant</th><th>Contact</th><th>Tarif horaire</th><th>Matières / classes</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Enseignant</th><th>Contact</th><th>Tarif / 2 h</th><th>Tarif / h</th><th>Matières / classes</th><th>Actions</th></tr></thead>
           <tbody>
             {teachers.map((teacher) => (
               <tr key={teacher.id}>
@@ -449,7 +458,8 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
                   </button>
                 </td>
                 <td>{teacher.email ?? "—"}<br /><span className={styles.muted}>{teacher.telephone ?? ""}</span></td>
-                <td>{formatGnf(Number(teacher.hourly_rate_gnf))} / h</td>
+                <td>{formatGnf(Number(teacher.rate_per_2_hours_gnf))}</td>
+                <td>{formatHourlyGnf(teacher.rate_per_2_hours_gnf)}</td>
                 <td>{teacher.courses.length
                   ? teacher.courses.map((course) => `${course.nom} · ${course.classes?.nom ?? "Classe"} `).join(" | ")
                   : <span className={styles.muted}>Aucun cours affecté</span>}</td>
@@ -462,7 +472,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
                     setEditingId(teacher.id);
                     setForm({
                       nom: teacher.nom, prenom: teacher.prenom ?? "", email: teacher.email ?? "",
-                      telephone: teacher.telephone ?? "", hourly_rate_gnf: String(teacher.hourly_rate_gnf),
+                      telephone: teacher.telephone ?? "", rate_per_2_hours_gnf: String(teacher.rate_per_2_hours_gnf),
                     });
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}>Modifier</button>
@@ -470,7 +480,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
                 </div></td>
               </tr>
             ))}
-            {!loading && teachers.length === 0 && <tr><td colSpan={5} className={styles.empty}>Aucun enseignant dans cette liste.</td></tr>}
+            {!loading && teachers.length === 0 && <tr><td colSpan={6} className={styles.empty}>Aucun enseignant dans cette liste.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -662,22 +672,23 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
             {payroll?.finalized ? "Paie finalisée" : "Finaliser la paie"}
           </button>
         </div>
-        <p className={styles.hint}>Salaire = heures réellement enseignées et validées × tarif horaire. Les activités en attente, absences et annulations sont exclues. Le taux est calculé jusqu’à hier selon l’emploi du temps actif : les présences validées sont rapportées aux séances planifiées terminées, hors annulations validées. Une séance non enregistrée ou en attente reste au dénominateur sans compter comme présence. Une séance partielle validée compte comme présente, mais seules les heures réellement effectuées sont payées. La finalisation n’est possible qu’après la clôture du mois et rend le relevé immuable.</p>
+        <p className={styles.hint}>Salaire = heures réellement enseignées et validées × tarif horaire (tarif pour 2 h ÷ 2). Les activités en attente, absences et annulations sont exclues. Le taux est calculé jusqu’à hier selon l’emploi du temps actif : les présences validées sont rapportées aux séances planifiées terminées, hors annulations validées. Une séance non enregistrée ou en attente reste au dénominateur sans compter comme présence. Une séance partielle validée compte comme présente, mais seules les heures réellement effectuées sont payées. Le montant final est arrondi au GNF. La finalisation n’est possible qu’après la clôture du mois et rend le relevé immuable.</p>
         <p className={styles.hint}>Les filtres limitent le récapitulatif affiché ; la finalisation enregistre toujours le mois complet pour tous les enseignants et toutes les classes.</p>
         {payroll?.finalized && <p className={styles.success} role="status">Relevé finalisé le {payroll.rows[0]?.finalized_at ? new Date(payroll.rows[0].finalized_at).toLocaleDateString("fr-FR") : "—"}.</p>}
         <div className={styles.tableWrap}>
           <table className={styles.table}>
-            <thead><tr><th>Enseignant</th><th>Heures validées</th><th>Tarif / h</th><th>Salaire {payroll?.finalized ? "final" : "estimé"}</th></tr></thead>
+            <thead><tr><th>Enseignant</th><th>Heures validées</th><th>Tarif / 2 h</th><th>Tarif / h</th><th>Salaire {payroll?.finalized ? "final" : "estimé"}</th></tr></thead>
             <tbody>
               {payrollRows.map((row) => (
                 <tr key={row.teacher_id}>
                   <td className={styles.name}>{row.teacher_name}</td>
                   <td>{Number(row.total_hours).toFixed(2)} h</td>
-                  <td>{formatGnf(Number(row.hourly_rate_gnf))}</td>
+                  <td>{formatGnf(Number(row.rate_per_2_hours_gnf))}</td>
+                  <td>{formatHourlyGnf(row.rate_per_2_hours_gnf)}</td>
                   <td className={styles.name}>{formatGnf(Number(row.salary_gnf))}</td>
                 </tr>
               ))}
-              {payroll && payrollRows.length === 0 && <tr><td colSpan={4} className={styles.empty}>Aucun enseignant actif pour cette période.</td></tr>}
+              {payroll && payrollRows.length === 0 && <tr><td colSpan={5} className={styles.empty}>Aucun enseignant actif pour cette période.</td></tr>}
             </tbody>
           </table>
         </div>

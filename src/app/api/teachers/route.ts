@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 
   const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
   let query = supabase.from("teachers")
-    .select("id,nom,prenom,email,telephone,hourly_rate_gnf,archived_at,is_demo,created_at", { count: "exact" })
+    .select("id,nom,prenom,email,telephone,rate_per_2_hours_gnf,archived_at,is_demo,created_at", { count: "exact" })
     .eq("school_id", schoolId)
     .eq("is_demo", includeDemo)
     .order("nom").order("prenom")
@@ -101,11 +101,11 @@ export async function POST(request: NextRequest) {
   const prenom = optionalText(body.prenom, 100);
   const email = optionalText(body.email, 254);
   const telephone = optionalText(body.telephone, 32);
-  const rate = body.hourly_rate_gnf;
+  const rate = body.rate_per_2_hours_gnf;
   const isDemo = auth.user.role === "dev" && body.is_demo === true;
   if (!nom || prenom === undefined || email === undefined || telephone === undefined ||
       (email !== null && !isValidEmailAddress(email)) ||
-      typeof rate !== "number" || !Number.isSafeInteger(rate) || rate < 0 || rate > 1_000_000_000) {
+      typeof rate !== "number" || !Number.isSafeInteger(rate) || rate < 0 || rate > 2_000_000_000) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
@@ -113,8 +113,8 @@ export async function POST(request: NextRequest) {
   const { data, error } = await supabase.from("teachers").insert({
     school_id: schoolId,
     nom, prenom, email: email?.toLowerCase() ?? null, telephone,
-    hourly_rate_gnf: rate, is_demo: isDemo,
-  }).select("id,nom,prenom,email,telephone,hourly_rate_gnf,archived_at,is_demo,created_at").single();
+    rate_per_2_hours_gnf: rate, is_demo: isDemo,
+  }).select("id,nom,prenom,email,telephone,rate_per_2_hours_gnf,archived_at,is_demo,created_at").single();
   if (error) {
     const duplicateEmail = error.code === "23505";
     return NextResponse.json({ error: duplicateEmail ? "email_enseignant_duplique" : "creation_enseignant_impossible" }, { status: duplicateEmail ? 409 : 500 });

@@ -25,7 +25,7 @@ export async function GET(request: NextRequest, context: Context) {
 
   const columns = access.role === "registrar"
     ? "id,nom,prenom"
-    : "id,nom,prenom,email,telephone,hourly_rate_gnf,archived_at,is_demo,created_at";
+    : "id,nom,prenom,email,telephone,rate_per_2_hours_gnf,archived_at,is_demo,created_at";
   const { data, error } = await access.supabase.from("teachers")
     .select(columns)
     .eq("school_id", access.school.id)
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest, context: Context) {
     prenom?: unknown;
     email?: unknown;
     telephone?: unknown;
-    hourly_rate_gnf?: unknown;
+    rate_per_2_hours_gnf?: unknown;
   };
   const nom = text(body.nom, 100) ? body.nom.trim() : "";
   const prenom = body.prenom === undefined || body.prenom === null || body.prenom === ""
@@ -75,10 +75,10 @@ export async function POST(request: NextRequest, context: Context) {
     ? null : typeof body.email === "string" && isValidEmailAddress(body.email.trim()) ? body.email.trim().toLowerCase() : undefined;
   const telephone = body.telephone === undefined || body.telephone === null || body.telephone === ""
     ? null : text(body.telephone, 32) ? body.telephone.trim() : undefined;
-  const rate = body.hourly_rate_gnf;
+  const rate = body.rate_per_2_hours_gnf;
 
   if (!nom || prenom === undefined || email === undefined || telephone === undefined ||
-      typeof rate !== "number" || !Number.isSafeInteger(rate) || rate < 0 || rate > 1_000_000_000) {
+      typeof rate !== "number" || !Number.isSafeInteger(rate) || rate < 0 || rate > 2_000_000_000) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
@@ -88,9 +88,9 @@ export async function POST(request: NextRequest, context: Context) {
     prenom,
     email,
     telephone,
-    hourly_rate_gnf: rate,
+    rate_per_2_hours_gnf: rate,
     is_demo: access.school.is_demo,
-  }).select("id,nom,prenom,email,telephone,hourly_rate_gnf,is_demo,created_at").single();
+  }).select("id,nom,prenom,email,telephone,rate_per_2_hours_gnf,is_demo,created_at").single();
 
   if (error) {
     return NextResponse.json({

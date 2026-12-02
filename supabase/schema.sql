@@ -70,7 +70,7 @@ create table teachers (
   prenom text,
   email text,
   telephone text,
-  hourly_rate_gnf bigint not null check (hourly_rate_gnf between 0 and 1000000000),
+  rate_per_2_hours_gnf bigint not null check (rate_per_2_hours_gnf between 0 and 2000000000),
   archived_at timestamptz,
   is_demo boolean not null default false,
   created_at timestamptz not null default now(),
@@ -742,7 +742,7 @@ create table public.teacher_payrolls (
   teacher_name text not null,
   month_start date not null check (extract(day from month_start) = 1),
   total_hours numeric(8,2) not null check (total_hours >= 0),
-  hourly_rate_gnf bigint not null check (hourly_rate_gnf between 0 and 1000000000),
+  rate_per_2_hours_gnf bigint not null check (rate_per_2_hours_gnf between 0 and 2000000000),
   salary_gnf bigint not null check (salary_gnf >= 0),
   is_demo boolean not null default false,
   finalized_by uuid references auth.users(id) on delete set null,
@@ -920,14 +920,14 @@ set search_path = ''
 as $$
 declare
   current_teacher_name text;
-  current_hourly_rate bigint;
+  current_rate_per_2_hours bigint;
 begin
   perform pg_catalog.pg_advisory_xact_lock(
     74003,
     pg_catalog.hashtext(new.teacher_id::text || ':' || new.month_start::text)
   );
-  select concat_ws(' ', nullif(btrim(t.prenom), ''), btrim(t.nom)), t.hourly_rate_gnf
-    into current_teacher_name, current_hourly_rate
+  select concat_ws(' ', nullif(btrim(t.prenom), ''), btrim(t.nom)), t.rate_per_2_hours_gnf
+    into current_teacher_name, current_rate_per_2_hours
   from public.teachers t
   where t.id = new.teacher_id and t.is_demo = new.is_demo
   for update;
@@ -935,7 +935,7 @@ begin
     raise exception 'teacher_demo_scope_mismatch' using errcode = '23514';
   end if;
   new.teacher_name := current_teacher_name;
-  new.hourly_rate_gnf := current_hourly_rate;
+  new.rate_per_2_hours_gnf := current_rate_per_2_hours;
   select coalesce(sum(a.hours), 0)::numeric(8,2)
     into new.total_hours
   from public.teacher_activities a
@@ -945,7 +945,7 @@ begin
     and a.attendance_status = 'present'
     and a.activity_date >= new.month_start
     and a.activity_date < (new.month_start + interval '1 month')::date;
-  new.salary_gnf := round(new.total_hours * new.hourly_rate_gnf)::bigint;
+  new.salary_gnf := round(new.total_hours * new.rate_per_2_hours_gnf / 2)::bigint;
   return new;
 end;
 $$;

@@ -39,7 +39,7 @@ export async function GET(request: NextRequest, context: Context) {
 
   const { data: teacher, error: teacherError } = await access.supabase
     .from("teachers")
-    .select("id,nom,prenom,hourly_rate_gnf")
+    .select("id,nom,prenom,rate_per_2_hours_gnf")
     .eq("id", teacherId)
     .eq("school_id", access.school.id)
     .eq("is_demo", access.school.is_demo)
@@ -62,7 +62,12 @@ export async function GET(request: NextRequest, context: Context) {
   if (activitiesError) return NextResponse.json({ error: "activites_indisponibles" }, { status: 500 });
 
   const response = NextResponse.json({
-    teacher: { id: teacher.id, nom: teacher.nom, prenom: teacher.prenom, hourly_rate_gnf: teacher.hourly_rate_gnf },
+    teacher: {
+      id: teacher.id,
+      nom: teacher.nom,
+      prenom: teacher.prenom,
+      rate_per_2_hours_gnf: teacher.rate_per_2_hours_gnf,
+    },
     activities: activities ?? [],
     page,
     perPage,
@@ -110,7 +115,7 @@ export async function POST(request: NextRequest, context: Context) {
   }
 
   const [{ data: teacher, error: teacherError }, { data: classe, error: classeError }] = await Promise.all([
-    access.supabase.from("teachers").select("id,hourly_rate_gnf").eq("id", teacherId).eq("school_id", access.school.id).eq("is_demo", access.school.is_demo).maybeSingle(),
+    access.supabase.from("teachers").select("id,rate_per_2_hours_gnf").eq("id", teacherId).eq("school_id", access.school.id).eq("is_demo", access.school.is_demo).maybeSingle(),
     access.supabase.from("classes").select("id,nom").eq("id", classeId).eq("school_id", access.school.id).eq("is_demo", access.school.is_demo).maybeSingle(),
   ]);
   if (teacherError || classeError) return NextResponse.json({ error: "verification_impossible" }, { status: 500 });

@@ -33,12 +33,12 @@ Les recettes sont les lignes de `payments` du module Scolarité. Aucun moyen de 
 
 ## Rémunération des enseignants (module distinct)
 
-- Le tarif horaire est défini sur la fiche enseignant, en GNF.
+- Le tarif de référence est défini sur la fiche enseignant pour 2 heures, en GNF ; son équivalent horaire est affiché comme tarif de 2 heures divisé par deux.
 - Une séance liée à un cours planifié est enregistrée comme présente, absente ou annulée.
 - Le taux par classe et par mois est calculé sur les séances planifiées terminées : présences validées / séances prévues, les annulations validées étant exclues. Une séance partielle validée compte comme une présence.
 - Le suivi démarre à la création ou à la dernière modification de l'affectation/du créneau ; les activités historiques libres ne sont pas requalifiées automatiquement en présences de cours.
-- Le salaire est calculé séparément : heures effectuées et validées × tarif horaire. Les absences et annulations ne génèrent aucune heure payée.
-- Pour une séance partielle, seules les heures réellement effectuées sont rémunérées.
+- Le salaire est calculé séparément : heures effectuées et validées × (tarif pour 2 heures ÷ 2). Les absences et annulations ne génèrent aucune heure payée ; le montant final est arrondi au GNF le plus proche.
+- Pour une séance partielle, seules les heures réellement effectuées sont rémunérées au prorata du tarif de 2 heures.
 - Les activités libres restent prises en compte dans le salaire, mais pas dans le taux de présence par classe.
 - Le récapitulatif mensuel peut être filtré par enseignant et classe.
 - Une activité peut être corrigée avant validation ; une activité validée est immuable.
