@@ -109,6 +109,7 @@ BEGIN
   IF (SELECT status FROM public.payments WHERE id = payment_pending) IS DISTINCT FROM 'pending' THEN
     RAISE EXCEPTION 'unvalidated_payment_must_remain_pending';
   END IF;
+  PERFORM set_config('univia.test.pending_payment_id', payment_pending::text, false);
 
   -- Only legacy unknown and explicitly validated payments count as collected.
   SELECT coalesce(sum(montant_gnf), 0) INTO actual_total
@@ -159,11 +160,7 @@ BEGIN
     WHERE decision_reference = 'DIR-DEC-2026-001'
       AND revoked_by = auth.uid() AND revoked_at IS NOT NULL
   ) THEN RAISE EXCEPTION 'scholarship_revocation_audit_missing'; END IF;
-  SELECT id INTO payment_pending FROM public.payments
-  WHERE status = 'pending'
-    AND school_id = '10000000-0000-0000-0000-000000000001'
-  LIMIT 1;
-  IF payment_pending IS NULL THEN RAISE EXCEPTION 'pending_payment_fixture_missing'; END IF;
+  payment_pending := current_setting('univia.test.pending_payment_id')::uuid;
   BEGIN
     UPDATE public.payments SET status = 'validated' WHERE id = payment_pending;
     RAISE EXCEPTION 'director_was_allowed_to_validate_payment';
