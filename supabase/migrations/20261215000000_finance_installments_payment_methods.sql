@@ -258,7 +258,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   actor_role text := (select private.current_school_role());
 begin
@@ -319,7 +319,7 @@ begin
 
   return new;
 end;
-$;
+$$;
 
 revoke all on function private.enforce_payment_validation() from public, anon, authenticated;
 drop trigger if exists enforce_payment_validation on public.payments;
