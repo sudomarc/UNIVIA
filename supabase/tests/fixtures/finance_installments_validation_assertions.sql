@@ -125,7 +125,7 @@ END
 $$;
 
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
-DO $
+DO $$
 DECLARE
   row_count integer;
   payment_pending uuid;
