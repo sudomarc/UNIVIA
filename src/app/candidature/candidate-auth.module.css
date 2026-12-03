@@ -1,0 +1,143 @@
+.page {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+  background: #f4f7fb;
+}
+
+.card {
+  display: flex;
+  width: 100%;
+  max-width: 460px;
+  flex-direction: column;
+  gap: 12px;
+  padding: 28px;
+  border: 1px solid var(--univia-border, #e2e8ef);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(16, 40, 68, 0.08);
+}
+
+.card h1 {
+  margin: 0;
+  color: #173b68;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--univia-blue, #3978b8);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.muted {
+  margin: 0;
+  color: var(--univia-ink-muted, #6b7c90);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.error {
+  margin: 0;
+  padding: 11px 13px;
+  border: 1px solid #e7caca;
+  border-radius: 9px;
+  background: #fff6f6;
+  color: var(--univia-danger, #b42323);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.success {
+  margin: 0;
+  padding: 11px 13px;
+  border: 1px solid #c8e3d1;
+  border-radius: 9px;
+  background: #f3fbf6;
+  color: #1c7a46;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--univia-ink-soft, #5b6b7d);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.input {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid var(--univia-border-strong, #c9d5e2);
+  border-radius: 8px;
+  background: #fff;
+  color: #24384e;
+  font: inherit;
+  font-size: 13px;
+}
+
+.input:focus {
+  outline: 0;
+  border-color: var(--univia-blue, #3978b8);
+  box-shadow: 0 0 0 3px rgba(57, 120, 184, 0.14);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.primary,
+.secondary {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--univia-navy, #173b68);
+  color: #fff;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--univia-navy-hover, #234f86);
+}
+
+.secondary {
+  border-color: var(--univia-border-strong, #c9d5e2);
+  background: #fff;
+  color: var(--univia-navy, #173b68);
+}
+
+.primary:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
