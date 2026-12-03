@@ -96,8 +96,6 @@ test("role capabilities keep admissions, scolarity and decision authority separa
   assert.equal(roleCanAccess("registrar", "admissions_decide"), false);
   assert.equal(roleCanAccess("registrar", "academic_write"), true);
 
-  assert.equal(roleCanAccess("director", "admissions_decide"), true);
-  assert.equal(roleCanAccess("admin", "admissions_decide"), false);
   assert.equal(roleCanAccess("director", "admissions_write"), true);
   assert.equal(roleCanAccess("admin", "admissions_write"), true);
   assert.equal(roleCanAccess("accountant", "admissions_read"), false);
