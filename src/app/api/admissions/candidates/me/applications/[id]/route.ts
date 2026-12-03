@@ -25,7 +25,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
 
   const { data: application, error } = await supabaseAdmin.from("applications")
     .select(`
-      id, reference, status, form_data, documents, admin_notes,
+      id, reference, status, form_data, documents,
       submitted_at, reviewed_at, decided_at,
       admission_program_id,
       admission_programs!inner(
