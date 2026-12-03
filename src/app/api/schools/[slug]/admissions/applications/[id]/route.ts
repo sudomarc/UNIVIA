@@ -1,14 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
+import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 type Context = { params: Promise<{ slug: string; id: string }> };
 
 function canManageAdmission(actorRole: string): boolean {
-  return ["dev", "director", "admin", "registrar"].includes(actorRole);
+  return ["dev", "director", "admin", "registrar", "admissions"].includes(actorRole);
 }
 
 async function authorize(request: NextRequest, slug: string) {
@@ -166,27 +168,21 @@ export async function PATCH(request: NextRequest, context: Context) {
       return NextResponse.json({ error: "transition_invalide" }, { status: 400 });
     }
 
-    const updates: Record<string, unknown> = { status };
-    if (status === "accepted" || status === "rejected") {
-      updates.decided_at = new Date().toISOString();
-      updates.decided_by = guard.access.userId;
-    } else if (status === "under_review") {
-      updates.reviewed_at = new Date().toISOString();
-      updates.reviewed_by = guard.access.userId;
-    } else if (status === "additional_docs_requested") {
-      updates.reviewed_at = new Date().toISOString();
-      updates.reviewed_by = guard.access.userId;
-    }
+    // Use the audited transition_application RPC for all staff status changes
+    const admin = createSupabaseAdmin();
+    const correlationId = crypto.randomUUID();
+    const { data: rpcData, error: rpcError } = await admin.rpc(
+      "transition_application",
+      {
+        p_application_id: id,
+        p_target_status: status,
+        p_reason: adminNotes ?? "",
+        p_correlation_id: correlationId,
+      }
+    );
+    if (rpcError) return NextResponse.json({ error: "mise_a_jour_impossible" }, { status: 500 });
 
-    const { data, error } = await supabase.from("applications")
-      .update(updates)
-      .eq("id", id)
-      .select("id, status, updated_at")
-      .maybeSingle();
-
-    if (error) return NextResponse.json({ error: "mise_a_jour_impossible" }, { status: 500 });
-
-    const response = NextResponse.json({ application: data });
+    const response = NextResponse.json({ application: rpcData });
     if (guard.access.session) setSessionCookies(response, guard.access.session);
     return response;
   }

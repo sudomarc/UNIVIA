@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabase } from "@/lib/auth";
 import { candidateJson, resolveCandidateSession } from "@/lib/candidate-auth";
+import { canTransitionApplication } from "@/lib/admissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -170,11 +171,18 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   if (!application) return candidateJson(auth, { error: "candidature_introuvable" }, { status: 404 });
 
   // Seules les brouillons ou candidatures retirées peuvent être supprimées
-  if (!["draft", "withdrawn"].includes(application.status)) {
+  // Le candidat ne peut pas supprimer, seulement "retirer" (withdrawn)
+  if (!canTransitionApplication("candidate", application.status, "withdrawn")) {
     return candidateJson(auth, { error: "suppression_interdite" }, { status: 400 });
   }
 
-  const { error } = await supabaseAdmin.from("applications").delete().eq("id", id);
+  const { error: updateError } = await supabaseAdmin.from("applications")
+    .update({ status: "withdrawn" })
+    .eq("id", id);
+  if (updateError) return candidateJson(auth, { error: "suppression_impossible" }, { status: 500 });
+
+  return candidateJson(auth, { ok: true });
+}
   if (error) return candidateJson(auth, { error: "suppression_impossible" }, { status: 500 });
 
   return candidateJson(auth, { ok: true });

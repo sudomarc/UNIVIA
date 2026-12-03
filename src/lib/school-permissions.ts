@@ -1,12 +1,13 @@
-export type SchoolRole = "director" | "admin" | "accountant" | "registrar" | "teacher";
-export type SchoolCapability = "school_read" | "academic_read" | "academic_write" | "finance_read" | "finance_write" | "student_finance_read" | "teacher_workspace";
+export type SchoolRole = "director" | "admin" | "accountant" | "registrar" | "teacher" | "admissions";
+export type SchoolCapability = "school_read" | "academic_read" | "academic_write" | "finance_read" | "finance_write" | "student_finance_read" | "teacher_workspace" | "admissions_read" | "admissions_write" | "admissions_decide";
 
 const ROLE_CAPABILITIES: Record<SchoolRole, readonly SchoolCapability[]> = {
-  director: ["school_read", "academic_read", "academic_write", "finance_read"],
-  admin: ["school_read", "academic_read", "academic_write", "finance_read"],
+  director: ["school_read", "academic_read", "academic_write", "finance_read", "admissions_read", "admissions_write", "admissions_decide"],
+  admin: ["school_read", "academic_read", "academic_write", "finance_read", "admissions_read", "admissions_write", "admissions_decide"],
   accountant: ["school_read", "finance_read", "finance_write", "student_finance_read"],
-  registrar: ["school_read", "academic_read", "academic_write"],
+  registrar: ["school_read", "academic_read", "academic_write", "admissions_read"],
   teacher: ["school_read", "teacher_workspace"],
+  admissions: ["school_read", "admissions_read", "admissions_write"],
 };
 
 export function isSchoolRole(role: unknown): role is SchoolRole {
