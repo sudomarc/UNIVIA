@@ -470,6 +470,8 @@ begin
   -- performed in the same statement as an attempted metadata mutation.
   if v_actor is not null and old.candidate_id = v_actor
      and (new.admin_notes is distinct from old.admin_notes
+       or new.documents is distinct from old.documents
+       or new.created_at is distinct from old.created_at
        or new.submitted_at is distinct from old.submitted_at
        or new.decided_at is distinct from old.decided_at
        or new.decided_by is distinct from old.decided_by
