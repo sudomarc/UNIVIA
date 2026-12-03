@@ -22,11 +22,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
         .order("id", { ascending: true })
         .limit(pageSize);
       if (afterId) query = query.gt("id", afterId);
+      if (table === "payments") query = query.or("status.is.null,status.eq.validated");
       return query;
     });
 
   const [payments, expenses] = await Promise.all([
-    access.supabase.from("payments").select("id,montant_gnf,recu_le").eq("school_id", schoolId),
+    access.supabase.from("payments").select("id,montant_gnf,recu_le,status,validated_at,validated_by,rejection_reason").eq("school_id", schoolId),
     access.supabase.from("expenses").select("id,montant_gnf,date_depense,categorie,libelle").eq("school_id", schoolId),
   ]);
   if (payments.error || expenses.error) {
