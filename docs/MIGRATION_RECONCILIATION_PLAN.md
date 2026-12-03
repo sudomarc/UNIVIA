@@ -12,7 +12,7 @@
 
 ### Inventaire des migrations
 
-- Dépôt Git : **35 fichiers** dans `supabase/migrations/` — 30 migrations horodatées et 5 fichiers historiques au format date simple.
+- Dépôt Git : **38 fichiers** dans `supabase/migrations/` — 33 migrations horodatées et 5 fichiers historiques au format date simple.
 - Historique distant Supabase Production : **8 versions appliquées** :
   - `20261124133350`
   - `20261124134547`
@@ -22,7 +22,7 @@
   - `20261129003924`
   - `20261129003929`
   - `20261129003933`
-- **22 migrations horodatées locales ne figurent pas dans l'historique distant** ; les 5 fichiers historiques n'y figurent pas non plus. La présence d'un objet SQL ne permet pas de marquer arbitrairement une migration comme appliquée.
+- **30 migrations locales ne figurent pas dans l'historique distant** : 25 migrations horodatées absentes et les 5 fichiers historiques au format date simple. La présence d'un objet SQL ne permet pas de marquer arbitrairement une migration comme appliquée.
 - Écart notable : `20261128221000_teacher_management.sql` est local et absent de l'historique distant, alors que les tables `teachers`, `teacher_activities` et `teacher_payrolls` existent en Production. L'origine exacte de ces objets n'est pas démontrée ; ne pas rejouer la migration sans diff complet.
 
 ### Schéma Production constaté
