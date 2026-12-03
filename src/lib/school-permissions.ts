@@ -3,9 +3,9 @@ export type SchoolCapability = "school_read" | "academic_read" | "academic_write
 
 const ROLE_CAPABILITIES: Record<SchoolRole, readonly SchoolCapability[]> = {
   director: ["school_read", "academic_read", "academic_write", "finance_read", "admissions_read", "admissions_write", "admissions_decide"],
-  admin: ["school_read", "academic_read", "academic_write", "finance_read", "admissions_read", "admissions_write", "admissions_decide"],
+  admin: ["school_read", "academic_read", "academic_write", "finance_read", "admissions_read", "admissions_write"],
   accountant: ["school_read", "finance_read", "finance_write", "student_finance_read"],
-  registrar: ["school_read", "academic_read", "academic_write", "admissions_read"],
+  registrar: ["school_read", "academic_read", "academic_write"],
   teacher: ["school_read", "teacher_workspace"],
   admissions: ["school_read", "admissions_read", "admissions_write"],
 };
