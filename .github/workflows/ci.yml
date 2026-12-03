@@ -375,11 +375,83 @@ jobs:
           psql -h localhost -U postgres -d univia_acl_test -v ON_ERROR_STOP=1 \
             -f supabase/tests/fixtures/public_table_privileges_future_defaults.sql
 
+  postgres-migrations:
+    name: PostgreSQL 17 — migrations fondatrices LMD et Admissions
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_migration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_migration_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: univia_migration_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Bootstrap synthetic Supabase-compatible dependencies
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/foundational_migrations_bootstrap.sql
+
+      - name: Apply LMD and Admissions migrations on PostgreSQL 17
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000000_lmd_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203000001_admissions_system.sql
+
+      - name: Assert schema, tenant constraints and partial uniqueness
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/foundational_migrations_assertions.sql
+
+  # E2E Tests - syntax validation and Playwright configuration check
+  e2e:
+    name: E2E Config Validation
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install E2E dependencies
+        run: |
+          cd e2e
+          npm ci
+
+      - name: Validate Playwright test syntax
+        run: |
+          cd e2e
+          npx playwright test --list 2>&1 | head -20
+          echo "Playwright test syntax validation passed"
+
+      - name: Validate E2E TypeScript types
+        run: |
+          cd e2e
+          npx tsc --noEmit
+
+
 # Aggregate status
   status:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [typecheck, lint, test, build, e2e, postgres-acl]
+    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations]
     if: always()
     steps:
       - name: Check all jobs passed
@@ -387,6 +459,7 @@ jobs:
           needs.typecheck.result != 'success' ||
           needs.lint.result != 'success' ||
           needs.test.result != 'success' ||
+          needs.postgres-migrations.result != 'success' ||
           needs.build.result != 'success' ||
           (
             needs.e2e.result != 'success' &&
@@ -404,6 +477,7 @@ jobs:
           needs.typecheck.result == 'success' &&
           needs.lint.result == 'success' &&
           needs.test.result == 'success' &&
+          needs.postgres-migrations.result == 'success' &&
           needs.build.result == 'success' &&
           (
             needs.e2e.result == 'success' ||

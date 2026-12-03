@@ -350,3 +350,32 @@ Ce document doit être mis à jour après chaque étape :
 ---
 
 **Prochaine étape** : Exécuter lecture seule Production → Compléter tableau Section 4 → Définir plan exact.
+
+---
+
+## 3. Exception pré-déploiement — migrations fondatrices LMD et Admissions (2026-12-02)
+
+### Autorisation et périmètre
+
+Le mainteneur a autorisé le 2 décembre 2026 la correction pré-déploiement de ces deux migrations, non présentes dans l'historique Supabase Production inspecté :
+
+- `20261201000000_lmd_foundation.sql`
+- `20261203000001_admissions_system.sql`
+
+Cette exception est limitée à ces fichiers. Elle n'autorise ni la réécriture d'une migration appliquée, ni la modification de l'historique distant, ni une opération de déploiement Supabase Production.
+
+### Corrections
+
+- LMD : ajout de `school_id` à `curriculum_versions`, index uniques requis pour les FK composites, cohérence des relations multi-établissements et correction des clauses `FOR ALL`.
+- Admissions : index unique partiel pour les candidatures actives, policies INSERT/UPDATE/DELETE distinctes, prise en charge du type d'événement `updated`, correction du trigger DELETE et FK composites anti-références inter-établissements.
+- CI : job PostgreSQL 17 synthétique exécutant les deux migrations dans l'ordre et les assertions de schéma, d'intégrité et d'isolation des établissements. Ce job doit coexister avec les tests PostgreSQL ACL et academic rules.
+
+### Validation et limites
+
+Le run CI #46997231203 a réussi sur le commit `ca20ff9bcc6db054cb2cf8912845d6158208ea0e`, y compris le job PostgreSQL 17 et les assertions renforcées sur les inscriptions administratives. Le job E2E Config Validation avait été ignoré lorsque la PR était encore en brouillon ; les checks seront relancés après mise à jour de branche.
+
+Les tests utilisent un schéma synthétique et ne démontrent pas la compatibilité exhaustive avec le schéma Production, ses ACL, policies, Auth ou Storage.
+
+### Production
+
+Aucune migration n'a été appliquée à Supabase Production. Aucun historique distant ni donnée réelle n'a été modifié. Toute opération Supabase Production demeure hors périmètre de cette correction et exige un plan et une autorisation distincts.
