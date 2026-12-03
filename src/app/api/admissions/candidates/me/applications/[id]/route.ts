@@ -183,7 +183,3 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 
   return candidateJson(auth, { ok: true });
 }
-  if (error) return candidateJson(auth, { error: "suppression_impossible" }, { status: 500 });
-
-  return candidateJson(auth, { ok: true });
-}
