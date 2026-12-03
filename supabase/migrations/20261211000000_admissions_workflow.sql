@@ -460,18 +460,6 @@ begin
       raise exception 'application identity fields are immutable' using errcode = '42501';
     end if;
 
-    -- A candidate may edit the form, but never institutional metadata.
-    if v_actor is not null and old.candidate_id = v_actor
-       and (new.decided_at is distinct from old.decided_at
-         or new.decided_by is distinct from old.decided_by
-         or new.decision_reason is distinct from old.decision_reason
-         or new.reviewed_at is distinct from old.reviewed_at
-         or new.reviewed_by is distinct from old.reviewed_by
-         or new.converted_student_id is distinct from old.converted_student_id
-         or new.converted_at is distinct from old.converted_at) then
-      raise exception 'candidates cannot change institutional fields' using errcode = '42501';
-    end if;
-
     return new;
   end if;
 
@@ -480,6 +468,21 @@ begin
      or new.reference is distinct from old.reference
      or new.admission_program_id is distinct from old.admission_program_id then
     raise exception 'application identity fields are immutable' using errcode = '42501';
+  end if;
+
+  -- Candidate restrictions apply to every UPDATE, including a withdrawal
+  -- performed in the same statement as an attempted metadata mutation.
+  if v_actor is not null and old.candidate_id = v_actor
+     and (new.admin_notes is distinct from old.admin_notes
+       or new.submitted_at is distinct from old.submitted_at
+       or new.decided_at is distinct from old.decided_at
+       or new.decided_by is distinct from old.decided_by
+       or new.decision_reason is distinct from old.decision_reason
+       or new.reviewed_at is distinct from old.reviewed_at
+       or new.reviewed_by is distinct from old.reviewed_by
+       or new.converted_student_id is distinct from old.converted_student_id
+       or new.converted_at is distinct from old.converted_at) then
+    raise exception 'candidates cannot change institutional fields' using errcode = '42501';
   end if;
 
   -- Trusted server-side jobs (service_role) have no auth.uid().
