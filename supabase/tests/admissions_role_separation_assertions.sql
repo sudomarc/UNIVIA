@@ -211,6 +211,14 @@ begin
 end
 $;
 
+-- Prepare the candidate's additional-documents window as the trusted fixture owner.
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+update public.applications
+set status = 'additional_docs_requested'
+where id = '77777777-7777-4777-8777-777777777777';
+set role authenticated;
+
 -- Candidate JWT: verified documents cannot be inserted and institutional
 -- metadata cannot be changed in the same UPDATE that withdraws an application.
 select set_config('request.jwt.claim.sub', '88888888-8888-4888-8888-888888888888', false);
