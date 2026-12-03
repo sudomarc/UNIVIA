@@ -84,11 +84,11 @@ values (
   'synthetic-document.pdf',
   128,
   'application/pdf',
-  '88888888-8888-4888-8888-888888888888/synthetic-document.pdf'
+  '88888888-8888-4888-8888-888888888888/77777777-7777-4777-8777-777777777777/synthetic-document.pdf'
 );
 
 insert into storage.objects(bucket_id, name)
-values ('admission-documents', '88888888-8888-4888-8888-888888888888/synthetic-document.pdf');
+values ('admission-documents', '88888888-8888-4888-8888-888888888888/77777777-7777-4777-8777-777777777777/synthetic-document.pdf');
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', false);
