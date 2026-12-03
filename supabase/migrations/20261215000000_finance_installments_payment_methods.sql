@@ -39,8 +39,20 @@ alter table public.payments
   add column if not exists payment_method_id uuid references public.payment_methods(id) on delete set null,
   add column if not exists external_reference text,
   add column if not exists idempotency_key text,
-  add column if not exists status text not null default 'completed'
-    check (status in ('pending', 'completed', 'failed', 'refunded'));
+  add column if not exists status text,
+  add column if not exists validated_at timestamptz,
+  add column if not exists validated_by uuid references auth.users(id) on delete restrict,
+  add column if not exists rejection_reason text;
+
+-- Preserve historical payments as unknown legacy status (NULL). New rows default
+-- to pending and are never treated as collected until an accountant validates them.
+alter table public.payments alter column status drop not null;
+alter table public.payments alter column status set default 'pending';
+alter table public.payments drop constraint if exists payments_status_check;
+alter table public.payments
+  add constraint payments_status_check
+  check (status is null or status in ('pending', 'validated', 'rejected'))
+  not valid;
 
 create index if not exists payments_method_idx on public.payments (payment_method_id);
 create unique index if not exists payments_idempotency_key_idx on public.payments (idempotency_key) where idempotency_key is not null;
@@ -158,31 +170,49 @@ for all to authenticated using (
   and (select private.current_school_role()) in ('director','admin','registrar')
 );
 
--- STUDENT CREDITS: comptabilité gère (création auto-trigger), lecture + audit pour direction/admin
-create policy "student credits school access" on public.student_credits
+-- STUDENT CREDITS: balances and usage history are visible only to accounting.
+create policy "student credits accountant access" on public.student_credits
 for all to authenticated using (
   school_id = (select private.current_school_id())
-  and (select private.current_school_role()) in ('director','admin','accountant')
+  and (select private.current_school_role()) = 'accountant'
 ) with check (
   school_id = (select private.current_school_id())
-  and (select private.current_school_role()) in ('director','admin')
+  and (select private.current_school_role()) = 'accountant'
 );
 
--- CREDIT USAGES: lecture comptabilité + audit
-create policy "student credit usages school access" on public.student_credit_usages
+-- CREDIT USAGES: accountant-only read; no client-side manual insertion policy.
+create policy "student credit usages accountant read" on public.student_credit_usages
 for select to authenticated using (
-  credit_id in (select id from public.student_credits where school_id = (select private.current_school_id()))
-  and (select private.current_school_role()) in ('director','admin','accountant')
-) with check (false); -- jamais d'insertion manuelle
+  credit_id in (
+    select id from public.student_credits
+    where school_id = (select private.current_school_id())
+  )
+  and (select private.current_school_role()) = 'accountant'
+);
 
--- SCHOLARSHIPS: direction admin (attribution), comptabilité (lecture pour application)
-create policy "scholarships school access" on public.scholarships
-for all to authenticated using (
+-- SCHOLARSHIPS: Direction may see its decision records and create/revoke them;
+-- accounting may read them to apply the approved decision. Admin is not a grantor.
+create policy "scholarships direction and accounting read" on public.scholarships
+for select to authenticated using (
   school_id = (select private.current_school_id())
-  and (select private.current_school_role()) in ('director','admin','accountant')
-) with check (
+  and (select private.current_school_role()) in ('director', 'accountant')
+);
+
+create policy "scholarships director insert" on public.scholarships
+for insert to authenticated with check (
   school_id = (select private.current_school_id())
-  and (select private.current_school_role()) in ('director','admin')
+  and (select private.current_school_role()) = 'director'
+);
+
+create policy "scholarships director update" on public.scholarships
+for update to authenticated
+using (
+  school_id = (select private.current_school_id())
+  and (select private.current_school_role()) = 'director'
+)
+with check (
+  school_id = (select private.current_school_id())
+  and (select private.current_school_role()) = 'director'
 );
 
 -- OVERDUE ALERTS: scolarité gère, direction/admin lit
@@ -194,6 +224,69 @@ for all to authenticated using (
   school_id = (select private.current_school_id())
   and (select private.current_school_role()) in ('director','admin','registrar')
 );
+
+-- PAYMENT VALIDATION: a recorded payment starts pending. Only the tenant accountant
+-- may perform one explicit transition to validated/rejected; terminal decisions
+-- are immutable and rejected payments require a reason.
+create or replace function private.enforce_payment_validation()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  actor_role text := (select private.current_school_role());
+begin
+  if tg_op = 'INSERT' then
+    if new.status is null then
+      new.status := 'pending';
+    end if;
+    if new.status <> 'pending'
+      or new.validated_at is not null
+      or new.validated_by is not null
+      or new.rejection_reason is not null then
+      raise exception 'payment_must_start_pending' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+
+  if new.status is distinct from old.status then
+    if actor_role is distinct from 'accountant' then
+      raise exception 'payment_validation_accountant_required' using errcode = '42501';
+    end if;
+    if old.status not in ('pending') and old.status is not null then
+      raise exception 'payment_validation_is_terminal' using errcode = '23514';
+    end if;
+    if new.status not in ('validated', 'rejected') then
+      raise exception 'payment_validation_transition_invalid' using errcode = '23514';
+    end if;
+    if (select auth.uid()) is null then
+      raise exception 'payment_validation_actor_required' using errcode = '42501';
+    end if;
+    if new.status = 'rejected'
+      and nullif(btrim(coalesce(new.rejection_reason, '')), '') is null then
+      raise exception 'payment_rejection_reason_required' using errcode = '23514';
+    end if;
+    new.validated_at := now();
+    new.validated_by := (select auth.uid());
+    if new.status = 'validated' then
+      new.rejection_reason := null;
+    end if;
+  elsif new.validated_at is distinct from old.validated_at
+     or new.validated_by is distinct from old.validated_by
+     or new.rejection_reason is distinct from old.rejection_reason then
+    raise exception 'payment_validation_metadata_is_managed' using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$;
+
+revoke all on function private.enforce_payment_validation() from public, anon, authenticated;
+drop trigger if exists enforce_payment_validation on public.payments;
+create trigger enforce_payment_validation
+before insert or update on public.payments
+for each row execute function private.enforce_payment_validation();
 
 -- TRIGGERS AUDIT
 drop trigger if exists audit_payment_methods_changes on public.payment_methods;
