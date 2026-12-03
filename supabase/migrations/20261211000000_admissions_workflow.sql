@@ -543,14 +543,15 @@ begin
     v_allowed := v_allowed or (old.status, new.status) = ('accepted', 'converted');
   end if;
 
+  if new.status in ('accepted', 'rejected') and v_role <> 'director' then
+    raise exception 'only the director may decide an application' using errcode = '42501';
+  end if;
+
   if not v_allowed then
     raise exception 'invalid application transition % -> %', old.status, new.status using errcode = '22023';
   end if;
 
   if new.status in ('accepted', 'rejected') then
-    if v_role <> 'director' then
-      raise exception 'only the director may decide an application' using errcode = '42501';
-    end if;
     v_reason := coalesce(nullif(new.decision_reason, ''), nullif(current_setting('univia.admission_reason', true), ''));
     if v_reason is null or length(btrim(v_reason)) < 5 then
       raise exception 'a decision reason is required' using errcode = '22023';
