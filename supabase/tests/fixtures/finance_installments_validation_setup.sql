@@ -15,10 +15,10 @@ create schema private;
 create table auth.users (id uuid primary key);
 create or replace function auth.uid()
 returns uuid language sql stable
-as $ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
+as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create or replace function auth.role()
 returns text language sql stable
-as $ select nullif(current_setting('request.jwt.claim.role', true), '') $;
+as $$ select nullif(current_setting('request.jwt.claim.role', true), '') $$;
 
 create table public.schools (id uuid primary key, name text not null);
 create table public.students (
