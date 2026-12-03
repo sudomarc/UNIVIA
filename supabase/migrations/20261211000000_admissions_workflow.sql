@@ -159,7 +159,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_candidate uuid;
 begin
@@ -186,7 +186,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 revoke all on function private.guard_application_document_verification() from public, anon, authenticated;
 drop trigger if exists application_documents_guard_verification on public.application_documents;
