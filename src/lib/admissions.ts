@@ -109,7 +109,7 @@ export function canTransitionApplication(
   }
 
   if (includesStatus(ADMISSIONS_DECISION_TRANSITIONS, from, to)) {
-    return actorRole === "director" || actorRole === "admin";
+    return actorRole === "director";
   }
 
   if (includesStatus(ADMISSIONS_WRITE_TRANSITIONS, from, to)) {
