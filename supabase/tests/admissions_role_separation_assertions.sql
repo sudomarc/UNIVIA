@@ -209,7 +209,7 @@ begin
     raise exception 'director_decision_audit_event_missing';
   end if;
 end
-$;
+$$;
 
 -- Prepare the candidate's additional-documents window as the trusted fixture owner.
 reset role;
@@ -222,7 +222,7 @@ set role authenticated;
 -- Candidate JWT: verified documents cannot be inserted and institutional
 -- metadata cannot be changed in the same UPDATE that withdraws an application.
 select set_config('request.jwt.claim.sub', '88888888-8888-4888-8888-888888888888', false);
-do $
+do $$
 begin
   begin
     insert into public.application_documents (
@@ -257,7 +257,7 @@ begin
     raise exception 'candidate_timeline_exposes_internal_admin_notes';
   end if;
 end
-$;
+$$;
 
 reset role;
 select 'Admissions role separation assertions passed' as result;
