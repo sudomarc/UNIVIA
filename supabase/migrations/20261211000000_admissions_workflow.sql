@@ -29,13 +29,13 @@ as $$
     )
     when 'admin' then p_capability in (
       'school_read', 'academic_read', 'academic_write',
-      'admissions_read', 'admissions_write', 'admissions_decide', 'finance_read'
+      'admissions_read', 'admissions_write', 'finance_read'
     )
     when 'accountant' then p_capability in (
       'school_read', 'finance_read', 'finance_write', 'student_finance_read'
     )
     when 'registrar' then p_capability in (
-      'school_read', 'academic_read', 'academic_write', 'admissions_read'
+      'school_read', 'academic_read', 'academic_write'
     )
     when 'admissions' then p_capability in (
       'school_read', 'admissions_read', 'admissions_write'
@@ -159,7 +159,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $
 declare
   v_candidate uuid;
 begin
@@ -167,21 +167,31 @@ begin
   from public.applications a
   where a.id = new.application_id;
 
-  if auth.uid() is not null and v_candidate = auth.uid()
-     and (new.verification_status is distinct from old.verification_status
+  if auth.uid() is not null and v_candidate = auth.uid() then
+    if tg_op = 'INSERT' then
+      if new.verification_status <> 'pending'
+         or new.verified is distinct from false
+         or new.verified_by is not null
+         or new.verified_at is not null
+         or new.rejection_reason is not null then
+        raise exception 'candidate uploads must start pending and unverified' using errcode = '42501';
+      end if;
+    elsif new.verification_status is distinct from old.verification_status
        or new.verified is distinct from old.verified
        or new.verified_by is distinct from old.verified_by
-       or new.rejection_reason is distinct from old.rejection_reason) then
-    raise exception 'candidates cannot verify their own documents' using errcode = '42501';
+       or new.verified_at is distinct from old.verified_at
+       or new.rejection_reason is distinct from old.rejection_reason then
+      raise exception 'candidates cannot verify their own documents' using errcode = '42501';
+    end if;
   end if;
   return new;
 end;
-$$;
+$;
 
 revoke all on function private.guard_application_document_verification() from public, anon, authenticated;
 drop trigger if exists application_documents_guard_verification on public.application_documents;
 create trigger application_documents_guard_verification
-before update on public.application_documents
+before insert or update on public.application_documents
 for each row execute function private.guard_application_document_verification();
 
 -- Record uploads/removals in the immutable application timeline.
@@ -274,6 +284,7 @@ drop policy if exists "school staff read applications" on public.applications;
 drop policy if exists "school staff manage applications" on public.applications;
 drop policy if exists "candidates update own draft applications" on public.applications;
 drop policy if exists "candidates read own applications" on public.applications;
+drop policy if exists "candidates create own applications" on public.applications;
 
 create policy "candidates read own applications" on public.applications
   for select to authenticated
@@ -501,7 +512,7 @@ begin
     );
   end if;
 
-  if v_role in ('director', 'admin') then
+  if v_role = 'director' then
     v_allowed := v_allowed or (old.status, new.status) in (
       ('under_review', 'accepted'),
       ('under_review', 'rejected'),
@@ -519,6 +530,9 @@ begin
   end if;
 
   if new.status in ('accepted', 'rejected') then
+    if v_role <> 'director' then
+      raise exception 'only the director may decide an application' using errcode = '42501';
+    end if;
     v_reason := coalesce(nullif(new.decision_reason, ''), nullif(current_setting('univia.admission_reason', true), ''));
     if v_reason is null or length(btrim(v_reason)) < 5 then
       raise exception 'a decision reason is required' using errcode = '22023';
@@ -567,8 +581,8 @@ begin
     row_id := (new_row ->> 'id')::uuid;
     v_event_type := 'created';
   else
-    old_row := to_jsonb(old);
-    new_row := to_jsonb(new);
+    old_row := to_jsonb(old) - 'admin_notes';
+    new_row := to_jsonb(new) - 'admin_notes';
     row_id := (new_row ->> 'id')::uuid;
     v_event_type := case
       when old.status = new.status then
