@@ -41,6 +41,7 @@ const ROLE_LABEL: Record<SchoolRole, string> = {
   admin: "Administrateur",
   accountant: "Comptable",
   registrar: "Responsable scolarité",
+  admissions: "Responsable admissions",
   teacher: "Enseignant",
 };
 
