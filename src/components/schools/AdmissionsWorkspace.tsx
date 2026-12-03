@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { allowedTransitions, type AdmissionsActorRole } from "@/lib/admissions";
 import styles from "@/components/dashboard/Management.module.css";
 
 type Status =
@@ -78,16 +79,7 @@ const STATUS_LABEL: Record<Status, string> = {
   withdrawn: "Retirée",
   cancelled: "Annulée",
 };
-const TRANSITIONS: Record<Status, Status[]> = {
-  draft: ["submitted", "withdrawn"],
-  submitted: ["under_review", "additional_docs_requested", "withdrawn"],
-  under_review: ["additional_docs_requested", "accepted", "rejected"],
-  additional_docs_requested: ["submitted", "under_review", "accepted", "rejected", "withdrawn"],
-  accepted: [],
-  rejected: ["withdrawn"],
-  withdrawn: [],
-  cancelled: [],
-};
+
 
 async function readJson<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
@@ -131,7 +123,7 @@ function displayValue(value: unknown): string {
   return "Valeur structurée";
 }
 
-export default function AdmissionsWorkspace({ slug }: { slug: string }) {
+export default function AdmissionsWorkspace({ slug, role }: { slug: string; role: AdmissionsActorRole }) {
   const base = `/api/schools/${encodeURIComponent(slug)}/admissions/applications`;
   const [applications, setApplications] = useState<ApplicationListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -144,6 +136,7 @@ export default function AdmissionsWorkspace({ slug }: { slug: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const transitions = detail ? allowedTransitions(role, detail.status) : [];
 
   const loadApplications = useCallback(async () => {
     setLoading(true);
@@ -388,12 +381,12 @@ export default function AdmissionsWorkspace({ slug }: { slug: string }) {
               <span className={statusClass(detail.status)}>{STATUS_LABEL[detail.status]}</span>
             </div>
             <div className={styles.actions}>
-              {TRANSITIONS[detail.status].map((status) => (
+              {transitions.map((status) => (
                 <button key={status} type="button" className={status === "accepted" ? styles.button : styles.buttonSecondary} onClick={() => void updateStatus(status)} disabled={busy}>
                   {STATUS_LABEL[status]}
                 </button>
               ))}
-              {!TRANSITIONS[detail.status].length ? <span className={styles.hint}>Aucune transition disponible pour ce statut.</span> : null}
+              {!transitions.length ? <span className={styles.hint}>Aucune transition disponible pour ce statut.</span> : null}
             </div>
             <form onSubmit={saveNotes} className={styles.manager}>
               <label className={styles.field}>Note administrative
