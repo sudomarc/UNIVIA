@@ -188,6 +188,7 @@ La migration `supabase/migrations/20261124190000_academic_management_dev_roles.s
 ### Autorisations
 
 - `app_user_roles` est le registre d'autorisation actif. Les rôles admis sont `admin` et `dev`.
+  > Vérification du 3 décembre 2026 : `SchoolRole` contient cinq rôles scolaires — `director`, `admin`, `accountant`, `registrar`, `teacher` — plus le rôle plateforme `dev` résolu séparément. La phrase ci-dessus décrit l'état de novembre 2026 et n'est plus exacte.
 - `app_metadata.role` reste synchronisé pour le contrôle de connexion ; `user_metadata` n'est jamais une source d'autorité.
 - `requireAdmin` et le middleware vérifient Auth puis le registre actif. Les routes DEV refusent ADMIN côté serveur.
 - Les politiques RLS limitent ADMIN aux données non-démo ; DEV peut également accéder au jeu de test.

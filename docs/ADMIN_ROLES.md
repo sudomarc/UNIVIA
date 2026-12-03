@@ -63,11 +63,12 @@ Les endpoints `/api/admin/users`, `/api/admin/users/[id]`, `/api/admin/users/[id
 
 ## Limites métier qui restent à valider
 
-- Les capacités actuelles (`school_read`, `academic_write`, `finance_read`, `finance_write`, `teacher_workspace`) sont des regroupements et non des autorisations CRUD universelles.
+- Les capacités actuelles (`school_read`, `academic_read`, `academic_write`, `finance_read`, `finance_write`, `student_finance_read`, `teacher_workspace`) sont des regroupements et non des autorisations CRUD universelles.
 - Les différences précises entre `director` et `admin` doivent être décidées par action.
 - Les droits financiers doivent distinguer consultation, saisie, approbation, annulation, remboursement, rapprochement et export.
 - Le périmètre financier minimal visible par Scolarité n'est pas encore spécifié.
 - L'incohérence entre l'ancienne route `POST /api/scolarite/reglement` et la route tenant `POST /api/schools/{slug}/accounting/payments` reste à arbitrer ; la présente correction ne l'élargit pas.
+  > Vérification du 3 décembre 2026 : les deux routes utilisent désormais `resolveLegacySchoolCapability` et `resolveSchoolAccess` ; l'écart de garde est résolu dans le code. Reste ouverte l'application des politiques RLS en Production (#304). `POST /api/scolarite/frais` conserve en revanche `requireAdmin`, écart à suivre avec la séparation Scolarité/finances (#319).
 - Le périmètre des exports, du mobile, du scanner et des entitlements doit faire l'objet de contrôles complémentaires.
 
 ## Suppression et données sensibles

@@ -1,7 +1,8 @@
 # UNIVIA — Guide utilisateur et limites fonctionnelles
 
 **Issue de suivi :** #235  
-**Version :** 1.1 — 1 décembre 2026  
+**Version :** 1.2 — 3 décembre 2026  
+> Révision du 3 décembre 2026 : les sections « import étudiant », « scanner hors ligne », « enseignants » et « admissions » sont corrigées pour refléter l'état du code ; les passages historiques sont conservés avec leur justification.  
 **Statut :** guide de cadrage et d'utilisation interne ; ne pas distribuer comme manuel d'un déploiement client avant validation par rôle et version.
 
 Ce guide décrit les rôles d'autorisation et les parcours dont l'existence est étayée par le dépôt. Une route, une table ou un helper ne prouve pas qu'un parcours utilisateur complet est disponible en Production.
@@ -52,12 +53,14 @@ Ne pas utiliser ces éléments pour produire un bilan, une comptabilité génér
 La gestion des étudiants et un import CSV/XLSX (limite d'interface : 500 lignes, fichier de moins de 5 Mo) sont présents dans l'ancien espace de gestion. L'interface prépare un aperçu local des lignes et le serveur vérifie certains champs, classes et doublons avant l'insertion.
 
 **Limite importante :** l'import appelle encore \`POST /api/students/import\`, une route historique sans contexte \`/{slug}\`. L'API ne fournit pas encore le cycle tenant-scoped, la prévisualisation serveur, la reprise par lots et le rapport complet exigés par #222. Ne pas utiliser cet import pour un nouvel établissement tant que la migration et les tests multi-tenant ne sont pas terminés.
+  > Vérification du 3 décembre 2026 : la route tenant-scoped \`POST /api/schools/[slug]/students/import\` **existe** et doublonne la route historique. La prévisualisation serveur, la reprise par lots et le rapport d'erreurs complets exigés par #222 restent en revanche non livrés.
 
 L'archivage, l'effacement physique et les demandes liées aux données personnelles doivent suivre une procédure approuvée. Aucune suppression massive ou import réel ne doit être utilisé comme exercice.
 
 ## 4. Scanner PWA et application mobile
 
 Le scanner PWA et le client mobile s'appuient sur une session authentifiée et sur le contexte d'établissement obtenu depuis le serveur. La PR #267 corrige le fallback vers les routes globales lorsque le contexte/slug est absent ; attendre la fusion et le déploiement de cette correction avant de présenter ce comportement comme disponible sur la version publiée.
+  > Vérification du 3 décembre 2026 : la PR #267 est fusionnée (1er décembre 2026) ; \`mobile/src/lib/tenantRouting.ts\` (\`schoolScopedApiPath\`) est en place. L'attente de fusion ci-dessus est levée.
 
 Après déploiement et validation :
 1. Se connecter avec un compte scolaire actif et autorisé.
@@ -71,16 +74,19 @@ Limites restantes :
 - Les files hors ligne ne sont pas encore liées de manière persistante au tenant/compte d'origine.
 - La gestion des files lors d'une déconnexion ou d'un changement de compte reste à terminer (#216, #219).
 - Aucun test physique d'acceptation sur appareil n'est attesté par ce guide.
+  > Vérification du 3 décembre 2026 : les deux premières limites sont dépassées par le code. La PWA (IndexedDB, clé \`vc-scanner\`) et l'application Expo (AsyncStorage) attribuent à chaque entrée une origine \`{userId, schoolSlug}\` persistée ; une entrée sans origine ou d'un autre établissement/compte est mise en quarantaine et n'est jamais rejouée. Le point réellement ouvert est le **chiffrement au repos** (session mobile et file non chiffrées), suivi dans #311.
 
 ## 5. Enseignants, évaluations et LMD
 
 Des tables, helpers, endpoints et certains écrans existent pour les enseignants et activités. Ils ne démontrent pas encore un parcours complet d'affectation, de séances prévues/effectuées, de saisie/validation des notes, de délibération et de progression LMD.
 
 Les issues #182–#189 et #265 suivent ces chantiers. Les règles de notation, compensation, capitalisation, rattrapage, redoublement, rémunération et clôture doivent être validées par l'établissement avant d'être codées ou utilisées pour des documents officiels.
+  > Complément du 3 décembre 2026 : la règle de rémunération « tarif de référence deux heures » n'est **pas** une décision validée. Elle vit uniquement sur la branche \`feat/teacher-payroll-two-hour-rate\` (hors \`main\`) et fait l'objet de l'issue #350, ouverte faute de décision métier.
 
 ## 6. Admissions, étudiants et parents
 
 **Règle produit actuelle du MVP pilote :** les admissions sont traitées manuellement hors UNIVIA ; le workflow candidat complet est post-MVP. Les issues #174–#181 ne constituent pas la preuve qu'un portail candidat ou une conversion admission→étudiant est livré.
+  > **Révision du 3 décembre 2026.** La phrase ci-dessus est historiquement exacte mais n'est plus l'état courant. Le mandat master du 2 décembre 2026 réintègre les admissions dans le périmètre actif : des routes et migrations candidat/admissions existent désormais dans le dépôt (\`/api/admissions/candidates/**\`, \`/api/schools/[slug]/admissions/applications\`, migration \`20261203000001_admissions_system.sql\`). **Aucune de ces tables n'est déployée en Production** et le bucket \`admission-documents\` est absent, donc aucun parcours candidat n'est opérationnel. Les règles restent valables : ne pas annoncer le portail candidat ni la conversion vers un dossier étudiant comme livrés. Suivi : #317, #318, #319, #320, PR #349.
 
 Aucun portail Étudiant ou Parent/Tuteur complet n'est attesté par ce guide. Ne pas annoncer de consultation personnelle, consentement parental ou publication de résultats via ces portails tant que #203 et #204 ne sont pas livrées et testées.
 

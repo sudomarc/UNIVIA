@@ -75,6 +75,14 @@ Le serveur résout d'abord identité et tenant selon [ADR-0001](0001-single-scho
 
 **Point de réconciliation concret :** l'ancienne route `POST /api/scolarite/reglement` demeure protégée par `requireAdmin`, qui exige désormais un membership actif `director` ou `admin` (ou le seul fallback pré-migration lorsque la table est réellement absente). Elle refuse toujours `accountant` et `registrar`. À l'inverse, `POST /api/schools/{slug}/accounting/payments` utilise `resolveSchoolAccess` puis `finance_write`, accordée à `director`, `admin` et `accountant`. Cet écart historique reste volontairement non résolu : la PR #261 ne l'élargit pas et ne retire pas encore l'ancienne route. La migration RLS #261 neutralise le bypass global du rôle plateforme DEV ; les permissions fines par action restent à valider.
 
+> **Note de vérification — 3 décembre 2026.** Le paragraphe ci-dessus décrit l'état observé le 2026-11-29 et n'est pas réécrit, conformément au principe d'historisation des ADR. Vérification faite sur `main` (HEAD `e2e5150`) :
+>
+> - `POST /api/scolarite/reglement` utilise `resolveLegacySchoolCapability(request, "finance_write")` et non plus `requireAdmin`.
+> - `POST /api/scolarite/frais` conserve `requireAdmin`.
+> - La capacité `finance_write` n'est accordée qu'à `accountant` dans `src/lib/school-permissions.ts` ; `director` et `admin` ne détiennent que `finance_read`.
+>
+> L'écart « ancienne route / route tenant » décrit ici est donc résolu dans le code ; ce qui reste ouvert est distinct : l'application effective des politiques RLS en Production (#304) et la séparation des permissions fines par action financière.
+
 ## Alternatives écartées
 
 - **Abonnement attribuant automatiquement les rôles :** écarté, car souscription d'un module et responsabilité d'une personne sont indépendantes.

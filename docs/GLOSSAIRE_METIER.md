@@ -1,7 +1,7 @@
 # Glossaire métier — Admissions, Scolarité et parcours étudiant
 
-**Version :** 1.0  
-**Date :** 29 novembre 2026  
+**Version :** 1.1  
+**Date :** 3 décembre 2026  
 **Périmètre :** vocabulaire fonctionnel UNIVIA, responsabilités, transitions de dossier et correspondance avec l'existant  
 **Statut :** référentiel de vocabulaire ; les décisions confirmées et les propositions à valider sont séparées explicitement
 
@@ -41,7 +41,7 @@ Les règles propres à un établissement (pièces obligatoires, calendrier, frai
 | **Frais de scolarité** | Montant dû au titre d'un tarif ou d'une période défini par l'établissement. | La création d'un frais n'est pas une admission et ne prouve pas une inscription. |
 | **Règlement** | Opération financière qui constate la réception d'un montant imputé à un frais. | Un règlement et son statut sont financiers ; ils ne changent pas automatiquement un statut d'admission ou d'inscription. |
 | **Scolarité** | Service qui gère les dossiers étudiants, les inscriptions administratives et pédagogiques et le suivi du parcours académique. | Dans le code actuel, le rôle correspondant est `registrar`, sans que cela signifie que tous les processus universitaires soient déjà implémentés. |
-| **Admissions** | Service qui organise la réception, l'instruction et la préparation des décisions sur les candidatures. | Aucun rôle applicatif ou module Admissions dédié n'est présent dans le code actuel. |
+| **Admissions** | Service qui organise la réception, l'instruction et la préparation des décisions sur les candidatures. | Aucun rôle applicatif ou module Admissions dédié n'est présent dans le code actuel. *Révision 3 décembre 2026 : des routes et migrations admissions existent désormais dans le dépôt, mais elles ne sont pas déployées en Production* |
 
 ## 3. Frontière des responsabilités
 
@@ -50,6 +50,7 @@ Les règles propres à un établissement (pièces obligatoires, calendrier, frai
 **Responsabilité métier cible :** gérer le processus avant l'inscription comme étudiant : information sur les conditions, réception des candidatures, contrôle de complétude des pièces, instruction, préparation de la décision et transmission du dossier admis à la Scolarité.
 
 **Limite actuelle validée :** pour le MVP pilote, les admissions sont traitées manuellement hors UNIVIA. Le portail candidat et le workflow complet de candidature, d'instruction et de décision sont post-MVP. Le service Admissions est un interlocuteur de découverte du processus actuel, pas un module fourni dans le MVP.
+> **Révision du 3 décembre 2026.** Ce paragraphe décrit le cadrage MVP de novembre 2026. Le mandat master du 2 décembre 2026 place les admissions dans le périmètre actif. L'état réel au 3 décembre : code et migrations présents dans le dépôt, **tables absentes de Supabase Production**, bucket \`admission-documents\` non provisionné, aucun portail candidat en interface. La limite « hors périmètre du MVP » n'est donc plus la limite courante.
 
 **Ne doit pas faire :** créer directement une inscription pédagogique, modifier les résultats académiques, enregistrer des paiements ou convertir un dossier sans décision institutionnelle.
 
@@ -149,6 +150,7 @@ Ces champs constituent une exigence de conception proposée ; le schéma et la p
 ## 5. Correspondance avec le code actuel
 
 **Périmètre vérifié :** branche `main`, routes et permissions consultées, `supabase/schema.sql` et les 14 migrations SQL versionnées du dépôt au 29 novembre 2026.
+> **Révision du 3 décembre 2026.** Le décompte de migrations datait du 29 novembre 2026. L'arbre de `main` contient aujourd'hui 38 fichiers SQL (33 horodatés + 5 legacy), contre 8 migrations enregistrées dans l'historique Supabase Production. Se référer à `docs/MIGRATION_RECONCILIATION_PLAN.md` et à `implementation-inventory.md` pour le chiffre à jour.
 
 ### 5.1 Rôles et capacités observés
 
@@ -192,6 +194,7 @@ Les objets présents dans le schéma de référence et les migrations consultée
 - `app_user_roles`, `audit_logs` : rôles et audit.
 
 Aucune route Admissions/Candidat ni table `candidates`, `applications`, `admissions`, `student_enrollments` ou `course_registrations` n'a été trouvée dans les routes, le schéma et les migrations versionnées consultés. Les objets LMD (années académiques, semestres, UE, EC et inscriptions pédagogiques) restent à concevoir dans l'epic #143.
+> **Révision du 3 décembre 2026.** Ce constat n'est plus exact. Sont présents dans le dépôt : migration \`20261201000000_lmd_foundation.sql\` (années académiques, semestres, programmes, UE, EC, niveaux LMD facultés/départements, versions de maquette), migration \`20261202130000_academic_rules_program_scope.sql\`, migration \`20261203000001_admissions_system.sql\` (\`candidates\`, \`applications\`, \`application_documents\`, \`application_events\`, \`candidate_notifications\`), ainsi que les routes \`/api/admissions/**\` et \`/api/schools/[slug]/academics/**\`. **Aucune de ces tables n'existe en Production** : l'absence côté schéma distant, pas côté conception, est le fait à retenir.
 
 La colonne `students.archived_at` sert à l'archivage technique d'une fiche ; elle ne représente ni un refus d'admission, ni une désinscription, ni une fin de parcours. De la même manière, les statuts financiers calculés (`regle`, `partiel`, `impaye`, `sans-frais`) ne sont pas des statuts académiques.
 
@@ -239,6 +242,7 @@ Ces décisions doivent être consignées avec leur propriétaire, leur date et l
 | Version | Date | Changement |
 | --- | --- | --- |
 | 1.0 | 2026-11-29 | Création du glossaire, séparation des responsabilités, cartographie du code actuel et propositions de transitions à valider. |
+| 1.1 | 2026-12-03 | Réconciliation avec l'état réel du dépôt : admissions et LMD présents en code mais absents de Production, décompte des migrations, clarification des limites conservées comme historique. |
 
 ## Identifiants permanents du dossier étudiant
 
