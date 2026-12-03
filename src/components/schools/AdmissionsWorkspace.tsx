@@ -12,7 +12,8 @@ type Status =
   | "accepted"
   | "rejected"
   | "withdrawn"
-  | "cancelled";
+  | "cancelled"
+  | "converted";
 
 type ApplicationListItem = {
   id: string;
@@ -78,6 +79,7 @@ const STATUS_LABEL: Record<Status, string> = {
   rejected: "Refusée",
   withdrawn: "Retirée",
   cancelled: "Annulée",
+  converted: "Convertie en étudiant",
 };
 
 
