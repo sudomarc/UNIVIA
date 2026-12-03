@@ -26,12 +26,12 @@ type UE = {
   coordinator_teacher_id: string | null; description: string | null;
 };
 type AcademicRules = {
-  id: string; school_id: string; academic_year_id: string;
-  allow_credit_compensation: boolean; compensation_threshold: number; max_compensated_credits: number;
-  allow_makeup_exams: boolean; makeup_grade_cap: number; allow_repeat_year: boolean; max_repeat_count: number;
-  min_credits_to_progress: number; require_all_mandatory_ue: boolean;
-  ue_validation_threshold: number; ec_validation_threshold: number;
-  enrollment_deadline_days: number; grade_submission_deadline_days: number;
+  id: string; school_id: string; program_id: string | null; curriculum_version_id: string | null; academic_year_id: string; is_active: boolean;
+  allow_credit_compensation: boolean | null; compensation_threshold: number | null; max_compensated_credits: number | null;
+  allow_makeup_exams: boolean | null; makeup_grade_cap: number | null; allow_repeat_year: boolean | null; max_repeat_count: number | null;
+  min_credits_to_progress: number | null; require_all_mandatory_ue: boolean | null;
+  ue_validation_threshold: number | null; ec_validation_threshold: number | null;
+  enrollment_deadline_days: number | null; grade_submission_deadline_days: number | null;
 };
 
 type Tab = "structure" | "calendar" | "curriculum" | "rules";
@@ -52,7 +52,9 @@ async function readJson<T>(response: Response): Promise<T> {
       semestre_deja_existant: "Ce semestre existe déjà.",
       version_deja_existante: "Cette version de maquette existe déjà.",
       ue_deja_existante: "Cette UE existe déjà.",
-      regles_deja_existantes: "Les règles académiques de cette année existent déjà.",
+      regles_deja_existantes: "Les règles académiques existent déjà pour ce programme, cette version et cette année.",
+      configuration_academique_incomplete: "Renseignez explicitement chaque paramètre académique ; aucune valeur institutionnelle n’est présélectionnée.",
+      programme_version_ou_annee_introuvable: "Le programme, sa version et l’année doivent appartenir à cet établissement.",
       maquette_ou_semestre_introuvable: "La maquette et le semestre doivent appartenir à la structure sélectionnée.",
     };
     throw new Error(labels[code] ?? "Une erreur est survenue. Réessayez.");
@@ -123,19 +125,19 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
   const [ueDescription, setUeDescription] = useState("");
 
   const [ruleValues, setRuleValues] = useState({
-    allow_credit_compensation: false,
-    compensation_threshold: "10",
-    max_compensated_credits: "0",
-    allow_makeup_exams: true,
-    makeup_grade_cap: "12",
-    allow_repeat_year: true,
-    max_repeat_count: "1",
-    min_credits_to_progress: "0",
-    require_all_mandatory_ue: true,
-    ue_validation_threshold: "10",
-    ec_validation_threshold: "10",
-    enrollment_deadline_days: "30",
-    grade_submission_deadline_days: "15",
+    allow_credit_compensation: null as boolean | null,
+    compensation_threshold: "",
+    max_compensated_credits: "",
+    allow_makeup_exams: null as boolean | null,
+    makeup_grade_cap: "",
+    allow_repeat_year: null as boolean | null,
+    max_repeat_count: "",
+    min_credits_to_progress: "",
+    require_all_mandatory_ue: null as boolean | null,
+    ue_validation_threshold: "",
+    ec_validation_threshold: "",
+    enrollment_deadline_days: "",
+    grade_submission_deadline_days: "",
   });
 
   const [loading, setLoading] = useState(true);
@@ -212,10 +214,10 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
     let cancelled = false;
     const loadYearData = async () => {
       try {
-        const [semesterRows, ruleRows] = await Promise.all([
-          get<Semester>(`/semesters?academic_year_id=${encodeURIComponent(yearId)}`, "semesters"),
-          get<AcademicRules>(`/academic-rules?academic_year_id=${encodeURIComponent(yearId)}`, "academic_rules"),
-        ]);
+        const semesterRows = await get<Semester>(`/semesters?academic_year_id=${encodeURIComponent(yearId)}`, "semesters");
+        const ruleRows = programId && versionId
+          ? await get<AcademicRules>(`/academic-rules?academic_year_id=${encodeURIComponent(yearId)}&program_id=${encodeURIComponent(programId)}&curriculum_version_id=${encodeURIComponent(versionId)}`, "academic_rules")
+          : [];
         if (!cancelled) {
           setSemesters(semesterRows);
           setRules(ruleRows);
@@ -224,18 +226,34 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
             const current = ruleRows[0];
             setRuleValues({
               allow_credit_compensation: current.allow_credit_compensation,
-              compensation_threshold: String(current.compensation_threshold),
-              max_compensated_credits: String(current.max_compensated_credits),
+              compensation_threshold: String(current.compensation_threshold ?? ""),
+              max_compensated_credits: String(current.max_compensated_credits ?? ""),
               allow_makeup_exams: current.allow_makeup_exams,
-              makeup_grade_cap: String(current.makeup_grade_cap),
+              makeup_grade_cap: String(current.makeup_grade_cap ?? ""),
               allow_repeat_year: current.allow_repeat_year,
-              max_repeat_count: String(current.max_repeat_count),
-              min_credits_to_progress: String(current.min_credits_to_progress),
+              max_repeat_count: String(current.max_repeat_count ?? ""),
+              min_credits_to_progress: String(current.min_credits_to_progress ?? ""),
               require_all_mandatory_ue: current.require_all_mandatory_ue,
-              ue_validation_threshold: String(current.ue_validation_threshold),
-              ec_validation_threshold: String(current.ec_validation_threshold),
-              enrollment_deadline_days: String(current.enrollment_deadline_days),
-              grade_submission_deadline_days: String(current.grade_submission_deadline_days),
+              ue_validation_threshold: String(current.ue_validation_threshold ?? ""),
+              ec_validation_threshold: String(current.ec_validation_threshold ?? ""),
+              enrollment_deadline_days: String(current.enrollment_deadline_days ?? ""),
+              grade_submission_deadline_days: String(current.grade_submission_deadline_days ?? ""),
+            });
+          } else {
+            setRuleValues({
+              allow_credit_compensation: null,
+              compensation_threshold: "",
+              max_compensated_credits: "",
+              allow_makeup_exams: null,
+              makeup_grade_cap: "",
+              allow_repeat_year: null,
+              max_repeat_count: "",
+              min_credits_to_progress: "",
+              require_all_mandatory_ue: null,
+              ue_validation_threshold: "",
+              ec_validation_threshold: "",
+              enrollment_deadline_days: "",
+              grade_submission_deadline_days: "",
             });
           }
         }
@@ -245,7 +263,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
     };
     void loadYearData();
     return () => { cancelled = true; };
-  }, [get, yearId]);
+  }, [get, yearId, programId, versionId]);
 
   useEffect(() => {
     if (!programId) {
@@ -296,7 +314,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
   const semestersForYear = useMemo(() => semesters.filter((item) => item.academic_year_id === yearId), [semesters, yearId]);
   const selectedProgram = programs.find((item) => item.id === programId);
   const selectedVersion = versions.find((item) => item.id === versionId);
-  const existingRules = rules.find((item) => item.academic_year_id === yearId);
+  const existingRules = rules.find((item) => item.academic_year_id === yearId && item.program_id === programId && item.curriculum_version_id === versionId);
 
   async function runCreate<T>(
     key: string,
@@ -417,11 +435,34 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
 
   async function createRules(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!yearId || existingRules) return;
+    if (!yearId || !programId || !versionId || existingRules) return;
+    const booleanValues = [
+      ruleValues.allow_credit_compensation,
+      ruleValues.allow_makeup_exams,
+      ruleValues.allow_repeat_year,
+      ruleValues.require_all_mandatory_ue,
+    ];
+    const numberValues = [
+      ruleValues.compensation_threshold,
+      ruleValues.max_compensated_credits,
+      ruleValues.makeup_grade_cap,
+      ruleValues.max_repeat_count,
+      ruleValues.min_credits_to_progress,
+      ruleValues.ue_validation_threshold,
+      ruleValues.ec_validation_threshold,
+      ruleValues.enrollment_deadline_days,
+      ruleValues.grade_submission_deadline_days,
+    ];
+    if (booleanValues.some((value) => value === null) || numberValues.some((value) => value.trim() === "" || !Number.isFinite(Number(value)))) {
+      setError("Chaque règle doit être explicitement renseignée. Aucun barème ou choix par défaut n’est appliqué.");
+      return;
+    }
     const number = (value: string) => Number(value);
     await runCreate("rules",
       () => post<AcademicRules>("/academic-rules", {
         academic_year_id: yearId,
+        program_id: programId,
+        curriculum_version_id: versionId,
         allow_credit_compensation: ruleValues.allow_credit_compensation,
         compensation_threshold: number(ruleValues.compensation_threshold),
         max_compensated_credits: number(ruleValues.max_compensated_credits),
@@ -437,7 +478,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
         grade_submission_deadline_days: number(ruleValues.grade_submission_deadline_days),
       }, "academic_rules"),
       (value) => setRules((rows) => [value, ...rows]),
-      "Règles académiques créées."
+      "Brouillon de règles créé ; aucune règle officielle n’est activée."
     );
   }
 
@@ -714,25 +755,41 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
       {!loading && tab === "rules" ? (
         <article className={styles.panel}>
           <h2 className={styles.panelTitle}>Règles académiques</h2>
-          <p className={styles.hint}>Les règles sont créées une fois par année académique. L&apos;API n&apos;expose pas encore leur modification ou leur suppression.</p>
-          <label className={styles.field} style={{ maxWidth: 360, marginTop: 14 }}>Année académique
-            <select className={styles.select} value={yearId} onChange={(event) => setYearId(event.target.value)}>
-              <option value="">Choisir une année</option>
-              {years.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select>
-          </label>
+          <p className={styles.hint}>Une configuration est propre à un programme, une version de maquette et une année. Toute nouvelle configuration reste inactive jusqu’à validation institutionnelle.</p>
+          <div className={styles.formGrid} style={{ marginTop: 14 }}>
+            <label className={styles.field}>Programme
+              <select className={styles.select} value={programId} onChange={(event) => setProgramId(event.target.value)}>
+                <option value="">Choisir un programme</option>
+                {programs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label className={styles.field}>Version de maquette
+              <select className={styles.select} value={versionId} onChange={(event) => setVersionId(event.target.value)}>
+                <option value="">Choisir une version</option>
+                {versionsForProgram.map((item) => <option key={item.id} value={item.id}>{item.version}</option>)}
+              </select>
+            </label>
+            <label className={styles.field}>Année académique
+              <select className={styles.select} value={yearId} onChange={(event) => setYearId(event.target.value)}>
+                <option value="">Choisir une année</option>
+                {years.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </label>
+          </div>
           {existingRules ? (
             <div className={styles.manager} style={{ marginTop: 14 }}>
-              <span className={styles.statusSuccess}>Règles définies pour cette année</span>
+              <span className={existingRules.is_active ? styles.statusSuccess : styles.status}> {existingRules.is_active ? "Règles validées et actives" : "Brouillon — en attente de validation officielle"}</span>
               <div className={styles.formGrid}>
-                <div><span className={styles.muted}>Seuil UE</span><strong>{existingRules.ue_validation_threshold}/20</strong></div>
-                <div><span className={styles.muted}>Seuil EC</span><strong>{existingRules.ec_validation_threshold}/20</strong></div>
-                <div><span className={styles.muted}>Compensation</span><strong>{existingRules.allow_credit_compensation ? "Autorisée" : "Non autorisée"}</strong></div>
-                <div><span className={styles.muted}>Rattrapage</span><strong>{existingRules.allow_makeup_exams ? "Autorisé" : "Non autorisé"}</strong></div>
-                <div><span className={styles.muted}>Redoublement</span><strong>{existingRules.allow_repeat_year ? "Autorisé" : "Non autorisé"}</strong></div>
-                <div><span className={styles.muted}>Crédits minimum</span><strong>{existingRules.min_credits_to_progress}</strong></div>
+                <div><span className={styles.muted}>Seuil UE</span><strong>{existingRules.ue_validation_threshold === null ? "Non défini" : `${existingRules.ue_validation_threshold}/20`}</strong></div>
+                <div><span className={styles.muted}>Seuil EC</span><strong>{existingRules.ec_validation_threshold === null ? "Non défini" : `${existingRules.ec_validation_threshold}/20`}</strong></div>
+                <div><span className={styles.muted}>Compensation</span><strong>{existingRules.allow_credit_compensation === null ? "Non défini" : existingRules.allow_credit_compensation ? "Autorisée" : "Non autorisée"}</strong></div>
+                <div><span className={styles.muted}>Rattrapage</span><strong>{existingRules.allow_makeup_exams === null ? "Non défini" : existingRules.allow_makeup_exams ? "Autorisé" : "Non autorisé"}</strong></div>
+                <div><span className={styles.muted}>Redoublement</span><strong>{existingRules.allow_repeat_year === null ? "Non défini" : existingRules.allow_repeat_year ? "Autorisé" : "Non autorisé"}</strong></div>
+                <div><span className={styles.muted}>Crédits minimum</span><strong>{existingRules.min_credits_to_progress ?? "Non défini"}</strong></div>
               </div>
             </div>
+          ) : !programId || !versionId || !yearId ? (
+            <p className={styles.hint}>Sélectionnez un programme, une version de maquette et une année pour configurer les règles correspondantes.</p>
           ) : (
             <form onSubmit={createRules} className={styles.manager} style={{ marginTop: 16 }}>
               <div className={styles.formGrid}>
@@ -761,11 +818,16 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                 ] as const).map(([key,label]) => (
                   <label className={styles.preferenceRow} key={key}>
                     <span>{label}</span>
-                    <input type="checkbox" checked={ruleValues[key]} onChange={(event) => setRuleValues((current) => ({ ...current, [key]: event.target.checked }))} />
+                    <select className={styles.select} value={ruleValues[key] === null ? "" : ruleValues[key] ? "true" : "false"}
+                      onChange={(event) => setRuleValues((current) => ({ ...current, [key]: event.target.value === "" ? null : event.target.value === "true" }))}>
+                      <option value="">À définir</option>
+                      <option value="true">Oui</option>
+                      <option value="false">Non</option>
+                    </select>
                   </label>
                 ))}
               </div>
-              <button className={styles.button} type="submit" disabled={busy !== null || !yearId}>{busy === "rules" ? "Création…" : "Enregistrer les règles"}</button>
+              <button className={styles.button} type="submit" disabled={busy !== null || !yearId || !programId || !versionId}>{busy === "rules" ? "Création…" : "Enregistrer le brouillon"}</button>
             </form>
           )}
         </article>

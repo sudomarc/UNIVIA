@@ -26,15 +26,21 @@ export async function GET(request: NextRequest, context: Context) {
 
   const params = request.nextUrl.searchParams;
   const academicYearId = params.get("academic_year_id");
-  if (academicYearId && !UUID.test(academicYearId)) {
+  const programId = params.get("program_id");
+  const curriculumVersionId = params.get("curriculum_version_id");
+  if ((academicYearId && !UUID.test(academicYearId)) ||
+      (programId && !UUID.test(programId)) ||
+      (curriculumVersionId && !UUID.test(curriculumVersionId))) {
     return NextResponse.json({ error: "annee_academique_invalide" }, { status: 400 });
   }
 
   const supabase = access.supabase;
   let query = supabase.from("academic_rules")
-    .select("id,school_id,academic_year_id,allow_credit_compensation,compensation_threshold,max_compensated_credits,allow_makeup_exams,makeup_grade_cap,allow_repeat_year,max_repeat_count,min_credits_to_progress,require_all_mandatory_ue,ue_validation_threshold,ec_validation_threshold,enrollment_deadline_days,grade_submission_deadline_days,created_at,updated_at")
+    .select("id,school_id,program_id,curriculum_version_id,academic_year_id,is_active,rule_source,validated_at,validated_by,allow_credit_compensation,compensation_threshold,max_compensated_credits,allow_makeup_exams,makeup_grade_cap,allow_repeat_year,max_repeat_count,min_credits_to_progress,require_all_mandatory_ue,ue_validation_threshold,ec_validation_threshold,enrollment_deadline_days,grade_submission_deadline_days,created_at,updated_at")
     .eq("school_id", access.school.id);
   if (academicYearId) query = query.eq("academic_year_id", academicYearId);
+  if (programId) query = query.eq("program_id", programId);
+  if (curriculumVersionId) query = query.eq("curriculum_version_id", curriculumVersionId);
   query = query.order("created_at", { ascending: false });
 
   const { data, error } = await query;
@@ -70,54 +76,68 @@ export async function POST(request: NextRequest, context: Context) {
   }
   const body = payload as Record<string, unknown>;
   const academic_year_id = typeof body.academic_year_id === "string" ? body.academic_year_id : "";
-  const allow_credit_compensation = body.allow_credit_compensation === true;
-  const compensation_threshold = typeof body.compensation_threshold === "number" ? body.compensation_threshold : 10.0;
-  const max_compensated_credits = typeof body.max_compensated_credits === "number" ? body.max_compensated_credits : 0;
-  const allow_makeup_exams = body.allow_makeup_exams !== false;
-  const makeup_grade_cap = typeof body.makeup_grade_cap === "number" ? body.makeup_grade_cap : 12.0;
-  const allow_repeat_year = body.allow_repeat_year !== false;
-  const max_repeat_count = typeof body.max_repeat_count === "number" ? body.max_repeat_count : 1;
-  const min_credits_to_progress = typeof body.min_credits_to_progress === "number" ? body.min_credits_to_progress : 0;
-  const require_all_mandatory_ue = body.require_all_mandatory_ue !== false;
-  const ue_validation_threshold = typeof body.ue_validation_threshold === "number" ? body.ue_validation_threshold : 10.0;
-  const ec_validation_threshold = typeof body.ec_validation_threshold === "number" ? body.ec_validation_threshold : 10.0;
-  const enrollment_deadline_days = typeof body.enrollment_deadline_days === "number" ? body.enrollment_deadline_days : 30;
-  const grade_submission_deadline_days = typeof body.grade_submission_deadline_days === "number" ? body.grade_submission_deadline_days : 15;
+  const program_id = typeof body.program_id === "string" ? body.program_id : "";
+  const curriculum_version_id = typeof body.curriculum_version_id === "string" ? body.curriculum_version_id : "";
 
-  if (!UUID.test(academic_year_id) ||
-      compensation_threshold < 0 || compensation_threshold > 20 ||
-      makeup_grade_cap < 0 || makeup_grade_cap > 20 ||
-      ue_validation_threshold < 0 || ue_validation_threshold > 20 ||
-      ec_validation_threshold < 0 || ec_validation_threshold > 20 ||
-      max_compensated_credits < 0 || max_repeat_count < 0 ||
-      min_credits_to_progress < 0 ||
-      enrollment_deadline_days < 0 || grade_submission_deadline_days < 0) {
+  const booleanFields = [
+    "allow_credit_compensation",
+    "allow_makeup_exams",
+    "allow_repeat_year",
+    "require_all_mandatory_ue",
+  ] as const;
+  const numberFields = [
+    "compensation_threshold",
+    "max_compensated_credits",
+    "makeup_grade_cap",
+    "max_repeat_count",
+    "min_credits_to_progress",
+    "ue_validation_threshold",
+    "ec_validation_threshold",
+    "enrollment_deadline_days",
+    "grade_submission_deadline_days",
+  ] as const;
+
+  if (!UUID.test(academic_year_id) || !UUID.test(program_id) || !UUID.test(curriculum_version_id) ||
+      booleanFields.some((key) => typeof body[key] !== "boolean") ||
+      numberFields.some((key) => typeof body[key] !== "number" || !Number.isFinite(body[key]))) {
+    return NextResponse.json({ error: "configuration_academique_incomplete" }, { status: 400 });
+  }
+
+  const values = Object.fromEntries(numberFields.map((key) => [key, body[key]])) as Record<typeof numberFields[number], number>;
+  const booleans = Object.fromEntries(booleanFields.map((key) => [key, body[key]])) as Record<typeof booleanFields[number], boolean>;
+
+  if (values.compensation_threshold < 0 || values.compensation_threshold > 20 ||
+      values.makeup_grade_cap < 0 || values.makeup_grade_cap > 20 ||
+      values.ue_validation_threshold < 0 || values.ue_validation_threshold > 20 ||
+      values.ec_validation_threshold < 0 || values.ec_validation_threshold > 20 ||
+      values.max_compensated_credits < 0 || values.max_compensated_credits > 300 ||
+      values.max_repeat_count < 0 || values.max_repeat_count > 20 ||
+      values.min_credits_to_progress < 0 || values.min_credits_to_progress > 300 ||
+      values.enrollment_deadline_days < 0 || values.enrollment_deadline_days > 365 ||
+      values.grade_submission_deadline_days < 0 || values.grade_submission_deadline_days > 365 ||
+      !Number.isInteger(values.max_compensated_credits) || !Number.isInteger(values.max_repeat_count) ||
+      !Number.isInteger(values.min_credits_to_progress) || !Number.isInteger(values.enrollment_deadline_days) ||
+      !Number.isInteger(values.grade_submission_deadline_days)) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
   const supabase = access.supabase;
-  const { data: ay, error: ayError } = await supabase.from("academic_years")
-    .select("id").eq("id", academic_year_id).eq("school_id", access.school.id).maybeSingle();
-  if (ayError) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
-  if (!ay) return NextResponse.json({ error: "annee_academique_introuvable" }, { status: 404 });
+  const [{ data: ay, error: ayError }, { data: program, error: programError }, { data: version, error: versionError }] = await Promise.all([
+    supabase.from("academic_years").select("id").eq("id", academic_year_id).eq("school_id", access.school.id).maybeSingle(),
+    supabase.from("programs").select("id").eq("id", program_id).eq("school_id", access.school.id).maybeSingle(),
+    supabase.from("curriculum_versions").select("id").eq("id", curriculum_version_id).eq("program_id", program_id).eq("academic_year_id", academic_year_id).maybeSingle(),
+  ]);
+  if (ayError || programError || versionError) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+  if (!ay || !program || !version) return NextResponse.json({ error: "programme_version_ou_annee_introuvable" }, { status: 404 });
 
   const { data, error } = await supabase.from("academic_rules").insert({
     school_id: access.school.id,
     academic_year_id,
-    allow_credit_compensation,
-    compensation_threshold,
-    max_compensated_credits,
-    allow_makeup_exams,
-    makeup_grade_cap,
-    allow_repeat_year,
-    max_repeat_count,
-    min_credits_to_progress,
-    require_all_mandatory_ue,
-    ue_validation_threshold,
-    ec_validation_threshold,
-    enrollment_deadline_days,
-    grade_submission_deadline_days,
-  }).select("id,school_id,academic_year_id,allow_credit_compensation,compensation_threshold,max_compensated_credits,allow_makeup_exams,makeup_grade_cap,allow_repeat_year,max_repeat_count,min_credits_to_progress,require_all_mandatory_ue,ue_validation_threshold,ec_validation_threshold,enrollment_deadline_days,grade_submission_deadline_days,created_at,updated_at").single();
+    program_id,
+    curriculum_version_id,
+    ...booleans,
+    ...values,
+  }).select("id,school_id,program_id,curriculum_version_id,academic_year_id,is_active,rule_source,validated_at,validated_by,allow_credit_compensation,compensation_threshold,max_compensated_credits,allow_makeup_exams,makeup_grade_cap,allow_repeat_year,max_repeat_count,min_credits_to_progress,require_all_mandatory_ue,ue_validation_threshold,ec_validation_threshold,enrollment_deadline_days,grade_submission_deadline_days,created_at,updated_at").single();
 
   if (error) return NextResponse.json({ error: error.code === "23505" ? "regles_deja_existantes" : "creation_impossible" }, { status: error.code === "23505" ? 409 : 500 });
 
