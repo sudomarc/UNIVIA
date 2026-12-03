@@ -105,6 +105,8 @@ BEGIN
   );
   SELECT count(*) INTO row_count FROM public.student_credits;
   IF row_count <> 1 THEN RAISE EXCEPTION 'accountant_must_read_own_student_credits'; END IF;
+  SELECT count(*) INTO row_count FROM public.scholarships;
+  IF row_count <> 1 THEN RAISE EXCEPTION 'accountant_must_read_approved_scholarships'; END IF;
 
 END
 $$;
