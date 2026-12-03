@@ -37,6 +37,13 @@ create table public.students (
   school_id uuid not null,
   unique (school_id, id)
 );
+create table public.school_memberships (
+  user_id uuid primary key references auth.users(id),
+  school_id uuid not null references public.schools(id),
+  role text not null,
+  status text not null,
+  teacher_id uuid
+);
 create table public.classes (id uuid primary key);
 
 create function private.is_platform_admin()
