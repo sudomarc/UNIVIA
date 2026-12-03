@@ -24,41 +24,46 @@ DECLARE
   visible_count bigint;
   insert_rejected boolean;
 BEGIN
-  -- Platform DEV has a legacy school membership but must not bypass tenant RLS.
   PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
   SELECT count(*) INTO visible_count FROM public.payments;
   IF visible_count <> 0 THEN RAISE EXCEPTION 'platform_dev_can_read_student_payments'; END IF;
   SELECT count(*) INTO visible_count FROM public.expenses;
   IF visible_count <> 0 THEN RAISE EXCEPTION 'platform_dev_can_read_expenses'; END IF;
 
-  -- Non-accounting school roles cannot read individual payment or expense rows.
-  FOREACH visible_count IN ARRAY ARRAY[0::bigint] LOOP NULL; END LOOP;
   PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
   SELECT count(*) INTO visible_count FROM public.payments;
   IF visible_count <> 0 THEN RAISE EXCEPTION 'director_can_read_student_payments'; END IF;
+  SELECT count(*) INTO visible_count FROM public.expenses;
+  IF visible_count <> 0 THEN RAISE EXCEPTION 'director_can_read_expenses'; END IF;
+
   PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false);
   SELECT count(*) INTO visible_count FROM public.payments;
   IF visible_count <> 0 THEN RAISE EXCEPTION 'admin_can_read_student_payments'; END IF;
+  SELECT count(*) INTO visible_count FROM public.expenses;
+  IF visible_count <> 0 THEN RAISE EXCEPTION 'admin_can_read_expenses'; END IF;
+
   PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000005',false);
   SELECT count(*) INTO visible_count FROM public.payments;
   IF visible_count <> 0 THEN RAISE EXCEPTION 'registrar_can_read_student_payments'; END IF;
+  SELECT count(*) INTO visible_count FROM public.expenses;
+  IF visible_count <> 0 THEN RAISE EXCEPTION 'registrar_can_read_expenses'; END IF;
+
   PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000006',false);
   SELECT count(*) INTO visible_count FROM public.payments;
   IF visible_count <> 0 THEN RAISE EXCEPTION 'teacher_can_read_student_payments'; END IF;
+  SELECT count(*) INTO visible_count FROM public.expenses;
+  IF visible_count <> 0 THEN RAISE EXCEPTION 'teacher_can_read_expenses'; END IF;
 
-  -- Accountant can read only their own tenant.
   PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
   SELECT count(*) INTO visible_count FROM public.payments;
   IF visible_count <> 1 THEN RAISE EXCEPTION 'accountant_must_read_only_own_tenant_payments'; END IF;
   SELECT count(*) INTO visible_count FROM public.expenses;
   IF visible_count <> 1 THEN RAISE EXCEPTION 'accountant_must_read_only_own_tenant_expenses'; END IF;
 
-  -- Tenant B accountant sees only tenant B, not tenant A.
   PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000007',false);
   SELECT count(*) INTO visible_count FROM public.payments;
   IF visible_count <> 1 THEN RAISE EXCEPTION 'accountant_must_not_read_foreign_tenant_payments'; END IF;
 
-  -- Writes remain tenant-scoped and accountant-only.
   PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
   INSERT INTO public.payments (school_id,student_id,amount)
   VALUES ('10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000003',300000);
