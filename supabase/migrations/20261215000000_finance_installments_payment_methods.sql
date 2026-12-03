@@ -53,6 +53,7 @@ alter table public.payments
   add constraint payments_status_check
   check (status is null or status in ('pending', 'validated', 'rejected'))
   not valid;
+alter table public.payments validate constraint payments_status_check;
 
 create index if not exists payments_method_idx on public.payments (payment_method_id);
 create unique index if not exists payments_idempotency_key_idx on public.payments (idempotency_key) where idempotency_key is not null;
