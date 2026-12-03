@@ -282,7 +282,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   if tg_op = 'INSERT' then
     if new.granted_by is distinct from (select auth.uid())
@@ -331,7 +331,7 @@ begin
   new.revoked_by := (select auth.uid());
   return new;
 end;
-$;
+$$;
 
 revoke all on function private.guard_scholarship_changes() from public, anon, authenticated;
 drop trigger if exists guard_scholarship_changes on public.scholarships;
