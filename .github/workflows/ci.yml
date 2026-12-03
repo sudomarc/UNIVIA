@@ -497,11 +497,55 @@ jobs:
           psql -h localhost -U postgres -d univia_rls_test -v ON_ERROR_STOP=1 \
             -f supabase/tests/fixtures/platform_dev_rls_assertions.sql
 
+  postgres-finance-validation:
+    name: PostgreSQL financial validation and access integration test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_finance_validation_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_finance_validation_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Prepare synthetic finance fixture
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_finance_validation_test -v ON_ERROR_STOP=1 \\
+            -f supabase/tests/fixtures/finance_installments_validation_setup.sql
+
+      - name: Apply financial migration on ephemeral PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_finance_validation_test -v ON_ERROR_STOP=1 \\
+            -f supabase/migrations/20261215000000_finance_installments_payment_methods.sql
+
+      - name: Verify validation, revenue totals and financial RLS
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_finance_validation_test -v ON_ERROR_STOP=1 \\
+            -f supabase/tests/fixtures/finance_installments_validation_assertions.sql
+
 # Aggregate status
   status:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls]
+    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-finance-validation]
     if: always()
     steps:
       - name: Check all jobs passed
@@ -511,6 +555,7 @@ jobs:
           needs.postgres-migrations.result != 'success' ||
           needs.postgres-academic-rules.result != 'success' ||
           needs.postgres-tenant-rls.result != 'success' ||
+          needs.postgres-finance-validation.result != 'success' ||
           needs.lint.result != 'success' ||
           needs.test.result != 'success' ||
           needs.postgres-migrations.result != 'success' ||
@@ -534,6 +579,7 @@ jobs:
           needs.postgres-migrations.result == 'success' &&
           needs.postgres-academic-rules.result == 'success' &&
           needs.postgres-tenant-rls.result == 'success' &&
+          needs.postgres-finance-validation.result == 'success' &&
           needs.lint.result == 'success' &&
           needs.test.result == 'success' &&
           needs.postgres-migrations.result == 'success' &&
