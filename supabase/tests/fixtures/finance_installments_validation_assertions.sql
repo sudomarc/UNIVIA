@@ -11,13 +11,17 @@ END
 $$;
 
 -- Seed a direction-approved scholarship for read-visibility assertions.
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
 INSERT INTO public.scholarships (
-  school_id, student_id, academic_year_id, type, granted_by
+  school_id, student_id, academic_year_id, type,
+  decision_reference, justification, valid_from, valid_until, granted_by
 ) VALUES (
   '10000000-0000-0000-0000-000000000001',
   '20000000-0000-0000-0000-000000000001',
   '40000000-0000-0000-0000-000000000001',
   'full',
+  'DIR-DEC-2026-001', 'Synthetic decision for PostgreSQL validation',
+  '2026-09-01', '2027-08-31',
   '00000000-0000-0000-0000-000000000002'
 );
 
@@ -141,6 +145,20 @@ BEGIN
   IF row_count <> 0 THEN RAISE EXCEPTION 'director_must_not_read_student_credit_balances'; END IF;
   SELECT count(*) INTO row_count FROM public.scholarships;
   IF row_count <> 1 THEN RAISE EXCEPTION 'director_must_read_own_scholarship_decisions'; END IF;
+  BEGIN
+    UPDATE public.scholarships SET justification = 'rewritten decision';
+    RAISE EXCEPTION 'director_rewrote_historical_scholarship_decision';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  UPDATE public.scholarships
+  SET status = 'revoked', revocation_reason = 'Synthetic revocation test'
+  WHERE decision_reference = 'DIR-DEC-2026-001';
+  IF NOT FOUND THEN RAISE EXCEPTION 'director_cannot_revoke_scholarship'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.scholarships
+    WHERE decision_reference = 'DIR-DEC-2026-001'
+      AND revoked_by = auth.uid() AND revoked_at IS NOT NULL
+  ) THEN RAISE EXCEPTION 'scholarship_revocation_audit_missing'; END IF;
   SELECT id INTO payment_pending FROM public.payments
   WHERE status = 'pending'
     AND school_id = '10000000-0000-0000-0000-000000000001'
