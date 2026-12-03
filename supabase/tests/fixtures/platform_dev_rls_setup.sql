@@ -1,3 +1,14 @@
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    CREATE ROLE anon NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    CREATE ROLE authenticated NOLOGIN;
+  END IF;
+END
+$$;
+
 -- Synthetic PostgreSQL fixture for the platform DEV tenant-RLS migration.
 -- Used only by CI against an ephemeral PostgreSQL service.
 CREATE SCHEMA auth;
