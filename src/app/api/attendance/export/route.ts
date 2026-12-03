@@ -49,6 +49,12 @@ export async function GET(request: NextRequest) {
   const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "api:attendance:export" });
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
+  // Require explicit tenant context: schoolId must come from the authenticated user's membership.
+  const schoolId = auth.user.schoolId;
+  if (!schoolId) {
+    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
+  }
+
   const params = request.nextUrl.searchParams;
   const date = params.get("date") ?? schoolInstant().jour;
   if (!isIsoDate(date)) return NextResponse.json({ error: "date_invalide" }, { status: 400 });
@@ -72,6 +78,7 @@ export async function GET(request: NextRequest) {
       courses!inner(nom, jour_semaine, heure_debut, heure_fin, classe_id),
       classes!inner(nom)
     `)
+    .eq("school_id", schoolId)
     .eq("students.is_demo", includeDemo)
     .gte("scanned_at", startAt)
     .lt("scanned_at", endAt)

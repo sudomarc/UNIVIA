@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 
 import { createServerSupabase } from "@/lib/auth";
 import { ModuleCode, PlanCode, SchoolEntitlements } from "@/lib/entitlements-catalog";

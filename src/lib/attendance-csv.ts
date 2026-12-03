@@ -3,7 +3,25 @@
  * Une ligne par présence enregistrée (scan ou saisie manuelle).
  */
 
-import { csvEscape } from "./csv";
+import { csvEscape } from "./csv.ts";
+import { SCHOOL_TIME_ZONE } from "./time.ts";
+
+/** Date et heure locales Conakry d'un horodatage, dérivées d'un seul fuseau. */
+export function formatScannedAt(scannedAt: string): string {
+  const d = new Date(scannedAt);
+  if (Number.isNaN(d.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("fr-CA", {
+    timeZone: SCHOOL_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(d);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
+}
 
 export type AttendanceCsvRow = {
   id: string;
@@ -44,9 +62,7 @@ export function buildAttendanceCsv(rows: AttendanceCsvRow[]): string {
   const lines: string[] = [headers.map(csvEscape).join(",")];
 
   for (const row of rows) {
-    const scannedAt = new Date(row.scanned_at);
-    const dateStr = scannedAt.toISOString().split("T")[0];
-    const timeStr = scannedAt.toTimeString().slice(0, 5);
+    const dateHeure = formatScannedAt(row.scanned_at);
 
     const jourSemaineLabel = [
       "Dimanche",
@@ -61,7 +77,7 @@ export function buildAttendanceCsv(rows: AttendanceCsvRow[]): string {
     lines.push(
       [
         row.id,
-        `${dateStr} ${timeStr}`,
+        dateHeure,
         row.student_id,
         row.student_nom,
         row.student_prenom ?? "",
@@ -79,5 +95,5 @@ export function buildAttendanceCsv(rows: AttendanceCsvRow[]): string {
   }
 
   // BOM UTF-8 pour Excel + retours CRLF (CSV RFC 4180).
-  return "﻿" + lines.join("\r\n");
+  return "\uFEFF" + lines.join("\r\n");
 }

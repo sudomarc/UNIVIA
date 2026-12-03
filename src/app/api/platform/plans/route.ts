@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
+import { REFRESH_COOKIE, requestAccessToken, createServerSupabase, setSessionCookies } from "@/lib/auth";
 import { requirePlatformDev } from "@/lib/platform-access";
 import { applyRateLimit } from "@/lib/rate-limit";
 
@@ -16,8 +16,9 @@ function optionalText(value: unknown, max: number): string | null | undefined {
  * GET /api/platform/plans — Liste tous les plans (Super Admin)
  */
 export async function GET(request: NextRequest) {
+  const accessToken = requestAccessToken(request);
   const auth = await requirePlatformDev(
-    requestAccessToken(request),
+    accessToken,
     request.cookies.get(REFRESH_COOKIE)?.value
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -25,8 +26,9 @@ export async function GET(request: NextRequest) {
   const rateLimit = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "platform:plans" });
   if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
-  // Platform DEV utilise service_role via createServerSupabase sans token (utilise SUPABASE_SERVICE_ROLE_KEY)
-  const supabase = createServerSupabase();
+  // Le client porte le JWT DEV vérifié : les grants PostgreSQL de `plans` sont
+  // réservés au rôle `authenticated`, un client anonyme échouerait systématiquement.
+  const supabase = createServerSupabase(auth.access.session?.access_token ?? accessToken);
 
   const { data: plans, error: plansError } = await supabase
     .from("plans")
@@ -49,8 +51,9 @@ export async function GET(request: NextRequest) {
  * POST /api/platform/plans — Créer un plan (Super Admin)
  */
 export async function POST(request: NextRequest) {
+  const accessToken = requestAccessToken(request);
   const auth = await requirePlatformDev(
-    requestAccessToken(request),
+    accessToken,
     request.cookies.get(REFRESH_COOKIE)?.value
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -99,7 +102,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "max_stockage_invalide" }, { status: 400 });
   }
 
-  const supabase = createServerSupabase(auth.access.session?.access_token ?? "");
+  const supabase = createServerSupabase(auth.access.session?.access_token ?? accessToken);
 
   const { data, error } = await supabase.from("plans").insert({
     code,
@@ -124,6 +127,3 @@ export async function POST(request: NextRequest) {
   if (auth.access.session) setSessionCookies(response, auth.access.session);
   return response;
 }
-
-// Helper import
-import { createServerSupabase } from "@/lib/auth";

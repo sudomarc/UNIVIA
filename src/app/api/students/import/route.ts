@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, requireAdmin, createServerSupabase, setSessionCookies } from "@/lib/auth";
+import { applyRateLimit } from "@/lib/rate-limit";
 
 type ImportRow = {
   nom?: unknown;
@@ -17,6 +18,15 @@ export async function POST(request: NextRequest) {
   const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
+  // Require explicit tenant context: schoolId must come from the authenticated user's membership.
+  const schoolId = auth.user.schoolId;
+  if (!schoolId) {
+    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
+  }
+
+  const rateLimit = applyRateLimit(request, { max: 10, windowMs: 60_000, keyPrefix: "api:students:import" });
+  if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
+
   let payload: unknown;
   try { payload = await request.json(); } catch { return NextResponse.json({ error: "corps_invalide" }, { status: 400 }); }
   if (!payload || typeof payload !== "object" || !Array.isArray((payload as { rows?: unknown }).rows)) {
@@ -28,7 +38,7 @@ export async function POST(request: NextRequest) {
   const demo = auth.user.role === "dev" && (payload as { demo?: unknown }).demo === true;
   const errors: Array<{ row: number; error: string }> = [];
   const seenCodes = new Set<string>();
-  const rows: Array<{ nom: string; prenom: string | null; code_qr: string; classe_id: string; email: string | null; telephone: string | null; is_demo: boolean }> = [];
+  const rows: Array<{ school_id: string; nom: string; prenom: string | null; code_qr: string; classe_id: string; email: string | null; telephone: string | null; is_demo: boolean }> = [];
 
   input.forEach((row, index) => {
     const nom = typeof row.nom === "string" ? row.nom.trim() : "";
@@ -45,15 +55,15 @@ export async function POST(request: NextRequest) {
     if (email && !EMAIL.test(email)) errors.push({ row: index + 2, error: "email_invalide" });
     if (telephone && telephone.length > 32) errors.push({ row: index + 2, error: "telephone_invalide" });
     if (nom && code && UUID.test(classe) && (!email || EMAIL.test(email)) && (!telephone || telephone.length <= 32)) {
-      rows.push({ nom, prenom, code_qr: code, classe_id: classe, email, telephone, is_demo: demo });
+      rows.push({ school_id: schoolId, nom, prenom, code_qr: code, classe_id: classe, email, telephone, is_demo: demo });
     }
   });
 
   const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
   const classIds = [...new Set(rows.map((row) => row.classe_id))];
   const [{ data: classes, error: classesError }, { data: existing, error: existingError }] = await Promise.all([
-    supabase.from("classes").select("id,is_demo").in("id", classIds).is("archived_at", null),
-    supabase.from("students").select("code_qr").in("code_qr", [...seenCodes]),
+    supabase.from("classes").select("id,is_demo").in("id", classIds).eq("school_id", schoolId).is("archived_at", null),
+    supabase.from("students").select("code_qr").in("code_qr", [...seenCodes]).eq("school_id", schoolId),
   ]);
   if (classesError || existingError) return NextResponse.json({ error: "verification_base_indisponible" }, { status: 500 });
   const classMap = new Map((classes ?? []).map((c) => [c.id, Boolean(c.is_demo)]));

@@ -1,3 +1,5 @@
+import { minutesOf } from "./time.ts";
+
 export type CourseTimeSlot = {
   id?: string;
   classe_id: string;
@@ -15,11 +17,6 @@ export type ScheduleConflictDetail = {
   message: string;
 };
 
-function minutes(time: string): number {
-  const [hour, minute] = time.slice(0, 5).split(":").map(Number);
-  return hour * 60 + minute;
-}
-
 function normalize(value: string | null | undefined): string {
   return value?.trim().toLocaleLowerCase() ?? "";
 }
@@ -32,8 +29,8 @@ export function findScheduleConflictDetail(
   candidate: CourseTimeSlot,
   existing: ExistingCourseSlot[]
 ): ScheduleConflictDetail | null {
-  const start = minutes(candidate.heure_debut);
-  const end = minutes(candidate.heure_fin);
+  const start = minutesOf(candidate.heure_debut);
+  const end = minutesOf(candidate.heure_fin);
   if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
     return {
       other: { id: "", classe_id: "", heure_debut: candidate.heure_debut, heure_fin: candidate.heure_fin },
@@ -44,7 +41,7 @@ export function findScheduleConflictDetail(
 
   for (const other of existing) {
     if (candidate.id && other.id === candidate.id) continue;
-    const overlap = start < minutes(other.heure_fin) && end > minutes(other.heure_debut);
+    const overlap = start < minutesOf(other.heure_fin) && end > minutesOf(other.heure_debut);
     if (!overlap) continue;
 
     if (candidate.classe_id === other.classe_id) {

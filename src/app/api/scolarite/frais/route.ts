@@ -59,6 +59,12 @@ export async function POST(request: NextRequest) {
   const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
+  // Require explicit tenant context: schoolId must come from the authenticated user's membership.
+  const schoolId = auth.user.schoolId;
+  if (!schoolId) {
+    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
+  }
+
   const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "api:scolarite:fees:create" });
   if (!rl.allowed) {
     const retryAfter = Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000));
@@ -77,6 +83,7 @@ export async function POST(request: NextRequest) {
     .from("classes")
     .select("id")
     .eq("id", body.classe_id)
+    .eq("school_id", schoolId)
     .is("archived_at", null)
     .maybeSingle();
   if (classeError) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
@@ -85,6 +92,7 @@ export async function POST(request: NextRequest) {
   const { data, error } = await supabase
     .from("fees")
     .insert({
+      school_id: schoolId,
       classe_id: body.classe_id,
       libelle: body.libelle.trim(),
       annee_scolaire: body.annee_scolaire,

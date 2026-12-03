@@ -77,7 +77,7 @@ export async function PATCH(request: NextRequest, context: Context) {
     if (courseId) {
       const { data: course, error: courseError } = await supabase.from("courses")
         .select("id,nom,classe_id,teacher_id,jour_semaine,heure_debut,heure_fin")
-        .eq("id", courseId).eq("teacher_id", activity.teacher_id)
+        .eq("id", courseId).eq("teacher_id", activity.teacher_id).eq("school_id", schoolId)
         .eq("is_demo", activity.is_demo).is("archived_at", null).maybeSingle();
       if (courseError) return NextResponse.json({ error: "cours_indisponible" }, { status: 500 });
       if (!course) return NextResponse.json({ error: "cours_introuvable" }, { status: 404 });
@@ -101,7 +101,7 @@ export async function PATCH(request: NextRequest, context: Context) {
 
     if (!courseId && activityClassId) {
       const { data: classroom, error: classError } = await supabase.from("classes")
-        .select("id").eq("id", activityClassId).eq("is_demo", activity.is_demo)
+        .select("id").eq("id", activityClassId).eq("school_id", schoolId).eq("is_demo", activity.is_demo)
         .is("archived_at", null).maybeSingle();
       if (classError) return NextResponse.json({ error: "classe_indisponible" }, { status: 500 });
       if (!classroom) return NextResponse.json({ error: "classe_invalide" }, { status: 400 });
@@ -110,7 +110,7 @@ export async function PATCH(request: NextRequest, context: Context) {
     const monthStart = `${date.slice(0, 7)}-01`;
     const oldMonthStart = `${activity.activity_date.slice(0, 7)}-01`;
     const { data: payroll, error: payrollError } = await supabase.from("teacher_payrolls")
-      .select("id").eq("teacher_id", activity.teacher_id)
+      .select("id").eq("teacher_id", activity.teacher_id).eq("school_id", schoolId)
       .in("month_start", [...new Set([oldMonthStart, monthStart])]).limit(1).maybeSingle();
     if (payrollError) return NextResponse.json({ error: "paie_indisponible" }, { status: 500 });
     if (payroll) return NextResponse.json({ error: "paie_deja_finalisee" }, { status: 409 });
@@ -125,7 +125,7 @@ export async function PATCH(request: NextRequest, context: Context) {
       attendance_status: attendanceStatus,
       note,
       updated_at: new Date().toISOString(),
-    }).eq("id", id).eq("validated", false)
+    }).eq("id", id).eq("school_id", schoolId).eq("validated", false)
       .select("id,teacher_id,course_id,activity_date,subject,classe_id,hours,planned_hours,attendance_status,note,validated,validated_at,created_at")
       .maybeSingle();
     if (error?.code === "23505") return NextResponse.json({ error: "seance_deja_enregistree" }, { status: 409 });
@@ -152,7 +152,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   const { data, error } = await supabase.from("teacher_activities").update({
     validated: true, validated_at: new Date().toISOString(), validated_by: auth.user.id,
     updated_at: new Date().toISOString(),
-  }).eq("id", id).eq("validated", false)
+  }).eq("id", id).eq("school_id", schoolId).eq("validated", false)
     .select("id,teacher_id,activity_date,subject,classe_id,hours,note,validated,validated_at,created_at").maybeSingle();
   if (error?.code === "23514") return NextResponse.json({ error: "paie_deja_finalisee" }, { status: 409 });
   if (error) return NextResponse.json({ error: "validation_activite_impossible" }, { status: 500 });

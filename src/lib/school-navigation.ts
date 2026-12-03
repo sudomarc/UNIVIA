@@ -13,8 +13,9 @@ export type SchoolNavigationSection = {
 
 export function getSchoolNavigation(slug: string, role: SchoolRole): SchoolNavigationItem[] {
   const canManageAcademics = roleCanAccess(role, "academic_write");
+  // Personnel and LMD structure share the same management roles (director/admin).
   const canManagePersonnel = role === "director" || role === "admin";
-  const canManageLmdStructure = role === "director" || role === "admin";
+  const canManageLmdStructure = canManagePersonnel;
 
   return [
     { href: `/${slug}/dashboard`, label: "Vue générale" },

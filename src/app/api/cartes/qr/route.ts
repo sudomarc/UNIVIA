@@ -3,6 +3,7 @@ import {
   REFRESH_COOKIE,
   requestAccessToken,
   requireAdmin,
+  createServerSupabase,
   setSessionCookies,
 } from "@/lib/auth";
 import QRCode from "qrcode";
@@ -29,6 +30,18 @@ export async function GET(request: NextRequest) {
   if (!code || code.length > 64) {
     return NextResponse.json({ error: "code_invalide" }, { status: 400 });
   }
+
+  // Only render a QR for a non-archived student of the authenticated tenant:
+  // a code is a minimized student datum, never a public renderable value.
+  const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
+  const { data: student, error: studentError } = await supabase.from("students")
+    .select("id")
+    .eq("school_id", schoolId)
+    .eq("code_qr", code)
+    .is("archived_at", null)
+    .maybeSingle();
+  if (studentError) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+  if (!student) return NextResponse.json({ error: "eleve_introuvable" }, { status: 404 });
 
   try {
     const buffer = await QRCode.toBuffer(code, {

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, requireAdmin, createServerSupabase, setSessionCookies } from "@/lib/auth";
 import { isValidEmailAddress } from "@/lib/validation";
+import { applyRateLimit } from "@/lib/rate-limit";
 
 type Context = { params: Promise<{ id: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -9,6 +10,9 @@ export async function PATCH(request: NextRequest, context: Context) {
   const accessToken = requestAccessToken(request);
   const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
+  const rateLimit = applyRateLimit(request, { max: 30, windowMs: 60_000, keyPrefix: "api:students:update" });
+  if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
   // Require explicit tenant context: schoolId must come from the authenticated user's membership.
   const schoolId = auth.user.schoolId;
@@ -77,6 +81,9 @@ export async function DELETE(request: NextRequest, context: Context) {
   const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
+  const rateLimit = applyRateLimit(request, { max: 10, windowMs: 60_000, keyPrefix: "api:students:delete" });
+  if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
+
   // Require explicit tenant context: schoolId must come from the authenticated user's membership.
   const schoolId = auth.user.schoolId;
   if (!schoolId) {
@@ -91,7 +98,7 @@ export async function DELETE(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "confirmation_requise" }, { status: 400 });
   }
   const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
-  const { error } = await supabase.from("students").delete().eq("id", id);
+  const { error } = await supabase.from("students").delete().eq("id", id).eq("school_id", schoolId);
   if (error) return NextResponse.json({ error: "suppression_impossible" }, { status: 500 });
   const response = NextResponse.json({ ok: true, history_deleted: true });
   if (auth.session) setSessionCookies(response, auth.session);

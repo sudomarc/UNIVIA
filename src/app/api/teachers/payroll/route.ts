@@ -47,9 +47,11 @@ export async function GET(request: NextRequest) {
     .order("teacher_name");
   let courseQuery = supabase.from("courses")
     .select("id,classe_id,jour_semaine,teacher_id,teacher_attendance_tracking_from,classes(nom)")
+    .eq("school_id", schoolId)
     .eq("is_demo", includeDemo).is("archived_at", null).not("teacher_id", "is", null);
   let activityQuery = supabase.from("teacher_activities")
     .select("teacher_id,course_id,classe_id,activity_date,hours,validated,attendance_status")
+    .eq("school_id", schoolId)
     .eq("is_demo", includeDemo)
     .gte("activity_date", monthStart).lt("activity_date", nextMonth.toISOString().slice(0, 10));
   if (teacherId) courseQuery = courseQuery.eq("teacher_id", teacherId);
@@ -179,6 +181,7 @@ export async function POST(request: NextRequest) {
 
   const rows = calculateTeacherPayroll(teachers, activities ?? [], month);
   const { data, error } = await supabase.from("teacher_payrolls").insert(rows.map((row) => ({
+    school_id: schoolId,
     teacher_id: row.teacher_id,
     teacher_name: row.teacher_name,
     month_start: monthStart,

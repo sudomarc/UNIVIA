@@ -1,19 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
+import { REFRESH_COOKIE, requestAccessToken, createServerSupabase, setSessionCookies } from "@/lib/auth";
 import { requirePlatformDev } from "@/lib/platform-access";
 import { applyRateLimit } from "@/lib/rate-limit";
 
 type Context = { params: Promise<{ planId: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-import { createServerSupabase } from "@/lib/auth";
-
 /**
  * GET /api/platform/plans/[planId]/modules — Modules d'un plan
  */
 export async function GET(request: NextRequest, context: Context) {
+  const accessToken = requestAccessToken(request);
   const auth = await requirePlatformDev(
-    requestAccessToken(request),
+    accessToken,
     request.cookies.get(REFRESH_COOKIE)?.value
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -21,7 +20,9 @@ export async function GET(request: NextRequest, context: Context) {
   const { planId } = await context.params;
   if (!UUID.test(planId)) return NextResponse.json({ error: "identifiant_invalide" }, { status: 400 });
 
-  const supabase = createServerSupabase(auth.access.session?.access_token ?? "");
+  // Le client porte le JWT DEV vérifié : les grants PostgreSQL sont réservés au
+  // rôle `authenticated`, un client anonyme échouerait systématiquement.
+  const supabase = createServerSupabase(auth.access.session?.access_token ?? accessToken);
 
   const { data: modules, error } = await supabase
     .from("plan_modules")
@@ -42,8 +43,9 @@ export async function GET(request: NextRequest, context: Context) {
  * POST /api/platform/plans/[planId]/modules — Ajouter un module à un plan
  */
 export async function POST(request: NextRequest, context: Context) {
+  const accessToken = requestAccessToken(request);
   const auth = await requirePlatformDev(
-    requestAccessToken(request),
+    accessToken,
     request.cookies.get(REFRESH_COOKIE)?.value
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -67,7 +69,7 @@ export async function POST(request: NextRequest, context: Context) {
 
   if (!UUID.test(moduleId)) return NextResponse.json({ error: "module_invalide" }, { status: 400 });
 
-  const supabase = createServerSupabase(auth.access.session?.access_token ?? "");
+  const supabase = createServerSupabase(auth.access.session?.access_token ?? accessToken);
 
   // Vérifier que le plan existe
   const { data: plan, error: planError } = await supabase
@@ -98,8 +100,9 @@ export async function POST(request: NextRequest, context: Context) {
  * DELETE /api/platform/plans/[planId]/modules?module_id=xxx — Retirer un module d'un plan
  */
 export async function DELETE(request: NextRequest, context: Context) {
+  const accessToken = requestAccessToken(request);
   const auth = await requirePlatformDev(
-    requestAccessToken(request),
+    accessToken,
     request.cookies.get(REFRESH_COOKIE)?.value
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -112,7 +115,7 @@ export async function DELETE(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "module_id_requis" }, { status: 400 });
   }
 
-  const supabase = createServerSupabase(auth.access.session?.access_token ?? "");
+  const supabase = createServerSupabase(auth.access.session?.access_token ?? accessToken);
 
   const { error } = await supabase.from("plan_modules")
     .delete()

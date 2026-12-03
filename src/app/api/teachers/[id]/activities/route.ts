@@ -36,6 +36,7 @@ export async function GET(request: NextRequest, context: Context) {
   }
   const { data, error, count } = await supabase.from("teacher_activities")
     .select("id,teacher_id,course_id,activity_date,subject,classe_id,hours,planned_hours,attendance_status,note,validated,validated_at,created_at,classes(nom),courses(nom)", { count: "exact" })
+    .eq("school_id", schoolId)
     .eq("teacher_id", id).eq("is_demo", includeDemo)
     .order("activity_date", { ascending: false }).order("created_at", { ascending: false })
     .range((page - 1) * perPage, page * perPage - 1);
@@ -98,7 +99,7 @@ export async function POST(request: NextRequest, context: Context) {
   const includeDemo = auth.user.role === "dev" && body.is_demo === true;
   const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
   const { data: teacher, error: teacherError } = await supabase.from("teachers")
-    .select("id,is_demo,archived_at").eq("id", id).eq("is_demo", includeDemo).maybeSingle();
+    .select("id,is_demo,archived_at").eq("id", id).eq("school_id", schoolId).eq("is_demo", includeDemo).maybeSingle();
   if (teacherError) return NextResponse.json({ error: "enseignant_indisponible" }, { status: 500 });
   if (!teacher || teacher.archived_at) return NextResponse.json({ error: "enseignant_introuvable" }, { status: 404 });
 
@@ -108,7 +109,7 @@ export async function POST(request: NextRequest, context: Context) {
   if (courseId) {
     const { data: course, error: courseError } = await supabase.from("courses")
       .select("id,nom,classe_id,teacher_id,jour_semaine,heure_debut,heure_fin,is_demo,archived_at")
-      .eq("id", courseId).eq("teacher_id", id).eq("is_demo", includeDemo)
+      .eq("id", courseId).eq("teacher_id", id).eq("school_id", schoolId).eq("is_demo", includeDemo)
       .is("archived_at", null).maybeSingle();
     if (courseError) return NextResponse.json({ error: "cours_indisponible" }, { status: 500 });
     if (!course) return NextResponse.json({ error: "cours_introuvable" }, { status: 404 });
@@ -132,18 +133,19 @@ export async function POST(request: NextRequest, context: Context) {
 
   if (!courseId && activityClassId) {
     const { data: classroom, error: classError } = await supabase.from("classes")
-      .select("id,is_demo").eq("id", activityClassId).eq("is_demo", includeDemo).is("archived_at", null).maybeSingle();
+      .select("id,is_demo").eq("id", activityClassId).eq("school_id", schoolId).eq("is_demo", includeDemo).is("archived_at", null).maybeSingle();
     if (classError) return NextResponse.json({ error: "classe_indisponible" }, { status: 500 });
     if (!classroom) return NextResponse.json({ error: "classe_invalide" }, { status: 400 });
   }
 
   const monthStart = `${date.slice(0, 7)}-01`;
   const { data: payroll, error: payrollError } = await supabase.from("teacher_payrolls")
-    .select("id").eq("teacher_id", id).eq("month_start", monthStart).maybeSingle();
+    .select("id").eq("teacher_id", id).eq("school_id", schoolId).eq("month_start", monthStart).maybeSingle();
   if (payrollError) return NextResponse.json({ error: "paie_indisponible" }, { status: 500 });
   if (payroll) return NextResponse.json({ error: "paie_deja_finalisee" }, { status: 409 });
 
   const { data, error } = await supabase.from("teacher_activities").insert({
+    school_id: schoolId,
     teacher_id: id, course_id: courseId, activity_date: date, subject: activitySubject,
     classe_id: activityClassId, hours, planned_hours: plannedHours,
     attendance_status: attendanceStatus, note, is_demo: includeDemo, created_by: auth.user.id,
