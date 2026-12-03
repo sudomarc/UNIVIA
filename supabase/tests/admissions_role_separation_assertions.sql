@@ -209,7 +209,47 @@ begin
     raise exception 'director_decision_audit_event_missing';
   end if;
 end
-$$;
+$;
+
+-- Candidate JWT: verified documents cannot be inserted and institutional
+-- metadata cannot be changed in the same UPDATE that withdraws an application.
+select set_config('request.jwt.claim.sub', '88888888-8888-4888-8888-888888888888', false);
+do $
+begin
+  begin
+    insert into public.application_documents (
+      application_id, document_type, file_name, file_size, mime_type, storage_path,
+      verified, verified_by, verified_at, verification_status
+    ) values (
+      '77777777-7777-4777-8777-777777777777', 'identity', 'forged.pdf', 128,
+      'application/pdf', '88888888-8888-4888-8888-888888888888/forged.pdf',
+      true, '44444444-4444-4444-8444-444444444444', now(), 'verified'
+    );
+    raise exception 'candidate_inserted_preverified_document';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    update public.applications
+    set status = 'withdrawn', admin_notes = 'candidate tampering'
+    where id = '77777777-7777-4777-8777-777777777777';
+    raise exception 'candidate_changed_institutional_fields_while_withdrawing';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  if exists (
+    select 1
+    from public.application_events
+    where application_id = '77777777-7777-4777-8777-777777777777'
+      and (coalesce(old_data, '{}'::jsonb) ? 'admin_notes'
+        or coalesce(new_data, '{}'::jsonb) ? 'admin_notes')
+  ) then
+    raise exception 'candidate_timeline_exposes_internal_admin_notes';
+  end if;
+end
+$;
 
 reset role;
 select 'Admissions role separation assertions passed' as result;
