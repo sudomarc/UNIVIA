@@ -47,11 +47,11 @@ test("UE creation resolves the owning program and academic year by IDs", () => {
   const ueRoute = readFileSync("src/app/api/schools/[slug]/ues/route.ts", "utf8");
 
   assert.match(ueRoute, /select\("id,program_id,academic_year_id"\)/);
-  assert.match(ueRoute, /select\("id,academic_year_id"\)/);
   assert.match(ueRoute, /\.eq\("id", curriculumVersion\.program_id\)/);
   assert.match(ueRoute, /\.eq\("school_id", access\.school\.id\)/);
-  assert.match(ueRoute, /\.eq\("id", semester\.academic_year_id\)/);
-  assert.match(ueRoute, /curriculumVersion\.academic_year_id !== semester\.academic_year_id/);
+  // New generic structure uses academic_periods instead of semesters for non-LMD
+  assert.match(ueRoute, /select\("id,academic_year_id"/);
+  assert.match(ueRoute, /period\.academic_year_id !== curriculumVersion\.academic_year_id/);
   assert.doesNotMatch(ueRoute, /\.eq\("program_id",\s*\(await/);
   assert.doesNotMatch(ueRoute, /\.eq\("academic_year_id",\s*\(await/);
 });

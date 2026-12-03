@@ -72,12 +72,15 @@ export async function POST(request: NextRequest, context: Context) {
   const academic_year_id = typeof body.academic_year_id === "string" ? body.academic_year_id : "";
   const effective_from = typeof body.effective_from === "string" ? body.effective_from : "";
   const effective_to = body.effective_to === undefined || body.effective_to === "" ? null : typeof body.effective_to === "string" ? body.effective_to : null;
-  const total_credits = typeof body.total_credits === "number" ? body.total_credits : 0;
+  const total_credits = body.total_credits === undefined || body.total_credits === null || body.total_credits === ""
+    ? null : Number(body.total_credits);
   const is_published = body.is_published === true;
 
-  if (!UUID.test(program_id) || !version || !UUID.test(academic_year_id) || !effective_from ||
-      !Number.isInteger(total_credits) || total_credits < 30) {
+  if (!UUID.test(program_id) || !version || !UUID.test(academic_year_id) || !effective_from) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
+  }
+  if (total_credits !== null && (!Number.isInteger(total_credits) || total_credits < 0 || total_credits > 2000)) {
+    return NextResponse.json({ error: "credits_invalides" }, { status: 400 });
   }
 
   const supabase = access.supabase;

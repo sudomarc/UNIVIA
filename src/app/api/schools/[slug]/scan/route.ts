@@ -88,6 +88,16 @@ export async function POST(request: NextRequest, context: Context) {
   }
 
   const codeQr = body.code_qr.trim();
+  const journalScan = async (outcome: string, reason: string, studentId: string | null = null) => {
+    await access.supabase.rpc("log_student_qr_scan", {
+      p_school_id: access.school.id,
+      p_token: codeQr,
+      p_outcome: outcome,
+      p_reason: reason,
+      p_source: "pwa",
+      p_student_id: studentId,
+    });
+  };
   const salle = typeof body.salle === "string" ? body.salle.trim() || undefined : undefined;
   const cours = typeof body.cours === "string" ? body.cours.trim() || undefined : undefined;
   const now = schoolInstant();
@@ -102,7 +112,16 @@ export async function POST(request: NextRequest, context: Context) {
     .maybeSingle();
 
   if (studentError) return respondJson({ error: "erreur_base" }, { status: 500 });
-  if (!student) return respondJson({ error: "qr_invalide" }, { status: 404 });
+  if (!student) {
+    const { data: revoked } = await access.supabase.rpc("is_student_qr_revoked", {
+      p_school_id: access.school.id,
+      p_token: codeQr,
+    });
+    await journalScan(revoked ? "revoked" : "invalid", revoked ? "qr_revoque" : "qr_inconnu");
+    return respondJson({ error: revoked ? "qr_revoque" : "qr_invalide" }, { status: revoked ? 410 : 404 });
+  }
+
+  await journalScan("valid", "qr_verifie", student.id);
 
   const { data: studentClass, error: classError } = await access.supabase
     .from("classes")
