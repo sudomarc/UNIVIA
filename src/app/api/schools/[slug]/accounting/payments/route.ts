@@ -90,7 +90,7 @@ export async function POST(request: NextRequest, context: Context) {
     montant_gnf: body.montant_gnf as number,
     recu_le: body.recu_le as string,
     note: typeof body.note === "string" ? body.note.trim() || null : null,
-  }).select("id,student_id,fee_id,montant_gnf,recu_le,note").single();
+  }).select("id,student_id,fee_id,montant_gnf,recu_le,note,status,validated_at,validated_by,rejection_reason").single();
   if (error) return NextResponse.json({ error: "reglement_impossible" }, { status: 500 });
 
   const response = NextResponse.json({ payment: data, doublon: duplicate }, { status: 201 });
