@@ -55,11 +55,13 @@ test("admissions officers instruct files but cannot make the official decision",
 });
 
 test("only the institutional authority records an official decision", () => {
-  for (const role of ["director", "admin"] as const) {
-    assert.equal(canTransitionApplication(role, "under_review", "accepted"), true);
-    assert.equal(canTransitionApplication(role, "under_review", "rejected"), true);
-    assert.equal(canTransitionApplication(role, "submitted", "accepted"), false, "decision requires instruction");
-    assert.equal(canTransitionApplication(role, "draft", "accepted"), false);
+  assert.equal(canTransitionApplication("director", "under_review", "accepted"), true);
+  assert.equal(canTransitionApplication("director", "under_review", "rejected"), true);
+  assert.equal(canTransitionApplication("director", "submitted", "accepted"), false, "decision requires instruction");
+  assert.equal(canTransitionApplication("director", "draft", "accepted"), false);
+  for (const role of ["admin", "admissions", "registrar"] as const) {
+    assert.equal(canTransitionApplication(role, "under_review", "accepted"), false);
+    assert.equal(canTransitionApplication(role, "under_review", "rejected"), false);
   }
   assert.equal(canTransitionApplication("registrar", "under_review", "accepted"), false);
   assert.equal(canTransitionApplication("accountant", "under_review", "accepted"), false);
@@ -89,15 +91,15 @@ test("role capabilities keep admissions, scolarity and decision authority separa
   assert.equal(roleCanAccess("admissions", "admissions_decide"), false);
   assert.equal(roleCanAccess("admissions", "academic_write"), false);
 
-  assert.equal(roleCanAccess("registrar", "admissions_read"), true);
+  assert.equal(roleCanAccess("registrar", "admissions_read"), false);
   assert.equal(roleCanAccess("registrar", "admissions_write"), false);
   assert.equal(roleCanAccess("registrar", "admissions_decide"), false);
   assert.equal(roleCanAccess("registrar", "academic_write"), true);
 
-  for (const role of ["director", "admin"] as const) {
-    assert.equal(roleCanAccess(role, "admissions_decide"), true);
-    assert.equal(roleCanAccess(role, "admissions_write"), true);
-  }
+  assert.equal(roleCanAccess("director", "admissions_decide"), true);
+  assert.equal(roleCanAccess("admin", "admissions_decide"), false);
+  assert.equal(roleCanAccess("director", "admissions_write"), true);
+  assert.equal(roleCanAccess("admin", "admissions_write"), true);
   assert.equal(roleCanAccess("accountant", "admissions_read"), false);
   assert.equal(roleCanAccess("teacher", "admissions_read"), false);
 });
@@ -198,7 +200,7 @@ test("PostgREST relation normalisation accepts object, array and null shapes", (
 test("the database migration enforces the same state machine as defence in depth", () => {
   assert.match(migration, /applications_status_check[\s\S]*'converted'/);
   assert.match(migration, /invalid application transition/);
-  assert.match(migration, /only the institutional authority may decide/);
+  assert.match(migration, /only the director may decide an application/);
   assert.match(migration, /scolarity permission required/);
   assert.match(migration, /application identity fields are immutable/);
   assert.match(migration, /candidates cannot change institutional fields/);
@@ -289,6 +291,12 @@ test("candidate withdrawal preserves the audit trail instead of deleting the app
   assert.match(source, /status: "withdrawn"/);
   assert.doesNotMatch(source, /\.delete\(\)/);
   assert.match(source, /eq\("candidate_id", user\.id\)/);
+});
+
+test("candidate application responses never expose internal admissions notes", () => {
+  const source = read("src/app/api/admissions/candidates/me/applications/[id]/route.ts");
+  const getHandler = source.slice(0, source.indexOf("export async function PATCH"));
+  assert.doesNotMatch(getHandler, /admin_notes/);
 });
 
 test("candidate routes never trust a candidate id from the request body", () => {
