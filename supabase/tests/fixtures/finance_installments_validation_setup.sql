@@ -94,7 +94,7 @@ grant execute on function private.current_school_role() to authenticated, servic
 grant select, insert, update, delete on public.payments to authenticated;
 grant all on public.payments to service_role;
 
-create policy "payments tenant scope fixture" on public.payments
+create policy "finance roles manage payments" on public.payments
 for all to authenticated
 using (
   (select private.is_platform_admin())
