@@ -343,16 +343,31 @@ drop policy if exists "school staff insert application documents" on public.appl
 drop policy if exists "school staff update application documents" on public.application_documents;
 drop policy if exists "school staff delete application documents" on public.application_documents;
 
-create policy "candidates manage own application documents" on public.application_documents
-  for all to authenticated
+create policy "candidates read own application documents" on public.application_documents
+  for select to authenticated
   using (
     application_id in (
       select id from public.applications where candidate_id = (select auth.uid())
     )
-  )
+  );
+
+create policy "candidates insert own application documents" on public.application_documents
+  for insert to authenticated
   with check (
     application_id in (
-      select id from public.applications where candidate_id = (select auth.uid())
+      select id from public.applications
+      where candidate_id = (select auth.uid())
+        and status in ('draft', 'submitted', 'additional_docs_requested')
+    )
+  );
+
+create policy "candidates delete own application documents" on public.application_documents
+  for delete to authenticated
+  using (
+    application_id in (
+      select id from public.applications
+      where candidate_id = (select auth.uid())
+        and status in ('draft', 'submitted', 'additional_docs_requested')
     )
   );
 
