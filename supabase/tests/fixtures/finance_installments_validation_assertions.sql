@@ -10,6 +10,17 @@ BEGIN
 END
 $$;
 
+-- Seed a direction-approved scholarship for read-visibility assertions.
+INSERT INTO public.scholarships (
+  school_id, student_id, academic_year_id, type, granted_by
+) VALUES (
+  '10000000-0000-0000-0000-000000000001',
+  '20000000-0000-0000-0000-000000000001',
+  '40000000-0000-0000-0000-000000000001',
+  'full',
+  '00000000-0000-0000-0000-000000000002'
+);
+
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false);
 
@@ -95,34 +106,25 @@ BEGIN
   SELECT count(*) INTO row_count FROM public.student_credits;
   IF row_count <> 1 THEN RAISE EXCEPTION 'accountant_must_read_own_student_credits'; END IF;
 
-  INSERT INTO public.scholarships (
-    school_id, student_id, academic_year_id, type, granted_by
-  ) VALUES (
-    '10000000-0000-0000-0000-000000000001',
-    '20000000-0000-0000-0000-000000000001',
-    '40000000-0000-0000-0000-000000000001',
-    'full',
-    auth.uid()
-  );
 END
 $$;
 
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
-DO $$
-DECLARE row_count integer;
+DO $
+DECLARE
+  row_count integer;
+  payment_pending uuid;
 BEGIN
   SELECT count(*) INTO row_count FROM public.student_credits;
   IF row_count <> 0 THEN RAISE EXCEPTION 'director_must_not_read_student_credit_balances'; END IF;
   SELECT count(*) INTO row_count FROM public.scholarships;
   IF row_count <> 1 THEN RAISE EXCEPTION 'director_must_read_own_scholarship_decisions'; END IF;
+  SELECT id INTO payment_pending FROM public.payments
+  WHERE status = 'pending'
+    AND school_id = '10000000-0000-0000-0000-000000000001'
+  LIMIT 1;
+  IF payment_pending IS NULL THEN RAISE EXCEPTION 'pending_payment_fixture_missing'; END IF;
   BEGIN
-    INSERT INTO public.payments (school_id, student_id, fee_id, montant_gnf)
-    VALUES (
-      '10000000-0000-0000-0000-000000000001',
-      '20000000-0000-0000-0000-000000000001',
-      '30000000-0000-0000-0000-000000000001',
-      1
-    ) RETURNING id INTO STRICT payment_pending;
     UPDATE public.payments SET status = 'validated' WHERE id = payment_pending;
     RAISE EXCEPTION 'director_was_allowed_to_validate_payment';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
