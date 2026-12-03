@@ -214,22 +214,22 @@ with check (
 create policy "fee schedules school read" on public.fee_schedules
 for select to authenticated using (
   fee_id in (select id from public.fees where school_id = (select private.current_school_id()))
-  and (select private.current_school_role()) in ('director','admin','registrar','accountant')
+  and (select private.current_school_role()) in ('director','admin','accountant')
 );
 create policy "fee schedules school insert" on public.fee_schedules
 for insert to authenticated with check (
   fee_id in (select id from public.fees where school_id = (select private.current_school_id()))
-  and (select private.current_school_role()) in ('director','admin','registrar')
+  and (select private.current_school_role()) = 'accountant'
 );
 create policy "fee schedules school update" on public.fee_schedules
 for update to authenticated
 using (
   fee_id in (select id from public.fees where school_id = (select private.current_school_id()))
-  and (select private.current_school_role()) in ('director','admin','registrar')
+  and (select private.current_school_role()) = 'accountant'
 )
 with check (
   fee_id in (select id from public.fees where school_id = (select private.current_school_id()))
-  and (select private.current_school_role()) in ('director','admin','registrar')
+  and (select private.current_school_role()) = 'accountant'
 );
 
 -- STUDENT CREDITS and usages: confidential to accounting and read-only to
@@ -343,7 +343,7 @@ for each row execute function private.guard_scholarship_changes();
 create policy "overdue alerts school read" on public.overdue_alerts
 for select to authenticated using (
   school_id = (select private.current_school_id())
-  and (select private.current_school_role()) in ('director','admin','registrar','accountant')
+  and (select private.current_school_role()) = 'accountant'
 );
 
 -- PAYMENT VALIDATION: a recorded payment starts pending. Only the tenant accountant
