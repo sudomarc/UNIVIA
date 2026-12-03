@@ -12,7 +12,7 @@ create table if not exists public.payment_methods (
   name text not null check (length(btrim(name)) between 2 and 80),
   type text not null check (type in ('cash', 'bank_transfer', 'mobile_money', 'card', 'check', 'other')),
   is_active boolean not null default true,
-  config jsonb not null default '{}'::jsonb, -- ex: { provider: 'orange_money', merchant_id: '...' }
+  config jsonb not null default '{}'::jsonb check (jsonb_typeof(config) = 'object'), -- non-secret display/provider metadata only
   display_order int not null default 0,
   created_at timestamptz not null default now(),
   unique (school_id, code)
@@ -66,7 +66,7 @@ create table if not exists public.student_credits (
   origin_payment_id uuid references public.payments(id) on delete set null,
   origin_fee_id uuid references public.fees(id) on delete set null,
   amount_gnf integer not null check (amount_gnf > 0),
-  remaining_gnf integer not null check (remaining_gnf >= 0),
+  remaining_gnf integer not null check (remaining_gnf >= 0 and remaining_gnf <= amount_gnf),
   description text not null,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
@@ -98,11 +98,16 @@ create table if not exists public.scholarships (
   amount_gnf integer, -- pour fee_specific: montant fixe GNF
   fee_ids uuid[], -- pour fee_specific: frais concernés
   status text not null default 'active' check (status in ('active', 'revoked', 'expired')),
-  granted_by uuid not null, -- director/admin user_id
+  decision_reference text not null check (length(btrim(decision_reference)) between 2 and 120),
+  justification text not null check (length(btrim(justification)) between 5 and 2000),
+  valid_from date not null default current_date,
+  valid_until date not null,
+  granted_by uuid not null,
   granted_at timestamptz not null default now(),
   revoked_at timestamptz,
   revoked_by uuid,
   revocation_reason text,
+  check (valid_until >= valid_from),
   created_at timestamptz not null default now(),
   check (
     (type = 'partial' and percentage is not null and percentage between 10 and 90 and amount_gnf is null)
@@ -172,7 +177,7 @@ revoke all on public.payment_methods, public.fee_schedules, public.student_credi
   public.student_credit_usages, public.scholarships, public.overdue_alerts
 from public, anon, authenticated;
 
-grant select, insert, update, delete on public.payment_methods to authenticated;
+grant select, insert, update on public.payment_methods to authenticated;
 grant select, insert, update on public.fee_schedules to authenticated;
 grant select on public.student_credits, public.student_credit_usages, public.overdue_alerts to authenticated;
 grant select, insert, update on public.scholarships to authenticated;
@@ -202,11 +207,7 @@ with check (
   school_id = (select private.current_school_id())
   and (select private.current_school_role()) in ('director','admin')
 );
-create policy "payment methods school delete" on public.payment_methods
-for delete to authenticated using (
-  school_id = (select private.current_school_id())
-  and (select private.current_school_role()) in ('director','admin')
-);
+-- Payment methods are deactivated, never deleted, to preserve payment history.
 
 -- FEE SCHEDULES: scolarité gère ; comptabilité lit. Deletion is intentionally
 -- unavailable so historical installment definitions are not silently erased.
@@ -272,6 +273,71 @@ with check (
   school_id = (select private.current_school_id())
   and (select private.current_school_role()) = 'director'
 );
+
+-- Scholarship decisions are immutable. The Director may only revoke an active
+-- decision; changes to the beneficiary, amount, period or justification require
+-- a new decision record rather than rewriting history.
+create or replace function private.guard_scholarship_changes()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  if tg_op = 'INSERT' then
+    if new.granted_by is distinct from (select auth.uid())
+       or new.status <> 'active'
+       or new.revoked_at is not null
+       or new.revoked_by is not null
+       or new.revocation_reason is not null then
+      raise exception 'scholarship_grant_must_be_created_by_director' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+
+  if new.school_id is distinct from old.school_id
+     or new.student_id is distinct from old.student_id
+     or new.academic_year_id is distinct from old.academic_year_id
+     or new.type is distinct from old.type
+     or new.percentage is distinct from old.percentage
+     or new.amount_gnf is distinct from old.amount_gnf
+     or new.fee_ids is distinct from old.fee_ids
+     or new.decision_reference is distinct from old.decision_reference
+     or new.justification is distinct from old.justification
+     or new.valid_from is distinct from old.valid_from
+     or new.valid_until is distinct from old.valid_until
+     or new.granted_by is distinct from old.granted_by
+     or new.granted_at is distinct from old.granted_at then
+    raise exception 'scholarship_decision_fields_are_immutable' using errcode = '42501';
+  end if;
+
+  if new.status is not distinct from old.status then
+    if new.revoked_at is distinct from old.revoked_at
+       or new.revoked_by is distinct from old.revoked_by
+       or new.revocation_reason is distinct from old.revocation_reason then
+      raise exception 'scholarship_revocation_metadata_is_managed' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+
+  if old.status <> 'active' or new.status <> 'revoked' then
+    raise exception 'invalid_scholarship_status_transition' using errcode = '23514';
+  end if;
+  if nullif(btrim(coalesce(new.revocation_reason, '')), '') is null then
+    raise exception 'scholarship_revocation_reason_required' using errcode = '23514';
+  end if;
+
+  new.revoked_at := now();
+  new.revoked_by := (select auth.uid());
+  return new;
+end;
+$;
+
+revoke all on function private.guard_scholarship_changes() from public, anon, authenticated;
+drop trigger if exists guard_scholarship_changes on public.scholarships;
+create trigger guard_scholarship_changes
+before insert or update on public.scholarships
+for each row execute function private.guard_scholarship_changes();
 
 -- OVERDUE ALERTS are system-generated; school staff can only read their tenant.
 create policy "overdue alerts school read" on public.overdue_alerts
