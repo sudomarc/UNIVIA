@@ -68,6 +68,11 @@ BEGIN
     RAISE EXCEPTION 'validated_payment_amount_was_mutable';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  BEGIN
+    DELETE FROM public.payments WHERE id = payment_validated;
+    RAISE EXCEPTION 'accountant_deleted_financial_payment_record';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 
   INSERT INTO public.payments (school_id, student_id, fee_id, montant_gnf)
   VALUES (
@@ -130,6 +135,8 @@ DECLARE
   row_count integer;
   payment_pending uuid;
 BEGIN
+  SELECT count(*) INTO row_count FROM public.payments;
+  IF row_count <> 0 THEN RAISE EXCEPTION 'director_must_not_read_student_finance_payments'; END IF;
   SELECT count(*) INTO row_count FROM public.student_credits;
   IF row_count <> 0 THEN RAISE EXCEPTION 'director_must_not_read_student_credit_balances'; END IF;
   SELECT count(*) INTO row_count FROM public.scholarships;
@@ -151,6 +158,8 @@ SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000003
 DO $$
 DECLARE row_count integer;
 BEGIN
+  SELECT count(*) INTO row_count FROM public.payments;
+  IF row_count <> 0 THEN RAISE EXCEPTION 'admin_must_not_read_student_finance_payments'; END IF;
   SELECT count(*) INTO row_count FROM public.student_credits;
   IF row_count <> 0 THEN RAISE EXCEPTION 'admin_must_not_read_student_credit_balances'; END IF;
   SELECT count(*) INTO row_count FROM public.scholarships;
@@ -175,6 +184,8 @@ SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005
 DO $$
 DECLARE row_count integer;
 BEGIN
+  SELECT count(*) INTO row_count FROM public.payments;
+  IF row_count <> 0 THEN RAISE EXCEPTION 'accountant_must_not_read_foreign_tenant_payments'; END IF;
   SELECT count(*) INTO row_count FROM public.student_credits;
   IF row_count <> 0 THEN RAISE EXCEPTION 'accountant_must_not_read_foreign_tenant_credits'; END IF;
 END
