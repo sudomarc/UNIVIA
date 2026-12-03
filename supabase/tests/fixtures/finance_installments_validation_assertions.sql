@@ -24,6 +24,18 @@ INSERT INTO public.scholarships (
   '2026-09-01', '2027-08-31',
   '00000000-0000-0000-0000-000000000002'
 );
+INSERT INTO public.scholarships (
+  school_id, student_id, academic_year_id, type,
+  decision_reference, justification, valid_from, valid_until, granted_by
+) VALUES (
+  '10000000-0000-0000-0000-000000000001',
+  '20000000-0000-0000-0000-000000000001',
+  '40000000-0000-0000-0000-000000000001',
+  'full',
+  'DIR-DEC-2025-001', 'Synthetic expired decision fixture',
+  '2025-09-01', '2025-12-31',
+  '00000000-0000-0000-0000-000000000002'
+);
 
 -- A trusted server-side process creates the synthetic credit before client-role tests.
 INSERT INTO public.student_credits (
@@ -161,6 +173,18 @@ BEGIN
     WHERE decision_reference = 'DIR-DEC-2026-001'
       AND revoked_by = auth.uid() AND revoked_at IS NOT NULL
   ) THEN RAISE EXCEPTION 'scholarship_revocation_audit_missing'; END IF;
+
+  RESET ROLE;
+  SET ROLE service_role;
+  PERFORM set_config('request.jwt.claim.role', 'service_role', false);
+  UPDATE public.scholarships
+  SET status = 'expired'
+  WHERE decision_reference = 'DIR-DEC-2025-001';
+  IF NOT FOUND THEN RAISE EXCEPTION 'service_role_cannot_expire_ended_scholarship'; END IF;
+  RESET ROLE;
+  SET ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', false);
+
   payment_pending := current_setting('univia.test.pending_payment_id')::uuid;
   UPDATE public.payments SET status = 'validated' WHERE id = payment_pending;
   IF FOUND THEN
