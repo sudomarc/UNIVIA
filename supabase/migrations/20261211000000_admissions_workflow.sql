@@ -598,7 +598,7 @@ begin
   end if;
 
   if tg_op = 'INSERT' then
-    new_row := to_jsonb(new);
+    new_row := to_jsonb(new) - 'admin_notes';
     row_id := (new_row ->> 'id')::uuid;
     v_event_type := 'created';
   else
@@ -1166,5 +1166,13 @@ on conflict (id) do update
 set public = false,
     file_size_limit = excluded.file_size_limit,
     allowed_mime_types = excluded.allowed_mime_types;
+
+-- Remove internal notes from historical timeline snapshots before exposing
+-- the candidate event feed. Future snapshots are redacted by the trigger above.
+update public.application_events
+set old_data = case when old_data is null then null else old_data - 'admin_notes' end,
+    new_data = case when new_data is null then null else new_data - 'admin_notes' end
+where (old_data is not null and old_data ? 'admin_notes')
+   or (new_data is not null and new_data ? 'admin_notes');
 
 commit;
