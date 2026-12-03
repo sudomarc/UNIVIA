@@ -239,3 +239,12 @@ Ces décisions doivent être consignées avec leur propriétaire, leur date et l
 | Version | Date | Changement |
 | --- | --- | --- |
 | 1.0 | 2026-11-29 | Création du glossaire, séparation des responsabilités, cartographie du code actuel et propositions de transitions à valider. |
+
+## Identifiants permanents du dossier étudiant
+
+| Terme | Définition | Règle UNIVIA |
+| --- | --- | --- |
+| Matricule étudiant | Identifiant humain du dossier étudiant, permanent et attribué une seule fois. | Généré côté base, unique dans l'établissement, immuable et jamais réattribué. Il ne change pas lors d'un redoublement, d'un changement de formation ou d'un archivage. Les dossiers historiques restent sans matricule tant qu'un backfill n'a pas été approuvé. |
+| Jeton QR étudiant | Valeur technique opaque encodée dans le QR de la carte étudiant. | Distinct du matricule, sans donnée personnelle, généré côté serveur et révocable par rotation. Seul le jeton actif est accepté par le scanner ; l'ancien jeton est conservé sous forme de hash dans l'historique de révocation. |
+
+Le matricule sert à identifier le dossier dans les interfaces et documents. Le QR sert uniquement à retrouver le dossier dans le flux de scan. Aucun écran ne doit présenter le jeton QR comme un matricule.

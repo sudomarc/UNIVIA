@@ -9,6 +9,7 @@ type Student = {
   nom: string;
   prenom: string | null;
   code_qr: string;
+  matricule: string | null;
   classe_id: string;
   email?: string | null;
   telephone?: string | null;
@@ -26,7 +27,7 @@ async function requestJson<T>(response: Response): Promise<T> {
     const labels: Record<string, string> = {
       classe_invalide: "La classe sélectionnée n'appartient pas à cet établissement.",
       champs_invalides: "Vérifiez les champs saisis.",
-      matricule_duplique: "Ce matricule existe déjà.",
+      identifiant_duplique: "Un identifiant généré existe déjà. Réessayez.",
       creation_impossible: "La fiche élève n'a pas pu être créée.",
       parametre_invalide: "La recherche contient des caractères non autorisés.",
       pagination_invalide: "La page demandée est invalide.",
@@ -48,7 +49,6 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
   const [classeId, setClasseId] = useState("");
   const [email, setEmail] = useState("");
   const [telephone, setTelephone] = useState("");
-  const [codeQr, setCodeQr] = useState("");
   const [query, setQuery] = useState("");
   const [classFilter, setClassFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
@@ -92,6 +92,25 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
     return () => window.clearTimeout(timer);
   }, [load]);
 
+  async function rotateQr(studentId: string) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await requestJson(await fetch(
+        `/api/schools/${encodeURIComponent(slug)}/students/${encodeURIComponent(studentId)}/qr/rotate`,
+        { method: "POST", credentials: "same-origin" }
+      ));
+      setNotice("QR renouvelé. L’ancien jeton est révoqué.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Le QR n’a pas pu être renouvelé.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function createStudent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -108,14 +127,12 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
           classe_id: classeId,
           email: email || null,
           telephone: telephone || null,
-          code_qr: codeQr || undefined,
         }),
       }));
       setNom("");
       setPrenom("");
       setEmail("");
       setTelephone("");
-      setCodeQr("");
       setPage(1);
       setQuery("");
       setStatusFilter("active");
@@ -151,9 +168,6 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
                 <option value="">Choisir une classe</option>
                 {classes.map((item) => <option key={item.id} value={item.id}>{item.nom}</option>)}
               </select>
-            </label>
-            <label className={styles.field}>Matricule QR (facultatif)
-              <input className={styles.input} maxLength={64} value={codeQr} onChange={(event) => setCodeQr(event.target.value)} placeholder="Généré automatiquement" />
             </label>
             <label className={styles.field}>E-mail (facultatif)
               <input className={styles.input} type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
@@ -210,7 +224,7 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
         <div className={styles.tableWrap}>
           <table className={styles.table}>
-            <thead><tr><th>Étudiant</th><th>Classe</th><th>Matricule QR</th><th>Contact</th><th>État</th></tr></thead>
+            <thead><tr><th>Étudiant</th><th>Classe</th><th>Matricule permanent</th><th>Contact</th><th>État</th><th>QR</th></tr></thead>
             <tbody>
               {students.map((student) => {
                 const fullName = [student.prenom, student.nom].filter(Boolean).join(" ");
@@ -224,14 +238,15 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
                       </div>
                     </td>
                     <td>{className.get(student.classe_id) ?? "—"}</td>
-                    <td><span className={styles.muted}>{student.code_qr}</span></td>
+                    <td><span className={styles.muted}>{student.matricule ?? "À attribuer (dossier historique)"}</span></td>
                     <td>{student.telephone ?? student.email ?? "—"}</td>
                     <td><span className={statusFilter === "archived" ? styles.status : styles.statusSuccess}>{statusFilter === "archived" ? "Archivé" : "Actif"}</span></td>
+                    <td>{statusFilter === "active" ? <button className={styles.buttonSecondary} type="button" onClick={() => void rotateQr(student.id)} disabled={busy}>Renouveler</button> : "—"}</td>
                   </tr>
                 );
               })}
               {!loading && !students.length ? (
-                <tr><td colSpan={5} className={styles.empty}>Aucun dossier ne correspond à cette sélection.</td></tr>
+                <tr><td colSpan={6} className={styles.empty}>Aucun dossier ne correspond à cette sélection.</td></tr>
               ) : null}
             </tbody>
           </table>

@@ -9,7 +9,6 @@ type Context = { params: Promise<{ slug: string }> };
 type ImportRow = {
   nom?: unknown;
   prenom?: unknown;
-  code_qr?: unknown;
   classe_id?: unknown;
   email?: unknown;
   telephone?: unknown;
@@ -18,7 +17,6 @@ type ImportRow = {
 type NormalizedRow = {
   nom: string;
   prenom: string | null;
-  code_qr: string;
   classe_id: string;
   email: string | null;
   telephone: string | null;
@@ -28,7 +26,6 @@ type NormalizedRow = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_ROWS = 500;
-const MAX_CODE_LENGTH = 64;
 
 function validText(value: unknown, max: number): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
@@ -86,9 +83,8 @@ export async function POST(request: NextRequest, context: Context) {
   }
 
   const errors: Array<{ row: number; error: string }> = [];
-  const seenCodes = new Set<string>();
   const normalized: NormalizedRow[] = [];
-  const sourceRowsByCode = new Map<string, number[]>();
+  const sourceRows = new Map<NormalizedRow, number>();
 
   (body.rows as ImportRow[]).forEach((row, index) => {
     if (!row || typeof row !== "object" || Array.isArray(row)) {
@@ -100,7 +96,6 @@ export async function POST(request: NextRequest, context: Context) {
     const prenom = row.prenom === undefined || row.prenom === null || row.prenom === ""
       ? null
       : validText(row.prenom, 100) ? row.prenom.trim() : undefined;
-    const code = validText(row.code_qr, MAX_CODE_LENGTH) ? row.code_qr.trim() : "";
     const classeId = typeof row.classe_id === "string" ? row.classe_id : "";
     const email = row.email === undefined || row.email === null || row.email === ""
       ? null
@@ -113,66 +108,43 @@ export async function POST(request: NextRequest, context: Context) {
 
     if (!nom) errors.push({ row: index + 2, error: "nom_invalide" });
     if (prenom === undefined) errors.push({ row: index + 2, error: "prenom_invalide" });
-    if (!code) errors.push({ row: index + 2, error: "matricule_invalide" });
     if (!UUID.test(classeId)) errors.push({ row: index + 2, error: "classe_invalide" });
     if (email === undefined) errors.push({ row: index + 2, error: "email_invalide" });
     if (telephone === undefined) errors.push({ row: index + 2, error: "telephone_invalide" });
-    if (code && seenCodes.has(code)) errors.push({ row: index + 2, error: "doublon_dans_le_fichier" });
-    if (code) {
-      seenCodes.add(code);
-      sourceRowsByCode.set(code, [...(sourceRowsByCode.get(code) ?? []), index + 2]);
-    }
-
-    if (nom && prenom !== undefined && code && UUID.test(classeId) &&
+    if (nom && prenom !== undefined && UUID.test(classeId) &&
         email !== undefined && telephone !== undefined) {
-      normalized.push({
+      const normalizedRow: NormalizedRow = {
         nom,
         prenom,
-        code_qr: code,
         classe_id: classeId,
         email,
         telephone,
         school_id: access.school.id,
         is_demo: access.school.is_demo,
-      });
+      };
+      normalized.push(normalizedRow);
+      sourceRows.set(normalizedRow, index + 2);
     }
   });
 
   const classIds = [...new Set(normalized.map((row) => row.classe_id))];
-  const codes = [...new Set(normalized.map((row) => row.code_qr))];
-  const [{ data: classes, error: classesError }, { data: existing, error: existingError }] = await Promise.all([
-    classIds.length
-      ? access.supabase.from("classes").select("id")
-          .eq("school_id", access.school.id)
-          .eq("is_demo", access.school.is_demo)
-          .is("archived_at", null)
-          .in("id", classIds)
-      : Promise.resolve({ data: [], error: null }),
-    codes.length
-      ? access.supabase.from("students").select("code_qr")
-          .eq("school_id", access.school.id)
-          .eq("is_demo", access.school.is_demo)
-          .in("code_qr", codes)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
+  const { data: classes, error: classesError } = classIds.length
+    ? await access.supabase.from("classes").select("id")
+        .eq("school_id", access.school.id)
+        .eq("is_demo", access.school.is_demo)
+        .is("archived_at", null)
+        .in("id", classIds)
+    : { data: [], error: null };
 
-  if (classesError || existingError) {
+  if (classesError) {
     return NextResponse.json({ error: "verification_base_indisponible" }, { status: 500 });
   }
 
   const validClassIds = new Set((classes ?? []).map((item) => item.id));
   normalized.forEach((row) => {
     if (!validClassIds.has(row.classe_id)) {
-      const sourceRow = sourceRowsByCode.get(row.code_qr)?.[0] ?? 0;
+      const sourceRow = sourceRows.get(row) ?? 0;
       errors.push({ row: sourceRow, error: "classe_inconnue_ou_incompatible" });
-    }
-  });
-
-  const existingCodes = new Set((existing ?? []).map((item) => item.code_qr));
-  normalized.forEach((row) => {
-    if (existingCodes.has(row.code_qr)) {
-      const sourceRow = sourceRowsByCode.get(row.code_qr)?.[0] ?? 0;
-      errors.push({ row: sourceRow, error: "matricule_deja_existant" });
     }
   });
 
@@ -198,17 +170,18 @@ export async function POST(request: NextRequest, context: Context) {
 
   const { data, error } = await access.supabase.from("students")
     .insert(normalized)
-    .select("id");
+    .select("id,matricule");
 
   if (error) {
     return respond({
-      error: error.code === "23505" ? "matricule_deja_existant" : "import_impossible",
+      error: error.code === "23505" ? "identifiant_duplique" : "import_impossible",
     }, error.code === "23505" ? 409 : 500);
   }
 
   return respond({
     ok: true,
     imported: data?.length ?? 0,
+    matricules: (data ?? []).map((student) => student.matricule),
     total: normalized.length,
   }, 201);
 }

@@ -13,6 +13,7 @@ type StudentRow = {
   nom: string;
   prenom: string | null;
   code_qr: string;
+  matricule: string | null;
   classe_id: string;
   photo_url: string | null;
 };
@@ -49,7 +50,7 @@ export default async function SchoolQrCardsPage({ params }: { params: Promise<{ 
   const students: StudentRow[] = [];
   for (let offset = 0; offset < MAX_STUDENTS; offset += PAGE_SIZE) {
     const { data, error } = await access.supabase.from("students")
-      .select("id,nom,prenom,code_qr,classe_id,photo_url")
+      .select("id,nom,prenom,matricule,code_qr,classe_id,photo_url")
       .eq("school_id", access.school.id)
       .eq("is_demo", access.school.is_demo)
       .is("archived_at", null)

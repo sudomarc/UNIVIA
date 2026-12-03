@@ -46,8 +46,8 @@ export async function GET(request: NextRequest, context: Context) {
   }
 
   const columns = access.role === "teacher"
-    ? "id,nom,prenom,code_qr,classe_id,created_at"
-    : "id,nom,prenom,code_qr,classe_id,email,telephone,photo_url,archived_at,created_at";
+    ? "id,nom,prenom,matricule,code_qr,classe_id,created_at"
+    : "id,nom,prenom,matricule,code_qr,classe_id,email,telephone,photo_url,archived_at,created_at";
   let query = access.supabase.from("students")
     .select(columns, { count: "exact" })
     .eq("school_id", access.school.id)
@@ -56,7 +56,7 @@ export async function GET(request: NextRequest, context: Context) {
     .range((page - 1) * perPage, page * perPage - 1);
   query = params.get("archived") === "1" ? query.not("archived_at", "is", null) : query.is("archived_at", null);
   if (params.get("classe") && UUID.test(params.get("classe")!)) query = query.eq("classe_id", params.get("classe")!);
-  if (q) query = query.or(`nom.ilike.%${q}%,prenom.ilike.%${q}%,code_qr.ilike.%${q}%`);
+  if (q) query = query.or(`nom.ilike.%${q}%,prenom.ilike.%${q}%,matricule.ilike.%${q}%`);
 
   const { data, error, count } = await query;
   if (error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
@@ -91,15 +91,14 @@ export async function POST(request: NextRequest, context: Context) {
   const nom = text(body.nom, 100) ? body.nom.trim() : "";
   const prenom = body.prenom === undefined || body.prenom === null || body.prenom === "" ? null : text(body.prenom, 100) ? body.prenom.trim() : undefined;
   const classeId = typeof body.classe_id === "string" ? body.classe_id : "";
-  const codeQr = body.code_qr === undefined || body.code_qr === ""
-    ? `UV-${crypto.randomUUID().toUpperCase()}`
-    : text(body.code_qr, 64) ? body.code_qr.trim() : "";
+  // Matricule and QR token are generated atomically by the database trigger.
+  // Any legacy client-supplied code_qr value is intentionally ignored.
   const email = body.email === undefined || body.email === null || body.email === "" ? null
     : typeof body.email === "string" && isValidEmailAddress(body.email.trim()) ? body.email.trim().toLowerCase() : undefined;
   const telephone = body.telephone === undefined || body.telephone === null || body.telephone === "" ? null
     : text(body.telephone, 32) ? body.telephone.trim() : undefined;
 
-  if (!nom || !UUID.test(classeId) || !codeQr || prenom === undefined || email === undefined || telephone === undefined) {
+  if (!nom || !UUID.test(classeId) || prenom === undefined || email === undefined || telephone === undefined) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
@@ -116,15 +115,14 @@ export async function POST(request: NextRequest, context: Context) {
     school_id: access.school.id,
     nom,
     prenom,
-    code_qr: codeQr,
     classe_id: classeId,
     email,
     telephone,
     is_demo: access.school.is_demo,
-  }).select("id,nom,prenom,code_qr,classe_id,email,telephone,photo_url,is_demo,created_at").single();
+  }).select("id,nom,prenom,matricule,code_qr,classe_id,email,telephone,photo_url,is_demo,created_at").single();
   if (error) {
     return NextResponse.json({
-      error: error.code === "23505" ? "matricule_duplique" : "creation_impossible",
+      error: error.code === "23505" ? "identifiant_duplique" : "creation_impossible",
     }, { status: error.code === "23505" ? 409 : 500 });
   }
 

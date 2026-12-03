@@ -7,7 +7,6 @@ type ClassItem = { id: string; nom: string };
 type ImportRow = {
   nom: string;
   prenom: string | null;
-  code_qr: string;
   classe_id: string;
   email: string | null;
   telephone: string | null;
@@ -74,13 +73,10 @@ function errorText(code: string): string {
     limite_import_500: "L’import accepte de 1 à 500 lignes de données.",
     nom_invalide: "Nom manquant ou trop long.",
     prenom_invalide: "Prénom invalide.",
-    matricule_invalide: "Matricule QR manquant ou trop long.",
     classe_invalide: "Classe inconnue.",
     email_invalide: "Adresse e-mail invalide.",
     telephone_invalide: "Numéro de téléphone trop long.",
-    doublon_dans_le_fichier: "Matricule présent plusieurs fois dans le fichier.",
     classe_inconnue_ou_incompatible: "La classe n’appartient pas à cet établissement.",
-    matricule_deja_existant: "Ce matricule existe déjà dans cet établissement.",
   };
   return labels[code] ?? code.replaceAll("_", " ");
 }
@@ -124,7 +120,6 @@ export default function StudentImport({ slug, classes }: { slug: string; classes
     const columns = {
       nom: index(["nom", "name"]),
       prenom: index(["prenom", "first_name", "firstname"]),
-      code: index(["code_qr", "matricule", "code", "student_id"]),
       classe: index(["classe", "classe_id", "class"]),
       email: index(["email", "e-mail"]),
       telephone: index(["telephone", "phone", "tel"]),
@@ -138,7 +133,6 @@ export default function StudentImport({ slug, classes }: { slug: string; classes
       return {
         nom: value(cells, columns.nom),
         prenom: value(cells, columns.prenom) || null,
-        code_qr: value(cells, columns.code),
         classe_id: classId,
         email: value(cells, columns.email) || null,
         telephone: value(cells, columns.telephone) || null,
@@ -189,6 +183,7 @@ export default function StudentImport({ slug, classes }: { slug: string; classes
       });
       const body = await response.json().catch(() => ({})) as {
         imported?: number;
+        matricules?: string[];
         errors?: ImportError[];
         error?: string;
       };
@@ -201,8 +196,8 @@ export default function StudentImport({ slug, classes }: { slug: string; classes
 
       const imported = body.imported ?? rows.length;
       downloadReport("rapport-import-eleves.csv", [
-        ["ligne_source", "code_qr", "statut"],
-        ...rows.map((row, index) => [String(index + 2), row.code_qr, "importe"]),
+        ["ligne_source", "matricule_permanent", "statut"],
+        ...rows.map((row, index) => [String(index + 2), body.matricules?.[index] ?? "", "importe"]),
       ]);
       setNotice(String(imported) + " ligne(s) importée(s). Le rapport CSV a été téléchargé.");
       setRows([]);
@@ -237,7 +232,7 @@ export default function StudentImport({ slug, classes }: { slug: string; classes
         <span className={styles.muted}>Import sécurisé</span>
       </div>
       <p className={styles.hint} style={{ marginTop: 12 }}>
-        Colonnes reconnues : nom, prenom, code_qr ou matricule, classe ou classe_id, email, telephone.
+        Colonnes reconnues : nom, prenom, classe ou classe_id, email, telephone. Les matricules permanents et QR sont générés côté serveur.
       </p>
       <label className={styles.field} style={{ maxWidth: 440, marginTop: 14 }}>
         Fichier CSV
@@ -267,13 +262,13 @@ export default function StudentImport({ slug, classes }: { slug: string; classes
           <p className={styles.success}>{rows.length} ligne(s) prêtes à être importées dans cet établissement.</p>
           <div className={styles.tableWrap} style={{ marginTop: 12 }}>
             <table className={styles.table}>
-              <thead><tr>{["Ligne", "Étudiant", "Matricule QR", "Classe", "E-mail"].map((label) => <th key={label}>{label}</th>)}</tr></thead>
+              <thead><tr>{["Ligne", "Étudiant", "Matricule (après import)", "Classe", "E-mail"].map((label) => <th key={label}>{label}</th>)}</tr></thead>
               <tbody>
                 {rows.slice(0, 20).map((row, index) => (
                   <tr key={String(index)}>
                     <td>{index + 2}</td>
                     <td>{[row.prenom, row.nom].filter(Boolean).join(" ")}</td>
-                    <td>{row.code_qr}</td>
+                    <td>Attribué à l’import</td>
                     <td>{classes.find((item) => item.id === row.classe_id)?.nom ?? "—"}</td>
                     <td>{row.email ?? "—"}</td>
                   </tr>
