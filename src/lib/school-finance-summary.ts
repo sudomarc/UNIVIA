@@ -42,6 +42,7 @@ export async function getSchoolFinanceSummary(
         .order("id", { ascending: true })
         .limit(pageSize);
       if (afterId) query = query.gt("id", afterId);
+      if (table === "payments") query = query.or("status.is.null,status.eq.validated");
       return query;
     });
 
