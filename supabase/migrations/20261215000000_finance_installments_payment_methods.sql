@@ -131,6 +131,35 @@ create table if not exists public.overdue_alerts (
 
 create index if not exists overdue_alerts_school_idx on public.overdue_alerts (school_id, status, sent_at);
 
+-- Student payments are private to the Accounting role. The prior migration
+-- establishes the same tenant boundary; recreate it here without DELETE access.
+drop policy if exists "finance roles manage payments" on public.payments;
+drop policy if exists "finance roles read payments" on public.payments;
+create policy "finance roles read payments" on public.payments
+for select to authenticated
+using (
+  school_id = (select private.current_school_id())
+  and (select private.current_school_role()) = 'accountant'
+);
+create policy "finance roles insert payments" on public.payments
+for insert to authenticated
+with check (
+  school_id = (select private.current_school_id())
+  and (select private.current_school_role()) = 'accountant'
+);
+create policy "finance roles update payments" on public.payments
+for update to authenticated
+using (
+  school_id = (select private.current_school_id())
+  and (select private.current_school_role()) = 'accountant'
+)
+with check (
+  school_id = (select private.current_school_id())
+  and (select private.current_school_role()) = 'accountant'
+);
+revoke delete, truncate on public.payments from authenticated;
+grant select, insert, update on public.payments to authenticated;
+
 -- RLS ET PRIVILEGES
 alter table public.payment_methods enable row level security;
 alter table public.fee_schedules enable row level security;
