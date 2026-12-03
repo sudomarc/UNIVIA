@@ -87,9 +87,14 @@ begin
   return new;
 end;
 $$;
+revoke all on function private.audit_row_change() from public, anon, authenticated;
 
 -- 5. Fonction pour logger les opérations support manuelles
+drop function if exists private.log_support_action(text, text, uuid, text, jsonb, jsonb);
+
 create or replace function private.log_support_action(
+  p_actor_id uuid,
+  p_actor_role text,
   p_action text,
   p_entity_table text,
   p_entity_id uuid,
@@ -97,22 +102,30 @@ create or replace function private.log_support_action(
   p_old_data jsonb default null,
   p_new_data jsonb default null
 )
-returns void
+returns uuid
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
+  v_audit_id uuid;
   v_school uuid;
 begin
+  -- This RPC is service-role-only. The trusted server route supplies the
+  -- actor identity after requirePlatformDev has verified the caller.
+  if p_actor_id is null or p_actor_role is distinct from 'dev' then
+    raise exception 'verified platform actor required'
+      using errcode = '42501';
+  end if;
+
   v_school := (select private.current_school_id());
 
   insert into public.audit_logs (
     actor_id, actor_role, action, entity_table, entity_id,
     old_data, new_data, reason, school_id
   ) values (
-    (select auth.uid()),
-    (select private.current_app_role()),
+    p_actor_id,
+    p_actor_role,
     p_action,
     p_entity_table,
     p_entity_id,
@@ -120,11 +133,16 @@ begin
     p_new_data,
     p_reason,
     v_school
-  );
+  ) returning id into v_audit_id;
+
+  return v_audit_id;
 end;
 $$;
 
-grant execute on function private.log_support_action(text, text, uuid, text, jsonb, jsonb) to authenticated;
+revoke all on function private.log_support_action(uuid, text, text, text, uuid, text, jsonb, jsonb)
+  from public, anon, authenticated;
+grant execute on function private.log_support_action(uuid, text, text, text, uuid, text, jsonb, jsonb)
+  to service_role;
 
 -- 6. Fonction pour logger les événements d'authentification
 create or replace function private.log_auth_event(
@@ -156,7 +174,10 @@ begin
 end;
 $$;
 
-grant execute on function private.log_auth_event(text, uuid, text, inet, text) to authenticated;
+revoke all on function private.log_auth_event(text, uuid, text, inet, text)
+  from public, anon, authenticated;
+grant execute on function private.log_auth_event(text, uuid, text, inet, text)
+  to service_role;
 
 -- 7. Mettre à jour les policies RLS pour audit_logs
 -- Supprimer l'ancienne policy
@@ -164,36 +185,28 @@ drop policy if exists "operational roles can read activity summary" on public.au
 drop policy if exists "school scoped activity summary" on public.audit_logs;
 drop policy if exists "school leadership read audit" on public.audit_logs;
 
--- Policy 1: DEV (platform admin) voit tout
-create policy "dev full audit access" on public.audit_logs
-  for select to authenticated
-  using ((select private.is_platform_admin()));
-
--- Policy 2: Direction/Admin de l'école voient l'audit de leur école (colonnes complètes)
-create policy "school leadership full audit" on public.audit_logs
-  for select to authenticated
-  using (
-    (select private.current_school_role()) in ('director', 'admin')
-    and school_id = (select private.current_school_id())
-  );
-
--- Policy 3: Autres rôles opérationnels voient le résumé de leur école
+-- 7. RLS : un seul prédicat tenant pour les rôles scolaires.
+-- Le rôle plateforme DEV ne reçoit aucun accès direct aux journaux scolaires.
+drop policy if exists "dev full audit access" on public.audit_logs;
+drop policy if exists "school leadership full audit" on public.audit_logs;
 create policy "school roles audit summary" on public.audit_logs
   for select to authenticated
   using (
     school_id = (select private.current_school_id())
     and (select private.current_school_role()) in ('director', 'admin', 'accountant', 'registrar', 'teacher')
-  )
-  with check (false); -- read-only
+  );
 
--- Policy 4: Support platform (si role support existe plus tard) - placeholder
--- La column-level security gère l'accès aux colonnes sensibles
-
--- 8. Column-level security pour données sensibles (old_data, new_data, ip_address, user_agent)
--- Seul DEV et service_role peuvent lire les colonnes sensibles
-revoke select (old_data, new_data, ip_address, user_agent, correlation_id) on public.audit_logs from authenticated;
-
-grant select (old_data, new_data, ip_address, user_agent, correlation_id) on public.audit_logs to service_role;
+-- 8. Column-level security : les utilisateurs scolaires ne voient que les
+-- colonnes de synthèse. Les snapshots et métadonnées techniques sont réservés
+-- au service role. Une policy RLS ne remplace pas les privilèges SQL.
+alter table public.audit_logs enable row level security;
+revoke select on public.audit_logs from public, anon, authenticated;
+revoke select (old_data, new_data, ip_address, user_agent, correlation_id)
+  on public.audit_logs from public, anon, authenticated;
+grant select (
+  id, actor_id, actor_role, action, entity_table, entity_id, reason, school_id, created_at
+) on public.audit_logs to authenticated;
+grant select on public.audit_logs to service_role;
 -- DEV accès via policy "dev full audit access" qui ne filtre pas les colonnes
 
 commit;

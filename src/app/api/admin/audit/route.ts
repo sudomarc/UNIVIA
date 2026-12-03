@@ -99,6 +99,8 @@ export async function POST(request: NextRequest) {
   try {
     const admin = createSupabaseAdmin();
     const { data, error } = await admin.rpc("log_support_action", {
+      p_actor_id: auth.access.user.id,
+      p_actor_role: "dev",
       p_action: action,
       p_entity_table: entity_table,
       p_entity_id: entity_id,
