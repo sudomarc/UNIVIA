@@ -161,11 +161,10 @@ BEGIN
       AND revoked_by = auth.uid() AND revoked_at IS NOT NULL
   ) THEN RAISE EXCEPTION 'scholarship_revocation_audit_missing'; END IF;
   payment_pending := current_setting('univia.test.pending_payment_id')::uuid;
-  BEGIN
-    UPDATE public.payments SET status = 'validated' WHERE id = payment_pending;
+  UPDATE public.payments SET status = 'validated' WHERE id = payment_pending;
+  IF FOUND THEN
     RAISE EXCEPTION 'director_was_allowed_to_validate_payment';
-  EXCEPTION WHEN insufficient_privilege THEN NULL;
-  END;
+  END IF;
 END
 $$;
 
