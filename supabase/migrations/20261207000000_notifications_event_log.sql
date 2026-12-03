@@ -15,7 +15,7 @@ create type event_category as enum (
 -- 2. TEMPLATES DE NOTIFICATION
 create table if not exists public.notification_templates (
   id uuid primary key default gen_random_uuid(),
-  code text not null unique check (code ~ '^[a-z_]+$'),
+  code text not null unique check (code ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$'),
   name text not null,
   description text,
   category event_category not null,
@@ -182,9 +182,10 @@ revoke all on public.notification_templates, public.user_notifications,
 from anon, authenticated;
 
 grant select on public.notification_templates to authenticated;
-grant select, insert, update on public.user_notifications to authenticated;
+grant select on public.user_notifications to authenticated;
+grant update (status, read_at) on public.user_notifications to authenticated;
 grant select, insert, update on public.user_notification_preferences to authenticated;
-grant select, insert on public.system_event_log to authenticated;
+grant select on public.system_event_log to authenticated;
 grant select, insert, update on public.webhook_subscriptions to authenticated;
 grant select on public.webhook_deliveries to authenticated;
 
@@ -215,12 +216,7 @@ create policy "users read own notifications" on public.user_notifications
 create policy "users update own notifications" on public.user_notifications
   for update to authenticated
   using (user_id = auth.uid())
-  with check (user_id = auth.uid());
-
--- Système peut insérer notifications
-create policy "system insert notifications" on public.user_notifications
-  for insert to authenticated
-  with check (true); -- Via RPC/trigger
+  with check (user_id = auth.uid() and status in ('read', 'archived'));
 
 -- Préférences: utilisateur gère les siennes
 create policy "users manage own preferences" on public.user_notification_preferences
@@ -228,21 +224,13 @@ create policy "users manage own preferences" on public.user_notification_prefere
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
--- Event log: lecture pour admin/DEV, écriture système
+-- Event log: lecture limitée à la Direction/Administration du tenant courant.
+-- Platform DEV n'a pas de bypass direct sur les événements scolaires.
 create policy "school admin read event log" on public.system_event_log
   for select to authenticated
   using (
-    exists (
-      select 1 from public.school_memberships m
-      where m.school_id = system_event_log.school_id
-        and m.user_id = auth.uid()
-        and m.status = 'active'
-        and m.role in ('director', 'admin')
-    )
-    or exists (
-      select 1 from public.app_user_roles r
-      where r.user_id = auth.uid() and r.role = 'dev'
-    )
+    school_id = (select private.current_school_id())
+    and (select private.current_school_role()) in ('director', 'admin')
   );
 
 -- Webhook subscriptions: admin école
@@ -320,9 +308,22 @@ declare
   v_template public.notification_templates%rowtype;
   v_prefs public.user_notification_preferences%rowtype;
   v_notification_id uuid;
-  v_channel notification_channel;
+  v_channel public.notification_channel;
   v_notification public.user_notifications%rowtype;
 begin
+  if p_school_id is null then
+    raise exception 'school_id is required';
+  end if;
+
+  if not exists (
+    select 1 from public.school_memberships m
+    where m.school_id = p_school_id
+      and m.user_id = p_user_id
+      and m.status = 'active'
+  ) then
+    raise exception 'notification recipient is outside school';
+  end if;
+
   -- Récupérer template
   select * into v_template
   from public.notification_templates
@@ -366,8 +367,8 @@ begin
       p_school_id,
       p_template_code,
       -- Remplacer variables simples dans title/body
-      replace(v_template.subject_template ?? p_template_code, '{user}', auth.uid()::text),
-      replace(v_template.body_template ?? '', '{user}', auth.uid()::text),
+      replace(v_template.subject_template ?? p_template_code, '{user}', coalesce(auth.uid()::text, p_user_id::text)),
+      replace(v_template.body_template ?? '', '{user}', coalesce(auth.uid()::text, p_user_id::text)),
       v_channel,
       p_priority,
       'pending',
@@ -382,19 +383,22 @@ begin
 end;
 $$;
 
+revoke all on function public.send_notification(
+  uuid, text, jsonb, notification_channel[], notification_priority, uuid, text, text, uuid
+) from public, anon, authenticated;
 grant execute on function public.send_notification(
   uuid, text, jsonb, notification_channel[], notification_priority, uuid, text, text, uuid
-) to authenticated, service_role;
+) to service_role;
 
 -- FONCTION: Logger événement système
 create or replace function public.log_system_event(
   p_event_type text,
   p_category event_category,
+  p_message text,
   p_severity text default 'info',
   p_actor_id uuid default null,
   p_actor_type text default 'system',
   p_school_id uuid default null,
-  p_message text,
   p_details jsonb default '{}'::jsonb,
   p_correlation_id uuid default null,
   p_causation_id uuid default null
@@ -422,9 +426,12 @@ begin
 end;
 $$;
 
+revoke all on function public.log_system_event(
+  text, event_category, text, text, uuid, text, uuid, jsonb, uuid, uuid
+) from public, anon, authenticated;
 grant execute on function public.log_system_event(
-  text, event_category, text, uuid, text, uuid, text, jsonb, uuid, uuid
-) to authenticated, service_role;
+  text, event_category, text, text, uuid, text, uuid, jsonb, uuid, uuid
+) to service_role;
 
 -- Templates par défaut
 insert into public.notification_templates (code, name, description, category, subject_template, body_template, default_channels, default_priority, required_variables) values
