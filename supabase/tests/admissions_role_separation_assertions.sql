@@ -194,7 +194,8 @@ select set_config('request.jwt.claim.sub', '44444444-4444-4444-8444-444444444444
 do $$
 begin
   update public.applications
-  set status = 'accepted', decided_at = now(), decided_by = auth.uid()
+  set status = 'accepted', decided_at = now(), decided_by = auth.uid(),
+      decision_reason = 'Approved by director after review'
   where id = '77777777-7777-4777-8777-777777777777';
   if not found then
     raise exception 'director_cannot_accept_application';
