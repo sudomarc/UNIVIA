@@ -15,7 +15,10 @@ create schema private;
 create table auth.users (id uuid primary key);
 create or replace function auth.uid()
 returns uuid language sql stable
-as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+as $ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
+create or replace function auth.role()
+returns text language sql stable
+as $ select nullif(current_setting('request.jwt.claim.role', true), '') $;
 
 create table public.schools (id uuid primary key, name text not null);
 create table public.students (
@@ -88,6 +91,7 @@ create table public.payments (
 alter table public.payments enable row level security;
 grant usage on schema public, auth, private to authenticated, service_role;
 grant execute on function auth.uid() to authenticated, service_role;
+grant execute on function auth.role() to authenticated, service_role;
 grant execute on function private.is_platform_admin() to authenticated, service_role;
 grant execute on function private.current_school_id() to authenticated, service_role;
 grant execute on function private.current_school_role() to authenticated, service_role;
