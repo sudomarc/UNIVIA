@@ -1,14 +1,6 @@
 import type { MetadataRoute } from "next";
 
-const siteUrl = "https://univiaschool.vercel.app";
-
-/** Only the public landing page is indexed; authenticated workspaces are excluded. */
+/** UNIVIA is an authenticated application; its routes are not public search pages. */
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [
-    {
-      url: siteUrl + "/",
-      changeFrequency: "monthly",
-      priority: 1,
-    },
-  ];
+  return [];
 }

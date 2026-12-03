@@ -28,7 +28,7 @@ export default function SchoolModulePlaceholder({
             <h1 className={styles.title}>{title}</h1>
             <p className={styles.lead}>{description}</p>
           </div>
-          <span className={styles.pill}>À développer</span>
+          <span className={styles.pill}>Non livré</span>
         </header>
 
         <section className={styles.panel} aria-label={title}>
@@ -41,8 +41,8 @@ export default function SchoolModulePlaceholder({
             </div>
           </div>
           <div className={styles.empty}>
-            Le contenu fonctionnel sera ajouté dans une prochaine étape. Aucune donnée ni
-            fonctionnalité n’est simulée sur cette page.
+            Cette rubrique n’est pas implémentée. Elle n’est ni un parcours pilote ni
+            une fonction disponible, même si son lien apparaît dans la navigation.
           </div>
         </section>
       </div>

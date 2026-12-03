@@ -9,6 +9,7 @@ type Student = {
   nom: string;
   prenom: string | null;
   code_qr: string;
+  matricule: string | null;
   classe_id: string;
   photo_url: string | null;
 };
@@ -71,7 +72,7 @@ export default function QrCardsWorkspace({
         <div>
           <p className={styles.eyebrow}>IDENTIFICATION DES ÉLÈVES</p>
           <h1 className={styles.title}>Cartes QR imprimables</h1>
-          <p className={styles.lead}>Une carte par élève, rattachée à {schoolName}. Les codes QR sont générés par le serveur à partir des matricules de cet établissement.</p>
+          <p className={styles.lead}>Une carte par élève, rattachée à {schoolName}. Chaque carte affiche le matricule permanent et un QR technique opaque, généré séparément par le serveur.</p>
         </div>
         <div className={styles.school}>{schoolName}</div>
       </header>
@@ -122,7 +123,7 @@ export default function QrCardsWorkspace({
                     <span>{(student.prenom || student.nom).charAt(0).toUpperCase()}</span>
                   </div>
                   <div className={styles.studentName}>{fullName}</div>
-                  <div className={styles.studentCode}>{student.code_qr}</div>
+                  <div className={styles.studentCode}>Matricule : {student.matricule ?? "Non attribué"}</div>
                 </div>
                 <div className={styles.qr}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- QR PNG généré par l'API authentifiée de l'établissement. */}

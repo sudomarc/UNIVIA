@@ -5,7 +5,14 @@ import assert from "node:assert/strict";
 process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.co";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.test";
 
-import { isAdminRole, isDevRole, isOperationalRole } from "../src/lib/auth.ts";
+import {
+  clearSessionCookies,
+  isAdminRole,
+  isDevRole,
+  isOperationalRole,
+  REFRESH_COOKIE,
+  SESSION_COOKIE,
+} from "../src/lib/auth.ts";
 
 test("isAdminRole lit le rôle uniquement dans app_metadata", () => {
   assert.ok(isAdminRole({ app_metadata: { role: "admin" } }));
@@ -31,4 +38,17 @@ test("isDevRole réserve les privilèges de développement à app_metadata", () 
   assert.ok(isDevRole({ app_metadata: { role: "dev" } }));
   assert.ok(!isDevRole({ app_metadata: { role: "admin" } }));
   assert.ok(!isDevRole({ user_metadata: { role: "dev" } } as never));
+});
+
+test("clearSessionCookies supprime access et refresh pour une session invalide", () => {
+  const deleted: string[] = [];
+  clearSessionCookies({
+    cookies: {
+      delete(name: string) {
+        deleted.push(name);
+      },
+    },
+  } as never);
+
+  assert.deepEqual(deleted, [SESSION_COOKIE, REFRESH_COOKIE]);
 });

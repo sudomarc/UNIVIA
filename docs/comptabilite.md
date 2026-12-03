@@ -2,18 +2,18 @@
 
 > **État du code — 30 novembre 2026** : consultation du grand livre, export CSV, impression et saisie des dépenses sont présents dans l'interface et les API. Le test de navigation confirme que la vue `comptabilite` est activée dans le code ; cela ne vaut pas recette fonctionnelle de bout en bout.
 >
-> **État Supabase Production vérifié en lecture seule — 30 novembre 2026** : `public.expenses` contient 5 lignes, possède `school_id` et RLS est activé. La policy installée limite lecture et écriture à DEV plateforme, direction, administration et comptabilité dans le tenant courant.
+> **État Supabase Production vérifié en lecture seule — 2 décembre 2026** : `public.expenses` possède `school_id` et RLS est activé. Les policies actives `finance roles read expenses` et `finance roles manage expenses` autorisent encore `private.is_platform_admin()` ainsi que `director`, `admin` et `accountant` dans le tenant courant. L'advisor et les privilèges PostgreSQL montrent aussi que `authenticated` conserve des droits structurels (TRUNCATE, REFERENCES, TRIGGER, MAINTAIN). Aucune ligne financière individuelle n'a été lue pendant cette vérification.
 >
 > **Historique de migration** : le fichier `2026-11-16_depenses.sql` ne figure pas dans l'historique des migrations Production consulté. La présence de la table et de ses lignes ne prouve pas la provenance du schéma. Cette dérive reste suivie dans #157.
 >
-> **Réserve de sécurité** : l'audit ACL a relevé `TRUNCATE`, `REFERENCES`, `TRIGGER` et `MAINTAIN` accordés directement à `authenticated` sur `expenses` et les autres tables métier. RLS ne neutralise pas `TRUNCATE`. Le correctif est suivi dans #163 et n'a pas été appliqué sur Production.
+> **Réserve de sécurité** : l'audit ACL a relevé `TRUNCATE`, `REFERENCES`, `TRIGGER` et `MAINTAIN` accordés directement à `authenticated` sur `expenses` et les autres tables métier. RLS ne neutralise pas `TRUNCATE`. Le correctif est suivi dans #163 et n'a pas été appliqué sur Production. La migration RLS `20261210000000_finance_accountant_only_rls.sql` est ajoutée au dépôt pour réserver les lectures/écritures détaillées de `payments` et `expenses` à la Comptabilité ; elle n'est pas enregistrée dans l'historique Production et n'est pas appliquée. PR #323 exécute cette migration et les tests de rôles/tenants sur PostgreSQL synthétique (CI réussie), sans toucher Production. L'issue #304 reste ouverte pour la revue des routes, exports, fonctions serveur et la réconciliation des migrations.
 >
-> **Limite multi-écoles** : les routes legacy restent distinctes des API tenant-scoped `/api/schools/<slug>/accounting/...`. Les nouveaux parcours d'établissement doivent utiliser les routes tenant-scoped et leurs contrôles `finance_read` / `finance_write`, pas déduire l'appartenance depuis un slug fourni par le navigateur.
+> **Limite multi-écoles et permissions** : les routes tenant-scoped `/api/schools/<slug>/accounting/...` et les anciennes routes de détail/écriture financière utilisent le membership résolu côté serveur et les capacités dédiées. `finance_read` expose seulement les indicateurs agrégés, `student_finance_read` protège la consultation des comptes individuels (Comptabilité uniquement) et `finance_write` autorise les écritures de paiements/dépenses (Comptabilité uniquement). Les anciennes routes `/api/scolarite/frais` restent dédiées à la configuration des grilles tarifaires et conservent leur garde historique ; elles ne retournent pas de compte financier étudiant.
 
 
 ## Objectif
 
-Suivre les flux financiers simples d'un établissement : les recettes viennent des règlements de frais de scolarité, les dépenses sont saisies par la direction et le solde est calculé à la lecture. Les montants sont des entiers en GNF.
+Suivre les flux financiers simples d'un établissement : les recettes viennent des règlements de frais de scolarité, les dépenses sont saisies par la Comptabilité et le solde est calculé à la lecture. Les montants sont des entiers en GNF.
 
 ## Données
 
@@ -45,7 +45,7 @@ Les recettes sont les lignes de `payments` du module Scolarité. Aucun moyen de 
 
 Ce relevé n'est ni une écriture comptable ni un service complet de paie légale, de virement ou de déclarations sociales.
 
-## Écrans envisagés (Direction)
+## Écrans de saisie (Comptabilité)
 
 - `GET /api/comptabilite?from=...&to=...` : grand livre et synthèse.
 - `POST /api/comptabilite/depense` : saisir une dépense.

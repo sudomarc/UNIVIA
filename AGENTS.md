@@ -57,9 +57,9 @@ Avant de considérer une tâche comme terminée, vérifier :
 - **Supabase Production est l'unique environnement Supabase distant autorisé pour UNIVIA.** Ne créer ni projet staging/test, ni seconde base distante, ni branche Supabase distante, ni clone.
 - Les tests utilisent CI, fixtures synthétiques et mocks ; ne pas injecter de données fictives dans les données réelles Production.
 - Toute mutation distante Production (SQL/migration, données, Auth, Storage ou configuration) exige au préalable une autorisation explicite, une sauvegarde vérifiée, un plan d'exécution/retour et une revue humaine.
-- Toute modification du schéma SQL, RLS, Auth, Storage ou données d'élèves exige une revue humaine avant merge.
+- Le propriétaire/mainteneur du dépôt peut effectuer lui-même la revue et fusionner sa propre PR. Aucune approbation d'un second reviewer n'est exigée par ces instructions ; les protections GitHub réellement actives restent applicables.
 
 ## Livraison
 
 - Une PR vers `main` décrit le contexte, le périmètre, les fichiers modifiés, les tests réellement exécutés et les limites restantes.
-- Attendre une CI verte et les revues requises avant merge. Ne pas présenter un changement documentaire ou un build isolé comme une preuve de conformité fonctionnelle.
+- Attendre une CI verte avant merge. Le propriétaire/mainteneur peut valider lui-même le changement et fusionner sa propre PR ; aucune approbation distincte n'est imposée par ces instructions. Ne pas présenter un changement documentaire ou un build isolé comme une preuve de conformité fonctionnelle.

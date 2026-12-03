@@ -11,7 +11,7 @@ test("platform navigation destinations all resolve to real App Router pages", ()
   const navigation = getPlatformNavigation();
   assert.deepEqual(
     navigation.map((item) => item.href),
-    ["/platform/schools", "/platform/establishments", "/platform/accounts", "/platform/activity"]
+    ["/platform/schools", "/platform/establishments", "/platform/accounts", "/platform/plans", "/platform/activity"]
   );
 
   for (const item of navigation) {

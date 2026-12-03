@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabase } from "@/lib/auth";
+import { candidateJson, resolveCandidateSession } from "@/lib/candidate-auth";
 import { applyRateLimit } from "@/lib/rate-limit";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -9,32 +10,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * Liste les candidatures du candidat connecté.
  */
 export async function GET(request: NextRequest) {
-  const accessToken = request.cookies.get("sb-candidate-access-token")?.value;
-  const refreshToken = request.cookies.get("sb-candidate-refresh-token")?.value;
-
-  const supabase = createServerSupabase(accessToken);
-
-  // Résoudre la session
-  let user = null;
-  if (accessToken) {
-    const { data: { user: u }, error } = await supabase.auth.getUser(accessToken);
-    if (!error && u) user = u;
-  }
-  if (!user && refreshToken) {
-    const { data: refreshed, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
-    if (!error && refreshed.session) user = refreshed.session.user;
-  }
-
-  if (!user) {
-    return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-  }
+  const auth = await resolveCandidateSession(request);
+  if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
+  const { user, accessToken } = auth;
 
   const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "candidate:applications" });
   if (!rl.allowed) {
-    return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
+    return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
   }
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  const supabaseAdmin = createServerSupabase(accessToken);
 
   const params = request.nextUrl.searchParams;
   const status = params.get("status");
@@ -70,7 +55,7 @@ export async function GET(request: NextRequest) {
   query = query.range(from, to);
 
   const { data, error, count } = await query;
-  if (error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+  if (error) return candidateJson(auth, { error: "erreur_base" }, { status: 500 });
 
 function mapCandidateApp(app: {
   id: string;
@@ -108,7 +93,7 @@ function mapCandidateApp(app: {
 
 const applications = (data ?? []).map(mapCandidateApp);
 
-  return NextResponse.json({
+  return candidateJson(auth, {
     applications,
     page,
     perPage,
@@ -121,47 +106,43 @@ const applications = (data ?? []).map(mapCandidateApp);
  * Crée une nouvelle candidature (brouillon).
  */
 export async function POST(request: NextRequest) {
-  const accessToken = request.cookies.get("sb-candidate-access-token")?.value;
-  const refreshToken = request.cookies.get("sb-candidate-refresh-token")?.value;
-
-  const supabase = createServerSupabase(accessToken);
-
-  let user = null;
-  if (accessToken) {
-    const { data: { user: u }, error } = await supabase.auth.getUser(accessToken);
-    if (!error && u) user = u;
-  }
-  if (!user && refreshToken) {
-    const { data: refreshed, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
-    if (!error && refreshed.session) user = refreshed.session.user;
-  }
-
-  if (!user) {
-    return NextResponse.json({ error: "session_invalide" }, { status: 401 });
-  }
+  const auth = await resolveCandidateSession(request);
+  if (!auth.ok) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
+  const { user, accessToken } = auth;
 
   const rl = applyRateLimit(request, { max: 10, windowMs: 60_000, keyPrefix: "candidate:applications:create" });
   if (!rl.allowed) {
-    return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
+    return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
   }
 
   let payload: unknown;
   try { payload = await request.json(); } catch {
-    return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
+    return candidateJson(auth, { error: "corps_invalide" }, { status: 400 });
   }
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
+    return candidateJson(auth, { error: "corps_invalide" }, { status: 400 });
   }
 
   const body = payload as Record<string, unknown>;
   const admission_program_id = typeof body.admission_program_id === "string" ? body.admission_program_id : "";
-  const form_data = body.form_data === undefined || body.form_data === "" ? {} : typeof body.form_data === "object" ? body.form_data : {};
+  const form_data = body.form_data === undefined || body.form_data === ""
+    ? {}
+    : body.form_data !== null && typeof body.form_data === "object" && !Array.isArray(body.form_data)
+      ? body.form_data
+      : null;
 
-  if (!UUID.test(admission_program_id)) {
-    return NextResponse.json({ error: "programme_invalide" }, { status: 400 });
+  if (form_data === null) {
+    return candidateJson(auth, { error: "form_data_invalide" }, { status: 400 });
+  }
+  if (JSON.stringify(form_data).length > 100_000) {
+    return candidateJson(auth, { error: "form_data_trop_volumineux" }, { status: 413 });
   }
 
-  const supabaseAdmin = createServerSupabase(user.id);
+  if (!UUID.test(admission_program_id)) {
+    return candidateJson(auth, { error: "programme_invalide" }, { status: 400 });
+  }
+
+  const supabaseAdmin = createServerSupabase(accessToken);
 
   // Vérifier que le programme existe et est ouvert
   const { data: program, error: programError } = await supabaseAdmin.from("admission_programs")
@@ -170,17 +151,17 @@ export async function POST(request: NextRequest) {
     .maybeSingle();
 
   if (programError || !program) {
-    return NextResponse.json({ error: "programme_introuvable" }, { status: 404 });
+    return candidateJson(auth, { error: "programme_introuvable" }, { status: 404 });
   }
   if (!program.is_published) {
-    return NextResponse.json({ error: "programme_non_publie" }, { status: 403 });
+    return candidateJson(auth, { error: "programme_non_publie" }, { status: 403 });
   }
   const now = new Date().toISOString();
   if (program.application_opens_at && program.application_opens_at > now) {
-    return NextResponse.json({ error: "candidatures_pas_encore_ouvertes" }, { status: 403 });
+    return candidateJson(auth, { error: "candidatures_pas_encore_ouvertes" }, { status: 403 });
   }
   if (program.application_closes_at && program.application_closes_at < now) {
-    return NextResponse.json({ error: "candidatures_cloturees" }, { status: 403 });
+    return candidateJson(auth, { error: "candidatures_cloturees" }, { status: 403 });
   }
 
   // Vérifier limite de candidatures
@@ -189,9 +170,9 @@ export async function POST(request: NextRequest) {
       .select("id", { count: "exact", head: true })
       .eq("admission_program_id", admission_program_id)
       .in("status", ["submitted", "under_review", "additional_docs_requested"]);
-    if (countError) return NextResponse.json({ error: "verification_impossible" }, { status: 500 });
+    if (countError) return candidateJson(auth, { error: "verification_impossible" }, { status: 500 });
     if ((count ?? 0) >= program.max_applications) {
-      return NextResponse.json({ error: "limite_atteinte" }, { status: 409 });
+      return candidateJson(auth, { error: "limite_atteinte" }, { status: 409 });
     }
   }
 
@@ -203,9 +184,9 @@ export async function POST(request: NextRequest) {
     .in("status", ["draft", "submitted", "under_review", "additional_docs_requested"])
     .maybeSingle();
 
-  if (existingError) return NextResponse.json({ error: "verification_impossible" }, { status: 500 });
+  if (existingError) return candidateJson(auth, { error: "verification_impossible" }, { status: 500 });
   if (existing) {
-    return NextResponse.json({ error: "candidature_deja_en_cours" }, { status: 409 });
+    return candidateJson(auth, { error: "candidature_deja_en_cours" }, { status: 409 });
   }
 
   // Créer la candidature en brouillon
@@ -220,7 +201,7 @@ export async function POST(request: NextRequest) {
     form_data,
   }).select("id,reference,status,created_at").single();
 
-  if (error) return NextResponse.json({ error: error.code === "23505" ? "candidature_deja_existante" : "creation_impossible" }, { status: error.code === "23505" ? 409 : 500 });
+  if (error) return candidateJson(auth, { error: error.code === "23505" ? "candidature_deja_existante" : "creation_impossible" }, { status: error.code === "23505" ? 409 : 500 });
 
-  return NextResponse.json({ application }, { status: 201 });
+  return candidateJson(auth, { application }, { status: 201 });
 }

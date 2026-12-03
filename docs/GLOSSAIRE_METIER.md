@@ -152,25 +152,19 @@ Ces champs constituent une exigence de conception proposée ; le schéma et la p
 
 ### 5.1 Rôles et capacités observés
 
-Le type `SchoolRole` dans `src/lib/school-permissions.ts` contient uniquement :
+Le type `SchoolRole` dans `src/lib/school-permissions.ts` contient les rôles scolaires `director`, `admin`, `accountant`, `registrar` et `teacher`. Le rôle plateforme `dev` est résolu séparément et ne fait pas partie de `SchoolRole`.
 
-`director`, `admin`, `accountant`, `registrar`, `teacher`, `dev`.
-
-La matrice de capacités actuelle est :
+La matrice coarse-grained actuelle est :
 
 | Rôle code | Capacités du code | Lecture métier |
 | --- | --- | --- |
-| `director` | `school_read`, `academic_write`, `finance_read`, `finance_write` | Direction ; capacités techniques actuellement larges. |
-| `admin` | `school_read`, `academic_write`, `finance_read`, `finance_write` | Administration ; droits académiques et financiers actuels plus larges que la séparation métier cible. |
-| `registrar` | `school_read`, `academic_write` | Rôle correspondant à la Scolarité. |
-| `accountant` | `school_read`, `finance_read`, `finance_write` | Comptabilité / opérations financières. |
+| `director` | `school_read`, `academic_read`, `academic_write`, `finance_read` | Pilotage et indicateurs financiers agrégés ; pas de compte financier individuel ni d'écriture comptable. |
+| `admin` | `school_read`, `academic_read`, `academic_write`, `finance_read` | Administration opérationnelle et indicateurs financiers agrégés ; pas de compte financier individuel ni d'écriture comptable. |
+| `registrar` | `school_read`, `academic_read`, `academic_write` | Rôle correspondant à la Scolarité, sans accès comptable. |
+| `accountant` | `school_read`, `finance_read`, `finance_write`, `student_finance_read` | Comptabilité : agrégats, comptes financiers individuels et écritures autorisées. |
 | `teacher` | `school_read`, `teacher_workspace` | Enseignant. Dans `school-life`, les cours sont filtrés dans la requête par `teacher_id` ; les requêtes classes/étudiants s'appuient sur les policies RLS pour limiter les lignes aux classes avec un cours actif affecté à cet enseignant. |
-| `dev` | `platform`, `school_read`, `academic_write`, `finance_read`, `finance_write`, `teacher_workspace` | Capacité de plateforme et de support technique. |
 
-**Écart à ne pas masquer :** les droits actuels de `director` et `admin` incluent tous deux l'écriture académique et financière. Le rôle `registrar` dispose de `academic_write`, et l'endpoint des frais de vie scolaire utilise actuellement cette capacité. Cela ne constitue pas encore une matrice fine Admissions / Scolarité / Direction / Comptabilité. La séparation des permissions doit être traitée dans l'issue dédiée #163 ; ce document n'élargit ni ne réduit aucun droit.
-
-
-**Vérification RLS ciblée — Supabase Production, 30 novembre 2026 (lecture seule) :** l'inspection de `pg_policies` confirme que `school roles read classes` et `school staff read students` contiennent toutes deux une condition enseignant liée à `private.current_teacher_id()` et à l'existence d'un cours actif de la même école/classe. La route ne filtre donc pas directement ces deux requêtes par enseignant ; pour un rôle `teacher`, la restriction est appliquée par PostgreSQL RLS. Le rôle plateforme DEV passe par une branche d'autorisation distincte. Cette observation ne vaut pas un test E2E de tous les chemins d'accès.
+`finance_read` est réservé aux indicateurs agrégés. `student_finance_read` protège les comptes individuels des étudiants et n'est accordé qu'à `accountant`. `finance_write` est réservé aux opérations comptables d'écriture.
 
 ### 5.2 Routes vérifiées
 
@@ -185,7 +179,7 @@ La matrice de capacités actuelle est :
 | `GET/POST /api/schools/{slug}/teachers` | Lecture pour dev, director, admin, registrar ; création pour dev, director, admin | Gestion des fiches enseignants, pas des admissions. |
 | `GET/POST /api/schools/{slug}/members` | Gestion par dev, director ou admin | Invitations et membership d'établissement ; il ne s'agit pas de candidatures universitaires. |
 
-Les endpoints historiques `/api/scolarite/*` et `/api/comptabilite/*` existent aussi. Ils ne doivent pas être assimilés aux futurs contrats Admissions et ne doivent pas être réutilisés pour contourner le contexte tenant.
+Les endpoints historiques `/api/scolarite/*` et `/api/comptabilite/*` existent aussi. Les lectures détaillées et les écritures financières historiques utilisent désormais les capacités `student_finance_read` / `finance_write` après résolution du membership. Les routes `/api/scolarite/frais` restent dédiées aux grilles tarifaires. Ces endpoints ne doivent pas être assimilés aux futurs contrats Admissions ni réutilisés pour contourner le contexte tenant.
 
 ### 5.3 Tables et objets observés
 
@@ -245,3 +239,12 @@ Ces décisions doivent être consignées avec leur propriétaire, leur date et l
 | Version | Date | Changement |
 | --- | --- | --- |
 | 1.0 | 2026-11-29 | Création du glossaire, séparation des responsabilités, cartographie du code actuel et propositions de transitions à valider. |
+
+## Identifiants permanents du dossier étudiant
+
+| Terme | Définition | Règle UNIVIA |
+| --- | --- | --- |
+| Matricule étudiant | Identifiant humain du dossier étudiant, permanent et attribué une seule fois. | Généré côté base, unique dans l'établissement, immuable et jamais réattribué. Il ne change pas lors d'un redoublement, d'un changement de formation ou d'un archivage. Les dossiers historiques restent sans matricule tant qu'un backfill n'a pas été approuvé. |
+| Jeton QR étudiant | Valeur technique opaque encodée dans le QR de la carte étudiant. | Distinct du matricule, sans donnée personnelle, généré côté serveur et révocable par rotation. Seul le jeton actif est accepté par le scanner ; l'ancien jeton est conservé sous forme de hash dans l'historique de révocation. |
+
+Le matricule sert à identifier le dossier dans les interfaces et documents. Le QR sert uniquement à retrouver le dossier dans le flux de scan. Aucun écran ne doit présenter le jeton QR comme un matricule.

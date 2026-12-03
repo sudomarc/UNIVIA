@@ -13,16 +13,28 @@ export type SignedInAccount = {
   session?: { access_token: string; refresh_token: string };
 };
 
-export async function resolveSignedInAccount(
+export type SignedInAccountResolution = {
+  account: SignedInAccount | null;
+  invalidSession: boolean;
+};
+
+function isInvalidAuthFailure(error: unknown): boolean {
+  if (!error || typeof error !== "object" || !("status" in error)) return false;
+  const status = error.status;
+  return typeof status === "number" && [400, 401, 403].includes(status);
+}
+
+export async function resolveSignedInAccountWithStatus(
   accessToken: string,
   refreshToken?: string | null
-): Promise<SignedInAccount | null> {
+): Promise<SignedInAccountResolution> {
   let effectiveToken = accessToken;
   let session: SignedInAccount["session"];
   let supabase = createServerSupabase(effectiveToken);
   const initialAuth = await supabase.auth.getUser(effectiveToken);
   let user = initialAuth.data?.user ?? null;
   let authError = initialAuth.error;
+  let invalidSession = false;
 
   if ((authError || !user) && refreshToken) {
     const refreshed = await supabase.auth.refreshSession({ refresh_token: refreshToken });
@@ -35,22 +47,34 @@ export async function resolveSignedInAccount(
       supabase = createServerSupabase(effectiveToken);
       user = refreshed.data.user;
       authError = null;
+    } else {
+      invalidSession = isInvalidAuthFailure(refreshed.error);
     }
   }
-  if (authError || !user) return null;
+  if (authError || !user) {
+    return {
+      account: null,
+      invalidSession: refreshToken ? invalidSession : isInvalidAuthFailure(authError),
+    };
+  }
 
-  const { data: platformRole, error: platformRoleError } = await supabase
-    .from("app_user_roles")
-    .select("role,is_active")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (platformRoleError) return null;
-
-  const { data: membershipData, error: membershipError } = await supabase
-    .from("school_memberships")
-    .select("school_id,role,status,teacher_id")
-    .eq("user_id", user.id)
-    .maybeSingle();
+  // These independent authorization reads can run concurrently after the
+  // Auth identity has been verified. Keep both results fail-closed below.
+  const [platformRoleResult, membershipResult] = await Promise.all([
+    supabase
+      .from("app_user_roles")
+      .select("role,is_active")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("school_memberships")
+      .select("school_id,role,status,teacher_id")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+  ]);
+  const { data: platformRole, error: platformRoleError } = platformRoleResult;
+  const { data: membershipData, error: membershipError } = membershipResult;
+  if (platformRoleError) return { account: null, invalidSession: false };
 
   const resolution = resolveSchoolMembership({
     platformRole: platformRole?.role ?? null,
@@ -62,26 +86,34 @@ export async function resolveSignedInAccount(
   // DEV remains a platform principal and never receives a school membership.
   if (resolution.kind === "platform_dev") {
     return {
-      user: { id: user.id, email: user.email ?? null },
-      role: "dev",
-      school: null,
-      teacherId: null,
-      session,
+      account: {
+        user: { id: user.id, email: user.email ?? null },
+        role: "dev",
+        school: null,
+        teacherId: null,
+        session,
+      },
+      invalidSession: false,
     };
   }
 
   // Legacy ADMIN access is allowed only while the membership table is absent.
   if (resolution.kind === "legacy_admin") {
     return {
-      user: { id: user.id, email: user.email ?? null },
-      role: "admin",
-      school: null,
-      teacherId: null,
-      session,
+      account: {
+        user: { id: user.id, email: user.email ?? null },
+        role: "admin",
+        school: null,
+        teacherId: null,
+        session,
+      },
+      invalidSession: false,
     };
   }
 
-  if (resolution.kind !== "school_member") return null;
+  if (resolution.kind !== "school_member") {
+    return { account: null, invalidSession: false };
+  }
   const membership = resolution.membership;
 
   const { data: school, error: schoolError } = await supabase.from("schools")
@@ -89,15 +121,25 @@ export async function resolveSignedInAccount(
     .eq("id", membership.school_id)
     .eq("status", "active")
     .maybeSingle();
-  if (schoolError || !school) return null;
+  if (schoolError || !school) return { account: null, invalidSession: false };
 
   return {
-    user: { id: user.id, email: user.email ?? null },
-    role: membership.role as SignedInRole,
-    school,
-    teacherId: membership.teacher_id ?? null,
-    session,
+    account: {
+      user: { id: user.id, email: user.email ?? null },
+      role: membership.role as SignedInRole,
+      school,
+      teacherId: membership.teacher_id ?? null,
+      session,
+    },
+    invalidSession: false,
   };
+}
+
+export async function resolveSignedInAccount(
+  accessToken: string,
+  refreshToken?: string | null
+): Promise<SignedInAccount | null> {
+  return (await resolveSignedInAccountWithStatus(accessToken, refreshToken)).account;
 }
 
 export function accountHome(account: SignedInAccount): string {

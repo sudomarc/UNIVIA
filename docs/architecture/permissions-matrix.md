@@ -1,7 +1,7 @@
 # Matrice des permissions serveur UNIVIA
 
-**Version :** 1.0 — 29 novembre 2026
-**Statut :** capacités générales observées dans le code ; permissions CRUD fines et exceptions métier encore à valider.
+**Version :** 1.1 — 2 décembre 2026
+**Statut :** matrice cible observée dans le code ; conformité Production non acquise ; permissions CRUD fines et exceptions métier encore à valider.
 
 ## Invariants d'identité et de contexte
 
@@ -9,20 +9,22 @@
 2. Le tenant courant est résolu depuis l'identité authentifiée et le membership actif. Le slug d'URL ne prouve pas l'appartenance.
 3. `dev` est un rôle plateforme, jamais un `SchoolRole` ni un membership scolaire.
 4. Les routes plateforme sont réservées à `requirePlatformDev` et n'ouvrent pas les données scolaires.
-5. Le bypass RLS général de `private.is_platform_admin()` est désactivé par la migration dédiée.
+5. Le code contient une migration qui désactive le bypass RLS général de `private.is_platform_admin()` ; cette migration n'est pas enregistrée dans l'historique Supabase Production consulté, où le bypass reste actif.
 6. `service_role` contourne RLS ; son usage reste côté serveur et ne remplace jamais l'autorisation métier.
 7. Les entitlements d'un tenant sont distincts des permissions individuelles.
 
 ## Capacités coarse-grained actuellement codées
 
-| Rôle | school_read | academic_read | academic_write | finance_read | finance_write | teacher_workspace | Accès plateforme |
-|---|---:|---:|---:|---:|---:|---|
-| `dev` | Non | Non | Non | Non | Non | Non | Oui, API plateforme dédiée |
-| `director` | Oui* | Oui* | Oui* | Oui* | Oui* | Non | Non |
-| `admin` | Oui* | Oui* | Oui* | Oui* | Oui* | Non | Non |
-| `accountant` | Oui* | Non | Non | Oui* | Oui* | Non | Non |
-| `registrar` | Oui* | Oui* | Oui* | Non | Non | Non | Non |
-| `teacher` | Oui* | Non | Non | Non | Non | Oui* | Non |
+| Rôle | school_read | academic_read | academic_write | finance_read | finance_write | student_finance_read | teacher_workspace | Accès plateforme |
+|---|---:|---:|---:|---:|---:|---:|---|---|
+| `dev` | Non | Non | Non | Non | Non | Non | Non | Oui, API plateforme dédiée |
+| `director` | Oui* | Oui* | Oui* | Oui* | Non | Non | Non | Non |
+| `admin` | Oui* | Oui* | Oui* | Oui* | Non | Non | Non | Non |
+| `accountant` | Oui* | Non | Non | Oui* | Oui* | Oui* | Non | Non |
+| `registrar` | Oui* | Oui* | Oui* | Non | Non | Non | Non | Non |
+| `teacher` | Oui* | Non | Non | Non | Non | Non | Oui* | Non |
+
+`finance_read` expose uniquement les indicateurs financiers agrégés nécessaires au pilotage et aux rapports. `student_finance_read` protège les comptes financiers individuels et leurs détails ; seule la Comptabilité en dispose. `finance_write` autorise les écritures opérationnelles de paiement et de dépense ; seule la Comptabilité en dispose dans cette matrice.
 
 `*` Les capacités sont des regroupements, pas des autorisations universelles sur toutes les tables et tous les verbes. Les routes peuvent imposer une affectation à un cours, une classe, une période ou un état particulier ; RLS restreint les lignes et colonnes.
 
@@ -34,8 +36,9 @@
 | Données académiques | Selon permission et RLS | Selon délégation et RLS | Non par défaut | Opérations scolarité | Lecture et présence affectées | Non |
 | Dossier étudiant | Selon besoin et RLS | Selon délégation et RLS | Non | Opérations scolarité | Données minimales des groupes affectés | Non |
 | Frais et grilles de frais | Selon RLS | Selon RLS | Consultation selon endpoint | Gestion métier prévue | Non | Non |
-| Paiements et règlements | `finance_*` | `finance_*` | `finance_*` | Non via capability ; statut minimal non spécifié | Non | Non |
-| Dépenses | `finance_*` | `finance_*` | `finance_*` | Non | Non | Non |
+| Indicateurs financiers agrégés | `finance_read` | `finance_read` | `finance_read` | Non | Non | Non |
+| Comptes financiers individuels et détail des paiements par étudiant | Non | Non | `student_finance_read` | Non | Non | Non |
+| Enregistrement des paiements et des dépenses | Non | Non | `finance_write` | Non | Non | Non |
 | Présences et QR | Selon permission, cours et RLS | Selon permission et RLS | Non | Saisie/contrôle selon RLS | Cours attribués uniquement | Non |
 | Gestion des memberships scolaires | Selon API et délégation | Selon API et délégation | Non | Non | Non | Pas via tenant ; provisionnement plateforme distinct |
 | Journal d'audit plateforme | Non | Non | Non | Non | Non | Oui, API d'audit dédiée |
@@ -46,8 +49,9 @@ Les mentions « selon RLS » indiquent que des contrôles existent dans les migr
 
 - `resolveSignedInAccount` vérifie le JWT et résout le rôle plateforme ou le membership scolaire ; un membership suspendu ou absent est refusé une fois la table installée.
 - `resolveSchoolAccess` exige un rôle scolaire connu et l'égalité entre le slug demandé et celui du membership.
-- `roleCanAccess` contient la matrice coarse-grained ; `academic_read` autorise la lecture des inscriptions académiques indépendamment de la comptabilité, tandis que `academic_write` autorise les opérations de création/modification ; `isSchoolRole` exclut les rôles plateforme.
-- `requireAdmin` reste réservé aux anciennes routes scolaires non migrées et accepte `director`/`admin` avec membership actif. Le fallback legacy n'est permis que si la table membership n'existe réellement pas.
+- `roleCanAccess` contient la matrice coarse-grained ; `academic_read` / `academic_write` protègent les opérations académiques. `finance_read` limite les agrégats financiers, `student_finance_read` les comptes individuels et `finance_write` les écritures comptables ; `isSchoolRole` exclut les rôles plateforme.
+- La migration `20261210000000_finance_accountant_only_rls.sql` remplace les policies RLS de lecture/écriture de `payments` et `expenses` par un contrôle `current_school_id()` + rôle `accountant`. Elle n'est pas appliquée à Production par cette PR.
+- `requireAdmin` reste réservé aux routes historiques dont le contrat exige encore `director`/`admin` ; le fallback legacy n'est permis que si la table membership n'existe réellement pas. Les anciennes routes de compte financier détaillé (`/api/scolarite`, `/api/scolarite/reglements`, leurs exports et `/api/comptabilite/*`) utilisent maintenant `resolveLegacySchoolCapability` : `student_finance_read` pour les consultations/exportations détaillés et `finance_write` pour les écritures. Les routes historiques `/api/scolarite/frais` de consultation/création des grilles tarifaires restent sous `requireAdmin` et ne retournent pas le compte financier individuel.
 - `requirePlatformDev` protège les API plateforme à privilèges élevés ; il ne donne aucun accès tenant.
 - Les routes `/api/schools/{slug}/...` doivent résoudre le tenant, tester la permission/action et filtrer les requêtes par `school_id`.
 - Les routes `/api/platform/...` et les endpoints plateforme dédiés peuvent utiliser `service_role` côté serveur uniquement après le garde DEV ; les écritures doivent être auditées.
@@ -59,9 +63,20 @@ Les mentions « selon RLS » indiquent que des contrôles existent dans les migr
 3. Définir la vue minimale de situation de paiement de Scolarité sans exposition de montant, reçu ou détail comptable non nécessaire.
 4. Définir publication et correction des notes, délibérations et accès enseignants au-delà des cours attribués.
 5. Spécifier autorisations d'exports, audit scolaire, QR, scanner, mobile et traitements différés.
-6. Retirer ou aligner les anciennes routes `/api/scolarite/reglement` et `/api/comptabilite/*`. La différence actuelle `requireAdmin` vs `finance_write` n'est pas élargie par cette correction.
+6. Terminer l'alignement des anciennes routes de configuration `/api/scolarite/frais` et décider explicitement qui peut consulter/créer les grilles tarifaires. Les routes historiques de détail individuel, règlement et comptabilité sont désormais protégées par `student_finance_read` ou `finance_write` selon l'action.
 7. Définir un workflow de support plateforme avec justification, scope tenant/ressource, durée, approbation, audit et révocation. Aucun accès transversal n'est actif par défaut.
 8. Appliquer les entitlements #208/#209 aux pages, API, exports, mobile et tâches.
+
+
+## Écart critique entre code et Production — 2 décembre 2026
+
+La matrice ci-dessus décrit le comportement cible du code, pas les permissions effectives actuellement installées dans Supabase Production.
+
+- Production : les policies `payments` et `expenses` autorisent encore `private.is_platform_admin()` et les rôles `director`, `admin`, `accountant`.
+- Production : le rôle PostgreSQL `authenticated` possède encore des privilèges structurels `TRUNCATE`, `REFERENCES`, `TRIGGER` et `MAINTAIN` sur les tables financières.
+- Les migrations `20261130010500`, `20261130011800` et `20261210000000` existent dans Git mais ne figurent pas dans l'historique distant consulté.
+- PR #321, #322 et #323 ajoutent des tests d'intégration PostgreSQL 17 sur des bases synthétiques. Les CI #46906901061, #46907131487 et #46907698065 ont réussi ; ces résultats ne prouvent pas le déploiement Production.
+- Aucun changement Production n'est autorisé par la seule présence d'une migration ou d'une PR. Les issues #130, #142, #304, #308 et #309 restent ouvertes jusqu'à revue, autorisation et vérification post-déploiement.
 
 ## Tests exigés
 

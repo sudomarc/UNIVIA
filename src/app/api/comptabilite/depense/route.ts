@@ -1,11 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import {
-  REFRESH_COOKIE,
-  requestAccessToken,
-  createServerSupabase,
-  requireAdmin,
-  setSessionCookies,
-} from "@/lib/auth";
+import { setSessionCookies } from "@/lib/auth";
+import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
 import { validateDepense } from "@/lib/comptabilite";
 
 /**
@@ -25,17 +20,10 @@ type Body = {
 };
 
 export async function POST(request: NextRequest) {
-  const accessToken = requestAccessToken(request);
-  const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
-  if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await resolveLegacySchoolCapability(request, "finance_write");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
-  // Require explicit tenant context: schoolId must come from the authenticated user's membership.
-  const schoolId = auth.user.schoolId;
-  if (!schoolId) {
-    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
-  }
+  const { schoolId, supabase, session } = auth.access;
 
   const body = (await request.json().catch(() => null)) as Body | null;
   if (!body) {
@@ -47,7 +35,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: valid.error }, { status: 400 });
   }
 
-  const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
   const { error } = await supabase.from("expenses").insert({
     school_id: schoolId,
     libelle: body.libelle,
@@ -61,6 +48,6 @@ export async function POST(request: NextRequest) {
   }
 
   const response = NextResponse.json({ ok: true }, { status: 201 });
-  if (auth.session) setSessionCookies(response, auth.session);
+  if (session) setSessionCookies(response, session);
   return response;
 }

@@ -110,3 +110,54 @@ Le plan doit définir les canaux de détection, responsables, conservation des �
 7. Réviser ce document à partir des résultats observés et des validations reçues.
 
 **Conclusion :** ce fichier est un inventaire de travail. UNIVIA ne doit pas être décrit comme juridiquement conforme tant que les validations et preuves ci-dessus ne sont pas obtenues.
+
+## 10. Matrice technique vérifiable au 1 décembre 2026
+
+Cette matrice distingue l'existence du mécanisme technique de sa validation juridique.
+
+| Domaine | Éléments observés | Accès actuel | Statut juridique | Preuve restante |
+|---|---|---|---|---|
+| Identité | nom, prénom, email, matricule interne | membership et RLS tenant | Non validé | finalité, base, durée, rectification |
+| Élèves mineurs | identité, classe, photo, téléphone | rôles scolaires autorisés | Non validé | tuteur/représentation et consentement |
+| Présences | séance, heure, statut, source | tenant/rôle académique | Non validé | durée, correction et export |
+| Documents candidats | fichiers dans bucket privé | candidat/membership selon route | Non validé | stockage, rétention, effacement |
+| Photos | `photo_url` et bucket privé | rôles autorisés | Non validé | consentement, retrait et durée |
+| Finances | frais, paiements, dépenses | rôles finance | Non validé | durée, base, transfert et export |
+| Authentification | email, sessions, événements | utilisateur et rôles système | Non validé | durée de session/journal |
+| Audit | acteur, action, ressource, tenant | directeur/admin/DEV selon portée | Préliminaire | rétention et minimisation |
+| Support | ticket, incident, acteur, tenant | rôles tenant/incident | Préliminaire | pièces, conservation et droits |
+| Export | CSV, exports comptables/présences | rôles métier vérifiés | Préliminaire | avis, consentement et format |
+
+## 11. Journal des décisions non tranchées
+
+Toute clôture doit référencer une preuve écrite; les cellules suivantes ne constituent pas des décisions :
+
+- identité du responsable de traitement ;
+- référent/DPO ;
+- base légale par catégorie ;
+- âge ou mécanisme de représentation ;
+- durée active ;
+- période d'archivage ;
+- délai d'effacement ;
+- gouvernance des consentements ;
+- droits d'export ;
+- avis juridique ;
+- DPA et transferts fournisseurs ;
+- procédure d'incident ;
+- liste des destinataires autorisés.
+
+## 12. Règles avant implémentation technique
+
+Avant tout endpoint d'export ou d'effacement :
+
+1. vérifier l'identité et le membership actif ;
+2. déterminer le tenant depuis le serveur ;
+3. vérifier que chaque ressource appartient au même tenant ;
+4. produire uniquement les données nécessaires ;
+5. auditer la demande ;
+6. limiter le volume ;
+7. protéger contre les IDs arbitraires ;
+8. prévoir une confirmation humaine pour l'effacement ;
+9. analyser les cascades ;
+10. vérifier sauvegarde/rollback ;
+11. n'anonymiser que selon une règle validée.

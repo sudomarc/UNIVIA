@@ -9,7 +9,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
   const auth = await resolveSchoolAccess(requestAccessToken(request), slug);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!roleCanAccess(access.role, "finance_read")) {
+  if (!roleCanAccess(access.role, "student_finance_read")) {
     return NextResponse.json({ error: "permission_finance_requise" }, { status: 403 });
   }
 

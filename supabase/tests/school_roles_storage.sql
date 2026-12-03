@@ -50,6 +50,60 @@ begin
     end if;
   end loop;
 
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'payments'
+      and policyname = 'finance roles read payments'
+      and position('accountant' in coalesce(qual, '')) > 0
+      and position('director' in coalesce(qual, '')) = 0
+      and position('admin' in coalesce(qual, '')) = 0
+  ) then
+    raise exception 'payments_read_policy_must_be_accountant_only';
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'payments'
+      and policyname = 'finance roles manage payments'
+      and position('accountant' in coalesce(qual, '')) > 0
+      and position('accountant' in coalesce(with_check, '')) > 0
+      and position('director' in coalesce(qual, '')) = 0
+      and position('admin' in coalesce(qual, '')) = 0
+      and position('director' in coalesce(with_check, '')) = 0
+      and position('admin' in coalesce(with_check, '')) = 0
+  ) then
+    raise exception 'payments_manage_policy_must_be_accountant_only';
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'expenses'
+      and policyname = 'finance roles read expenses'
+      and position('accountant' in coalesce(qual, '')) > 0
+      and position('director' in coalesce(qual, '')) = 0
+      and position('admin' in coalesce(qual, '')) = 0
+  ) then
+    raise exception 'expenses_read_policy_must_be_accountant_only';
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'expenses'
+      and policyname = 'finance roles manage expenses'
+      and position('accountant' in coalesce(qual, '')) > 0
+      and position('accountant' in coalesce(with_check, '')) > 0
+      and position('director' in coalesce(qual, '')) = 0
+      and position('admin' in coalesce(qual, '')) = 0
+      and position('director' in coalesce(with_check, '')) = 0
+      and position('admin' in coalesce(with_check, '')) = 0
+  ) then
+    raise exception 'expenses_manage_policy_must_be_accountant_only';
+  end if;
+
   select public into is_public
   from storage.buckets where id = 'school-documents';
   if is_public is distinct from false then

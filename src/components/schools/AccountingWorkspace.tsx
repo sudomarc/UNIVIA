@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import styles from "@/components/dashboard/Management.module.css";
 import { useRouter } from "next/navigation";
 
 type Fee = {
@@ -50,35 +51,6 @@ function errorLabel(code: string): string {
   };
   return labels[code] ?? "Une erreur est survenue. Vérifie les informations et réessaie.";
 }
-
-const fieldStyle: CSSProperties = {
-  display: "grid",
-  gap: 6,
-  color: "#526780",
-  fontSize: 13,
-  fontWeight: 600,
-};
-const inputStyle: CSSProperties = {
-  width: "100%",
-  minHeight: 42,
-  padding: "9px 11px",
-  border: "1px solid #d5dee8",
-  borderRadius: 8,
-  background: "#fff",
-  color: "#172b45",
-  font: "inherit",
-  fontWeight: 450,
-};
-const buttonStyle: CSSProperties = {
-  minHeight: 40,
-  padding: "0 15px",
-  border: 0,
-  borderRadius: 8,
-  background: "#173f70",
-  color: "#fff",
-  fontWeight: 650,
-  cursor: "pointer",
-};
 
 export default function AccountingWorkspace({ slug }: { slug: string }) {
   const router = useRouter();
@@ -199,79 +171,89 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
   }
 
   return (
-    <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,420px),1fr))", gap: 18, marginTop: 28 }}>
-      <article style={{ padding: 22, border: "1px solid #dce4ed", background: "#fff", borderRadius: 14 }}>
-        <h2 style={{ margin: "0 0 6px", fontSize: 19 }}>Enregistrer un règlement</h2>
-        <p style={{ margin: "0 0 18px", color: "#718197", fontSize: 13, lineHeight: 1.5 }}>Recherche limitée aux informations nécessaires au rapprochement des frais de scolarité.</p>
-        <form onSubmit={lookup} style={{ display: "grid", gap: 10 }}>
-          <label style={fieldStyle}>Nom ou matricule de l&apos;élève
-            <input style={inputStyle} minLength={2} maxLength={80} required value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom, prénom ou code QR" />
-          </label>
-          <button style={buttonStyle} type="submit" disabled={loading !== null}>{loading === "lookup" ? "Recherche…" : "Rechercher l'élève"}</button>
-        </form>
-        {results.length ? (
-          <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
-            <label style={fieldStyle}>Élève trouvé
-              <select style={inputStyle} value={selectedStudentId} onChange={(event) => {
-                const next = results.find((item) => item.id === event.target.value);
-                setSelectedStudentId(event.target.value);
-                setSelectedFeeId(next?.fees[0]?.id ?? "");
-              }}>
-                <option value="">Choisir un élève</option>
-                {results.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.classe} · {item.code_qr}</option>)}
-              </select>
+    <section className={styles.manager} aria-label="Opérations comptables">
+      <div className={styles.financialGrid}>
+        <article className={styles.panel}>
+          <h2 className={styles.panelTitle}>Enregistrer un règlement</h2>
+          <p className={styles.hint}>La recherche utilise uniquement les informations nécessaires au rapprochement des frais de scolarité.</p>
+          <form onSubmit={lookup} className={styles.manager} style={{ marginTop: 16 }}>
+            <label className={styles.field}>Nom ou matricule de l&apos;étudiant
+              <input className={styles.input} minLength={2} maxLength={80} required value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom, prénom ou matricule" />
             </label>
-          </div>
-        ) : null}
-        {selectedStudent ? (
-          <form onSubmit={recordPayment} style={{ display: "grid", gap: 10, marginTop: 12, paddingTop: 14, borderTop: "1px solid #edf1f5" }}>
-            <label style={fieldStyle}>Frais à régler
-              <select style={inputStyle} required value={selectedFeeId} onChange={(event) => setSelectedFeeId(event.target.value)}>
-                <option value="">Choisir des frais</option>
-                {selectedStudent.fees.map((fee) => <option key={fee.id} value={fee.id}>{fee.libelle} · {fee.annee_scolaire} · {MONEY(fee.montant_gnf)}</option>)}
-              </select>
-            </label>
-            {!selectedStudent.fees.length ? <p style={{ color: "#8a4d35", fontSize: 13 }}>Aucun frais n&apos;est défini pour la classe de cet élève.</p> : null}
-            <label style={fieldStyle}>Montant reçu (GNF)
-              <input style={inputStyle} required type="number" min={1} max={2147483647} step={1} value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} />
-            </label>
-            <label style={fieldStyle}>Date du règlement
-              <input style={inputStyle} required type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} />
-            </label>
-            <label style={fieldStyle}>Note / référence du reçu (facultatif)
-              <input style={inputStyle} maxLength={500} value={paymentNote} onChange={(event) => setPaymentNote(event.target.value)} />
-            </label>
-            <button style={buttonStyle} type="submit" disabled={loading !== null || !selectedStudent.fees.length}>{loading === "payment" ? "Enregistrement…" : "Enregistrer le règlement"}</button>
+            <div className={styles.actions}>
+              <button className={styles.button} type="submit" disabled={loading !== null}>
+                {loading === "lookup" ? "Recherche…" : "Rechercher"}
+              </button>
+            </div>
           </form>
-        ) : null}
-      </article>
+          {results.length ? (
+            <div className={styles.manager} style={{ marginTop: 16 }}>
+              <label className={styles.field}>Étudiant trouvé
+                <select className={styles.select} value={selectedStudentId} onChange={(event) => {
+                  const next = results.find((item) => item.id === event.target.value);
+                  setSelectedStudentId(event.target.value);
+                  setSelectedFeeId(next?.fees[0]?.id ?? "");
+                }}>
+                  <option value="">Choisir un étudiant</option>
+                  {results.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.classe} · {item.code_qr}</option>)}
+                </select>
+              </label>
+            </div>
+          ) : null}
+          {selectedStudent ? (
+            <form onSubmit={recordPayment} className={styles.manager} style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid #EDF1F5" }}>
+              <label className={styles.field}>Frais à régler
+                <select className={styles.select} required value={selectedFeeId} onChange={(event) => setSelectedFeeId(event.target.value)}>
+                  <option value="">Choisir des frais</option>
+                  {selectedStudent.fees.map((fee) => <option key={fee.id} value={fee.id}>{fee.libelle} · {fee.annee_scolaire} · {MONEY(fee.montant_gnf)}</option>)}
+                </select>
+              </label>
+              {!selectedStudent.fees.length ? <p className={styles.error}>Aucun frais n&apos;est défini pour la classe de cet étudiant.</p> : null}
+              <label className={styles.field}>Montant reçu (GNF)
+                <input className={styles.input} required type="number" min={1} max={2147483647} step={1} value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} />
+              </label>
+              <label className={styles.field}>Date du règlement
+                <input className={styles.input} required type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} />
+              </label>
+              <label className={styles.field}>Note / référence du reçu (facultatif)
+                <input className={styles.input} maxLength={500} value={paymentNote} onChange={(event) => setPaymentNote(event.target.value)} />
+              </label>
+              <button className={styles.button} type="submit" disabled={loading !== null || !selectedStudent.fees.length}>
+                {loading === "payment" ? "Enregistrement…" : "Enregistrer le règlement"}
+              </button>
+            </form>
+          ) : null}
+        </article>
 
-      <article style={{ padding: 22, border: "1px solid #dce4ed", background: "#fff", borderRadius: 14 }}>
-        <h2 style={{ margin: "0 0 6px", fontSize: 19 }}>Enregistrer une dépense</h2>
-        <p style={{ margin: "0 0 18px", color: "#718197", fontSize: 13, lineHeight: 1.5 }}>Saisie d&apos;un libellé, d&apos;une catégorie, d&apos;un montant et d&apos;une date. Aucun document bancaire n&apos;est demandé.</p>
-        <form onSubmit={recordExpense} style={{ display: "grid", gap: 10 }}>
-          <label style={fieldStyle}>Libellé
-            <input style={inputStyle} required minLength={2} maxLength={160} value={expenseLabel} onChange={(event) => setExpenseLabel(event.target.value)} />
-          </label>
-          <label style={fieldStyle}>Catégorie
-            <select style={inputStyle} value={expenseCategory} onChange={(event) => setExpenseCategory(event.target.value)}>
-              {CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-          <label style={fieldStyle}>Montant (GNF)
-            <input style={inputStyle} required type="number" min={1} max={2147483647} step={1} value={expenseAmount} onChange={(event) => setExpenseAmount(event.target.value)} />
-          </label>
-          <label style={fieldStyle}>Date de la dépense
-            <input style={inputStyle} required type="date" value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} />
-          </label>
-          <label style={fieldStyle}>Note (facultatif)
-            <input style={inputStyle} maxLength={500} value={expenseNote} onChange={(event) => setExpenseNote(event.target.value)} />
-          </label>
-          <button style={buttonStyle} type="submit" disabled={loading !== null}>{loading === "expense" ? "Enregistrement…" : "Enregistrer la dépense"}</button>
-        </form>
-      </article>
-      {error ? <p role="alert" style={{ gridColumn: "1 / -1", margin: 0, color: "#9c3f32", fontSize: 13 }}>{error}</p> : null}
-      {notice ? <p role="status" style={{ gridColumn: "1 / -1", margin: 0, color: "#24634b", fontSize: 13 }}>{notice}</p> : null}
+        <article className={styles.panel}>
+          <h2 className={styles.panelTitle}>Enregistrer une dépense</h2>
+          <p className={styles.hint}>Saisissez un libellé, une catégorie, un montant et une date.</p>
+          <form onSubmit={recordExpense} className={styles.manager} style={{ marginTop: 16 }}>
+            <label className={styles.field}>Libellé
+              <input className={styles.input} required minLength={2} maxLength={160} value={expenseLabel} onChange={(event) => setExpenseLabel(event.target.value)} />
+            </label>
+            <label className={styles.field}>Catégorie
+              <select className={styles.select} value={expenseCategory} onChange={(event) => setExpenseCategory(event.target.value)}>
+                {CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <label className={styles.field}>Montant (GNF)
+              <input className={styles.input} required type="number" min={1} max={2147483647} step={1} value={expenseAmount} onChange={(event) => setExpenseAmount(event.target.value)} />
+            </label>
+            <label className={styles.field}>Date de la dépense
+              <input className={styles.input} required type="date" value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} />
+            </label>
+            <label className={styles.field}>Note (facultatif)
+              <input className={styles.input} maxLength={500} value={expenseNote} onChange={(event) => setExpenseNote(event.target.value)} />
+            </label>
+            <button className={styles.button} type="submit" disabled={loading !== null}>
+              {loading === "expense" ? "Enregistrement…" : "Enregistrer la dépense"}
+            </button>
+          </form>
+        </article>
+      </div>
+      {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+      {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
     </section>
   );
 }

@@ -1,11 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import {
-  REFRESH_COOKIE,
-  requestAccessToken,
-  createServerSupabase,
-  requireAdmin,
-  setSessionCookies,
-} from "@/lib/auth";
+import { setSessionCookies } from "@/lib/auth";
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
 import { isReglementDuplicate, validateReglement } from "@/lib/scolarite";
 
 /**
@@ -29,17 +25,10 @@ type Body = {
 };
 
 export async function POST(request: NextRequest) {
-  const accessToken = requestAccessToken(request);
-  const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
-  if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await resolveLegacySchoolCapability(request, "finance_write");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
-  // Require explicit tenant context: schoolId must come from the authenticated user's membership.
-  const schoolId = auth.user.schoolId;
-  if (!schoolId) {
-    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
-  }
+  const { schoolId, supabase, session } = auth.access;
 
   const body = (await request.json().catch(() => null)) as Body | null;
   if (!body) {
@@ -51,13 +40,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: valid.error }, { status: 400 });
   }
 
-  const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
 
   // A payment must refer to a fee configured for the selected student's class.
-  // RLS remains the authority for which class rows this account may access.
+  // The privileged lookup is limited to the already-authorized tenant and returns only IDs/class linkage.
+  let admin;
+  try {
+    admin = createSupabaseAdmin();
+  } catch {
+    return NextResponse.json({ error: "configuration_admin_indisponible" }, { status: 503 });
+  }
   const [{ data: student, error: studentError }, { data: fee, error: feeError }] = await Promise.all([
-    supabase.from("students").select("id,classe_id").eq("id", body.student_id!).eq("school_id", schoolId).is("archived_at", null).maybeSingle(),
-    supabase.from("fees").select("id,classe_id").eq("id", body.fee_id!).eq("school_id", schoolId).maybeSingle(),
+    admin.from("students").select("id,classe_id").eq("id", body.student_id!).eq("school_id", schoolId).is("archived_at", null).maybeSingle(),
+    admin.from("fees").select("id,classe_id").eq("id", body.fee_id!).eq("school_id", schoolId).maybeSingle(),
   ]);
   if (studentError || feeError) {
     return NextResponse.json({ error: "erreur_base" }, { status: 500 });
@@ -96,6 +90,6 @@ export async function POST(request: NextRequest) {
   }
 
   const response = NextResponse.json({ ok: true, doublon }, { status: 201 });
-  if (auth.session) setSessionCookies(response, auth.session);
+  if (session) setSessionCookies(response, session);
   return response;
 }

@@ -5,6 +5,7 @@ import { resolveSchoolAccess } from "@/lib/school-access";
 import { DEFAULT_LOCALIZATION, type SchoolLocalizationSettings } from "@/lib/localization";
 import SchoolShell from "@/components/schools/SchoolShell";
 import LocalizationSettings from "@/components/schools/LocalizationSettings";
+import AccountSecurityWorkspace from "@/components/schools/AccountSecurityWorkspace";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 export const metadata = { title: "Paramètres — UNIVIA" };
@@ -55,13 +56,15 @@ export default async function SchoolSettingsPage({ params }: { params: Promise<{
         <header className={styles.pageHeader}>
           <div className={styles.pageIntro}>
             <p className={styles.eyebrow}>ESPACE ÉTABLISSEMENT · PARAMÈTRES</p>
-            <h1 className={styles.title}>Localisation</h1>
-            <p className={styles.lead}>Configure la langue, la devise, le fuseau horaire et les formats propres à {access.school.name}.</p>
+            <h1 className={styles.title}>Paramètres et sécurité</h1>
+            <p className={styles.lead}>Configurez la localisation de l’établissement et sécurisez le compte connecté.</p>
           </div>
         </header>
         <section className={styles.panel} aria-label="Paramètres de localisation">
-          <LocalizationSettings slug={slug} initialSettings={settings} />
+          <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>Localisation et formats</h2><p className={styles.panelHint}>Langue, devise, fuseau horaire et formats propres à {access.school.name}.</p></div></div>
+          <div className={styles.panelBody}><LocalizationSettings slug={slug} initialSettings={settings} /></div>
         </section>
+        {access.role === "director" || access.role === "admin" ? <AccountSecurityWorkspace /> : null}
       </div>
     </SchoolShell>
   );

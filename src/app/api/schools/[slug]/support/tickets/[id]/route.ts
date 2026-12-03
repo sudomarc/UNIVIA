@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { sendNotification } from "@/lib/notifications";
 import { canTransitionTicket, type TicketStatus } from "@/lib/support-process";
 
 type Context = { params: Promise<{ slug: string; id: string }> };
@@ -60,7 +61,7 @@ export async function PATCH(request: NextRequest, context: Context) {
 
   const { data: ticket, error: ticketError } = await access.supabase
     .from("support_tickets")
-    .select("id,school_id,owner_id,status,reference")
+    .select("id,school_id,owner_id,requester_id,status,reference")
     .eq("school_id", access.school.id)
     .eq("id", id)
     .maybeSingle();
@@ -107,6 +108,23 @@ export async function PATCH(request: NextRequest, context: Context) {
     from_status: ticket.status,
     to_status: nextStatus,
     message: null,
+  });
+
+  await sendNotification(requestAccessToken(request) ?? "", {
+    userId: ticket.requester_id ?? access.userId,
+    templateCode: "support.ticket.status_changed",
+    data: {
+      reference: ticket.reference,
+      status: nextStatus,
+      from_status: ticket.status,
+      to_status: nextStatus,
+    },
+    channels: ["in_app"],
+    priority: "normal",
+    schoolId: access.school.id,
+    schoolSlug: slug,
+    actionUrl: `/${slug}/support`,
+    actionLabel: "Voir le support",
   });
 
   const response = NextResponse.json({ ticket: data });

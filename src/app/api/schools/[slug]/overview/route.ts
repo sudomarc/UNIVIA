@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
-import { sumPagedAmounts } from "@/lib/paged-financial-totals";
+import { getSchoolFinanceSummary } from "@/lib/school-finance-summary";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
@@ -38,26 +38,14 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
 
   let finance: { collected: number; expenses: number; paymentsCount: number } | null = null;
   if (canFinance) {
-    const sumSchoolTable = (table: "payments" | "expenses") =>
-      sumPagedAmounts(async (afterId, pageSize) => {
-        let query = supabase.from(table)
-          .select("id,montant_gnf")
-          .eq("school_id", school.id)
-          .order("id", { ascending: true })
-          .limit(pageSize);
-        if (afterId) query = query.gt("id", afterId);
-        return query;
-      });
-
     try {
-      const [payments, expenses] = await Promise.all([
-        sumSchoolTable("payments"),
-        sumSchoolTable("expenses"),
-      ]);
+      // finance_read permits aggregate indicators only; individual ledgers remain
+      // behind student_finance_read and accountant-only RLS policies.
+      const summary = await getSchoolFinanceSummary(access);
       finance = {
-        collected: payments.amount,
-        expenses: expenses.amount,
-        paymentsCount: payments.count,
+        collected: summary.collected,
+        expenses: summary.expenses,
+        paymentsCount: summary.paymentsCount,
       };
     } catch {
       return NextResponse.json({ error: "erreur_base" }, { status: 500 });

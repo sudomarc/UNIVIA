@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import styles from "@/components/dashboard/Management.module.css";
 
 type Role = "director" | "admin" | "accountant" | "registrar" | "teacher";
@@ -64,6 +64,21 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "suspended">("all");
+
+  const filteredMembers = useMemo(() => {
+    const term = query.trim().toLocaleLowerCase("fr");
+    return members.filter((member) => {
+      const matchesText = !term || [
+        member.full_name,
+        member.email,
+        ROLE_LABEL[member.role],
+      ].some((value) => value.toLocaleLowerCase("fr").includes(term));
+      const matchesStatus = statusFilter === "all" || member.status === statusFilter;
+      return matchesText && matchesStatus;
+    });
+  }, [members, query, statusFilter]);
 
   const roles: Role[] = actorRole === "dev"
     ? ["director", "admin", "accountant", "registrar", "teacher"]
@@ -174,9 +189,27 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
         </form>
       </div>
 
-      <div className={styles.toolbar}>
-        <strong>{members.length} membre(s)</strong>
+      <div className={styles.pagination}>
+        <div>
+          <h2 className={styles.panelTitle}>Membres de l&apos;établissement</h2>
+          <p className={styles.hint}>{members.length} membre(s) · {members.filter((member) => member.status === "active").length} actif(s) · {members.filter((member) => member.status === "suspended").length} suspendu(s).</p>
+        </div>
         <button className={styles.buttonSecondary} type="button" onClick={() => void load()}>Actualiser</button>
+      </div>
+      <div className={styles.toolbar}>
+        <label className={styles.field}>
+          Rechercher
+          <input className={styles.input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nom, e-mail ou rôle" />
+        </label>
+        <label className={styles.field}>
+          Statut
+          <select className={styles.select} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | "active" | "suspended")}>
+            <option value="all">Tous les statuts</option>
+            <option value="active">Actifs</option>
+            <option value="suspended">Suspendus</option>
+          </select>
+        </label>
+        <span className={styles.muted}>{filteredMembers.length} résultat(s)</span>
       </div>
       {error ? <p className={styles.error} role="alert">{error}</p> : null}
       {notice ? <p className={styles.success} role="status">{notice}</p> : null}
@@ -185,7 +218,7 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
         <table className={styles.table}>
           <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Enseignant associé</th><th>État</th><th>Dernière connexion</th><th>Action</th></tr></thead>
           <tbody>
-            {members.map((member) => {
+            {filteredMembers.map((member) => {
               const isProtected = member.user_id === currentUserId || (actorRole !== "dev" && (
                 member.role === "director" || (actorRole === "admin" && member.role === "admin")
               ));
@@ -213,7 +246,7 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
                     </select>
                   ) : "—"}
                 </td>
-                <td><span className={styles.status}>{member.status === "active" ? "ACTIF" : "SUSPENDU"}</span></td>
+                <td><span className={member.status === "active" ? styles.statusSuccess : styles.statusDanger}>{member.status === "active" ? "Actif" : "Suspendu"}</span></td>
                 <td>{member.last_sign_in_at ? new Date(member.last_sign_in_at).toLocaleString("fr-FR", { timeZone: "Africa/Conakry" }) : "Jamais"}</td>
                 <td>
                   <button className={styles.buttonSecondary} type="button" disabled={isProtected} onClick={() => void update(member, { status: member.status === "active" ? "suspended" : "active" })}>
@@ -223,7 +256,7 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
               </tr>
               );
             })}
-            {!members.length ? <tr><td colSpan={6} className={styles.empty}>Aucun membre rattaché à cet établissement.</td></tr> : null}
+            {!filteredMembers.length ? <tr><td colSpan={6} className={styles.empty}>{members.length ? "Aucun membre ne correspond à cette sélection." : "Aucun membre rattaché à cet établissement."}</td></tr> : null}
           </tbody>
         </table>
       </div>

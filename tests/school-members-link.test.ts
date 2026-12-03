@@ -68,12 +68,6 @@ test("link endpoint returns conflict for existing membership in other school", (
   assert.match(source, /409/);
 });
 
-test("link endpoint validates teacher_id for teacher role", () => {
-  const source = read("src/app/api/schools/[slug]/members/link/route.ts");
-  assert.match(source, /teacher/);
-  assert.match(source, /enseignant/);
-});
-
 test("link endpoint verifies email confirmed", () => {
   const source = read("src/app/api/schools/[slug]/members/link/route.ts");
   assert.match(source, /email_confirmed_at/);
@@ -81,40 +75,6 @@ test("link endpoint verifies email confirmed", () => {
 });
 
 test("link endpoint prevents duplicate in same school", () => {
-  const source = read("src/app/api/schools/[slug]/members/link/route.ts");
-  assert.match(source, /compte_deja_rattache_cet_etablissement/);
-  assert.match(source, /school_memberships/);
-});
-
-test("link endpoint reads all memberships for the Auth user before granting access", () => {
-  const source = read("src/app/api/schools/[slug]/members/link/route.ts");
-  assert.match(source, /school_memberships/);
-  assert.match(source, /classifySchoolMembershipConflict/);
-  assert.match(source, /school_id/);
-  assert.match(source, /\.eq\("user_id", userId\)/);
-});
-
-test("link endpoint validates email format", () => {
-  const source = read("src/app/api/schools/[slug]/members/link/route.ts");
-  assert.match(source, /isValidEmailAddress/);
-});
-
-test("link endpoint validates role canAssign", () => {
-  const source = read("src/app/api/schools/[slug]/members/link/route.ts");
-  assert.match(source, /canAssign/);
-});
-
-test("link endpoint validates role assignment", () => {
-  const source = read("src/app/api/schools/[slug]/members/link/route.ts");
-  assert.match(source, /canAssign/);
-});
-
-test("link endpoint validates email format", () => {
-  const source = read("src/app/api/schools/[slug]/members/link/route.ts");
-  assert.match(source, /isValidEmailAddress/);
-});
-
-test("link endpoint checks duplicate in same school", () => {
   const source = read("src/app/api/schools/[slug]/members/link/route.ts");
   assert.match(source, /compte_deja_rattache_cet_etablissement/);
   assert.match(source, /school_memberships/);

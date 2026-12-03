@@ -18,7 +18,7 @@ export async function GET(request: NextRequest, context: Context) {
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!roleCanAccess(access.role, "finance_read")) {
+  if (!roleCanAccess(access.role, "academic_read")) {
     return NextResponse.json({ error: "permission_academique_requise" }, { status: 403 });
   }
 
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest, context: Context) {
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!roleCanAccess(access.role, "finance_write")) {
+  if (!roleCanAccess(access.role, "academic_write")) {
     return NextResponse.json({ error: "permission_academique_requise" }, { status: 403 });
   }
 

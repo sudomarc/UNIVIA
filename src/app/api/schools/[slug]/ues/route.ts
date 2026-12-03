@@ -18,7 +18,7 @@ export async function GET(request: NextRequest, context: Context) {
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!roleCanAccess(access.role, "finance_read")) {
+  if (!roleCanAccess(access.role, "academic_read")) {
     return NextResponse.json({ error: "permission_academique_requise" }, { status: 403 });
   }
 
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest, context: Context) {
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!roleCanAccess(access.role, "finance_write")) {
+  if (!roleCanAccess(access.role, "academic_write")) {
     return NextResponse.json({ error: "permission_academique_requise" }, { status: 403 });
   }
 
@@ -88,14 +88,41 @@ export async function POST(request: NextRequest, context: Context) {
   }
 
   const supabase = access.supabase;
-  const [{ data: cv, error: cvError }, { data: sem, error: semError }] = await Promise.all([
-    supabase.from("curriculum_versions").select("id").eq("id", curriculum_version_id)
-      .eq("program_id", (await supabase.from("programs").select("id").eq("school_id", access.school.id).single())).maybeSingle(),
-    supabase.from("semesters").select("id").eq("id", semester_id)
-      .eq("academic_year_id", (await supabase.from("academic_years").select("id").eq("school_id", access.school.id).single())).maybeSingle(),
+  const [{ data: curriculumVersion, error: curriculumVersionError }, { data: semester, error: semesterError }] = await Promise.all([
+    supabase.from("curriculum_versions")
+      .select("id,program_id,academic_year_id")
+      .eq("id", curriculum_version_id)
+      .maybeSingle(),
+    supabase.from("semesters")
+      .select("id,academic_year_id")
+      .eq("id", semester_id)
+      .maybeSingle(),
   ]);
-  if (cvError || semError) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
-  if (!cv || !sem) return NextResponse.json({ error: "maquette_ou_semestre_introuvable" }, { status: 404 });
+  if (curriculumVersionError || semesterError) {
+    return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+  }
+  if (!curriculumVersion || !semester || curriculumVersion.academic_year_id !== semester.academic_year_id) {
+    return NextResponse.json({ error: "maquette_ou_semestre_introuvable" }, { status: 404 });
+  }
+
+  const [{ data: program, error: programError }, { data: academicYear, error: academicYearError }] = await Promise.all([
+    supabase.from("programs")
+      .select("id")
+      .eq("id", curriculumVersion.program_id)
+      .eq("school_id", access.school.id)
+      .maybeSingle(),
+    supabase.from("academic_years")
+      .select("id")
+      .eq("id", semester.academic_year_id)
+      .eq("school_id", access.school.id)
+      .maybeSingle(),
+  ]);
+  if (programError || academicYearError) {
+    return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+  }
+  if (!program || !academicYear) {
+    return NextResponse.json({ error: "maquette_ou_semestre_introuvable" }, { status: 404 });
+  }
 
   if (department_id) {
     const { data: dept, error: deptError } = await supabase.from("departments")

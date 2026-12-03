@@ -19,7 +19,7 @@
 
 .pageTitle {
   margin: 0;
-  color: #102b4d;
+  color: var(--univia-navy-deep);
   font-size: clamp(26px, 2.2vw, 34px);
   line-height: 1.12;
   font-weight: 750;
@@ -28,7 +28,7 @@
 
 .pageDescription {
   margin: 5px 0 0;
-  color: #68798d;
+  color: var(--univia-ink-soft);
   font-size: 15px;
   line-height: 1.45;
 }
@@ -50,13 +50,13 @@
   min-width: 0;
   flex-direction: column;
   gap: 5px;
-  color: #53657a;
+  color: var(--univia-ink-soft);
   font-size: 12px;
   font-weight: 650;
 }
 
 .filters label span {
-  color: #53657a;
+  color: var(--univia-ink-soft);
   font-size: 12px;
   font-weight: 650;
   letter-spacing: 0.025em;
@@ -70,11 +70,11 @@
   min-width: 0;
   height: 44px;
   padding: 0 12px;
-  border: 1px solid #cbd6e3;
+  border: 1px solid var(--univia-border-strong);
   border-radius: 8px;
   outline: none;
   background: #fff;
-  color: #142d4b;
+  color: var(--univia-ink);
   font: inherit;
   font-size: 14px;
   box-shadow: 0 1px 2px rgba(20, 45, 75, 0.035);
@@ -84,7 +84,7 @@
 .filters select:focus,
 .inlineFilter input:focus,
 .inlineFilter select:focus {
-  border-color: #315f91;
+  border-color: var(--univia-blue);
   box-shadow: 0 0 0 3px rgba(49, 95, 145, 0.12);
 }
 
@@ -106,7 +106,7 @@
   gap: 12px;
   margin: 0 0 18px;
   padding: 14px;
-  border: 1px solid #dce5ef;
+  border: 1px solid var(--univia-border);
   border-radius: 10px;
   background: #fff;
 }
@@ -133,15 +133,15 @@
   gap: 13px;
   padding: 16px 16px;
   overflow: hidden;
-  border: 1px solid #dce5ef;
+  border: 1px solid var(--univia-border);
   border-left: 4px solid var(--metric-accent);
-  border-radius: 10px;
+  border-radius: 12px;
   background: #fff;
-  box-shadow: 0 2px 5px rgba(20, 45, 75, 0.045);
+  box-shadow: var(--univia-shadow-sm);
 }
 
 .metricEffectif {
-  --metric-accent: #173f70;
+  --metric-accent: var(--univia-navy);
   --metric-tint: #e9f0f9;
 }
 
@@ -185,13 +185,13 @@
 }
 
 .metricLabel {
-  color: #263b55;
+  color: var(--univia-ink);
   font-size: 14px;
   font-weight: 650;
 }
 
 .kpi {
-  color: #102b4d;
+  color: var(--univia-navy-deep);
   font-size: 29px;
   line-height: 1.12;
   font-weight: 750;
@@ -200,23 +200,23 @@
 }
 
 .metricDetail {
-  color: #718096;
+  color: var(--univia-ink-muted);
   font-size: 12px;
   line-height: 1.35;
 }
 
 .kpiLabel {
-  color: #5b6b7c;
+  color: var(--univia-ink-soft);
   font-size: 12px;
   font-weight: 600;
 }
 
 .tablePanel {
   overflow: hidden;
-  border: 1px solid #dce5ef;
-  border-radius: 10px;
+  border: 1px solid var(--univia-border);
+  border-radius: 12px;
   background: #fff;
-  box-shadow: 0 2px 5px rgba(20, 45, 75, 0.04);
+  box-shadow: var(--univia-shadow-sm);
 }
 
 .tablePanelHeader {
@@ -226,7 +226,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
-  border-bottom: 1px solid #dce5ef;
+  border-bottom: 1px solid var(--univia-border);
 }
 
 .tablePanelTitle {
@@ -234,8 +234,8 @@
   align-items: center;
   gap: 9px;
   margin: 0;
-  color: #102b4d;
-  font-size: 19px;
+  color: var(--univia-navy-deep);
+  font-size: 15px;
   font-weight: 750;
   letter-spacing: -0.025em;
 }
@@ -244,12 +244,12 @@
   display: block;
   width: 18px;
   height: 18px;
-  border: 2px solid #173f70;
+  border: 2px solid var(--univia-navy);
   border-radius: 3px;
   content: "";
   background:
-    linear-gradient(#173f70, #173f70) 0 5px / 100% 1px no-repeat,
-    linear-gradient(#173f70, #173f70) 5px 5px / 1px 100% no-repeat;
+    linear-gradient(var(--univia-navy), var(--univia-navy)) 0 5px / 100% 1px no-repeat,
+    linear-gradient(var(--univia-navy), var(--univia-navy)) 5px 5px / 1px 100% no-repeat;
 }
 
 .tableWrap {
@@ -265,15 +265,15 @@
   border-collapse: separate;
   border-spacing: 0;
   background: #fff;
-  font-size: 14px;
+  font-size: 12px;
 }
 
 .table th {
   padding: 11px 13px;
-  border-right: 1px solid #e1e8f0;
-  border-bottom: 1px solid #d7e0eb;
-  background: #f0f4f9;
-  color: #213852;
+  border-right: 1px solid var(--univia-border);
+  border-bottom: 1px solid var(--univia-border-strong);
+  background: var(--univia-surface-muted);
+  color: var(--univia-navy-deep);
   font-size: 12px;
   font-weight: 700;
   text-align: left;
@@ -286,9 +286,9 @@
 
 .table td {
   padding: 10px 13px;
-  border-right: 1px solid #e6ecf3;
-  border-bottom: 1px solid #e6ecf3;
-  color: #1d3149;
+  border-right: 1px solid var(--univia-border);
+  border-bottom: 1px solid var(--univia-border);
+  color: var(--univia-ink);
   vertical-align: middle;
 }
 
@@ -301,7 +301,7 @@
 }
 
 .table tbody tr:hover td {
-  background: #f8fafd;
+  background: #FAFBFD;
 }
 
 .courseCell {
@@ -328,26 +328,26 @@
 }
 
 .statePresent {
-  border-color: #c5ead8;
-  background: #e5f6ed;
-  color: #126a4c;
+  border-color: #BFE2CE;
+  background: var(--univia-success-bg);
+  color: var(--univia-success);
 }
 
 .stateAbsent {
-  border-color: #f2cece;
-  background: #fdeaea;
-  color: #a33333;
+  border-color: #E8C9C9;
+  background: var(--univia-danger-bg);
+  color: var(--univia-danger);
 }
 
 .statePending {
-  border-color: #efd8aa;
-  background: #fbf2df;
-  color: #8a5a0b;
+  border-color: #EAD7AF;
+  background: var(--univia-warning-bg);
+  color: var(--univia-warning);
 }
 
 .empty {
   padding: 24px 12px !important;
-  color: #8491a0;
+  color: var(--univia-ink-muted);
   font-style: normal;
   text-align: center;
 }
@@ -364,27 +364,27 @@
 }
 
 .present {
-  border-color: #c5ead8;
-  background: #e5f6ed;
-  color: #126a4c;
+  border-color: #BFE2CE;
+  background: var(--univia-success-bg);
+  color: var(--univia-success);
 }
 
 .nonPointe {
-  border-color: #efd8aa;
-  background: #fbf2df;
-  color: #8a5a0b;
+  border-color: #EAD7AF;
+  background: var(--univia-warning-bg);
+  color: var(--univia-warning);
 }
 
 .absent {
-  border-color: #f2cece;
-  background: #fdeaea;
-  color: #a33333;
+  border-color: #E8C9C9;
+  background: var(--univia-danger-bg);
+  color: var(--univia-danger);
 }
 
 .sansFrais {
-  border-color: #dce3eb;
-  background: #f3f6f9;
-  color: #58697c;
+  border-color: var(--univia-border);
+  background: var(--univia-surface-muted);
+  color: var(--univia-ink-soft);
 }
 
 .button,
@@ -406,14 +406,14 @@
 }
 
 .button {
-  border-color: #173f70;
-  background: #173f70;
+  border-color: var(--univia-navy);
+  background: var(--univia-navy);
   color: #fff;
 }
 
 .button:hover:not(:disabled) {
-  border-color: #102b4d;
-  background: #102b4d;
+  border-color: var(--univia-navy-deep);
+  background: var(--univia-navy-deep);
   color: #fff;
   text-decoration: none;
 }
@@ -424,14 +424,14 @@
 }
 
 .buttonOutline {
-  border-color: #c6d2e0;
+  border-color: var(--univia-border-strong);
   background: #fff;
-  color: #17365d;
+  color: var(--univia-navy);
 }
 
 .buttonOutline:hover {
-  border-color: #94a9c1;
-  background: #f5f8fc;
+  border-color: #B9C9DB;
+  background: #F7F9FB;
   text-decoration: none;
 }
 
@@ -444,10 +444,10 @@
 .error {
   margin: 0 0 16px;
   padding: 11px 14px;
-  border: 1px solid #e6bcbc;
+  border: 1px solid #EFCBCB;
   border-radius: 8px;
-  background: #fff1f1;
-  color: #8b2e2e;
+  background: var(--univia-danger-bg);
+  color: var(--univia-danger);
   font-size: 14px;
 }
 
@@ -465,7 +465,7 @@
 
 .loading {
   margin: 14px 0;
-  color: #61758c;
+  color: var(--univia-ink-soft);
   font-size: 14px;
 }
 
@@ -485,31 +485,31 @@
 
 .inlineFilter > span,
 .inlineFilter label {
-  color: #53657a;
+  color: var(--univia-ink-soft);
   font-size: 12px;
   font-weight: 650;
 }
 
 .summaryLine {
   margin: 0 0 12px;
-  color: #5b6b7c;
+  color: var(--univia-ink-soft);
   font-size: 13px;
 }
 
 .summaryLine strong {
-  color: #162536;
+  color: var(--univia-ink);
   font-variant-numeric: tabular-nums;
 }
 
 .printTitle {
   margin: 16px 0 12px;
-  color: #162536;
+  color: var(--univia-ink);
   font-size: 20px;
   font-weight: 750;
 }
 
 .code {
-  color: #566a80;
+  color: var(--univia-ink-soft);
   font-family: var(--vc-font-mono);
   font-size: 12px;
 }
@@ -554,7 +554,7 @@
   height: 100%;
   align-items: center;
   justify-content: center;
-  color: #718096;
+  color: var(--univia-ink-muted);
   font-size: 14px;
   font-weight: 700;
   background: #e8edf3;
@@ -579,7 +579,7 @@
 
 .card {
   overflow: hidden;
-  border: 1px solid #dce5ef;
+  border: 1px solid var(--univia-border);
   border-radius: 8px;
   background: #fff;
   break-inside: avoid;
@@ -590,7 +590,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px;
-  background: #173f70;
+  background: var(--univia-navy);
   color: #fff;
   font-size: 12px;
   font-weight: 700;
@@ -604,24 +604,24 @@
 }
 
 .cardBrand {
-  color: #173f70;
+  color: var(--univia-navy);
   font-size: 12px;
   font-weight: 750;
 }
 
 .cardClasse {
-  color: #5b6b7c;
+  color: var(--univia-ink-soft);
   font-size: 11px;
 }
 
 .cardNom {
-  color: #162536;
+  color: var(--univia-ink);
   font-size: 15px;
   font-weight: 700;
 }
 
 .cardCode {
-  color: #61758c;
+  color: var(--univia-ink-soft);
   font-family: var(--vc-font-mono);
   font-size: 12px;
 }
@@ -774,13 +774,13 @@
   gap: 12px;
   padding: 11px 14px;
   border-top: 1px solid #e7edf4;
-  color: #263b55;
+  color: var(--univia-ink);
   font-size: 13px;
 }
 .scheduleItem:first-child { border-top: 0; }
-.scheduleItem strong { display: block; color: #17365d; font-weight: 700; }
-.scheduleItem small { display: block; margin-top: 3px; color: #718096; font-size: 11px; }
-.scheduleItem > span { flex: 0 0 auto; color: #173f70; font-variant-numeric: tabular-nums; font-weight: 700; }
+.scheduleItem strong { display: block; color: var(--univia-navy); font-weight: 700; }
+.scheduleItem small { display: block; margin-top: 3px; color: var(--univia-ink-muted); font-size: 11px; }
+.scheduleItem > span { flex: 0 0 auto; color: var(--univia-navy); font-variant-numeric: tabular-nums; font-weight: 700; }
 @media (max-width: 760px) {
   .scheduleGrid { grid-template-columns: 1fr; }
 }

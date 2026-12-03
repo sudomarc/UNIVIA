@@ -68,6 +68,12 @@ function isProduction(): boolean {
   return process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
 }
 
+/** Remove both halves of an invalid web session to prevent stale refresh retries. */
+export function clearSessionCookies(response: Pick<NextResponse, "cookies">): void {
+  response.cookies.delete(SESSION_COOKIE);
+  response.cookies.delete(REFRESH_COOKIE);
+}
+
 /** Pose (ou renouvelle) les cookies de session admin sur une réponse. */
 export function setSessionCookies(
   response: NextResponse,

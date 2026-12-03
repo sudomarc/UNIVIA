@@ -1,52 +1,257 @@
-.shell { min-height: 100vh; display: grid; grid-template-columns: 252px minmax(0, 1fr); background: #f4f6f9; color: #18283a; }
-.sidebar { position: sticky; top: 0; display: flex; flex-direction: column; height: 100vh; min-height: 560px; padding: 24px 16px 18px; background: #fff; border-right: 1px solid #e2e8f0; }
-.brand { display: flex; align-items: center; gap: 11px; padding: 0 9px 26px; border-bottom: 1px solid #edf1f5; }
-.brandMark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: #17365d; color: #fff; font-size: 18px; font-weight: 800; }
-.brandName { font-size: 18px; font-weight: 800; letter-spacing: .04em; }
-.brandCaption { display: block; margin-top: 1px; color: #758397; font-size: 10px; letter-spacing: .1em; }
-.nav { display: grid; gap: 5px; padding-top: 22px; }
-.navLabel { padding: 0 10px 8px; color: #8793a2; font-size: 10px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
-.navItem { display: flex; align-items: center; min-height: 43px; padding: 0 11px; border: 1px solid transparent; border-radius: 8px; color: #516174; font-size: 13px; font-weight: 600; text-decoration: none; transition: background .15s ease, color .15s ease; }
-.navItem:hover { background: #f5f7fa; color: #17365d; text-decoration: none; }
-.navItemActive { background: #edf2f8; border-color: #dce5f0; color: #17365d; }
-.sidebarFooter { margin-top: auto; padding-top: 16px; border-top: 1px solid #edf1f5; }
-.accountLabel { color: #8793a2; font-size: 10px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
-.accountName { margin-top: 8px; color: #26384c; font-size: 12px; font-weight: 700; }
-.accountEmail { margin-top: 2px; overflow-wrap: anywhere; color: #768497; font-size: 11px; }
-.roleTag { display: inline-flex; margin-top: 10px; padding: 4px 7px; border-radius: 5px; background: #edf2f8; color: #294968; font-size: 10px; font-weight: 750; letter-spacing: .04em; }
-.main { min-width: 0; }
-.topbar { position: sticky; z-index: 5; top: 0; display: flex; align-items: center; justify-content: space-between; min-height: 68px; padding: 0 34px; background: rgba(255,255,255,.96); border-bottom: 1px solid #e2e8f0; backdrop-filter: blur(10px); }
-.breadcrumb { color: #8290a0; font-size: 12px; }
-.currentPage { margin-left: 8px; color: #283b50; font-weight: 700; }
-.topActions { display: flex; align-items: center; gap: 18px; }
-.topProfile { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.profileAvatar { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; border-radius: 50%; background: #edf2f8; color: #294968; font-size: 10px; font-weight: 800; }
-.profileIdentity { display: grid; gap: 2px; min-width: 0; }
-.profileIdentity strong { color: #2e4258; font-size: 11px; font-weight: 750; }
-.profileIdentity small { max-width: 190px; overflow: hidden; color: #8290a0; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.logoutButton { min-height: 36px; padding: 0 12px; border: 1px solid #d9e1ea; border-radius: 7px; background: #fff; color: #34465a; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
-.logoutButton:hover:not(:disabled) { background: #f5f7fa; border-color: #c5d0dc; }
-.logoutButton:disabled { opacity: .6; cursor: wait; }
-.logoutError { margin: 12px 34px 0; padding: 10px 12px; border: 1px solid #f0c9c9; border-radius: 7px; background: #fff5f5; color: #9b2c2c; font-size: 13px; }
-.content { min-width: 0; }
-@media (max-width: 900px) {
-  .shell { display: block; }
-  .sidebar { position: sticky; z-index: 10; top: 0; width: 100%; height: auto; min-height: 0; padding: 12px 14px 10px; border-right: 0; border-bottom: 1px solid #e2e8f0; }
-  .brand { padding: 0 4px 10px; border-bottom: 0; }
-  .brandMark { width: 31px; height: 31px; }
-  .brandName { font-size: 16px; }
-  .nav { display: flex; gap: 4px; padding-top: 8px; overflow-x: auto; scrollbar-width: thin; }
-  .navLabel { display: none; }
-  .navItem { flex: 0 0 auto; min-height: 37px; padding: 0 10px; font-size: 12px; }
-  .sidebarFooter { display: none; }
-  .topbar { position: static; min-height: 52px; padding: 0 18px; }
-  .logoutError { margin: 10px 18px 0; }
+.shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr);
+  background: var(--univia-canvas);
+  color: var(--univia-ink);
 }
-@media (max-width: 520px) {
-  .topbar { padding: 8px 14px; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
-  .breadcrumb { font-size: 11px; }
-  .topActions { width: 100%; justify-content: space-between; gap: 10px; }
-  .logoutButton { flex: 0 0 auto; }
-  .profileIdentity small { max-width: 160px; }
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-height: 560px;
+  padding: 22px 15px 16px;
+  background: var(--univia-surface);
+  border-right: 1px solid var(--univia-border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 48px;
+  padding: 0 8px 18px;
+  border-bottom: 1px solid var(--univia-border);
+  color: inherit;
+  text-decoration: none;
+}
+.brand:hover { text-decoration: none; }
+.brandMark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border-radius: 10px;
+  background: var(--univia-navy-deep);
+  color: #fff;
+  font-size: 19px;
+  font-weight: 800;
+}
+.brandCopy { display: grid; gap: 1px; }
+.brandName { color: var(--univia-navy-deep); font-size: 18px; font-weight: 800; letter-spacing: .055em; }
+.brandCaption { color: var(--univia-ink-muted); font-size: 9px; font-weight: 750; letter-spacing: .12em; }
+
+.nav { display: grid; align-content: start; gap: 4px; padding-top: 21px; }
+.navLabel {
+  padding: 0 10px 8px;
+  color: var(--univia-ink-muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 41px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #526477;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.navItem:hover { background: #F5F7FA; color: var(--univia-navy); text-decoration: none; }
+.navItemActive {
+  border-color: #DCE6F0;
+  background: var(--univia-blue-soft);
+  color: var(--univia-navy);
+  font-weight: 700;
+}
+.navIcon { display: grid; width: 20px; height: 20px; flex: 0 0 20px; place-items: center; }
+
+.sidebarFooter {
+  display: grid;
+  gap: 4px;
+  margin-top: auto;
+  padding: 14px 9px 1px;
+  border-top: 1px solid var(--univia-border);
+}
+.accountLabel { color: var(--univia-ink-muted); font-size: 9px; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; }
+.accountName { margin-top: 4px; color: #26384C; font-size: 12px; font-weight: 700; }
+.accountEmail { overflow-wrap: anywhere; color: var(--univia-ink-muted); font-size: 10px; }
+.roleTag {
+  display: inline-flex;
+  width: fit-content;
+  margin-top: 7px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: var(--univia-blue-soft);
+  color: var(--univia-navy);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .05em;
+}
+
+.main { min-width: 0; }
+.topbar {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 66px;
+  gap: 20px;
+  padding: 0 30px;
+  border-bottom: 1px solid var(--univia-border);
+  background: rgba(255,255,255,.94);
+  backdrop-filter: blur(12px);
+}
+.topbarLeft { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.breadcrumb { display: flex; align-items: center; gap: 8px; color: var(--univia-ink-muted); font-size: 11px; }
+.currentPage { color: #34465A; font-weight: 700; }
+.topActions { display: flex; align-items: center; gap: 15px; }
+.topProfile { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.profileAvatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 50%;
+  background: var(--univia-blue-soft);
+  color: var(--univia-navy);
+  font-size: 10px;
+  font-weight: 800;
+}
+.profileIdentity { display: grid; gap: 1px; min-width: 0; }
+.profileIdentity strong { color: #2E4258; font-size: 11px; font-weight: 750; }
+.profileIdentity small { max-width: 190px; overflow: hidden; color: var(--univia-ink-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.logoutButton {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--univia-border-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: #415267;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.logoutButton:hover:not(:disabled) { border-color: #B9C7D6; background: #F8FAFC; }
+.logoutButton:disabled { opacity: .6; cursor: wait; }
+.mobileMenuButton, .mobileBackdrop { display: none; }
+
+.logoutError {
+  margin: 12px 30px 0;
+  padding: 10px 12px;
+  border: 1px solid #F0C9C9;
+  border-radius: 8px;
+  background: var(--univia-danger-bg);
+  color: var(--univia-danger);
+  font-size: 12px;
+}
+
+.content { min-width: 0; }
+
+@media (max-width: 960px) {
+  .shell { display: block; }
+  .sidebar {
+    position: fixed;
+    z-index: 51;
+    inset: 0 auto 0 0;
+    width: min(290px, 86vw);
+    height: 100dvh;
+    min-height: 100vh;
+    padding: 18px 14px 14px;
+    box-shadow: 14px 0 40px rgba(16, 36, 60, .16);
+    transform: translateX(-105%);
+    transition: transform .2s ease;
+  }
+  .sidebarOpen { transform: translateX(0); }
+  .mobileBackdrop {
+    display: block;
+    position: fixed;
+    z-index: 50;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: rgba(13, 28, 46, .42);
+  }
+  .mobileMenuButton {
+    display: grid;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    place-items: center;
+    border: 1px solid var(--univia-border);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--univia-navy);
+    cursor: pointer;
+  }
+  .topbar { min-height: 60px; padding: 8px 18px; gap: 12px; }
+  .topActions { gap: 10px; }
+  .logoutError { margin-inline: 18px; }
+}
+
+@media (max-width: 600px) {
+  .topbar { align-items: flex-start; flex-wrap: wrap; padding: 10px 14px; }
+  .topbarLeft { width: 100%; }
+  .topActions { width: 100%; justify-content: space-between; }
+  .profileIdentity small { max-width: 155px; }
+  .logoutButton { min-height: 34px; padding-inline: 10px; }
+  .breadcrumb { font-size: 10px; }
   .logoutError { margin: 10px 14px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .navItem { transition: none; }
+}
+
+.searchButton {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--univia-border);
+  border-radius: 9px;
+  background: #fff;
+  color: #526477;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.searchButton:hover { border-color: var(--univia-border-strong); background: #F8FAFC; color: var(--univia-navy); }
+.searchButton kbd, .searchDialog kbd { padding: 2px 5px; border: 1px solid var(--univia-border); border-radius: 5px; background: #F8FAFC; color: var(--univia-ink-muted); font: inherit; font-size: 9px; }
+.searchBackdrop { position: fixed; z-index: 80; inset: 0; width: 100%; height: 100%; border: 0; background: rgba(14,30,49,.38); }
+.searchDialog {
+  position: fixed; z-index: 81; top: min(18vh,150px); left: 50%;
+  width: min(560px,calc(100vw - 28px)); max-height: min(70vh,560px); overflow: hidden;
+  transform: translateX(-50%); border: 1px solid var(--univia-border); border-radius: 14px;
+  background: #fff; box-shadow: 0 22px 70px rgba(12,32,55,.22);
+}
+.searchDialogInput { display: flex; align-items: center; gap: 10px; padding: 15px 17px; border-bottom: 1px solid var(--univia-border); color: var(--univia-ink-muted); }
+.searchDialogInput input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--univia-ink); font: inherit; font-size: 14px; }
+.searchResults { max-height: 360px; overflow-y: auto; padding: 7px; }
+.searchResult { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; padding: 9px 11px; border-radius: 8px; color: #344A63; font-size: 12px; font-weight: 650; text-decoration: none; }
+.searchResult:hover { background: #F2F6FA; color: var(--univia-navy); text-decoration: none; }
+.searchEmpty { margin: 0; padding: 22px 14px; color: var(--univia-ink-muted); font-size: 12px; text-align: center; }
+.searchFooter { margin: 0; padding: 10px 16px; border-top: 1px solid var(--univia-border); color: var(--univia-ink-muted); font-size: 10px; }
+@media (max-width: 600px) {
+  .searchButton { width: 36px; justify-content: center; padding: 0; }
+  .searchButton span, .searchButton kbd { display: none; }
+  .searchDialog { top: 8vh; }
 }

@@ -1,89 +1,96 @@
 /**
- * VerifyCheck — Système de design « Enterprise Light ».
- *
- * Tokens utilisés par le dashboard web et réutilisables par les composants.
- * Aucune couleur magique en dur ailleurs : tout passe par ces variables.
- *
- * Palette :
- *  - fond général   : bleu-gris très clair (#F3F6FA)
- *  - surfaces       : blanc (#FFFFFF)
- *  - primaire       : bleu marine (#17365D)
- *  - secondaire     : bleu (#315B86)
- *  - succès         : vert (#16835D)  présences confirmées
- *  - attention      : orange (#A86F12) états en attente
- *  - danger         : rouge (#BD4545) absences et erreurs
- *  - bordures       : léger (#E2E8F0)
+ * UNIVIA — Design system institutionnel.
+ * Les tokens restent compatibles avec les composants historiques (préfixe vc).
  */
 
 :root {
-  /* Fond / surfaces */
-  --vc-bg: #F3F6FA;
-  --vc-surface: #FFFFFF;
-  --vc-surface-soft: #EFF3F7;
+  color-scheme: light;
+
+  /* Identité */
+  --univia-navy: #173B68;
+  --univia-navy-deep: #122B49;
+  --univia-navy-hover: #102F55;
+  --univia-blue: #3978B8;
+  --univia-blue-soft: #EAF1F8;
+  --univia-accent: #D9A441;
+
+  /* Surfaces */
+  --univia-canvas: #F4F6F9;
+  --univia-surface: #FFFFFF;
+  --univia-surface-muted: #F0F3F7;
+  --univia-border: #E1E7EF;
+  --univia-border-strong: #D2DBE6;
 
   /* Texte */
-  --vc-ink: #162536;
-  --vc-ink-soft: #5B6B7C;
-  --vc-ink-faint: #8B97A5;
-  --vc-ink-on-primary: #FFFFFF;
+  --univia-ink: #1D2B3A;
+  --univia-ink-soft: #5D6D7F;
+  --univia-ink-muted: #8592A1;
+  --univia-on-primary: #FFFFFF;
 
-  /* Primaires */
-  --vc-primary: #17365D;
-  --vc-primary-hover: #0F2A4A;
-  --vc-primary-soft: #E8EEF6;
+  /* États */
+  --univia-success: #247A55;
+  --univia-success-bg: #EAF5EE;
+  --univia-warning: #9A6818;
+  --univia-warning-bg: #FFF6E6;
+  --univia-danger: #A33C3C;
+  --univia-danger-bg: #FCEEEE;
+  --univia-info: #315F91;
+  --univia-info-bg: #EDF4FB;
 
-  /* Secondaire */
-  --vc-secondary: #315B86;
-  --vc-secondary-hover: #274A6E;
-  --vc-secondary-soft: #E8EEF6;
-
-  /* États métier (couleur + texte, jamais la couleur seule) */
-  --vc-success: #16835D;
-  --vc-success-ink: #0B4B37;
-  --vc-success-bg: #EAF6EF;
-  --vc-warn: #A86F12;
-  --vc-warn-ink: #7A4E0D;
-  --vc-warn-bg: #FBF3E4;
+  /* Compatibilité avec les feuilles de style existantes */
+  --vc-bg: var(--univia-canvas);
+  --vc-surface: var(--univia-surface);
+  --vc-surface-soft: var(--univia-surface-muted);
+  --vc-ink: var(--univia-ink);
+  --vc-ink-soft: var(--univia-ink-soft);
+  --vc-ink-faint: var(--univia-ink-muted);
+  --vc-ink-on-primary: var(--univia-on-primary);
+  --vc-primary: var(--univia-navy);
+  --vc-primary-hover: var(--univia-navy-hover);
+  --vc-primary-soft: var(--univia-blue-soft);
+  --vc-secondary: var(--univia-blue);
+  --vc-secondary-hover: #2D639A;
+  --vc-secondary-soft: var(--univia-blue-soft);
+  --vc-success: var(--univia-success);
+  --vc-success-ink: #17583C;
+  --vc-success-bg: var(--univia-success-bg);
+  --vc-warn: var(--univia-accent);
+  --vc-warn-ink: var(--univia-warning);
+  --vc-warn-bg: var(--univia-warning-bg);
   --vc-danger: #BD4545;
-  --vc-danger-ink: #8B2E2E;
-  --vc-danger-bg: #FBEDED;
+  --vc-danger-ink: var(--univia-danger);
+  --vc-danger-bg: var(--univia-danger-bg);
+  --vc-line: var(--univia-border);
+  --vc-line-soft: var(--univia-border-strong);
+  --vc-focus: var(--univia-blue);
 
-  /* Bordures et ombres */
-  --vc-line: #E2E8F0;
-  --vc-line-soft: #CFD6E0;
-  --vc-focus: #315B86;
-  --vc-shadow: 0 1px 3px rgba(22, 37, 54, 0.08), 0 1px 2px rgba(22, 37, 54, 0.06);
-  --vc-shadow-lg: 0 6px 18px rgba(22, 37, 54, 0.10);
-
-  /* Espacements : base 4px -> 4/8/12/16/24/32 */
+  /* Élévation, rythme et formes */
+  --univia-shadow-sm: 0 1px 2px rgba(19, 43, 72, 0.04);
+  --univia-shadow-md: 0 5px 18px rgba(19, 43, 72, 0.07);
+  --vc-shadow: var(--univia-shadow-sm);
+  --vc-shadow-lg: var(--univia-shadow-md);
   --vc-space-xs: 4px;
   --vc-space-sm: 8px;
   --vc-space-md: 12px;
   --vc-space-lg: 16px;
   --vc-space-xl: 24px;
   --vc-space-2xl: 32px;
+  --vc-radius-sm: 6px;
+  --vc-radius: 10px;
+  --vc-radius-lg: 14px;
 
-  /* Rayons : 4px champs/boutons, 8px panneaux, 12px cartes grandes */
-  --vc-radius-sm: 4px;
-  --vc-radius: 8px;
-  --vc-radius-lg: 12px;
-
-  /* Typologie : pile système, zéro requête réseau */
-  --vc-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+  /* Typographie */
+  --vc-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --vc-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-
   --vc-type-xs: 12px;
-  --vc-type-sm: 14px;
-  --vc-type-base: 16px;
-  --vc-type-lg: 20px;
+  --vc-type-sm: 13px;
+  --vc-type-base: 14px;
+  --vc-type-lg: 18px;
   --vc-type-xl: 28px;
-
   --vc-weight-regular: 400;
   --vc-weight-semibold: 600;
   --vc-weight-bold: 700;
-
-  /* Hauteur tactile minimale (accessibilité) */
   --vc-touch: 44px;
 }
 
@@ -92,22 +99,37 @@
 }
 
 html {
+  min-width: 320px;
   scroll-behavior: smooth;
+  background: var(--univia-canvas);
 }
 
 body {
+  min-width: 320px;
   margin: 0;
-  color: var(--vc-ink);
-  background: var(--vc-bg);
+  color: var(--univia-ink);
+  background: var(--univia-canvas);
   font-family: var(--vc-font);
   font-size: var(--vc-type-base);
   font-weight: var(--vc-weight-regular);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  color: inherit;
 }
 
 a {
-  color: var(--vc-primary);
+  color: var(--univia-navy);
   text-decoration: none;
 }
 
@@ -115,7 +137,17 @@ a:hover {
   text-decoration: underline;
 }
 
-/* Utilitaires de mise en page */
+:focus-visible {
+  outline: 2px solid var(--univia-blue);
+  outline-offset: 3px;
+}
+
+::selection {
+  color: var(--univia-on-primary);
+  background: var(--univia-navy);
+}
+
+/* Utilitaires partagés */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -143,4 +175,15 @@ a:hover {
 
 .mono {
   font-family: var(--vc-font-mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

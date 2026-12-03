@@ -5,6 +5,7 @@ import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isValidEmailAddress } from "@/lib/validation";
 import { canAssignSchoolMemberRole, canManageSchoolMembers, classifySchoolMembershipConflict } from "@/lib/school-membership-policy";
+import { findAuthUserByEmail, type AuthUserLookupRecord } from "@/lib/auth-user-lookup";
 
 type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -73,11 +74,17 @@ export async function POST(request: NextRequest, context: Context) {
       if (error || !teacher) return NextResponse.json({ error: "enseignant_invalide" }, { status: 400 });
     }
 
-    // 1. Trouver l'utilisateur Auth par email
-    const { data: users, error: listError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    if (listError) return NextResponse.json({ error: "comptes_indisponibles" }, { status: 500 });
-
-    const user = users.users?.find(u => u.email?.toLowerCase() === email);
+    // 1. Trouver l'utilisateur Auth par email, en parcourant toutes les pages.
+    let user: AuthUserLookupRecord | null;
+    try {
+      user = await findAuthUserByEmail(email, async (page, perPage) => {
+        const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
+        if (error) throw error;
+        return { users: data.users, nextPage: data.nextPage };
+      });
+    } catch {
+      return NextResponse.json({ error: "comptes_indisponibles" }, { status: 500 });
+    }
     if (!user) {
       return NextResponse.json({ error: "compte_auth_introuvable" }, { status: 404 });
     }

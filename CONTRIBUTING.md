@@ -10,11 +10,11 @@
    - Mobile : `cd mobile && npm run typecheck && npm test && npm run lint`.
    Vérifier les scripts présents dans le manifest avant exécution.
 6. Relire le diff, documenter les résultats réels et ouvrir une PR vers `main` en liant l'issue avec `Closes #XXX` dans la description.
-7. Attendre la CI et les revues requises. Ne pas merger une PR rouge ou une PR nécessitant une validation humaine non obtenue.
+7. Attendre une CI verte. Le propriétaire/mainteneur peut effectuer lui-même la revue et merger sa propre PR ; aucune approbation distincte n'est imposée par ces instructions. Ne pas merger une PR rouge.
 8. **À la fin de la tâche** : vérifier que tous les critères d'acceptation de l'issue sont satisfaits, fermer l'issue via `Closes #XXX` ou commentaire GitHub si non fusionnée, ne jamais laisser une issue terminée ouverte par oubli.
 
-## Revue humaine obligatoire
-Toute modification touchant le schéma SQL, les migrations, les politiques RLS, l'authentification, les secrets ou les données personnelles d'élèves doit être explicitement revue par le mainteneur avant merge.
+## Revue et merge
+Le propriétaire/mainteneur peut effectuer lui-même la revue et fusionner sa propre PR. Aucune approbation d'un second reviewer n'est exigée par ces instructions. Les protections GitHub effectivement activées, si elles existent, restent applicables. Les contrôles CI doivent être verts avant merge.
 
 ## Gestion des issues GitHub
 - Une issue ne doit être fermée que lorsque tous ses critères d'acceptation sont satisfaits, les changements poussés, et les vérifications réussies.

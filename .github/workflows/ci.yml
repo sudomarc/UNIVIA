@@ -152,6 +152,13 @@ jobs:
           console.log("Configuration Expo statique et surcharge APP_VERSION validées.");
           NODE
 
+      - name: Publish resolved mobile lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-package-lock
+          path: mobile/package-lock.json
+          if-no-files-found: error
+
   # Parallel typechecking
   typecheck:
     name: Type check
@@ -166,6 +173,12 @@ jobs:
 
       - name: Install web dependencies
         run: npm ci
+
+      - name: Download resolved mobile lockfile
+        uses: actions/download-artifact@v4
+        with:
+          name: mobile-package-lock
+          path: mobile
 
       - name: Install mobile dependencies
         working-directory: mobile
@@ -193,6 +206,12 @@ jobs:
       - name: Install web dependencies
         run: npm ci
 
+      - name: Download resolved mobile lockfile
+        uses: actions/download-artifact@v4
+        with:
+          name: mobile-package-lock
+          path: mobile
+
       - name: Install mobile dependencies
         working-directory: mobile
         run: npm ci --legacy-peer-deps
@@ -218,6 +237,12 @@ jobs:
 
       - name: Install web dependencies
         run: npm ci
+
+      - name: Download resolved mobile lockfile
+        uses: actions/download-artifact@v4
+        with:
+          name: mobile-package-lock
+          path: mobile
 
       - name: Install mobile dependencies
         working-directory: mobile
@@ -253,6 +278,12 @@ jobs:
 
       - name: Install web dependencies
         run: npm ci
+
+      - name: Download resolved mobile lockfile
+        uses: actions/download-artifact@v4
+        with:
+          name: mobile-package-lock
+          path: mobile
 
       - name: Install mobile dependencies
         working-directory: mobile
@@ -298,28 +329,414 @@ jobs:
           cd e2e
           npx tsc --noEmit
 
+  postgres-acl:
+    name: PostgreSQL ACL migration integration test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_acl_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_acl_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Prepare synthetic pre-migration grants
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_acl_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/public_table_privileges_setup.sql
+
+      - name: Apply ACL migration to ephemeral PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_acl_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261130010500_restrict_public_table_acl_defaults.sql
+
+      - name: Verify effective table privileges and default ACLs
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_acl_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/public_table_privileges.sql
+          psql -h localhost -U postgres -d univia_acl_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/public_table_privileges_future_defaults.sql
+
+  postgres-migrations:
+    name: PostgreSQL 17 — migrations fondatrices LMD et Admissions
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_migration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_migration_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: univia_migration_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Bootstrap synthetic Supabase-compatible dependencies
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/foundational_migrations_bootstrap.sql
+
+      - name: Apply LMD and Admissions migrations on PostgreSQL 17
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000000_lmd_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203000001_admissions_system.sql
+
+      - name: Assert schema, tenant constraints and partial uniqueness
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/foundational_migrations_assertions.sql
+
+  # E2E Tests - syntax validation and Playwright configuration check
+  postgres-academic-rules:
+    name: PostgreSQL academic rules scope
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_academic_rules_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_academic_rules_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Prepare synthetic academic schema
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d univia_academic_rules_test -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/academic_rules_scope_setup.sql
+      - name: Apply program-scoped rules migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d univia_academic_rules_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261202130000_academic_rules_program_scope.sql
+      - name: Verify inactive rules and tenant constraints
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d univia_academic_rules_test -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/academic_rules_scope_assertions.sql
+
+  postgres-tenant-rls:
+    name: PostgreSQL platform DEV tenant-RLS integration test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_rls_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_rls_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Prepare synthetic school memberships and DEV role
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_rls_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/platform_dev_rls_setup.sql
+
+      - name: Apply tenant-RLS migration to ephemeral PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_rls_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261130011800_block_platform_dev_tenant_rls_bypass.sql
+
+      - name: Verify DEV denial and school-member behavior
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_rls_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/platform_dev_rls_assertions.sql
+
+  postgres-audit:
+    name: PostgreSQL audit migration security integration test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_audit_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_audit_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Prepare synthetic audit schema and legacy policies
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_audit_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/audit_enhancements_setup.sql
+
+      - name: Apply tenant isolation and audit migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_audit_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261130011800_block_platform_dev_tenant_rls_bypass.sql
+          psql -h localhost -U postgres -d univia_audit_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261202000000_audit_enhancements.sql
+
+      - name: Seed synthetic audit rows and verify RLS, columns and RPC grants
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_audit_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/audit_enhancements_seed.sql
+          psql -h localhost -U postgres -d univia_audit_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/audit_enhancements_assertions.sql
+
+  postgres-student-identifiers:
+    name: PostgreSQL student identifier lifecycle
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_student_identifiers_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_student_identifiers_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Prepare synthetic tenant and legacy student
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_student_identifiers_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/student_identifiers_setup.sql
+
+      - name: Apply student identifier migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_student_identifiers_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261202120000_student_matricule_qr_lifecycle.sql
+
+      - name: Verify matricule permanence and QR rotation
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_student_identifiers_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/student_identifiers_assertions.sql
+
+  postgres-notifications:
+    name: PostgreSQL notification RPC authorization integration test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_notifications_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_notifications_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Prepare synthetic tenant identities
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_notifications_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/notification_rpc_setup.sql
+
+      - name: Apply tenant isolation and notification migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_notifications_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261130011800_block_platform_dev_tenant_rls_bypass.sql
+          psql -h localhost -U postgres -d univia_notifications_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261207000000_notifications_event_log.sql
+          psql -h localhost -U postgres -d univia_notifications_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261209000000_support_notifications_hardening.sql
+
+      - name: Verify notification RPC grants and tenant behavior
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_notifications_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/notification_rpc_assertions.sql
+
+  postgres-finance-rls:
+    name: PostgreSQL accountant-only finance RLS integration test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_finance_rls_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_finance_rls_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Prepare synthetic tenant and legacy finance policies
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_finance_rls_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/finance_rls_setup.sql
+
+      - name: Apply DEV isolation and accountant-only finance migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_finance_rls_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261130011800_block_platform_dev_tenant_rls_bypass.sql
+          psql -h localhost -U postgres -d univia_finance_rls_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261210000000_finance_accountant_only_rls.sql
+
+      - name: Verify student finance RLS by role and tenant
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_finance_rls_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/finance_rls_assertions.sql
+
 # Aggregate status
   status:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [typecheck, lint, test, build, e2e]
+    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-audit, postgres-student-identifiers, postgres-notifications, postgres-finance-rls]
     if: always()
     steps:
       - name: Check all jobs passed
         if: |
           needs.typecheck.result != 'success' ||
+          needs.postgres-finance-rls.result != 'success' ||
+          needs.postgres-notifications.result != 'success' ||
+          needs.postgres-student-identifiers.result != 'success' ||
+          needs.postgres-audit.result != 'success' ||
+          needs.postgres-acl.result != 'success' ||
+          needs.postgres-migrations.result != 'success' ||
+          needs.postgres-academic-rules.result != 'success' ||
+          needs.postgres-tenant-rls.result != 'success' ||
           needs.lint.result != 'success' ||
           needs.test.result != 'success' ||
           needs.build.result != 'success' ||
-          needs.e2e.result != 'success'
+          (
+            needs.e2e.result != 'success' &&
+            !(
+              github.event_name == 'pull_request' &&
+              github.event.pull_request.draft &&
+              needs.e2e.result == 'skipped'
+            )
+          )
         run: |
           echo "::error::One or more CI jobs failed"
           exit 1
       - name: All checks passed
         if: |
           needs.typecheck.result == 'success' &&
+          needs.postgres-finance-rls.result == 'success' &&
+          needs.postgres-notifications.result == 'success' &&
+          needs.postgres-student-identifiers.result == 'success' &&
+          needs.postgres-audit.result == 'success' &&
+          needs.postgres-acl.result == 'success' &&
+          needs.postgres-migrations.result == 'success' &&
+          needs.postgres-academic-rules.result == 'success' &&
+          needs.postgres-tenant-rls.result == 'success' &&
           needs.lint.result == 'success' &&
           needs.test.result == 'success' &&
           needs.build.result == 'success' &&
-          needs.e2e.result == 'success'
+          (
+            needs.e2e.result == 'success' ||
+            (
+              github.event_name == 'pull_request' &&
+              github.event.pull_request.draft &&
+              needs.e2e.result == 'skipped'
+            )
+          )
         run: echo "✅ All CI checks passed"

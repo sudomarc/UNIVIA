@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { sendNotification } from "@/lib/notifications";
 import {
   createSupportReference,
   isSupportCategory,
@@ -103,6 +104,18 @@ export async function POST(request: NextRequest, context: Context) {
     from_status: null,
     to_status: "nouveau",
     message: null,
+  });
+
+  await sendNotification(requestAccessToken(request) ?? "", {
+    userId: access.userId,
+    templateCode: "support.ticket.created",
+    data: { reference: data.reference, status: data.status },
+    channels: ["in_app"],
+    priority: "normal",
+    schoolId: access.school.id,
+    schoolSlug: slug,
+    actionUrl: `/${slug}/support`,
+    actionLabel: "Voir le support",
   });
 
   const response = NextResponse.json({ ticket: data }, { status: 201 });

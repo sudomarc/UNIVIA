@@ -1,7 +1,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, SESSION_COOKIE, setSessionCookies } from "@/lib/auth";
-import { resolveSignedInAccount, accountHome } from "@/lib/account-access";
+import { REFRESH_COOKIE, SESSION_COOKIE, clearSessionCookies, setSessionCookies } from "@/lib/auth";
+import { resolveSignedInAccountWithStatus, accountHome } from "@/lib/account-access";
 
 /** Page protection and refresh-token rotation. API handlers keep their own authorization checks. */
 const PROTECTED_PAGES = ["/dashboard"];
@@ -10,11 +10,12 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname === "/platform" || pathname.startsWith("/platform/")) {
-    const account = await resolveSignedInAccount(
+    const accountResolution = await resolveSignedInAccountWithStatus(
       request.cookies.get(SESSION_COOKIE)?.value ?? "",
       request.cookies.get(REFRESH_COOKIE)?.value
     );
-    if (!account) return redirectToLogin(request);
+    const account = accountResolution.account;
+    if (!account) return redirectToLogin(request, accountResolution.invalidSession);
 
     if (account.role !== "dev") {
       const url = request.nextUrl.clone();
@@ -34,11 +35,12 @@ export async function middleware(request: NextRequest) {
 
   const tenantMatch = pathname.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(dashboard|team|school-life|accounting)$/);
   if (tenantMatch) {
-    const account = await resolveSignedInAccount(
+    const accountResolution = await resolveSignedInAccountWithStatus(
       request.cookies.get(SESSION_COOKIE)?.value ?? "",
       request.cookies.get(REFRESH_COOKIE)?.value
     );
-    if (!account) return redirectToLogin(request);
+    const account = accountResolution.account;
+    if (!account) return redirectToLogin(request, accountResolution.invalidSession);
     if (account.role !== "dev" && account.school?.slug !== tenantMatch[1]) {
       const url = request.nextUrl.clone();
       url.pathname = accountHome(account);
@@ -59,11 +61,12 @@ export async function middleware(request: NextRequest) {
   );
   if (!isProtectedPage) return NextResponse.next();
 
-  const account = await resolveSignedInAccount(
+  const accountResolution = await resolveSignedInAccountWithStatus(
     request.cookies.get(SESSION_COOKIE)?.value ?? "",
     request.cookies.get(REFRESH_COOKIE)?.value
   );
-  if (!account) return redirectToLogin(request);
+  const account = accountResolution.account;
+  if (!account) return redirectToLogin(request, accountResolution.invalidSession);
 
   if (account.role === "dev") {
     const url = request.nextUrl.clone();
@@ -88,12 +91,12 @@ export async function middleware(request: NextRequest) {
   return response;
 }
 
-function redirectToLogin(request: NextRequest) {
+function redirectToLogin(request: NextRequest, clearInvalidSession = false) {
   const url = request.nextUrl.clone();
   url.pathname = "/login";
   url.search = "?next=" + encodeURIComponent(request.nextUrl.pathname);
   const response = NextResponse.redirect(url);
-  response.cookies.delete(SESSION_COOKIE);
+  if (clearInvalidSession) clearSessionCookies(response);
   return response;
 }
 

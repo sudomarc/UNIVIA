@@ -2,11 +2,14 @@
 
 > **État du code — 30 novembre 2026** : les écrans Scolarité, les routes historiques et les routes tenant-scoped sont présents. Le test `tests/dashboard-navigation.test.ts` confirme que la vue `scolarite` est activée dans le code. Cela ne constitue pas une preuve de recette de bout en bout.
 >
-> **État Supabase Production vérifié en lecture seule — 30 novembre 2026** : `public.fees` contient 8 lignes et `public.payments` 70 lignes ; les deux tables possèdent `school_id` et RLS est activé. Les policies installées sont tenant-scoped. `fees` autorise la lecture aux rôles DEV plateforme, direction, administration, comptabilité et scolarité ; l'écriture est réservée à DEV, direction, administration et scolarité. `payments` autorise lecture et écriture à DEV, direction, administration et comptabilité.
+> **État Supabase Production vérifié en lecture seule — 2 décembre 2026** : `public.fees` et `public.payments` possèdent `school_id` et RLS est activé. Les policies actives `payments` autorisent encore `private.is_platform_admin()` ainsi que `director`, `admin` et `accountant` ; cela contredit la matrice cible qui réserve les détails financiers individuels à la Comptabilité. Les privilèges effectifs `authenticated` incluent encore TRUNCATE, REFERENCES, TRIGGER et MAINTAIN sur `payments`. Aucune ligne de paiement n'a été lue pendant cette vérification.
 >
 > **Historique de migration** : les fichiers `2026-11-16_frais_scolarite.sql` et `2026-11-16_depenses.sql` ne figurent pas dans l'historique des migrations Production consulté. Les objets et données présents ne prouvent pas leur provenance. Cette dérive reste suivie dans #157 ; ne pas réparer l'historique ni rejouer les scripts sans revue.
 >
 > **Réserve de sécurité** : l'audit ACL a relevé `TRUNCATE`, `REFERENCES`, `TRIGGER` et `MAINTAIN` accordés directement à `authenticated` sur les tables métier, dont `fees` et `payments`. RLS ne neutralise pas `TRUNCATE`. Le correctif est suivi dans #163 et n'a pas été appliqué sur Production.
+
+
+> **Cible de permissions dans le code** : `finance_read` donne des indicateurs agrégés à Direction/Administration/Comptabilité ; `student_finance_read` réserve les détails individuels à la Comptabilité ; `finance_write` réserve les écritures à la Comptabilité. Les migrations RLS correctives #304/#309 ne sont pas appliquées en Production. PR #323 vérifie leur comportement sur PostgreSQL synthétique ; elle ne vaut pas déploiement.
 
 
 ## Objectif

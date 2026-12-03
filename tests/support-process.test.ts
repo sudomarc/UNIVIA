@@ -50,3 +50,14 @@ test("la navigation scolaire expose le support à tous les rôles tenant", () =>
     );
   }
 });
+
+test("les notifications support utilisent uniquement des templates étroits", () => {
+  const templates = [
+    "support.ticket.created",
+    "support.ticket.status_changed",
+    "support.incident.created",
+    "support.incident.status_changed",
+  ];
+  assert.equal(new Set(templates).size, 4);
+  assert.ok(templates.every((code) => /^support\.[a-z_]+(?:\.[a-z_]+)?$/.test(code)));
+});

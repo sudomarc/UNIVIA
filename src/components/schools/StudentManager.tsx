@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import styles from "@/components/dashboard/Management.module.css";
 
 type ClassItem = { id: string; nom: string };
 type Student = {
@@ -8,72 +9,107 @@ type Student = {
   nom: string;
   prenom: string | null;
   code_qr: string;
+  matricule: string | null;
   classe_id: string;
-  email: string | null;
-  telephone: string | null;
+  email?: string | null;
+  telephone?: string | null;
+  archived_at?: string | null;
   created_at: string;
 };
+type StatusFilter = "active" | "archived";
+
+const PAGE_SIZE = 25;
 
 async function requestJson<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error((body as { error?: string }).error ?? "erreur");
+  if (!response.ok) {
+    const code = (body as { error?: string }).error ?? "erreur";
+    const labels: Record<string, string> = {
+      classe_invalide: "La classe sélectionnée n'appartient pas à cet établissement.",
+      champs_invalides: "Vérifiez les champs saisis.",
+      identifiant_duplique: "Un identifiant généré existe déjà. Réessayez.",
+      creation_impossible: "La fiche élève n'a pas pu être créée.",
+      parametre_invalide: "La recherche contient des caractères non autorisés.",
+      pagination_invalide: "La page demandée est invalide.",
+      permission_scolarite_requise: "Votre rôle ne permet pas de consulter ces dossiers.",
+      trop_de_requetes: "Trop de demandes. Réessayez dans une minute.",
+      erreur_base: "Les dossiers ne sont pas disponibles pour le moment.",
+    };
+    throw new Error(labels[code] ?? "Une erreur est survenue. Vérifiez les informations et réessayez.");
+  }
   return body as T;
 }
 
-function errorLabel(code: string): string {
-  const labels: Record<string, string> = {
-    classe_invalide: "La classe sélectionnée n'appartient pas à cet établissement.",
-    champs_invalides: "Vérifie les champs saisis.",
-    matricule_duplique: "Ce matricule existe déjà.",
-    creation_impossible: "La fiche élève n'a pas pu être créée.",
-    trop_de_requetes: "Trop de demandes. Réessaie dans une minute.",
-  };
-  return labels[code] ?? "Une erreur est survenue. Vérifie les informations et réessaie.";
-}
-
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  minHeight: 42,
-  padding: "9px 11px",
-  border: "1px solid #d5dee8",
-  borderRadius: 8,
-  background: "#fff",
-  color: "#172b45",
-  font: "inherit",
-};
-
 export default function StudentManager({ slug, classes }: { slug: string; classes: ClassItem[] }) {
   const [students, setStudents] = useState<Student[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [nom, setNom] = useState("");
   const [prenom, setPrenom] = useState("");
   const [classeId, setClasseId] = useState("");
   const [email, setEmail] = useState("");
   const [telephone, setTelephone] = useState("");
-  const [codeQr, setCodeQr] = useState("");
+  const [query, setQuery] = useState("");
+  const [classFilter, setClassFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const className = new Map(classes.map((item) => [item.id, item.nom]));
+  const className = useMemo(() => new Map(classes.map((item) => [item.id, item.nom])), [classes]);
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
   const load = useCallback(async () => {
+    setLoading(true);
     setError("");
     try {
-      const result = await requestJson<{ students: Student[] }>(
-        await fetch(`/api/schools/${encodeURIComponent(slug)}/students?page=1&perPage=100`, {
+      const params = new URLSearchParams({
+        page: String(page),
+        perPage: String(PAGE_SIZE),
+      });
+      if (query.trim()) params.set("q", query.trim());
+      if (classFilter !== "all") params.set("classe", classFilter);
+      if (statusFilter === "archived") params.set("archived", "1");
+
+      const result = await requestJson<{ students: Student[]; total: number; page: number }>(
+        await fetch(`/api/schools/${encodeURIComponent(slug)}/students?${params.toString()}`, {
           credentials: "same-origin",
           cache: "no-store",
         })
       );
       setStudents(result.students);
+      setTotal(result.total);
     } catch (cause) {
-      setError(errorLabel(cause instanceof Error ? cause.message : "erreur_base"));
+      setError(cause instanceof Error ? cause.message : "Impossible de charger les dossiers.");
+    } finally {
+      setLoading(false);
     }
-  }, [slug]);
+  }, [slug, page, query, classFilter, statusFilter]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { void load(); }, 0);
+    const timer = window.setTimeout(() => { void load(); }, 180);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  async function rotateQr(studentId: string) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await requestJson(await fetch(
+        `/api/schools/${encodeURIComponent(slug)}/students/${encodeURIComponent(studentId)}/qr/rotate`,
+        { method: "POST", credentials: "same-origin" }
+      ));
+      setNotice("QR renouvelé. L’ancien jeton est révoqué.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Le QR n’a pas pu être renouvelé.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function createStudent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -91,72 +127,140 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
           classe_id: classeId,
           email: email || null,
           telephone: telephone || null,
-          code_qr: codeQr || undefined,
         }),
       }));
       setNom("");
       setPrenom("");
       setEmail("");
       setTelephone("");
-      setCodeQr("");
-      setNotice("Fiche élève créée.");
+      setPage(1);
+      setQuery("");
+      setStatusFilter("active");
+      setNotice("Fiche étudiant créée.");
       await load();
     } catch (cause) {
-      setError(errorLabel(cause instanceof Error ? cause.message : "creation_impossible"));
+      setError(cause instanceof Error ? cause.message : "La création a échoué.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <section style={{ marginTop: 28, padding: 22, border: "1px solid #dce4ed", background: "#fff", borderRadius: 14 }}>
-      <h2 style={{ margin: "0 0 6px", fontSize: 19 }}>Gestion des élèves</h2>
-      <p style={{ margin: "0 0 18px", color: "#718197", fontSize: 13 }}>Les fiches et matricules sont limités à cet établissement.</p>
-      <form onSubmit={createStudent} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, alignItems: "end" }}>
-        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>Nom *
-          <input required minLength={1} maxLength={100} style={inputStyle} value={nom} onChange={(event) => setNom(event.target.value)} />
-        </label>
-        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>Prénom
-          <input maxLength={100} style={inputStyle} value={prenom} onChange={(event) => setPrenom(event.target.value)} />
-        </label>
-        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>Classe *
-          <select required style={inputStyle} value={classeId} onChange={(event) => setClasseId(event.target.value)}>
-            <option value="">Choisir une classe</option>
-            {classes.map((item) => <option key={item.id} value={item.id}>{item.nom}</option>)}
-          </select>
-        </label>
-        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>Matricule QR (facultatif)
-          <input maxLength={64} style={inputStyle} value={codeQr} onChange={(event) => setCodeQr(event.target.value)} placeholder="Généré automatiquement" />
-        </label>
-        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>E-mail (facultatif)
-          <input type="email" style={inputStyle} value={email} onChange={(event) => setEmail(event.target.value)} />
-        </label>
-        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 }}>Téléphone (facultatif)
-          <input maxLength={32} style={inputStyle} value={telephone} onChange={(event) => setTelephone(event.target.value)} />
-        </label>
-        <button type="submit" disabled={busy || !classeId} style={{ minHeight: 42, padding: "0 15px", border: 0, borderRadius: 8, background: "#173f70", color: "#fff", fontWeight: 650, cursor: "pointer" }}>{busy ? "Création…" : "Ajouter l'élève"}</button>
-      </form>
-      {error ? <p role="alert" style={{ color: "#9c3f32", fontSize: 13 }}>{error}</p> : null}
-      {notice ? <p role="status" style={{ color: "#24634b", fontSize: 13 }}>{notice}</p> : null}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 24, marginBottom: 8 }}>
-        <strong style={{ fontSize: 14 }}>{students.length} fiche(s) chargée(s)</strong>
-        <button type="button" onClick={() => void load()} style={{ border: "1px solid #dce4ed", background: "#fff", borderRadius: 8, padding: "8px 12px", color: "#173f70", cursor: "pointer" }}>Actualiser</button>
+    <section className={styles.manager} aria-label="Gestion des étudiants">
+      <div className={styles.panel}>
+        <div className={styles.pagination}>
+          <div>
+            <h2 className={styles.panelTitle}>Ajouter un étudiant</h2>
+            <p className={styles.hint}>Les fiches et matricules sont rattachés à cet établissement.</p>
+          </div>
+          <span className={styles.muted}>Nouveau dossier</span>
+        </div>
+        <form onSubmit={createStudent} className={styles.manager} style={{ marginTop: 16 }}>
+          <div className={styles.formGrid}>
+            <label className={styles.field}>Nom *
+              <input className={styles.input} required minLength={1} maxLength={100} value={nom} onChange={(event) => setNom(event.target.value)} />
+            </label>
+            <label className={styles.field}>Prénom
+              <input className={styles.input} maxLength={100} value={prenom} onChange={(event) => setPrenom(event.target.value)} />
+            </label>
+            <label className={styles.field}>Classe *
+              <select className={styles.select} required value={classeId} onChange={(event) => setClasseId(event.target.value)}>
+                <option value="">Choisir une classe</option>
+                {classes.map((item) => <option key={item.id} value={item.id}>{item.nom}</option>)}
+              </select>
+            </label>
+            <label className={styles.field}>E-mail (facultatif)
+              <input className={styles.input} type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+            </label>
+            <label className={styles.field}>Téléphone (facultatif)
+              <input className={styles.input} maxLength={32} value={telephone} onChange={(event) => setTelephone(event.target.value)} />
+            </label>
+          </div>
+          <div className={styles.actions}>
+            <button className={styles.button} type="submit" disabled={busy || !classeId}>
+              {busy ? "Création…" : "Ajouter l'étudiant"}
+            </button>
+          </div>
+        </form>
+        {error ? <p className={styles.error} role="alert">{error}</p> : null}
+        {notice ? <p className={styles.success} role="status">{notice}</p> : null}
       </div>
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-          <thead><tr>{["Élève","Classe","Matricule QR","Contact"].map((label) => <th key={label} style={{ textAlign: "left", padding: 10, borderBottom: "1px solid #dce4ed", color: "#526780" }}>{label}</th>)}</tr></thead>
-          <tbody>
-            {students.map((student) => <tr key={student.id}>
-              <td style={{ padding: 10, borderBottom: "1px solid #edf1f5" }}>{student.prenom ? `${student.prenom} ${student.nom}` : student.nom}</td>
-              <td style={{ padding: 10, borderBottom: "1px solid #edf1f5" }}>{className.get(student.classe_id) ?? "—"}</td>
-              <td style={{ padding: 10, borderBottom: "1px solid #edf1f5" }}>{student.code_qr}</td>
-              <td style={{ padding: 10, borderBottom: "1px solid #edf1f5" }}>{student.telephone ?? student.email ?? "—"}</td>
-            </tr>)}
-            {!students.length ? <tr><td colSpan={4} style={{ padding: 14, color: "#718197" }}>Aucune fiche élève pour cet établissement.</td></tr> : null}
-          </tbody>
-        </table>
+
+      <div className={styles.manager}>
+        <div className={styles.pagination}>
+          <div>
+            <h2 className={styles.panelTitle}>Répertoire des étudiants</h2>
+            <p className={styles.hint}>{total.toLocaleString("fr-FR")} dossier(s) correspondant(s).</p>
+          </div>
+          <button className={styles.buttonSecondary} type="button" onClick={() => void load()} disabled={loading}>Actualiser</button>
+        </div>
+
+        <div className={styles.toolbar}>
+          <label className={styles.field}>
+            Rechercher
+            <input
+              className={styles.input}
+              value={query}
+              onChange={(event) => { setQuery(event.target.value); setPage(1); }}
+              placeholder="Nom, prénom ou matricule"
+            />
+          </label>
+          <label className={styles.field}>
+            Classe
+            <select className={styles.select} value={classFilter} onChange={(event) => { setClassFilter(event.target.value); setPage(1); }}>
+              <option value="all">Toutes les classes</option>
+              {classes.map((item) => <option key={item.id} value={item.id}>{item.nom}</option>)}
+            </select>
+          </label>
+          <label className={styles.field}>
+            Statut
+            <select className={styles.select} value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as StatusFilter); setPage(1); }}>
+              <option value="active">Actifs</option>
+              <option value="archived">Archivés</option>
+            </select>
+          </label>
+        </div>
+
+        {error ? <p className={styles.error} role="alert">{error}</p> : null}
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead><tr><th>Étudiant</th><th>Classe</th><th>Matricule permanent</th><th>Contact</th><th>État</th><th>QR</th></tr></thead>
+            <tbody>
+              {students.map((student) => {
+                const fullName = [student.prenom, student.nom].filter(Boolean).join(" ");
+                const initials = [student.prenom?.[0], student.nom[0]].filter(Boolean).join("").toUpperCase();
+                return (
+                  <tr key={student.id}>
+                    <td>
+                      <div className={styles.studentIdentity}>
+                        <span className={styles.studentInitials}>{initials}</span>
+                        <span><strong className={styles.name}>{fullName}</strong></span>
+                      </div>
+                    </td>
+                    <td>{className.get(student.classe_id) ?? "—"}</td>
+                    <td><span className={styles.muted}>{student.matricule ?? "À attribuer (dossier historique)"}</span></td>
+                    <td>{student.telephone ?? student.email ?? "—"}</td>
+                    <td><span className={statusFilter === "archived" ? styles.status : styles.statusSuccess}>{statusFilter === "archived" ? "Archivé" : "Actif"}</span></td>
+                    <td>{statusFilter === "active" ? <button className={styles.buttonSecondary} type="button" onClick={() => void rotateQr(student.id)} disabled={busy}>Renouveler</button> : "—"}</td>
+                  </tr>
+                );
+              })}
+              {!loading && !students.length ? (
+                <tr><td colSpan={6} className={styles.empty}>Aucun dossier ne correspond à cette sélection.</td></tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+        {loading ? <p className={styles.hint}>Chargement du répertoire…</p> : null}
+        <div className={styles.pagination}>
+          <span className={styles.hint}>Page {page} sur {totalPages} · {PAGE_SIZE} lignes maximum par page</span>
+          <div className={styles.actions}>
+            <button className={styles.buttonSecondary} type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading}>Précédent</button>
+            <button className={styles.buttonSecondary} type="button" onClick={() => setPage((value) => Math.min(totalPages, value + 1))} disabled={page >= totalPages || loading}>Suivant</button>
+          </div>
+        </div>
+        <p className={styles.hint}>La consultation des dossiers archivés est disponible. La modification et l&apos;archivage ne sont pas encore exposés dans cette interface.</p>
       </div>
-      <p style={{ color: "#77869a", fontSize: 12 }}>Affichage limité aux 100 premières fiches actives. La modification et l&apos;archivage sont encore à migrer.</p>
     </section>
   );
 }

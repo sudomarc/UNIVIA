@@ -19,19 +19,21 @@ test("tenant role requires an active membership for the requested school", () =>
   assert.equal(resolveTenantRole("director", "principal", "principal"), "director");
 });
 
-test("director and school admin currently share the coarse operational capabilities", () => {
+test("director and school admin see aggregate finance indicators, not student accounts or write operations", () => {
   for (const role of ["director", "admin"] as const) {
     assert.equal(roleCanAccess(role, "school_read"), true);
     assert.equal(roleCanAccess(role, "academic_read"), true);
     assert.equal(roleCanAccess(role, "academic_write"), true);
     assert.equal(roleCanAccess(role, "finance_read"), true);
-    assert.equal(roleCanAccess(role, "finance_write"), true);
+    assert.equal(roleCanAccess(role, "finance_write"), false);
+    assert.equal(roleCanAccess(role, "student_finance_read"), false);
   }
 });
 
 test("accountant is limited to finance capabilities", () => {
   assert.equal(roleCanAccess("accountant", "finance_read"), true);
   assert.equal(roleCanAccess("accountant", "finance_write"), true);
+  assert.equal(roleCanAccess("accountant", "student_finance_read"), true);
   assert.equal(roleCanAccess("accountant", "academic_read"), false);
   assert.equal(roleCanAccess("accountant", "academic_write"), false);
   assert.equal(roleCanAccess("accountant", "teacher_workspace"), false);
@@ -42,6 +44,7 @@ test("registrar manages academic records but not accounting capabilities", () =>
   assert.equal(roleCanAccess("registrar", "academic_write"), true);
   assert.equal(roleCanAccess("registrar", "finance_read"), false);
   assert.equal(roleCanAccess("registrar", "finance_write"), false);
+  assert.equal(roleCanAccess("registrar", "student_finance_read"), false);
 });
 
 test("teacher receives only teacher workspace capabilities", () => {
@@ -49,6 +52,8 @@ test("teacher receives only teacher workspace capabilities", () => {
   assert.equal(roleCanAccess("teacher", "academic_read"), false);
   assert.equal(roleCanAccess("teacher", "academic_write"), false);
   assert.equal(roleCanAccess("teacher", "finance_read"), false);
+  assert.equal(roleCanAccess("teacher", "finance_write"), false);
+  assert.equal(roleCanAccess("teacher", "student_finance_read"), false);
 });
 
 test("negative tests: denied capabilities per role", () => {

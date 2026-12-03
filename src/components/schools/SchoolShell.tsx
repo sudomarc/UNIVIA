@@ -2,8 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
-import { getSchoolNavigation, isSchoolNavigationItemActive } from "@/lib/school-navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  getSchoolNavigation,
+  getSchoolNavigationSections,
+  isSchoolNavigationItemActive,
+} from "@/lib/school-navigation";
 import type { SchoolRole } from "@/lib/school-permissions";
 import styles from "./SchoolShell.module.css";
 
@@ -15,6 +19,23 @@ type Props = {
   email: string | null;
 };
 
+type NavigationIconName =
+  | "dashboard"
+  | "students"
+  | "admissions"
+  | "academic-structure"
+  | "classes"
+  | "attendance"
+  | "cards"
+  | "school-life"
+  | "accounting"
+  | "subscription"
+  | "support"
+  | "team"
+  | "reports"
+  | "settings"
+  | "menu";
+
 const ROLE_LABEL: Record<SchoolRole, string> = {
   director: "Directeur",
   admin: "Administrateur",
@@ -23,14 +44,101 @@ const ROLE_LABEL: Record<SchoolRole, string> = {
   teacher: "Enseignant",
 };
 
+function NavigationIcon({ name }: { name: NavigationIconName }) {
+  const common = {
+    width: 18,
+    height: 18,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true as const,
+  };
+
+  switch (name) {
+    case "dashboard":
+      return <svg {...common}><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg>;
+    case "students":
+      return <svg {...common}><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1.5a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5V20M17 8h4m-2-2v4"/></svg>;
+    case "admissions":
+      return <svg {...common}><path d="m3 9 9-5 9 5-9 5-9-5Z"/><path d="M7 12v5c3.2 2.4 6.8 2.4 10 0v-5m5-3v7"/><path d="m9 10 2 2 4-4"/></svg>;
+    case "academic-structure":
+      return <svg {...common}><rect x="3" y="4" width="7" height="6" rx="1"/><rect x="14" y="4" width="7" height="6" rx="1"/><rect x="8.5" y="15" width="7" height="6" rx="1"/><path d="M6.5 10v2.5h11V10M12 12.5V15"/></svg>;
+    case "classes":
+      return <svg {...common}><path d="M4 21V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v15M2 21h20M9 8h1m4 0h1M9 12h1m4 0h1M10 21v-5h4v5"/></svg>;
+    case "attendance":
+      return <svg {...common}><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4m8-4v4M3 10h18m-11 5 2 2 4-4"/></svg>;
+    case "cards":
+      return <svg {...common}><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h4v4H7zM15 8h2m-2 4h2M7 16h10"/></svg>;
+    case "school-life":
+      return <svg {...common}><path d="m3 9 9-5 9 5-9 5-9-5Z"/><path d="M7 12v5c3 2.5 7 2.5 10 0v-5m5-3v7"/></svg>;
+    case "accounting":
+      return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-13 5h4"/></svg>;
+    case "subscription":
+      return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-13 5h5"/></svg>;
+    case "support":
+      return <svg {...common}><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="12" width="4" height="7" rx="2"/><rect x="17" y="12" width="4" height="7" rx="2"/><path d="M17 20h-5"/></svg>;
+    case "team":
+      return <svg {...common}><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m1-12a3 3 0 0 1 0 6m2 1a4 4 0 0 1 3 4v1"/></svg>;
+    case "reports":
+      return <svg {...common}><path d="M4 20V4m0 16h17M8 16l4-5 3 2 5-7"/></svg>;
+    case "settings":
+      return <svg {...common}><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8Z"/></svg>;
+    case "menu":
+      return <svg {...common}><path d="M4 6h16M4 12h16M4 18h16"/></svg>;
+  }
+}
+
+function itemIcon(href: string): NavigationIconName {
+  if (href.endsWith("/dashboard")) return "dashboard";
+  if (href.endsWith("/students")) return "students";
+  if (href.endsWith("/admissions")) return "admissions";
+  if (href.endsWith("/academic-structure")) return "academic-structure";
+  if (href.endsWith("/classes")) return "classes";
+  if (href.endsWith("/attendance")) return "attendance";
+  if (href.endsWith("/qr-cards")) return "cards";
+  if (href.endsWith("/school-life")) return "school-life";
+  if (href.endsWith("/accounting")) return "accounting";
+  if (href.endsWith("/subscription")) return "subscription";
+  if (href.endsWith("/team")) return "team";
+  if (href.endsWith("/reports")) return "reports";
+  if (href.endsWith("/settings")) return "settings";
+  return "support";
+}
+
 export default function SchoolShell({ children, schoolName, slug, role, email }: Props) {
   const pathname = usePathname();
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    function handleShortcut(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen((open) => !open);
+        setSearchQuery("");
+      }
+      if (event.key === "Escape") {
+        setSearchOpen(false);
+      }
+    }
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
 
   const navigation = getSchoolNavigation(slug, role);
+  const sections = getSchoolNavigationSections(slug, role);
   const current = navigation.find((item) => isSchoolNavigationItemActive(pathname, item.href)) ?? navigation[0];
+  const currentLabel = pathname.endsWith("/notifications") ? "Notifications" : current.label;
+  const searchResults = navigation.filter((item) =>
+    item.label.toLocaleLowerCase("fr").includes(searchQuery.trim().toLocaleLowerCase("fr"))
+  );
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -53,12 +161,26 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
 
   return (
     <div className={styles.shell}>
-      <aside className={styles.sidebar}>
-        <Link href={`/${slug}/dashboard`} className={styles.brand} aria-label="Accueil UNIVIA">
+      {mobileNavOpen ? (
+        <button
+          type="button"
+          className={styles.mobileBackdrop}
+          aria-label="Fermer le menu de navigation"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      ) : null}
+
+      <aside className={mobileNavOpen ? `${styles.sidebar} ${styles.sidebarOpen}` : styles.sidebar}>
+        <Link
+          href={`/${slug}/dashboard`}
+          className={styles.brand}
+          aria-label="Accueil UNIVIA"
+          onClick={() => setMobileNavOpen(false)}
+        >
           <span className={styles.brandMark} aria-hidden="true">U</span>
           <span className={styles.brandCopy}>
             <strong>UNIVIA</strong>
-            <small>GESTION SCOLAIRE</small>
+            <small>GESTION UNIVERSITAIRE</small>
           </span>
         </Link>
 
@@ -69,17 +191,25 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
         </div>
 
         <nav className={styles.navigation} aria-label="Navigation de l’établissement">
-          <span className={styles.navHeading}>Espace de travail</span>
-          {navigation.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={item.href === current.href ? styles.navItem + " " + styles.navItemActive : styles.navItem}
-              aria-current={item.href === current.href ? "page" : undefined}
-            >
-              <span className={styles.navIndicator} aria-hidden="true" />
-              {item.label}
-            </Link>
+          {sections.map((section) => (
+            <div className={styles.navSection} key={section.label}>
+              <span className={styles.navHeading}>{section.label}</span>
+              {section.items.map((item) => {
+                const active = isSchoolNavigationItemActive(pathname, item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={active ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem}
+                    aria-current={item.href === current.href ? "page" : undefined}
+                    onClick={() => setMobileNavOpen(false)}
+                  >
+                    <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span>
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
           ))}
         </nav>
 
@@ -92,14 +222,48 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
 
       <div className={styles.main}>
         <header className={styles.topbar}>
-          <div className={styles.breadcrumb}>
-            <span>UNIVIA</span>
-            <span aria-hidden="true">/</span>
-            <strong>{schoolName}</strong>
-            <span aria-hidden="true">/</span>
-            <strong>{current.label}</strong>
+          <div className={styles.topbarLeft}>
+            <button
+              type="button"
+              className={styles.mobileMenuButton}
+              aria-label={mobileNavOpen ? "Fermer le menu" : "Ouvrir le menu"}
+              aria-expanded={mobileNavOpen}
+              onClick={() => setMobileNavOpen((open) => !open)}
+            >
+              <NavigationIcon name="menu" />
+            </button>
+            <div className={styles.breadcrumb} aria-label="Fil d'Ariane">
+              <span>UNIVIA</span>
+              <span aria-hidden="true">/</span>
+              <strong>{schoolName}</strong>
+              <span aria-hidden="true">/</span>
+              <strong aria-current="page">{currentLabel}</strong>
+            </div>
           </div>
           <div className={styles.topbarRight}>
+            <button
+              type="button"
+              className={styles.searchButton}
+              onClick={() => { setSearchQuery(""); setSearchOpen(true); }}
+              aria-label="Rechercher une page"
+              title="Rechercher une page (Ctrl+K)"
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>
+              </svg>
+              <span>Rechercher</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            <Link
+              href={`/${slug}/notifications`}
+              className={styles.notificationButton}
+              aria-label="Ouvrir les notifications"
+              title="Notifications"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+              </svg>
+            </Link>
             <div className={styles.sessionIdentity}>
               <span className={styles.avatar} aria-hidden="true">{ROLE_LABEL[role].slice(0, 1)}</span>
               <span>
@@ -112,6 +276,47 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
             </button>
           </div>
         </header>
+        {searchOpen ? (
+          <>
+            <button
+              type="button"
+              className={styles.searchBackdrop}
+              aria-label="Fermer la recherche"
+              onClick={() => setSearchOpen(false)}
+            />
+            <section className={styles.searchDialog} role="dialog" aria-modal="true" aria-label="Recherche de pages">
+              <div className={styles.searchDialogInput}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>
+                </svg>
+                <input
+                  autoFocus
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="Rechercher une page..."
+                  aria-label="Rechercher dans les pages accessibles"
+                />
+                <kbd>ESC</kbd>
+              </div>
+              <div className={styles.searchResults}>
+                {searchResults.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={styles.searchResult}
+                    onClick={() => setSearchOpen(false)}
+                  >
+                    <span>{item.label}</span>
+                    <span aria-hidden="true">↗</span>
+                  </Link>
+                ))}
+                {!searchResults.length ? <p className={styles.searchEmpty}>Aucune page accessible ne correspond à cette recherche.</p> : null}
+              </div>
+              <p className={styles.searchFooter}>La recherche porte sur les pages accessibles à votre rôle.</p>
+            </section>
+          </>
+        ) : null}
         {logoutError ? <p className={styles.logoutError} role="alert">{logoutError}</p> : null}
         <main className={styles.content}>{children}</main>
       </div>

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { sendNotification } from "@/lib/notifications";
 
 type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -113,6 +114,18 @@ export async function POST(request: NextRequest, context: Context) {
     from_status: null,
     to_status: "detecte",
     message: null,
+  });
+
+  await sendNotification(requestAccessToken(request) ?? "", {
+    userId: auth.access.userId,
+    templateCode: "support.incident.created",
+    data: { reference: data.reference, severity: data.severity },
+    channels: ["in_app"],
+    priority: "high",
+    schoolId: auth.access.school.id,
+    schoolSlug: slug,
+    actionUrl: `/${slug}/support`,
+    actionLabel: "Voir l'incident",
   });
 
   const response = NextResponse.json({ incident: data }, { status: 201 });

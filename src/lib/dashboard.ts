@@ -176,10 +176,24 @@ export function buildDashboard(
   const scanRows = rows.filter((row) => row.source === undefined || row.source === "scan");
 
   const presencesByStudent = new Map<string, AttendanceRow[]>();
+  const scansByStudent = new Map<string, number>();
+  const absencesByStudent = new Map<string, AttendanceRow[]>();
+
   for (const row of presenceRows) {
     const list = presencesByStudent.get(row.student_id) ?? [];
     list.push(row);
     presencesByStudent.set(row.student_id, list);
+  }
+
+  for (const row of scanRows) {
+    scansByStudent.set(row.student_id, (scansByStudent.get(row.student_id) ?? 0) + 1);
+  }
+
+  for (const row of rows) {
+    if (row.statut !== "absent") continue;
+    const list = absencesByStudent.get(row.student_id) ?? [];
+    list.push(row);
+    absencesByStudent.set(row.student_id, list);
   }
 
   const presentCount = visibleStudents.filter(
@@ -205,12 +219,12 @@ export function buildDashboard(
       code_qr: s.code_qr,
       classe_id: s.classe_id,
       photo_url: s.photo_url,
-      scans: scanRows.filter((row) => row.student_id === s.id).length,
+      scans: scansByStudent.get(s.id) ?? 0,
       presences: (presencesByStudent.get(s.id) ?? []).map((row) => ({
         course_id: row.course_id,
         scanned_at: row.scanned_at,
       })),
-      absences: rows.filter((row) => row.student_id === s.id && row.statut === "absent").map((row) => ({
+      absences: (absencesByStudent.get(s.id) ?? []).map((row) => ({
         course_id: row.course_id,
         motif: row.motif ?? null,
       })),

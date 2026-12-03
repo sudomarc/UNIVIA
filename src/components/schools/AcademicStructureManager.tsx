@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import styles from "@/components/dashboard/Management.module.css";
 
 type SchoolClass = { id: string; nom: string; niveau: string | null; option: string | null };
 type Teacher = { id: string; nom: string; prenom: string | null; email?: string | null; rate_per_2_hours_gnf?: number };
@@ -42,10 +43,6 @@ function friendlyError(code: string): string {
   };
   return labels[code] ?? code;
 }
-
-const labelStyle: CSSProperties = { display: "grid", gap: 6, color: "#526780", fontSize: 13, fontWeight: 600 };
-const inputStyle: CSSProperties = { width: "100%", minHeight: 42, padding: "9px 11px", border: "1px solid #d5dee8", borderRadius: 8, background: "#fff", color: "#172b45", font: "inherit" };
-const buttonStyle: CSSProperties = { minHeight: 40, padding: "0 14px", border: 0, borderRadius: 8, background: "#173f70", color: "#fff", fontWeight: 650, cursor: "pointer" };
 
 export default function AcademicStructureManager({
   slug,
@@ -188,119 +185,130 @@ export default function AcademicStructureManager({
   }
 
   return (
-    <section style={{ marginTop: 28, display: "grid", gap: 16 }}>
+    <section className={styles.manager} aria-label="Structure académique">
       <header>
-        <h2 style={{ margin: 0, fontSize: 20 }}>Structure pédagogique</h2>
-        <p style={{ margin: "6px 0 0", color: "#718197", fontSize: 13 }}>Crée les classes, ajoute les enseignants puis organise les cours de l&apos;établissement.</p>
+        <h2 className={styles.panelTitle}>Structure pédagogique</h2>
+        <p className={styles.hint}>Créez les classes, ajoutez les enseignants puis organisez les cours de l&apos;établissement.</p>
       </header>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,320px),1fr))", gap: 16 }}>
-        <article style={{ padding: 20, border: "1px solid #dce4ed", borderRadius: 14, background: "#fff" }}>
-          <h3 style={{ margin: "0 0 14px", fontSize: 17 }}>Créer une classe</h3>
-          <form onSubmit={createClass} style={{ display: "grid", gap: 10 }}>
-            <label style={labelStyle}>Nom de la classe *
-              <input required minLength={1} maxLength={120} style={inputStyle} value={className} onChange={(event) => setClassName(event.target.value)} placeholder="7e A" />
+      {error ? <p className={styles.error} role="alert">{error}</p> : null}
+      {notice ? <p className={styles.success} role="status">{notice}</p> : null}
+      <div className={styles.formGrid}>
+        <article className={styles.panel}>
+          <h3 className={styles.panelTitle}>Créer une classe</h3>
+          <form onSubmit={createClass} className={styles.manager}>
+            <label className={styles.field}>Nom de la classe *
+              <input required minLength={1} maxLength={120} className={styles.input} value={className} onChange={(event) => setClassName(event.target.value)} placeholder="L1 Informatique" />
             </label>
-            <label style={labelStyle}>Niveau
-              <select style={inputStyle} value={classLevel} onChange={(event) => setClassLevel(event.target.value)}>
+            <label className={styles.field}>Niveau
+              <select className={styles.select} value={classLevel} onChange={(event) => setClassLevel(event.target.value)}>
                 <option value="">Non précisé</option>
                 {["maternelle","primaire","college","lycee","universite"].map((level) => <option key={level} value={level}>{level[0].toUpperCase() + level.slice(1)}</option>)}
               </select>
             </label>
-            <label style={labelStyle}>Option / série (facultatif)
-              <input maxLength={120} style={inputStyle} value={classOption} onChange={(event) => setClassOption(event.target.value)} placeholder="Sciences Mathématiques" />
+            <label className={styles.field}>Option / série (facultatif)
+              <input maxLength={120} className={styles.input} value={classOption} onChange={(event) => setClassOption(event.target.value)} placeholder="Sciences mathématiques" />
             </label>
-            <button type="submit" disabled={busy !== null} style={buttonStyle}>{busy === "class" ? "Création…" : "Créer la classe"}</button>
+            <button type="submit" disabled={busy !== null} className={styles.button}>{busy === "class" ? "Création…" : "Créer la classe"}</button>
           </form>
-          <p style={{ margin: "12px 0 0", color: "#718197", fontSize: 12 }}>{classes.length} classe(s) active(s).</p>
+          <p className={styles.hint}>{classes.length} classe(s) active(s).</p>
         </article>
-
-        {canCreateTeachers ? <article style={{ padding: 20, border: "1px solid #dce4ed", borderRadius: 14, background: "#fff" }}>
-          <h3 style={{ margin: "0 0 14px", fontSize: 17 }}>Ajouter un enseignant</h3>
-          <form onSubmit={createTeacher} style={{ display: "grid", gap: 10 }}>
-            <label style={labelStyle}>Nom *
-              <input required minLength={1} maxLength={100} style={inputStyle} value={teacherName} onChange={(event) => setTeacherName(event.target.value)} />
-            </label>
-            <label style={labelStyle}>Prénom
-              <input maxLength={100} style={inputStyle} value={teacherFirstName} onChange={(event) => setTeacherFirstName(event.target.value)} />
-            </label>
-            <label style={labelStyle}>E-mail
-              <input type="email" style={inputStyle} value={teacherEmail} onChange={(event) => setTeacherEmail(event.target.value)} />
-            </label>
-            <label style={labelStyle}>Téléphone
-              <input maxLength={32} style={inputStyle} value={teacherPhone} onChange={(event) => setTeacherPhone(event.target.value)} />
-            </label>
-            <label style={labelStyle}>Tarif pour 2 h (GNF)
-              <input type="number" min={0} max={2000000000} step={1} required style={inputStyle} value={ratePer2Hours} onChange={(event) => setRatePer2Hours(event.target.value)} />
-            </label>
-            <label style={labelStyle}>Équivalent pour 1 h (GNF)
-              <output style={{ ...inputStyle, display: "block" }}>
-                {((Number(ratePer2Hours) || 0) / 2).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} GNF
-              </output>
-            </label>
-            <button type="submit" disabled={busy !== null} style={buttonStyle}>{busy === "teacher" ? "Création…" : "Créer l'enseignant"}</button>
-          </form>
-          <p style={{ margin: "12px 0 0", color: "#718197", fontSize: 12 }}>{teachers.length} enseignant(s) actif(s).</p>
-        </article> : <article style={{ padding: 20, border: "1px solid #dce4ed", borderRadius: 14, background: "#fff" }}>
-          <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>Enseignants</h3>
-          <p style={{ color: "#718197", fontSize: 13 }}>La création des fiches enseignant est réservée à la direction et aux administrateurs.</p>
-          <strong style={{ fontSize: 24 }}>{teachers.length}</strong>
-          <p style={{ margin: "3px 0 0", color: "#718197", fontSize: 12 }}>Enseignant(s) actif(s).</p>
-        </article>}
+        {canCreateTeachers ? (
+          <article className={styles.panel}>
+            <h3 className={styles.panelTitle}>Ajouter un enseignant</h3>
+            <form onSubmit={createTeacher} className={styles.manager}>
+              <label className={styles.field}>Nom *
+                <input required minLength={1} maxLength={100} className={styles.input} value={teacherName} onChange={(event) => setTeacherName(event.target.value)} />
+              </label>
+              <label className={styles.field}>Prénom
+                <input maxLength={100} className={styles.input} value={teacherFirstName} onChange={(event) => setTeacherFirstName(event.target.value)} />
+              </label>
+              <label className={styles.field}>E-mail
+                <input type="email" className={styles.input} value={teacherEmail} onChange={(event) => setTeacherEmail(event.target.value)} />
+              </label>
+              <label className={styles.field}>Téléphone
+                <input maxLength={32} className={styles.input} value={teacherPhone} onChange={(event) => setTeacherPhone(event.target.value)} />
+              </label>
+              <label className={styles.field}>Tarif pour 2 h (GNF)
+                <input type="number" min={0} max={2000000000} step={1} required className={styles.input} value={ratePer2Hours} onChange={(event) => setRatePer2Hours(event.target.value)} />
+              </label>
+              <label className={styles.field}>Équivalent pour 1 h (GNF)
+                <output className={styles.input} style={{ display: "block" }}>
+                  {((Number(ratePer2Hours) || 0) / 2).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} GNF
+                </output>
+              </label>
+              <button type="submit" disabled={busy !== null} className={styles.button}>{busy === "teacher" ? "Création…" : "Créer l'enseignant"}</button>
+            </form>
+            <p className={styles.hint}>{teachers.length} enseignant(s) actif(s).</p>
+          </article>
+        ) : (
+          <article className={styles.panel}>
+            <h3 className={styles.panelTitle}>Enseignants</h3>
+            <p className={styles.hint}>La création des fiches enseignant est réservée à la direction et aux administrateurs.</p>
+            <strong className={styles.name}>{teachers.length}</strong>
+            <p className={styles.hint}>Enseignant(s) actif(s).</p>
+          </article>
+        )}
       </div>
-
-      <article style={{ padding: 20, border: "1px solid #dce4ed", borderRadius: 14, background: "#fff" }}>
-        <h3 style={{ margin: "0 0 14px", fontSize: 17 }}>Créer un cours</h3>
-        <form onSubmit={createCourse} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, alignItems: "end" }}>
-          <label style={labelStyle}>Intitulé du cours *
-            <input required minLength={1} maxLength={120} style={inputStyle} value={courseName} onChange={(event) => setCourseName(event.target.value)} placeholder="Mathématiques" />
+      <article className={styles.panel}>
+        <div className={styles.pagination}>
+          <div>
+            <h3 className={styles.panelTitle}>Créer un cours</h3>
+            <p className={styles.hint}>Les conflits de classe, d&apos;enseignant et de salle sont vérifiés par le serveur.</p>
+          </div>
+        </div>
+        <form onSubmit={createCourse} className={styles.formGrid} style={{ marginTop: 14 }}>
+          <label className={styles.field}>Intitulé du cours *
+            <input required minLength={1} maxLength={120} className={styles.input} value={courseName} onChange={(event) => setCourseName(event.target.value)} placeholder="Algorithmique" />
           </label>
-          <label style={labelStyle}>Classe *
-            <select required style={inputStyle} value={courseClass} onChange={(event) => setCourseClass(event.target.value)}>
+          <label className={styles.field}>Classe *
+            <select required className={styles.select} value={courseClass} onChange={(event) => setCourseClass(event.target.value)}>
               <option value="">Choisir une classe</option>
               {classes.map((item) => <option key={item.id} value={item.id}>{item.nom}</option>)}
             </select>
           </label>
-          <label style={labelStyle}>Enseignant (facultatif)
-            <select style={inputStyle} value={courseTeacher} onChange={(event) => setCourseTeacher(event.target.value)}>
+          <label className={styles.field}>Enseignant (facultatif)
+            <select className={styles.select} value={courseTeacher} onChange={(event) => setCourseTeacher(event.target.value)}>
               <option value="">Non affecté</option>
-              {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.prenom ? `${teacher.prenom} ${teacher.nom}` : teacher.nom}</option>)}
+              {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{[teacher.prenom, teacher.nom].filter(Boolean).join(" ")}</option>)}
             </select>
           </label>
-          <label style={labelStyle}>Jour
-            <select style={inputStyle} value={courseDay} onChange={(event) => setCourseDay(event.target.value)}>
+          <label className={styles.field}>Jour
+            <select className={styles.select} value={courseDay} onChange={(event) => setCourseDay(event.target.value)}>
               {DAYS.map((day, index) => <option key={day} value={index}>{day}</option>)}
             </select>
           </label>
-          <label style={labelStyle}>Début
-            <input required type="time" style={inputStyle} value={startTime} onChange={(event) => setStartTime(event.target.value)} />
+          <label className={styles.field}>Début
+            <input required type="time" className={styles.input} value={startTime} onChange={(event) => setStartTime(event.target.value)} />
           </label>
-          <label style={labelStyle}>Fin
-            <input required type="time" style={inputStyle} value={endTime} onChange={(event) => setEndTime(event.target.value)} />
+          <label className={styles.field}>Fin
+            <input required type="time" className={styles.input} value={endTime} onChange={(event) => setEndTime(event.target.value)} />
           </label>
-          <label style={labelStyle}>Salle (facultatif)
-            <input maxLength={64} style={inputStyle} value={room} onChange={(event) => setRoom(event.target.value)} />
+          <label className={styles.field}>Salle (facultatif)
+            <input maxLength={64} className={styles.input} value={room} onChange={(event) => setRoom(event.target.value)} />
           </label>
-          <button type="submit" disabled={busy !== null || !classes.length} style={buttonStyle}>{busy === "course" ? "Création…" : "Créer le cours"}</button>
+          <div className={styles.actions}>
+            <button type="submit" disabled={busy !== null || !classes.length} className={styles.button}>{busy === "course" ? "Création…" : "Créer le cours"}</button>
+          </div>
         </form>
-        {error ? <p role="alert" style={{ margin: "12px 0 0", color: "#9c3f32", fontSize: 13 }}>{error}</p> : null}
-        {notice ? <p role="status" style={{ margin: "12px 0 0", color: "#24634b", fontSize: 13 }}>{notice}</p> : null}
-        <div style={{ overflowX: "auto", marginTop: 20 }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead><tr>{["Cours","Classe","Enseignant","Jour","Horaire","Salle"].map((heading) => <th key={heading} style={{ padding: 10, textAlign: "left", color: "#526780", borderBottom: "1px solid #dce4ed" }}>{heading}</th>)}</tr></thead>
+        <div className={styles.tableWrap} style={{ marginTop: 18 }}>
+          <table className={styles.table}>
+            <thead><tr>{["Cours","Classe","Enseignant","Jour","Horaire","Salle"].map((heading) => <th key={heading}>{heading}</th>)}</tr></thead>
             <tbody>
-              {courses.map((course) => <tr key={course.id}>
-                <td style={{ padding: 10, borderBottom: "1px solid #edf1f5" }}>{course.nom}</td>
-                <td style={{ padding: 10, borderBottom: "1px solid #edf1f5" }}>{classes.find((item) => item.id === course.classe_id)?.nom ?? "—"}</td>
-                <td style={{ padding: 10, borderBottom: "1px solid #edf1f5" }}>{teachers.find((item) => item.id === course.teacher_id)?.nom ?? "—"}</td>
-                <td style={{ padding: 10, borderBottom: "1px solid #edf1f5" }}>{DAYS[course.jour_semaine] ?? "—"}</td>
-                <td style={{ padding: 10, borderBottom: "1px solid #edf1f5", whiteSpace: "nowrap" }}>{course.heure_debut}–{course.heure_fin}</td>
-                <td style={{ padding: 10, borderBottom: "1px solid #edf1f5" }}>{course.salle ?? "—"}</td>
-              </tr>)}
-              {!courses.length ? <tr><td colSpan={6} style={{ padding: 14, color: "#718197" }}>Aucun cours créé.</td></tr> : null}
+              {courses.map((course) => (
+                <tr key={course.id}>
+                  <td><strong className={styles.name}>{course.nom}</strong></td>
+                  <td>{classes.find((item) => item.id === course.classe_id)?.nom ?? "—"}</td>
+                  <td>{teachers.find((item) => item.id === course.teacher_id)?.nom ?? "—"}</td>
+                  <td>{DAYS[course.jour_semaine] ?? "—"}</td>
+                  <td><span className={styles.muted}>{course.heure_debut}–{course.heure_fin}</span></td>
+                  <td>{course.salle ?? "—"}</td>
+                </tr>
+              ))}
+              {!courses.length ? <tr><td colSpan={6} className={styles.empty}>Aucun cours créé.</td></tr> : null}
             </tbody>
           </table>
         </div>
-        <p style={{ color: "#718197", fontSize: 12 }}>Les cours qui chevauchent un autre cours de la même classe, enseignant ou salle sont refusés.</p>
+        <p className={styles.hint} style={{ marginTop: 12 }}>Les cours qui chevauchent un autre cours de la même classe, du même enseignant ou de la même salle sont refusés.</p>
       </article>
     </section>
   );

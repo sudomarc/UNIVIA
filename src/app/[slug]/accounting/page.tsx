@@ -38,7 +38,7 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
   }
 
   const { access } = result;
-  if (!roleCanAccess(access.role, "finance_read")) redirect(`/${slug}/dashboard`);
+  if (!roleCanAccess(access.role, "student_finance_read")) redirect(`/${slug}/dashboard`);
 
   const [paymentsResult, expensesResult] = await Promise.all([
     access.supabase.from("payments").select("id,montant_gnf,recu_le")

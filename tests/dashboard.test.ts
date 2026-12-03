@@ -248,3 +248,43 @@ test("buildDashboard: n'invente aucune alerte sans chevauchement", () => {
   const result = buildDashboard(base(), { date: vendredi });
   assert.deepEqual(result.alerts, []);
 });
+
+test("buildDashboard: préagrège scans et absences sans mélanger les élèves", () => {
+  const raw = {
+    ...base(),
+    attendance: [
+      att("st-1", "co-math", "2026-11-13T08:05:00Z"),
+      att("st-1", "co-math", "2026-11-13T08:10:00Z"),
+      {
+        id: "manual-absent-st-2",
+        student_id: "st-2",
+        course_id: "co-math",
+        scanned_at: "2026-11-13T08:15:00Z",
+        statut: "absent" as const,
+        source: "manual" as const,
+        motif: "Maladie",
+      },
+      {
+        id: "manual-absent-st-3",
+        student_id: "st-3",
+        course_id: "co-phys",
+        scanned_at: "2026-11-13T08:20:00Z",
+        statut: "absent" as const,
+        source: "manual" as const,
+        motif: "Justifiée",
+      },
+    ],
+  };
+
+  const result = buildDashboard(raw, { date: vendredi });
+  const alpha = result.eleves.find((student) => student.id === "st-1");
+  const fatou = result.eleves.find((student) => student.id === "st-2");
+  const ibrahima = result.eleves.find((student) => student.id === "st-3");
+
+  assert.equal(alpha?.scans, 2);
+  assert.equal(fatou?.scans, 0);
+  assert.equal(ibrahima?.scans, 0);
+  assert.deepEqual(fatou?.absences, [{ course_id: "co-math", motif: "Maladie" }]);
+  assert.deepEqual(ibrahima?.absences, [{ course_id: "co-phys", motif: "Justifiée" }]);
+  assert.deepEqual(alpha?.absences, []);
+});

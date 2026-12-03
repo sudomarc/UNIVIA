@@ -1,5 +1,6 @@
--- Marker de réconciliation : colonnes niveau, option, departement sur table classes
--- Ces colonnes existent déjà en Production (migration 2026-11-15 appliquée manuellement)
--- Aucune opération DDL — uniquement marker d'historique pour aligner l'historique des migrations.
-
+-- Marker de réconciliation : colonnes niveau/option/departement sur classes
+-- Tables concernées : classes
+-- Migration source : 2026-11-15_classes_niveaux_option_departement.sql (ancien format)
+-- Aucune opération DDL — uniquement marker d'historique
+-- Cette migration confirme que la structure v2 de classes existe déjà en Production
 SELECT 1;

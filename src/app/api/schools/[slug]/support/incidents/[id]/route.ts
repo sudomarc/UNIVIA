@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { sendNotification } from "@/lib/notifications";
 import { canTransitionIncident, type IncidentStatus } from "@/lib/support-process";
 
 type Context = { params: Promise<{ slug: string; id: string }> };
@@ -112,6 +113,23 @@ export async function PATCH(request: NextRequest, context: Context) {
     to_status: nextStatus,
     message,
     evidence_reference: evidenceReference,
+  });
+
+  await sendNotification(requestAccessToken(request) ?? "", {
+    userId: auth.access.userId,
+    templateCode: "support.incident.status_changed",
+    data: {
+      reference: incident.reference,
+      status: nextStatus,
+      from_status: incident.status,
+      to_status: nextStatus,
+    },
+    channels: ["in_app"],
+    priority: "high",
+    schoolId: auth.access.school.id,
+    schoolSlug: slug,
+    actionUrl: `/${slug}/support`,
+    actionLabel: "Voir l'incident",
   });
 
   const response = NextResponse.json({ incident: data });

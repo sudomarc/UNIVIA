@@ -15,23 +15,28 @@ const NAV_SECTIONS: {
   items: { id: Vue; label: string }[];
 }[] = [
   {
-    label: "Suivi quotidien",
+    label: "Pilotage",
     items: [
       { id: "general", label: "Vue générale" },
-      { id: "absences", label: "Absences" },
+    ],
+  },
+  {
+    label: "Académique",
+    items: [
       { id: "classes", label: "Classes" },
       { id: "cours", label: "Cours" },
       { id: "eleves", label: "Élèves" },
       { id: "cartes", label: "Cartes QR" },
+      { id: "gestion-eleves", label: "Gestion des élèves" },
+      { id: "gestion-cours", label: "Gestion des cours" },
     ],
   },
   {
-    label: "Vie scolaire",
+    label: "Vie universitaire",
     items: [
-      { id: "gestion-eleves", label: "Gestion des élèves" },
-      { id: "gestion-cours", label: "Gestion des cours" },
-      { id: "enseignants", label: "Enseignants et salaires" },
+      { id: "absences", label: "Absences" },
       { id: "presences", label: "Saisie des présences" },
+      { id: "enseignants", label: "Enseignants et salaires" },
     ],
   },
   {
@@ -318,8 +323,8 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
               </svg>
             </span>
             <span className={styles.schoolCopy}>
-              <strong>UCAO</strong>
-              <small>Conakry, Guinée</small>
+              <strong>UNIVIA</strong>
+              <small>ESPACE ADMINISTRATIF HISTORIQUE</small>
             </span>
           </div>
           <span className={styles.version}>TABLEAU DE BORD 2.0</span>
