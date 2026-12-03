@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
   }
 
   const [recettesRes, depensesRes] = await Promise.all([
-    supabase.from("payments").select("id, montant_gnf, recu_le").eq("school_id", schoolId),
+    supabase.from("payments").select("id, montant_gnf, recu_le").eq("school_id", schoolId).or("status.is.null,status.eq.validated"),
     supabase.from("expenses").select("id, libelle, categorie, montant_gnf, date_depense, note").eq("school_id", schoolId),
   ]);
   if (recettesRes.error || depensesRes.error) {
