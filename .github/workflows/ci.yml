@@ -524,21 +524,21 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h localhost -U postgres -d univia_finance_validation_test -v ON_ERROR_STOP=1 \\
+          psql -h localhost -U postgres -d univia_finance_validation_test -v ON_ERROR_STOP=1 \
             -f supabase/tests/fixtures/finance_installments_validation_setup.sql
 
       - name: Apply financial migration on ephemeral PostgreSQL
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h localhost -U postgres -d univia_finance_validation_test -v ON_ERROR_STOP=1 \\
+          psql -h localhost -U postgres -d univia_finance_validation_test -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261215000000_finance_installments_payment_methods.sql
 
       - name: Verify validation, revenue totals and financial RLS
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h localhost -U postgres -d univia_finance_validation_test -v ON_ERROR_STOP=1 \\
+          psql -h localhost -U postgres -d univia_finance_validation_test -v ON_ERROR_STOP=1 \
             -f supabase/tests/fixtures/finance_installments_validation_assertions.sql
 
 # Aggregate status
