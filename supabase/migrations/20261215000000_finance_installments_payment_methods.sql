@@ -320,6 +320,15 @@ begin
     return new;
   end if;
 
+  -- The trusted expiry process may expire an active decision once its
+  -- approved validity period has ended; authenticated users cannot do this.
+  if coalesce(auth.role(), '') = 'service_role'
+     and old.status = 'active'
+     and new.status = 'expired'
+     and new.valid_until < current_date then
+    return new;
+  end if;
+
   if old.status <> 'active' or new.status <> 'revoked' then
     raise exception 'invalid_scholarship_status_transition' using errcode = '23514';
   end if;
