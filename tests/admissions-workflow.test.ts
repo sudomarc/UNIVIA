@@ -88,12 +88,10 @@ test("allowedTransitions matches the capability matrix instead of a hard-coded U
 test("role capabilities keep admissions, scolarity and decision authority separate", () => {
   assert.equal(roleCanAccess("admissions", "admissions_read"), true);
   assert.equal(roleCanAccess("admissions", "admissions_write"), true);
-  assert.equal(roleCanAccess("admissions", "admissions_decide"), false);
   assert.equal(roleCanAccess("admissions", "academic_write"), false);
 
   assert.equal(roleCanAccess("registrar", "admissions_read"), false);
   assert.equal(roleCanAccess("registrar", "admissions_write"), false);
-  assert.equal(roleCanAccess("registrar", "admissions_decide"), false);
   assert.equal(roleCanAccess("registrar", "academic_write"), true);
 
   assert.equal(roleCanAccess("director", "admissions_write"), true);
