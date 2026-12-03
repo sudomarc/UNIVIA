@@ -63,6 +63,12 @@ BEGIN
     RAISE EXCEPTION 'payment_validation_must_record_actor_and_timestamp';
   END IF;
 
+  BEGIN
+    UPDATE public.payments SET montant_gnf = 999 WHERE id = payment_validated;
+    RAISE EXCEPTION 'validated_payment_amount_was_mutable';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
   INSERT INTO public.payments (school_id, student_id, fee_id, montant_gnf)
   VALUES (
     '10000000-0000-0000-0000-000000000001',
