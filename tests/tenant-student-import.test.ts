@@ -18,7 +18,7 @@ test("preview mode validates without inserting", () => {
 });
 
 test("class and existing-student checks are constrained to the authenticated tenant", () => {
-  assert.equal((source.match(/\.eq\("school_id", access\.school\.id\)/g) || []).length, 2);
+  assert.equal((source.match(/\.eq\("school_id", access\.school\.id\)/g) || []).length, 1);
   assert.match(source, /\.eq\("is_demo", access\.school\.is_demo\)/);
 });
 
@@ -28,10 +28,12 @@ test("tenant and demo flags are derived from server context, not request fields"
   assert.doesNotMatch(source, /body\.(school_id|is_demo|demo)/);
 });
 
-test("import has a bounded batch size and rejects duplicate codes before insert", () => {
+test("import has a bounded batch size and delegates identifiers to the database", () => {
   assert.match(source, /MAX_ROWS\s*=\s*500/);
-  assert.match(source, /doublon_dans_le_fichier/);
-  assert.match(source, /matricule_deja_existant/);
+  assert.match(source, /sourceRows\.set/);
+  assert.doesNotMatch(source, /code_qr/);
+  assert.doesNotMatch(ui, /row\.code_qr/);
+  assert.match(source, /matricules:/);
 });
 
 test("tenant student page uses the new import interface, not the legacy dashboard API", () => {
