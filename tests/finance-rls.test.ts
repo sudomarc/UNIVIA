@@ -8,9 +8,7 @@ const migration = readFileSync(
 );
 
 const policies = [
-  "finance roles read payments",
   "finance roles manage payments",
-  "finance roles read expenses",
   "finance roles manage expenses",
 ];
 
@@ -31,19 +29,19 @@ test("payments and expenses RLS policies are tenant-scoped and limited to the ac
   }
 });
 
-test("finance RLS migration replaces all four existing permissive policies in one transaction", () => {
+test("finance RLS migration replaces permissive policies with a single accountant-only policy per table", () => {
   assert.match(migration.trimStart(), /^--[\s\S]*?begin;/);
-  assert.match(migration, /drop policy if exists "finance roles read payments"/);
-  assert.match(migration, /drop policy if exists "finance roles manage payments"/);
-  assert.match(migration, /drop policy if exists "finance roles read expenses"/);
-  assert.match(migration, /drop policy if exists "finance roles manage expenses"/);
   for (const legacyPolicy of [
     "admin full access payments",
     "operational access payments",
     "school scoped access payments",
+    "finance roles read payments",
+    "finance roles manage payments",
     "admin full access expenses",
     "operational access expenses",
     "school scoped access expenses",
+    "finance roles read expenses",
+    "finance roles manage expenses",
   ]) {
     assert.ok(migration.includes(`drop policy if exists "${legacyPolicy}"`), legacyPolicy);
   }
