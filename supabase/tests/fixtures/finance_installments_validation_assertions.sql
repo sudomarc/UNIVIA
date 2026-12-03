@@ -142,7 +142,7 @@ BEGIN
   SELECT count(*) INTO row_count FROM public.student_credits;
   IF row_count <> 1 THEN RAISE EXCEPTION 'accountant_must_read_own_student_credits'; END IF;
   SELECT count(*) INTO row_count FROM public.scholarships;
-  IF row_count <> 1 THEN RAISE EXCEPTION 'accountant_must_read_approved_scholarships'; END IF;
+  IF row_count <> 2 THEN RAISE EXCEPTION 'accountant_must_read_approved_scholarships'; END IF;
 
 END
 $$;
@@ -158,7 +158,7 @@ BEGIN
   SELECT count(*) INTO row_count FROM public.student_credits;
   IF row_count <> 0 THEN RAISE EXCEPTION 'director_must_not_read_student_credit_balances'; END IF;
   SELECT count(*) INTO row_count FROM public.scholarships;
-  IF row_count <> 1 THEN RAISE EXCEPTION 'director_must_read_own_scholarship_decisions'; END IF;
+  IF row_count <> 2 THEN RAISE EXCEPTION 'director_must_read_own_scholarship_decisions'; END IF;
   BEGIN
     UPDATE public.scholarships SET justification = 'rewritten decision';
     RAISE EXCEPTION 'director_rewrote_historical_scholarship_decision';
