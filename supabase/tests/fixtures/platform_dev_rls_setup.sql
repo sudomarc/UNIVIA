@@ -46,3 +46,17 @@ VALUES
   ('00000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'active', 'director', NULL),
   ('00000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002', 'active', 'registrar', NULL),
   ('00000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000003', 'active', 'teacher', '20000000-0000-0000-0000-000000000003');
+
+
+-- Minimal synthetic business data used to exercise PostgreSQL RLS itself.
+CREATE TABLE public.tenant_rls_probe (
+  id uuid primary key,
+  school_id uuid not null,
+  payload text not null
+);
+INSERT INTO public.tenant_rls_probe (id, school_id, payload) VALUES
+  ('30000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'school one'),
+  ('30000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002', 'school two'),
+  ('30000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000003', 'school three');
+ALTER TABLE public.tenant_rls_probe ENABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.tenant_rls_probe TO authenticated;
