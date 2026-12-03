@@ -122,11 +122,11 @@ BEGIN
   END IF;
 
   -- Credits and usage history are accountant-only, tenant scoped.
-  UPDATE public.student_credits SET remaining_gnf = 0;
-  GET DIAGNOSTICS affected = ROW_COUNT;
-  IF affected <> 0 THEN
+  BEGIN
+    UPDATE public.student_credits SET remaining_gnf = 0;
     RAISE EXCEPTION 'accountant_was_allowed_to_mutate_credit_balance';
-  END IF;
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
   SELECT count(*) INTO row_count FROM public.student_credits;
   IF row_count <> 1 THEN RAISE EXCEPTION 'accountant_must_read_own_student_credits'; END IF;
   SELECT count(*) INTO row_count FROM public.scholarships;
