@@ -21,6 +21,15 @@ INSERT INTO public.scholarships (
   '00000000-0000-0000-0000-000000000002'
 );
 
+-- A trusted server-side process creates the synthetic credit before client-role tests.
+INSERT INTO public.student_credits (
+  school_id, student_id, amount_gnf, remaining_gnf, description
+) VALUES (
+  '10000000-0000-0000-0000-000000000001',
+  '20000000-0000-0000-0000-000000000001',
+  20, 20, 'Synthetic overpayment'
+);
+
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false);
 
@@ -96,13 +105,11 @@ BEGIN
   END IF;
 
   -- Credits and usage history are accountant-only, tenant scoped.
-  INSERT INTO public.student_credits (
-    school_id, student_id, amount_gnf, remaining_gnf, description
-  ) VALUES (
-    '10000000-0000-0000-0000-000000000001',
-    '20000000-0000-0000-0000-000000000001',
-    20, 20, 'Synthetic overpayment'
-  );
+  BEGIN
+    UPDATE public.student_credits SET remaining_gnf = 0;
+    RAISE EXCEPTION 'accountant_was_allowed_to_mutate_credit_balance';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
   SELECT count(*) INTO row_count FROM public.student_credits;
   IF row_count <> 1 THEN RAISE EXCEPTION 'accountant_must_read_own_student_credits'; END IF;
   SELECT count(*) INTO row_count FROM public.scholarships;
