@@ -79,7 +79,7 @@ declare
   v_template public.notification_templates%rowtype;
   v_prefs public.user_notification_preferences%rowtype;
   v_notification_id uuid;
-  v_channel notification_channel;
+  v_channel public.notification_channel;
 begin
   if p_school_id is null then
     raise exception 'school_id is required';
@@ -148,11 +148,11 @@ $$;
 revoke all on function public.send_notification(
   uuid, text, jsonb, notification_channel[],
   notification_priority, uuid, text, text, uuid
-) from public, anon;
+) from public, anon, authenticated;
 
 grant execute on function public.send_notification(
   uuid, text, jsonb, notification_channel[],
   notification_priority, uuid, text, text, uuid
-) to authenticated, service_role;
+) to service_role;
 
 commit;
