@@ -685,7 +685,7 @@ jobs:
           psql -h localhost -U postgres -d univia_finance_rls_test -v ON_ERROR_STOP=1 \
             -f supabase/tests/fixtures/finance_rls_assertions.sql
 
-postgres-finance-installments:
+  postgres-finance-installments:
     name: PostgreSQL finance installments and payment validation
     runs-on: ubuntu-latest
     services:
