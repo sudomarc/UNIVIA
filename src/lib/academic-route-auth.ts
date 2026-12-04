@@ -6,14 +6,23 @@ import { roleCanAccess, type SchoolCapability } from "@/lib/school-permissions";
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Roles that work inside a school's pedagogical workspace. */
+export const PEDAGOGICAL_ROLES = ["director", "admin", "registrar", "teacher"] as const;
+
 export type AcademicAuthorization =
   | { ok: true; access: SchoolAccess }
   | { ok: false; response: NextResponse };
 
 /**
- * Resolve the tenant session and enforce one school capability. Routes never
- * trust a school id from the request body: the tenant always comes from the
- * authenticated membership, and every affected row is re-checked against it.
+ * Resolve the tenant session and enforce the access rule for an academic route.
+ *
+ * `ROLE_CAPABILITIES.teacher` deliberately holds no `academic_read` /
+ * `academic_write`: those capabilities mean "may change the academic
+ * administration". A teacher is nevertheless a first-class actor of the
+ * pedagogical workspace — they enter the grades of the components they are
+ * assigned to — so a route that needs them goes through
+ * `authorizeAcademicRequestAny` with `teacher_workspace`, the capability the
+ * teacher does hold. Write surfaces (results, publication) must never add it.
  */
 export async function authorizeAcademicRequest(
   request: NextRequest,

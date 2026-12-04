@@ -791,6 +791,54 @@ jobs:
           psql -h localhost -U postgres -d univia_finance_rbac_test -v ON_ERROR_STOP=1 \
             -f supabase/tests/fixtures/finance_rbac_test_assertions.sql
 
+  postgres-student-photos-private:
+    name: PostgreSQL student photos private storage integration test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_student_photos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_student_photos_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Prepare synthetic bucket metadata and school memberships
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_student_photos_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/student_photos_private_storage_setup.sql
+
+      - name: Apply tenant RLS and private storage migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_student_photos_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261130011800_block_platform_dev_tenant_rls_bypass.sql
+          psql -h localhost -U postgres -d univia_student_photos_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261203000000_student_photos_private_storage.sql
+          psql -h localhost -U postgres -d univia_student_photos_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261203160000_provision_private_student_photo_bucket.sql
+
+      - name: Verify private bucket, tenant isolation and upload restrictions
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_student_photos_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/student_photos_private_storage_assertions.sql
+
   postgres-lmd-admissions-rls:
     name: PostgreSQL LMD and Admissions RLS integration test
     runs-on: ubuntu-latest
@@ -899,6 +947,38 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261213000000_academic_structure_generic.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261213000100_student_qr_scan_audit.sql
 
+      # Gate: the defects below must be detectable on the un-migrated schema.
+      # `academic_structure_defects.sql` raises for each of them; a green run
+      # here means the corrective migration is missing or regressed.
+      - name: Verify the academic defects are detected before the corrective migration
+        run: |
+          set +e
+          output=$(psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/academic_structure_defects.sql 2>&1)
+          result=$?
+          set -e
+          if [ "$result" -eq 0 ]; then
+            echo "::error::academic_structure_defects passed on an uncorrected schema"
+            exit 1
+          fi
+          if ! grep -Fq "DEFECT: no private.validate_academic_rule()" <<< "$output"; then
+            echo "::error::the pre-migration failure did not match the expected academic defect"
+            printf '%s\n' "$output"
+            exit 1
+          fi
+          echo "Expected baseline defect detected before applying the corrective migration."
+
+      - name: Apply the academic model corrective migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261219000000_fix_academic_rules_and_identifiers.sql
+
+      - name: Verify the detected defects are repaired
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/academic_structure_defects.sql
+
+      - name: Seed the academic lifecycle (enrollment, draft rule, periods, component)
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/academic_lifecycle_setup.sql
+
+      - name: Verify rule validation, one-result-per-scope, result deletion and matricule backfill
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/academic_lifecycle_assertions.sql
+
       - name: Verify generic models, backfill, results, QR and tenant isolation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/academic_structure_assertions.sql
 
@@ -906,7 +986,7 @@ jobs:
   status:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-audit, postgres-student-identifiers, postgres-notifications, postgres-finance-rls, postgres-finance-rbac, postgres-lmd-admissions-rls, postgres-academic-structure, postgres-admissions-lifecycle]
+    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-audit, postgres-student-identifiers, postgres-notifications, postgres-finance-rls, postgres-student-photos-private, postgres-finance-rbac, postgres-lmd-admissions-rls, postgres-academic-structure, postgres-admissions-lifecycle]
     if: always()
     steps:
       - name: Check all jobs passed
@@ -915,6 +995,7 @@ jobs:
           needs.postgres-academic-structure.result != 'success' ||
           needs.postgres-admissions-lifecycle.result != 'success' ||
           needs.postgres-finance-rls.result != 'success' ||
+          needs.postgres-student-photos-private.result != 'success' ||
           needs.postgres-finance-rbac.result != 'success' ||
           needs.postgres-lmd-admissions-rls.result != 'success' ||
           needs.postgres-notifications.result != 'success' ||
@@ -944,6 +1025,7 @@ jobs:
           needs.postgres-academic-structure.result == 'success' &&
           needs.postgres-admissions-lifecycle.result == 'success' &&
           needs.postgres-finance-rls.result == 'success' &&
+          needs.postgres-student-photos-private.result == 'success' &&
           needs.postgres-finance-rbac.result == 'success' &&
           needs.postgres-lmd-admissions-rls.result == 'success' &&
           needs.postgres-notifications.result == 'success' &&

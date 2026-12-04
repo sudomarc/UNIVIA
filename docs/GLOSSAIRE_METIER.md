@@ -147,7 +147,7 @@ Ces champs constituent une exigence de conception proposée ; le schéma et la p
 
 **Périmètre vérifié initial :** branche `main`, routes et permissions consultées, `supabase/schema.sql` et les migrations versionnées au 29 novembre 2026. La séparation Admissions ci-dessous reflète l'évolution du code et ne constitue pas une preuve de déploiement Production.
 
-> **Décompte local au 4 décembre 2026 :** l'arbre Git de `main` contient 47 fichiers SQL sous `supabase/migrations/` : 42 migrations horodatées et 5 fichiers legacy. Ce décompte décrit le dépôt ; il ne signifie pas que ces migrations ont été appliquées sur Supabase Production.
+> **Décompte local au 4 décembre 2026 :** l'arbre Git de `main` contient 49 fichiers SQL sous `supabase/migrations/` : 44 migrations horodatées et 5 fichiers legacy. Le relevé lecture seule de Supabase Production du 4 décembre 2026 retourne 8 versions, toutes retrouvées dans les fichiers locaux. Les 36 migrations horodatées restantes et les 5 fichiers legacy ne figurent pas dans cet historique. Cette comparaison ne démontre pas l'équivalence du schéma distant.
 
 ### 5.1 Rôles et capacités observés
 

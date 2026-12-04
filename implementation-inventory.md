@@ -8,13 +8,13 @@
 
 ## Dernier état vérifié — 2026-12-03 (audit Production lecture seule + synchronisation docs)
 
-**Actualisation du 2026-12-04 limitée au dépôt Git :** 47 fichiers SQL locaux (42 horodatés + 5 legacy). Les informations Production de cette section ne sont pas ré-auditées ici.
+**Actualisation du 2026-12-04 limitée au dépôt Git :** 49 fichiers SQL locaux (44 horodatés + 5 legacy). L'historique Supabase Production a été relu en lecture seule le 4 décembre 2026 : 8 versions, toutes retrouvées localement ; 36 migrations horodatées et 5 fichiers legacy n'y figurent pas. Ce relevé ne vérifie pas l'équivalence du schéma.
 
 Cette section supersède les statuts historiques plus bas lorsque les deux divergent. Les statuts de cette section décrivent explicitement le niveau de preuve disponible ; une CI synthétique verte ne prouve pas qu'une migration est déployée sur Supabase Production.
 
 | Lot | État vérifié | Statut |
 |---|---|---|
-| P0 — Réconciliation migrations | **47 fichiers locaux** (42 migrations horodatées + 5 legacy) ; Supabase Production ne répertorie que **8 versions appliquées**. 34 migrations locales horodatées + 5 legacy ne figurent pas dans l'historique distant. Les marqueurs SELECT 1; ne remplacent pas un diff objet par objet. | `BLOCKED_EXTERNAL` |
+| P0 — Réconciliation migrations | **49 fichiers locaux** (44 migrations horodatées + 5 legacy) ; Supabase Production répertorie **8 versions**, toutes présentes dans l'arbre local. 36 migrations locales horodatées + 5 legacy ne figurent pas dans l'historique distant. Les marqueurs SELECT 1; ne remplacent pas un diff objet par objet. | `BLOCKED_EXTERNAL` |
 | P0 — État CI du HEAD main | PR #335 **fusionnée** (merge commit `fe8ef0d`). Dernier run CI sur `main` (#47026090130) **SUCCESS** (2026-12-03 03:14). Régression `f308f04` résolue. | `DONE_VERIFIED` |
 | P1 — Isolation tenant Production | Les policies RLS Production contiennent encore `private.is_platform_admin()` comme branche alternative au contrôle tenant. CI non-bypass seulement synthétique (run #47025281219 vert). Issue #309 **OPEN**. | `BLOCKED_EXTERNAL` |
 | P1 — Confidentialité financière Production | Les policies Production de `payments` et `expenses` permettent encore `director`, `admin` et `accountant`. Les détails doivent être comptable-only. Issue #304 **OPEN**. | `BLOCKED_EXTERNAL` |
@@ -53,8 +53,8 @@ Cette section supersède les statuts historiques plus bas lorsque les deux diver
 
 | Domain | Expected Behavior | Source | Existing Implementation | Related Files | Status |
 |---|---|---|---|---|---|---|
-| Migration inventory | Réconcilier les **38** fichiers de migration locaux avec Production | Mandate §2 | 33 migrations horodatées + 5 legacy ; 8 versions dans l'historique distant ; 25 migrations horodatées et 5 legacy absentes. Les marqueurs ne remplacent pas un diff objet par objet. | `docs/MIGRATION_RECONCILIATION_PLAN.md` | `BLOCKED_EXTERNAL` |
-| Migration production gap | Démontrer chaque écart entre Git et le schéma Production sans réparation artificielle de l'historique | Mandate §4.3 | 25 migrations horodatées locales et 5 fichiers legacy absents des 8 versions distantes. Les objets existants sans migration tracée exigent un diff préalable. | `docs/MIGRATION_RECONCILIATION_PLAN.md` | `BLOCKED_EXTERNAL` |
+| Migration inventory | Réconcilier les **49** fichiers de migration locaux avec Production | Mandate §2 | 44 migrations horodatées + 5 legacy ; 8 versions dans l'historique distant ; 36 migrations horodatées et 5 legacy absentes. Les marqueurs ne remplacent pas un diff objet par objet. | `docs/MIGRATION_RECONCILIATION_PLAN.md` | `BLOCKED_EXTERNAL` |
+| Migration production gap | Démontrer chaque écart entre Git et le schéma Production sans réparation artificielle de l'historique | Mandate §4.3 | 36 migrations horodatées locales et 5 fichiers legacy absents des 8 versions distantes. Les objets existants sans migration tracée exigent un diff préalable. | `docs/MIGRATION_RECONCILIATION_PLAN.md` | `BLOCKED_EXTERNAL` |
 | API route inventory | 109 handlers catalogued with tenant-scoping | `docs/INVENTORY_API_ROUTES.md` | 109 handlers inventoried | `src/app/api/**/route.ts` | `DONE_VERIFIED` |
 | Role-based permissions | Authorization matrix per role | Mandate §4.2 | ROLE_CAPABILITIES in `src/lib/school-permissions.ts` | `src/lib/school-permissions.ts`; tests in `tests/` | `IMPLEMENTED_UNVERIFIED` |
 | Security threat model | Documented threats and mitigations | `docs/SECURITY_THREAT_MODEL.md` | Threat model documented | `docs/SECURITY_THREAT_MODEL.md` | `DONE_VERIFIED` |
@@ -90,7 +90,7 @@ Cette section supersède les statuts historiques plus bas lorsque les deux diver
 
 | Domain | Expected Behavior | Source | Existing Implementation | Related Files | Status |
 |---|---|---|---|---|---|---|
-| Git vs Production consistency | Migration timestamps and dependencies consistent | Mandate §4.4 | Écart documenté : **38 fichiers locaux** (33 horodatés + 5 legacy) contre 8 versions distantes ; 25 migrations horodatées et 5 legacy absentes. | `docs/MIGRATION_RECONCILIATION_PLAN.md`; Supabase history read-only | `BLOCKED_EXTERNAL` |
+| Git vs Production consistency | Migration timestamps and dependencies consistent | Mandate §4.4 | Écart documenté : **49 fichiers locaux** (44 horodatés + 5 legacy) contre 8 versions distantes ; 36 migrations horodatées et 5 legacy absentes. | `docs/MIGRATION_RECONCILIATION_PLAN.md`; Supabase history read-only | `BLOCKED_EXTERNAL` |
 | Safe backup/rollback plan | Never reset Production without plan | Mandate §4.4 | Procédure de sauvegarde/restauration documentée ; **aucune sauvegarde Production n'a été créée/validée pendant cette mission**. | `docs/PRODUCTION_BACKUP_RESTORE_ROLLBACK.md` | `IMPLEMENTED_UNVERIFIED` |
 
 ### 1.5 Security Tests

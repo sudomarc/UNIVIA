@@ -1,93 +1,72 @@
 #!/usr/bin/env node
 /**
- * Upload student demo photos to Supabase Storage
+ * Upload synthetic/demo student portraits to the tenant-scoped private bucket.
  *
- * Usage: npx ts-node scripts/upload-student-photos.ts
- * Requires: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY in environment
+ * Required environment:
+ * - SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL)
+ * - SUPABASE_SERVICE_ROLE_KEY (server-side only)
+ * - STUDENT_PHOTO_SCHOOL_ID
+ * - STUDENT_PHOTO_BOY_PATH
+ * - STUDENT_PHOTO_GIRL_PATH
  */
-
-import { createClient } from '@supabase/supabase-js';
-import fs from 'fs';
+import { createClient } from "@supabase/supabase-js";
+import fs from "node:fs";
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+// Supabase UUIDs are canonical lowercase; normalize before building the Storage key.
+const schoolId = process.env.STUDENT_PHOTO_SCHOOL_ID?.toLowerCase();
+const schoolIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-if (!supabaseUrl || !serviceRoleKey) {
-  console.error('❌ Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY environment variables');
-  console.error('   Set them in .env.local or export before running');
+if (!supabaseUrl || !serviceRoleKey || !schoolId || !schoolIdPattern.test(schoolId)) {
+  console.error("Missing or invalid SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY or STUDENT_PHOTO_SCHOOL_ID.");
+  process.exit(1);
+}
+
+const photoPaths = [
+  process.env.STUDENT_PHOTO_BOY_PATH,
+  process.env.STUDENT_PHOTO_GIRL_PATH,
+];
+if (photoPaths.some((path) => !path)) {
+  console.error("Set STUDENT_PHOTO_BOY_PATH and STUDENT_PHOTO_GIRL_PATH to local image files.");
   process.exit(1);
 }
 
 const supabase = createClient(supabaseUrl, serviceRoleKey);
-
-const PHOTOS = [
-  {
-    localPath: '/home/marco/Downloads/verifycheck-student-boy.png',
-    storagePath: 'students/verifycheck-student-boy.png',
-    contentType: 'image/png',
-  },
-  {
-    localPath: '/home/marco/Downloads/verifycheck-student-girl.png',
-    storagePath: 'students/verifycheck-student-girl.png',
-    contentType: 'image/png',
-  },
+const photos = [
+  { localPath: photoPaths[0]!, filename: "verifycheck-student-boy.png" },
+  { localPath: photoPaths[1]!, filename: "verifycheck-student-girl.png" },
 ];
 
-async function uploadPhoto(photo: typeof PHOTOS[0]) {
-  console.log(`📤 Uploading ${photo.storagePath}...`);
-
-  const fileBuffer = fs.readFileSync(photo.localPath);
-  const { data, error } = await supabase.storage
-    .from('students')
-    .upload(photo.storagePath, fileBuffer, {
-      contentType: photo.contentType,
-      upsert: true,
-    });
-
-  if (error) {
-    console.error(`❌ Failed to upload ${photo.storagePath}:`, error.message);
-    return false;
-  }
-
-  console.log(`✅ Uploaded: ${data.path}`);
-  return true;
-}
-
 async function main() {
-  console.log('🚀 Starting student photo upload...\n');
+  const { data: buckets, error: bucketsError } = await supabase.storage.listBuckets();
+  if (bucketsError) throw new Error(`Unable to list Storage buckets: ${bucketsError.message}`);
 
-  // Check bucket exists
-  const { data: buckets, error: bucketError } = await supabase.storage.listBuckets();
-  if (bucketError) {
-    console.error('❌ Failed to list buckets:', bucketError.message);
-    process.exit(1);
-  }
+  const bucket = buckets.find((item) => item.name === "student-photos");
+  if (!bucket) throw new Error('Private "student-photos" bucket is missing; apply the reviewed migration first.');
+  if (bucket.public) throw new Error('Refusing to upload: "student-photos" must be a private bucket.');
 
-  const studentsBucket = buckets.find(b => b.name === 'students');
-  if (!studentsBucket) {
-    console.error('❌ Bucket "students" does not exist. Create it in Supabase Dashboard first.');
-    console.error('   Go to Storage > Create bucket > name: "students" > public: true');
-    process.exit(1);
-  }
-  console.log('✅ Bucket "students" exists\n');
-
-  // Upload photos
-  for (const photo of PHOTOS) {
+  for (const photo of photos) {
     if (!fs.existsSync(photo.localPath)) {
-      console.error(`❌ Local file not found: ${photo.localPath}`);
-      process.exit(1);
+      throw new Error(`Local image file not found: ${photo.localPath}`);
     }
-    await uploadPhoto(photo);
+
+    const objectPath = `${schoolId}/${photo.filename}`;
+    const { data, error } = await supabase.storage
+      .from("student-photos")
+      .upload(objectPath, fs.readFileSync(photo.localPath), {
+        contentType: "image/png",
+        upsert: true,
+      });
+
+    if (error) throw new Error(`Upload failed for ${objectPath}: ${error.message}`);
+    console.log(`Uploaded private object: student-photos/${data.path}`);
   }
 
-  console.log('');
-
-  // Assign to students (requires exec_sql function or direct SQL)
-  // Note: Direct SQL via Supabase JS client doesn't support raw UPDATE
-  // You'll need to run the assignment SQL manually in Supabase Dashboard
-  console.log('📋 Photos uploaded. Now run the assignment SQL in Supabase Dashboard:');
-  console.log('   See supabase/migrations/2026-11-24_student_photos_storage.sql');
-  console.log('   (Section 3: ASSIGN DEMO PHOTOS TO STUDENTS)');
+  console.log("Private demo portraits uploaded. Update any demo student reference through the reviewed tenant workflow.");
 }
 
-main().catch(console.error);
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : "Student photo upload failed.");
+  process.exitCode = 1;
+});

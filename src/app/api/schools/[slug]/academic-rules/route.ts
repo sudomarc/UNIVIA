@@ -145,3 +145,55 @@ export async function POST(request: NextRequest, context: Context) {
   if (access.session) setSessionCookies(response, access.session);
   return response;
 }
+
+export async function PATCH(request: NextRequest, context: Context) {
+  const { slug } = await context.params;
+  const auth = await resolveSchoolAccess(
+    requestAccessToken(request),
+    slug,
+    request.cookies.get(REFRESH_COOKIE)?.value
+  );
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const { access } = auth;
+
+  // Validation is an institutional decision, not a general academic-write action.
+  if (access.role !== "director" && access.role !== "admin") {
+    return NextResponse.json({ error: "validation_institutionnelle_requise" }, { status: 403 });
+  }
+
+  const rl = applyRateLimit(request, { max: 10, windowMs: 60_000, keyPrefix: "tenant:academic-rules:validate" });
+  if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
+
+  let payload: unknown;
+  try { payload = await request.json(); } catch {
+    return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
+  }
+  const body = payload as Record<string, unknown>;
+  const ruleId = typeof body.rule_id === "string" ? body.rule_id : "";
+  const ruleSource = typeof body.rule_source === "string" ? body.rule_source.trim() : "";
+  if (!UUID.test(ruleId) || ruleSource.length < 3 || ruleSource.length > 120) {
+    return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
+  }
+
+  const { data, error } = await access.supabase.rpc("validate_academic_rule", {
+    p_rule_id: ruleId,
+    p_rule_source: ruleSource,
+    p_correlation_id: null,
+  });
+  if (error) {
+    const forbidden = error.code === "42501";
+    const missing = error.code === "P0002";
+    const invalid = error.code === "22023";
+    return NextResponse.json(
+      { error: forbidden ? "validation_institutionnelle_refusee" : missing ? "regle_introuvable" : invalid ? "regle_incomplete_ou_source_invalide" : "validation_impossible" },
+      { status: forbidden ? 403 : missing ? 404 : invalid ? 422 : 500 }
+    );
+  }
+
+  const response = NextResponse.json({ academic_rule: data });
+  if (access.session) setSessionCookies(response, access.session);
+  return response;
+}

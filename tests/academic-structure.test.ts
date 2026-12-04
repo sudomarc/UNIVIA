@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path: string) => readFileSync(path, "utf8");
 
 import {
   STRUCTURE_MODELS,
@@ -247,4 +250,118 @@ test("a validated, complete rule set computes a draft result without inventing g
     assert.equal(failed.decision, "deferred");
     assert.equal(failed.requiresManualDecision, true);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Academic model corrections (20261219000000)
+// ---------------------------------------------------------------------------
+
+test("a teacher reaches the routes they legitimately work in", () => {
+  // `ROLE_CAPABILITIES.teacher` holds no academic_read/academic_write (those
+  // mean "may change the academic administration"), so a teacher must be
+  // admitted through their own workspace capability, never by widening the
+  // academic capabilities.
+  const auth = read("src/lib/academic-route-auth.ts");
+  assert.match(auth, /authorizeAcademicRequestAny/);
+  assert.ok(auth.includes("capabilities.some((capability) => roleCanAccess(auth.access.role, capability))"), "a teacher is admitted through their own capability");
+
+  const grades = read("src/app/api/schools/[slug]/student-grades/route.ts");
+  assert.match(grades, /authorizeAcademicRequestAny\(request, slug, \["academic_read", "teacher_workspace"\]\)/);
+  // Validation and publication stay restricted to academic staff.
+  assert.match(grades, /access\.role !== "teacher" && access\.role !== "director"/);
+});
+
+test("official results stay out of reach for teachers", () => {
+  // Results are institutional: a teacher may enter grades but never calculate,
+  // validate or publish a result.
+  const results = read("src/app/api/schools/[slug]/student-results/route.ts");
+  const calls = [...results.matchAll(/authorizeAcademicRequest(?:Any)?\s*\(([^)]*)\)/g)]
+    .map((match) => match[1]);
+  assert.ok(calls.length >= 2, "GET and POST must authorize independently");
+  for (const args of calls) {
+    assert.doesNotMatch(args, /teacher_workspace|\bteacher\b/, "student-results must not admit teachers");
+  }
+  assert.ok(calls.some((args) => args.includes('"academic_write"')), "result writes require academic_write");
+});
+
+test("academic rules expose a tenant-scoped institutional validation action", () => {
+  const rules = read("src/app/api/schools/[slug]/academic-rules/route.ts");
+  assert.match(rules, /export async function PATCH/);
+  assert.match(rules, /access\.role !== "director" && access\.role !== "admin"/);
+  assert.match(rules, /rpc\("validate_academic_rule"/);
+});
+
+test("the previous result is looked up in the same scope as the one computed", () => {
+  // Without the period and semester filters, a result belonging to another
+  // period was returned for a period never calculated: the route answered 409
+  // for the wrong period, and superseded and renumbered a foreign draft.
+  const results = read("src/app/api/schools/[slug]/student-results/route.ts");
+  assert.match(results, /existingQuery = periodId === null/);
+  assert.match(results, /existingQuery\.is\("academic_period_id", null\)/);
+  assert.match(results, /existingQuery\.eq\("academic_period_id", periodId\)/);
+  assert.match(results, /semesterId === null/);
+});
+
+test("all new academic API routes resolve the tenant from the session", () => {
+  const routes = [
+    "academic-cycles", "academic-levels", "academic-periods", "student-groups",
+    "student-group-memberships", "teaching-assignments", "student-academic-paths",
+    "student-progressions", "assessment-components", "student-grades", "student-results",
+  ];
+  for (const route of routes) {
+    const source = read("src/app/api/schools/[slug]/" + route + "/route.ts");
+    assert.match(source, /authorizeAcademicRequest/, `${route} must authorize through the session`);
+    assert.doesNotMatch(source, /createSupabaseAdmin/, `${route} must not use the service client`);
+  }
+});
+
+test("the corrective migration activates academic rules institutionally", () => {
+  const fix = read("supabase/migrations/20261219000000_fix_academic_rules_and_identifiers.sql");
+  assert.match(fix, /create or replace function private\.validate_academic_rule/);
+  assert.match(fix, /create or replace function public\.validate_academic_rule/);
+  assert.match(fix, /if v_role not in \('director', 'admin'\) then/);
+  assert.doesNotMatch(fix, /case when \(select private\.is_platform_admin\(\)\) then 'director'/);
+  assert.match(fix, /academic rule validation requires the institution/);
+  assert.match(fix, /rule_source = v_source/);
+  assert.match(fix, /validated_by = \(select auth\.uid\(\)\)/);
+  assert.match(fix, /incomplete academic rules cannot be validated/);
+  // The dry-run response shape is part of the matricules route contract.
+  assert.match(fix, /'assigned', 0/);
+});
+
+test("one result per scope, the annual (NULL period) case included", () => {
+  const fix = read("supabase/migrations/20261219000000_fix_academic_rules_and_identifiers.sql");
+  assert.match(fix, /nulls not distinct/);
+  assert.match(fix, /student_results_scope_revision_uidx/);
+  // The old inline UNIQUE(...) is dropped whatever its generated name.
+  assert.match(fix, /pg_get_constraintdef\(oid\) ~ 'administrative_enrollment_id\.\*revision'/);
+});
+
+test("a result carrying a decision weight is never deletable", () => {
+  const fix = read("supabase/migrations/20261219000000_fix_academic_rules_and_identifiers.sql");
+  assert.match(fix, /create or replace function private\.guard_student_result_deletion/);
+  assert.match(fix, /a validated or published result cannot be deleted/);
+  assert.match(fix, /before delete on public\.student_results/);
+  // Implicit DELETE grants no policy backs are revoked.
+  assert.match(fix, /revoke delete on public\.academic_cycles/);
+});
+
+test("the matricule backfill reconciles with existing matricules", () => {
+  const fix = read("supabase/migrations/20261219000000_fix_academic_rules_and_identifiers.sql");
+  assert.ok(fix.includes("substring(matricule from '([0-9]+)$')"), "must read the highest existing numeric matricule");
+  assert.ok(fix.includes("v_next := greatest(v_next, coalesce(v_max_existing, 0) + 1)"), "the counter must start above the legacy range");
+  assert.ok(fix.includes("exception when unique_violation then"), "an unexpected collision must not abort the whole backfill");
+});
+
+test("the matricule immutability guard requires its backfill marker", () => {
+  const fix = read("supabase/migrations/20261219000000_fix_academic_rules_and_identifiers.sql");
+  assert.ok(fix.includes("coalesce(current_setting('univia.matricule_backfill', true), 'off') = 'on'"), "the GUC must be tested against an explicit default");
+});
+
+test("the corrective migration and its assertions are wired into CI", () => {
+  const ci = read(".github/workflows/ci.yml");
+  assert.match(ci, /20261219000000_fix_academic_rules_and_identifiers\.sql/);
+  assert.match(ci, /academic_structure_defects\.sql/);
+  assert.match(ci, /academic_lifecycle_assertions\.sql/);
+  assert.match(ci, /academic_lifecycle_setup\.sql/);
 });
