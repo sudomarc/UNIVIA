@@ -59,14 +59,14 @@ for all to authenticated using (
 drop policy if exists "school roles read departments" on public.departments;
 create policy "school roles read departments" on public.departments
 for all to authenticated using (
-  department_id in (
-    select id from public.faculties 
+  faculty_id in (
+    select id from public.faculties
     where school_id = (select private.current_school_id())
   )
   and (select private.current_school_role()) in ('director','admin','registrar','accountant')
 ) with check (
-  department_id in (
-    select id from public.faculties 
+  faculty_id in (
+    select id from public.faculties
     where school_id = (select private.current_school_id())
   )
   and (select private.current_school_role()) in ('director','admin')
