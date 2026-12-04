@@ -20,7 +20,7 @@ type PlatformAccount = {
 };
 
 type StatusFilter = "all" | "active" | "suspended";
-type RoleFilter = "all" | "director" | "admin" | "accountant" | "registrar" | "teacher";
+type RoleFilter = "all" | "director" | "admin" | "accountant" | "registrar" | "teacher" | "admissions";
 
 const ROLE_LABEL: Record<string, string> = {
   director: "Directeur",
@@ -28,6 +28,7 @@ const ROLE_LABEL: Record<string, string> = {
   accountant: "Comptable",
   registrar: "Responsable scolarité",
   teacher: "Enseignant",
+  admissions: "Admissions",
 };
 
 const ERROR_LABEL: Record<string, string> = {
@@ -279,6 +280,7 @@ export default function PlatformAccountsManager() {
                 <option value="accountant">Comptable</option>
                 <option value="registrar">Responsable scolarité</option>
                 <option value="teacher">Enseignant</option>
+                <option value="admissions">Admissions</option>
               </select>
             </label>
             <label className={styles.field}>

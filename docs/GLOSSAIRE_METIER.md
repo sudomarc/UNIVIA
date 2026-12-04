@@ -1,7 +1,7 @@
 # Glossaire métier — Admissions, Scolarité et parcours étudiant
 
-**Version :** 1.1  
-**Date :** 3 décembre 2026  
+**Version :** 1.0  
+**Date :** 29 novembre 2026  
 **Périmètre :** vocabulaire fonctionnel UNIVIA, responsabilités, transitions de dossier et correspondance avec l'existant  
 **Statut :** référentiel de vocabulaire ; les décisions confirmées et les propositions à valider sont séparées explicitement
 
@@ -41,7 +41,7 @@ Les règles propres à un établissement (pièces obligatoires, calendrier, frai
 | **Frais de scolarité** | Montant dû au titre d'un tarif ou d'une période défini par l'établissement. | La création d'un frais n'est pas une admission et ne prouve pas une inscription. |
 | **Règlement** | Opération financière qui constate la réception d'un montant imputé à un frais. | Un règlement et son statut sont financiers ; ils ne changent pas automatiquement un statut d'admission ou d'inscription. |
 | **Scolarité** | Service qui gère les dossiers étudiants, les inscriptions administratives et pédagogiques et le suivi du parcours académique. | Dans le code actuel, le rôle correspondant est `registrar`, sans que cela signifie que tous les processus universitaires soient déjà implémentés. |
-| **Admissions** | Service qui organise la réception, l'instruction et la préparation des décisions sur les candidatures. | Aucun rôle applicatif ou module Admissions dédié n'est présent dans le code actuel. *Révision 3 décembre 2026 : des routes et migrations admissions existent désormais dans le dépôt, mais elles ne sont pas déployées en Production* |
+| **Admissions** | Service qui organise la réception, l'instruction et la préparation des décisions sur les candidatures. | Le rôle scolaire `admissions` et l'espace de traitement des candidatures existent dans le code. L'acceptation et le refus sont réservés au `director` ; la conversion en étudiant et l'inscription restent des workflows distincts et incomplets. |
 
 ## 3. Frontière des responsabilités
 
@@ -49,8 +49,7 @@ Les règles propres à un établissement (pièces obligatoires, calendrier, frai
 
 **Responsabilité métier cible :** gérer le processus avant l'inscription comme étudiant : information sur les conditions, réception des candidatures, contrôle de complétude des pièces, instruction, préparation de la décision et transmission du dossier admis à la Scolarité.
 
-**Limite actuelle validée :** pour le MVP pilote, les admissions sont traitées manuellement hors UNIVIA. Le portail candidat et le workflow complet de candidature, d'instruction et de décision sont post-MVP. Le service Admissions est un interlocuteur de découverte du processus actuel, pas un module fourni dans le MVP.
-> **Révision du 3 décembre 2026.** Ce paragraphe décrit le cadrage MVP de novembre 2026. Le mandat master du 2 décembre 2026 place les admissions dans le périmètre actif. L'état réel au 3 décembre : code et migrations présents dans le dépôt, **tables absentes de Supabase Production**, bucket \`admission-documents\` non provisionné, aucun portail candidat en interface. La limite « hors périmètre du MVP » n'est donc plus la limite courante.
+**État du code :** un rôle scolaire fixe `admissions` accède aux candidatures, aux pièces et à l'historique de son tenant. Il peut consigner des notes et appliquer les transitions d'instruction. L'acceptation et le refus sont techniquement réservés au `director`, règle provisoire en attente de validation institutionnelle. Le portail candidat, la conversion du dossier admis en étudiant et les inscriptions ne sont pas réputés livrés par cette séparation de rôles.
 
 **Ne doit pas faire :** créer directement une inscription pédagogique, modifier les résultats académiques, enregistrer des paiements ou convertir un dossier sans décision institutionnelle.
 
@@ -92,36 +91,33 @@ Ces rôles sont des espaces utilisateurs cibles, mais ne doivent pas être décr
 
 ## 4. Transitions de statut et preuves attendues
 
-Il faut distinguer les transitions actuellement prises en charge par le produit et le workflow cible.
+Il faut distinguer les transitions actuellement présentes dans le code des étapes de transfert et d'inscription qui restent à définir.
 
-### 4.1 MVP pilote — règle actuellement applicable
+### 4.1 Capacités présentes et limites
 
-| Étape | Acteur responsable | Transition UNIVIA autorisée aujourd'hui | Preuve / limite |
+| Étape | Acteur responsable | Transition UNIVIA autorisée dans le code | Preuve / limite |
 | --- | --- | --- | --- |
-| Réception d'une candidature | Admissions de l'établissement | Aucune : processus hors produit | Dossier et registre de l'établissement ; aucune candidature n'est créée dans UNIVIA au MVP. |
-| Instruction du dossier | Admissions de l'établissement | Aucune : processus hors produit | Vérification et échanges conservés selon les procédures de l'établissement. |
-| Décision d'admission | Autorité institutionnelle désignée | Aucune : processus hors produit | Décision institutionnelle écrite ; son auteur et ses règles doivent être confirmés avec l'établissement. |
-| Transmission d'un dossier admis | Admissions vers Scolarité | Aucune transition automatisée | Décision écrite et dossier transmis ; le canal et le contenu minimal restent à convenir. |
-| Création / mise à jour du dossier étudiant | Scolarité ou rôle disposant de la capacité académique | Gestion d'une fiche `students` selon les API existantes, sans lien d'admission | Le code actuel ne vérifie pas qu'une décision d'admission existe et ne prouve pas l'inscription administrative. |
+| Réception d'une candidature | Candidat / Admissions | Candidatures présentes selon le workflow existant | La portée de cette tâche ne valide pas le parcours candidat complet ni le déploiement Production. |
+| Instruction du dossier | Admissions | Transitions d'instruction et notes internes | Accès tenant-scoped ; Admissions ne possède pas de permission académique générale. |
+| Décision d'admission | Direction | Acceptation/refus réservés au `director` | Règle technique provisoire, à confirmer par l'établissement. |
+| Transmission d'un dossier admis | Admissions vers Scolarité | Aucune transition automatisée | Le canal, le contenu minimal et l'accusé de réception restent à spécifier. |
+| Création / mise à jour du dossier étudiant | Scolarité ou rôle disposant de la capacité académique | Gestion d'une fiche `students` selon les API existantes, sans conversion automatique | Une décision d'admission ne crée pas automatiquement un étudiant ni ne prouve l'inscription administrative. |
 | Inscription administrative | Scolarité | Aucun statut d'inscription dédié constaté | À formaliser dans le modèle académique ; ne pas utiliser `students.archived_at` comme statut d'inscription. |
 | Inscription pédagogique | Scolarité | Aucun objet d'inscription pédagogique LMD constaté | À formaliser avec année académique, semestre, programme, UE/EC et groupes validés. |
 
-**Conséquence :** dans le MVP, UNIVIA ne doit pas afficher « candidature acceptée », « admis » ou « inscrit » sur la base de la seule présence d'une fiche dans `students`. Les admissions restent hors application, et l'inscription administrative comme l'inscription pédagogique ne sont pas encore des workflows universitaires complets.
+**Conséquence :** le statut `accepted` ne doit apparaître que lorsqu'une décision a été consignée sur la candidature. Il ne prouve ni la création d'une fiche `students`, ni une inscription administrative ou pédagogique. La présence d'un étudiant ne prouve pas davantage une décision d'admission. Le code versionné n'implique pas que le module soit déployé en Production.
 
-### 4.2 Workflow cible post-MVP — proposition à valider
+### 4.2 Workflow technique actuel et suites à valider
 
-Les noms ci-dessous sont un vocabulaire de travail pour cadrer le futur workflow. Ils ne sont **pas** des valeurs d'enum ou des statuts déjà adoptés. L'établissement doit confirmer les règles, les délais et l'autorité de décision avant implémentation.
+Les statuts et transitions d'instruction sont implémentés dans le code et dans les handlers Admissions. Le rôle `admissions` peut instruire les dossiers ; le statut final `accepted` ou `rejected` est réservé au `director`. Cette autorité technique reste provisoire jusqu'à validation institutionnelle. Le workflow ne couvre pas encore la transmission à Scolarité ni les inscriptions.
 
-| Transition proposée | Acteur qui initie | Contrôle / preuve obligatoire proposé | Statut |
+| Étape | Acteur | Capacités présentes dans le code | Limite restante |
 | --- | --- | --- | --- |
-| Brouillon → Soumise | Candidat | Horodatage, version du dossier, accusé de réception | À valider |
-| Soumise → À compléter | Agent Admissions | Motif précis, liste des éléments manquants, demande horodatée | À valider |
-| À compléter → Soumise | Candidat | Pièces ou informations complémentaires versionnées | À valider |
-| Soumise → En instruction | Agent Admissions | Contrôle de complétude et identité du dossier | À valider |
-| En instruction → Décision proposée | Agent Admissions / commission d'instruction | Rapport ou avis, pièces examinées, auteur(s) | À valider |
-| Décision proposée → Admise / Refusée | Direction ou autorité explicitement déléguée | Décision formelle, auteur habilité, date, motif et référence de délibération si applicable | À valider |
-| Admise → Transmise à Scolarité | Admissions | Décision finale et dossier transmis ; accusé de réception de Scolarité | À valider |
-| Refusée → Réexamen | Autorité de recours désignée, si l'établissement prévoit un recours | Nouvelle décision motivée ; aucune réouverture silencieuse du dossier | Règle de recours non décidée |
+| Brouillon → Soumise | Candidat ou Admissions | Soumission d'une candidature dans les routes existantes | Fonction disponible dans le code ; le parcours complet reste à vérifier. |
+| Soumise → En instruction / À compléter | Admissions, direction ou admin | Transitions `under_review` et `additional_docs_requested`, avec notes et historique | Motif structuré et circuit de commission non implémentés. |
+| En instruction → Admise / Refusée | Direction (`director`) | Statuts finaux `accepted` et `rejected`, contrôlés par l'API et PostgreSQL | Motifs, référence de délibération et recours restent à valider. |
+| Admise → Transmise à Scolarité | Admissions | Aucune transition automatisée | Canal et accusé de réception à spécifier. |
+| Refusée → Réexamen | Autorité de recours désignée | Aucune transition dédiée | Règles de recours non décidées. |
 
 La liste d'attente, l'admission conditionnelle, l'acceptation ou le refus par le candidat, les quotas, les frais de candidature et les recours ne sont pas ajoutés comme statuts obligatoires : leur existence et leurs transitions dépendent du processus institutionnel.
 
@@ -149,22 +145,24 @@ Ces champs constituent une exigence de conception proposée ; le schéma et la p
 
 ## 5. Correspondance avec le code actuel
 
-**Périmètre vérifié :** branche `main`, routes et permissions consultées, `supabase/schema.sql` et les 14 migrations SQL versionnées du dépôt au 29 novembre 2026.
-> **Révision du 3 décembre 2026.** Le décompte de migrations datait du 29 novembre 2026. L'arbre de `main` contient aujourd'hui 38 fichiers SQL (33 horodatés + 5 legacy), contre 8 migrations enregistrées dans l'historique Supabase Production. Se référer à `docs/MIGRATION_RECONCILIATION_PLAN.md` et à `implementation-inventory.md` pour le chiffre à jour.
+**Périmètre vérifié initial :** branche `main`, routes et permissions consultées, `supabase/schema.sql` et les migrations versionnées au 29 novembre 2026. La séparation Admissions ci-dessous reflète l'évolution du code et ne constitue pas une preuve de déploiement Production.
+
+> **Décompte local au 4 décembre 2026 :** l'arbre Git de `main` contient 47 fichiers SQL sous `supabase/migrations/` : 42 migrations horodatées et 5 fichiers legacy. Ce décompte décrit le dépôt ; il ne signifie pas que ces migrations ont été appliquées sur Supabase Production.
 
 ### 5.1 Rôles et capacités observés
 
-Le type `SchoolRole` dans `src/lib/school-permissions.ts` contient les rôles scolaires `director`, `admin`, `accountant`, `registrar` et `teacher`. Le rôle plateforme `dev` est résolu séparément et ne fait pas partie de `SchoolRole`.
+Le type `SchoolRole` dans `src/lib/school-permissions.ts` contient les rôles scolaires `director`, `admin`, `accountant`, `registrar`, `teacher` et `admissions`. Le rôle plateforme `dev` est résolu séparément et ne fait pas partie de `SchoolRole`.
 
 La matrice coarse-grained actuelle est :
 
 | Rôle code | Capacités du code | Lecture métier |
 | --- | --- | --- |
-| `director` | `school_read`, `academic_read`, `academic_write`, `finance_read` | Pilotage et indicateurs financiers agrégés ; pas de compte financier individuel ni d'écriture comptable. |
-| `admin` | `school_read`, `academic_read`, `academic_write`, `finance_read` | Administration opérationnelle et indicateurs financiers agrégés ; pas de compte financier individuel ni d'écriture comptable. |
+| `director` | `school_read`, `academic_read`, `academic_write`, `finance_read`, `admissions_read`, `admissions_write` | Pilotage, indicateurs financiers agrégés et contrôle Admissions final ; pas de compte financier individuel ni d'écriture comptable. |
+| `admin` | `school_read`, `academic_read`, `academic_write`, `finance_read`, `admissions_read`, `admissions_write` | Administration opérationnelle et instruction Admissions, sans décision finale ni compte financier individuel. |
 | `registrar` | `school_read`, `academic_read`, `academic_write` | Rôle correspondant à la Scolarité, sans accès comptable. |
 | `accountant` | `school_read`, `finance_read`, `finance_write`, `student_finance_read` | Comptabilité : agrégats, comptes financiers individuels et écritures autorisées. |
 | `teacher` | `school_read`, `teacher_workspace` | Enseignant. Dans `school-life`, les cours sont filtrés dans la requête par `teacher_id` ; les requêtes classes/étudiants s'appuient sur les policies RLS pour limiter les lignes aux classes avec un cours actif affecté à cet enseignant. |
+| `admissions` | `school_read`, `admissions_read`, `admissions_write` | Candidatures, pièces et instruction dans le tenant ; aucune capacité académique ou financière générale. Décision finale réservée au `director`. |
 
 `finance_read` est réservé aux indicateurs agrégés. `student_finance_read` protège les comptes individuels des étudiants et n'est accordé qu'à `accountant`. `finance_write` est réservé aux opérations comptables d'écriture.
 
@@ -180,6 +178,7 @@ La matrice coarse-grained actuelle est :
 | `POST /api/schools/{slug}/accounting/expenses` | `finance_write` | Enregistrement d'une dépense. |
 | `GET/POST /api/schools/{slug}/teachers` | Lecture pour dev, director, admin, registrar ; création pour dev, director, admin | Gestion des fiches enseignants, pas des admissions. |
 | `GET/POST /api/schools/{slug}/members` | Gestion par dev, director ou admin | Invitations et membership d'établissement ; il ne s'agit pas de candidatures universitaires. |
+| `GET /api/schools/{slug}/admissions/applications` et `GET/PATCH .../{id}` | `admissions_read` / `admissions_write` pour direction, admin et Admissions ; seuls les directeurs décident | Lecture tenant-scoped, notes et transitions d'instruction ; pièces et décisions protégées par RLS/trigger. |
 
 Les endpoints historiques `/api/scolarite/*` et `/api/comptabilite/*` existent aussi. Les lectures détaillées et les écritures financières historiques utilisent désormais les capacités `student_finance_read` / `finance_write` après résolution du membership. Les routes `/api/scolarite/frais` restent dédiées aux grilles tarifaires. Ces endpoints ne doivent pas être assimilés aux futurs contrats Admissions ni réutilisés pour contourner le contexte tenant.
 
@@ -191,18 +190,18 @@ Les objets présents dans le schéma de référence et les migrations consultée
 - `students`, `classes`, `courses`, `teachers` : modèle scolaire existant ;
 - `attendance`, `teacher_activities`, `teacher_payrolls` : présence et activités enseignants ;
 - `fees`, `payments`, `expenses` : frais, règlements et dépenses ;
+- `candidates`, `admission_programs`, `applications`, `application_documents`, `application_events` : identités candidates, programmes et dossiers de candidature ;
 - `app_user_roles`, `audit_logs` : rôles et audit.
 
-Aucune route Admissions/Candidat ni table `candidates`, `applications`, `admissions`, `student_enrollments` ou `course_registrations` n'a été trouvée dans les routes, le schéma et les migrations versionnées consultés. Les objets LMD (années académiques, semestres, UE, EC et inscriptions pédagogiques) restent à concevoir dans l'epic #143.
-> **Révision du 3 décembre 2026.** Ce constat n'est plus exact. Sont présents dans le dépôt : migration \`20261201000000_lmd_foundation.sql\` (années académiques, semestres, programmes, UE, EC, niveaux LMD facultés/départements, versions de maquette), migration \`20261202130000_academic_rules_program_scope.sql\`, migration \`20261203000001_admissions_system.sql\` (\`candidates\`, \`applications\`, \`application_documents\`, \`application_events\`, \`candidate_notifications\`), ainsi que les routes \`/api/admissions/**\` et \`/api/schools/[slug]/academics/**\`. **Aucune de ces tables n'existe en Production** : l'absence côté schéma distant, pas côté conception, est le fait à retenir.
+Les handlers candidat et Admissions existent, mais le transfert automatique d'un candidat accepté vers `students` et les objets d'inscription administrative/pédagogique restent absents. Les objets LMD (années académiques, semestres, UE, EC et inscriptions pédagogiques) restent à compléter dans l'epic #143.
 
 La colonne `students.archived_at` sert à l'archivage technique d'une fiche ; elle ne représente ni un refus d'admission, ni une désinscription, ni une fin de parcours. De la même manière, les statuts financiers calculés (`regle`, `partiel`, `impaye`, `sans-frais`) ne sont pas des statuts académiques.
 
 ## 6. Décisions institutionnelles encore nécessaires
 
-Avant d'implémenter le workflow Admissions ou de clôturer toutes les règles de transition, l'établissement pilote doit confirmer :
+Avant de compléter le workflow Admissions ou de clôturer toutes les règles de transition, l'établissement pilote doit confirmer :
 
-1. l'autorité qui signe la décision finale (Direction, commission ou délégation) ;
+1. si la règle provisoire du code — décision finale par le Directeur — reflète l'autorité qui signe, ou si une commission/délégation doit être configurée ;
 2. le calendrier, les critères et les pièces exigées pour chaque formation ;
 3. les issues possibles (admis, refusé, conditionnel, liste d'attente) et les motifs normalisés ;
 4. les modalités de notification, d'acceptation, de recours et de réexamen ;
@@ -242,7 +241,6 @@ Ces décisions doivent être consignées avec leur propriétaire, leur date et l
 | Version | Date | Changement |
 | --- | --- | --- |
 | 1.0 | 2026-11-29 | Création du glossaire, séparation des responsabilités, cartographie du code actuel et propositions de transitions à valider. |
-| 1.1 | 2026-12-03 | Réconciliation avec l'état réel du dépôt : admissions et LMD présents en code mais absents de Production, décompte des migrations, clarification des limites conservées comme historique. |
 
 ## Identifiants permanents du dossier étudiant
 

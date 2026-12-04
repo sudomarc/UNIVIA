@@ -49,14 +49,14 @@ begin
     raise exception 'applications_partial_unique_index_missing';
   end if;
 
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'application_documents' and policyname = 'school staff insert application documents' and cmd = 'INSERT') then
-    raise exception 'application_documents_staff_insert_policy_missing';
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'application_documents' and policyname = 'school admins insert application documents' and cmd = 'INSERT') then
+    raise exception 'application_documents_school_admin_insert_policy_missing';
   end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'application_documents' and policyname = 'school staff update application documents' and cmd = 'UPDATE') then
-    raise exception 'application_documents_staff_update_policy_missing';
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'application_documents' and policyname = 'school admins update application documents' and cmd = 'UPDATE') then
+    raise exception 'application_documents_school_admin_update_policy_missing';
   end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'application_documents' and policyname = 'school staff delete application documents' and cmd = 'DELETE') then
-    raise exception 'application_documents_staff_delete_policy_missing';
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'application_documents' and policyname = 'school admins delete application documents' and cmd = 'DELETE') then
+    raise exception 'application_documents_school_admin_delete_policy_missing';
   end if;
 
   insert into public.schools(id) values (school_a), (school_b);

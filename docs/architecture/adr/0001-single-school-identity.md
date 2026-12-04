@@ -64,7 +64,7 @@ Ces constats portent sur le code versionné, pas sur l'état du projet Supabase 
 
 - La migration 20261128233000_multi_school_foundation.sql crée schools et school_memberships, avec unique(user_id) et une contrainte de rôle qui exclut dev.
 - Cette migration fournit private.current_school_id(), qui résout un membership actif pour auth.uid(), et private.is_platform_admin(), qui vérifie un rôle dev actif dans app_user_roles.
-- La matrice `SchoolRole` doit contenir uniquement `director`, `admin`, `accountant`, `registrar` et `teacher`. La PR #261 retire `dev` du type scolaire et du résolveur tenant.
+- À la date de cette ADR, la matrice `SchoolRole` contenait `director`, `admin`, `accountant`, `registrar` et `teacher`. L'ADR-0003 ajoute `admissions` comme rôle scolaire explicite ; `dev` reste exclu du type et du résolveur tenant.
 - Le dépôt contient des routes historiques non préfixées et des routes /api/schools/[slug]/…. Leur présence ne prouve pas que toutes appliquent déjà le même contrôle de tenant.
 - docs/architecture/multi-school-saas.md décrit une école de démonstration nommée. L'inventaire Production du 29 novembre suivi dans [#228](https://github.com/sudomarc/UNIVIA/issues/228) n'a pas confirmé que le tenant démo actif correspond à cette identité. Ne pas déduire son propriétaire ni modifier ses données à partir de l'ancienne documentation.
 

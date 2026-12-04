@@ -39,11 +39,13 @@ export async function POST(request: NextRequest, context: Context) {
     montant_gnf?: unknown;
     recu_le?: unknown;
     note?: unknown;
+    confirm_duplicate?: unknown;
   };
   if (typeof body.student_id !== "string" || !UUID.test(body.student_id) ||
       typeof body.fee_id !== "string" || !UUID.test(body.fee_id) ||
       (body.note !== undefined && body.note !== null &&
-        (typeof body.note !== "string" || body.note.length > 500))) {
+        (typeof body.note !== "string" || body.note.length > 500)) ||
+      (body.confirm_duplicate !== undefined && typeof body.confirm_duplicate !== "boolean")) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
@@ -82,6 +84,24 @@ export async function POST(request: NextRequest, context: Context) {
     montant_gnf: body.montant_gnf as number,
     recu_le: body.recu_le as string,
   });
+
+  // A suspected double payment is never persisted silently: the accountant must
+  // confirm it explicitly. Two genuinely distinct payments (a second installment
+  // on another date, or another amount) are not flagged and go through
+  // unchanged. `confirm_duplicate` is the pre-persistence confirmation required
+  // by the accounting workflow.
+  if (duplicate && body.confirm_duplicate !== true) {
+    return NextResponse.json({
+      error: "doublon_confirme",
+      doublon: true,
+      candidat: {
+        student_id: body.student_id,
+        fee_id: body.fee_id,
+        montant_gnf: body.montant_gnf,
+        recu_le: body.recu_le,
+      },
+    }, { status: 409 });
+  }
 
   const { data, error } = await access.supabase.from("payments").insert({
     school_id: access.school.id,

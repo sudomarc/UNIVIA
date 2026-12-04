@@ -39,3 +39,53 @@ BEGIN
   END IF;
 END;
 $$;
+
+-- Exercise real PostgreSQL row filtering and writes through a policy using
+-- the same tenant resolver consumed by application RLS policies.
+GRANT USAGE ON SCHEMA private TO authenticated;
+GRANT EXECUTE ON FUNCTION private.current_school_id() TO authenticated;
+GRANT EXECUTE ON FUNCTION private.current_school_role() TO authenticated;
+CREATE POLICY tenant_rls_probe_select ON public.tenant_rls_probe
+  FOR SELECT TO authenticated
+  USING (school_id = (SELECT private.current_school_id()));
+CREATE POLICY tenant_rls_probe_insert ON public.tenant_rls_probe
+  FOR INSERT TO authenticated
+  WITH CHECK (school_id = (SELECT private.current_school_id()));
+CREATE POLICY tenant_rls_probe_update ON public.tenant_rls_probe
+  FOR UPDATE TO authenticated
+  USING (school_id = (SELECT private.current_school_id()))
+  WITH CHECK (school_id = (SELECT private.current_school_id()));
+CREATE POLICY tenant_rls_probe_delete ON public.tenant_rls_probe
+  FOR DELETE TO authenticated
+  USING (school_id = (SELECT private.current_school_id()));
+
+SET ROLE authenticated;
+DO $$
+DECLARE
+  visible_count integer;
+  affected integer;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+  SELECT count(*) INTO visible_count FROM public.tenant_rls_probe;
+  IF visible_count <> 0 THEN
+    RAISE EXCEPTION 'platform_dev_can_read_tenant_business_rows';
+  END IF;
+  UPDATE public.tenant_rls_probe SET payload = 'dev write' ;
+  GET DIAGNOSTICS affected = ROW_COUNT;
+  IF affected <> 0 THEN
+    RAISE EXCEPTION 'platform_dev_can_update_tenant_business_rows';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
+  SELECT count(*) INTO visible_count FROM public.tenant_rls_probe;
+  IF visible_count <> 1 THEN
+    RAISE EXCEPTION 'school_member_must_read_only_own_tenant_rows';
+  END IF;
+  UPDATE public.tenant_rls_probe SET payload = 'school two updated';
+  GET DIAGNOSTICS affected = ROW_COUNT;
+  IF affected <> 1 THEN
+    RAISE EXCEPTION 'school_member_must_update_only_own_tenant_rows';
+  END IF;
+END
+$$;
+RESET ROLE;

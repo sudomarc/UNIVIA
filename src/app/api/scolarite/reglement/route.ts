@@ -6,10 +6,12 @@ import { isReglementDuplicate, validateReglement } from "@/lib/scolarite";
 
 /**
  * POST /api/scolarite/reglement — enregistre un règlement (frais de scolarité).
- * Corps : { student_id, fee_id, montant_gnf, recu_le, note? }.
+ * Corps : { student_id, fee_id, montant_gnf, recu_le, note?, confirm_duplicate? }.
  *
- * Le doublon (même élève + frais + montant + date) n'est PAS rejeté : il est
- * inséré puis signalé (`doublon: true`) pour que l'agent confirme la saisie.
+ * Un doublon métier (même élève + frais + montant + date) n'est JAMAIS persisté
+ * silencieusement : la route renvoie 409 `doublon_confirme` et attend une
+ * confirmation explicite (`confirm_duplicate: true`). Deux règlements
+ * réellement distincts ne sont ni signalés ni bloqués.
  * Aucune donnée de paiement sensible n'est acceptée (montant + date seulement).
  *
  * Note : dépend de la table `payments`
@@ -22,6 +24,7 @@ type Body = {
   montant_gnf?: number;
   recu_le?: string;
   note?: string;
+  confirm_duplicate?: boolean;
 };
 
 export async function POST(request: NextRequest) {
@@ -38,6 +41,9 @@ export async function POST(request: NextRequest) {
   const valid = validateReglement(body);
   if (!valid.ok) {
     return NextResponse.json({ error: valid.error }, { status: 400 });
+  }
+  if (body.confirm_duplicate !== undefined && typeof body.confirm_duplicate !== "boolean") {
+    return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
 
@@ -76,6 +82,12 @@ export async function POST(request: NextRequest) {
     montant_gnf: body.montant_gnf!,
     recu_le: body.recu_le!,
   });
+
+  // Confirmation pré-persistance : un doublon métier n'est jamais inséré sans
+  // décision explicite de l'agent comptable.
+  if (doublon && body.confirm_duplicate !== true) {
+    return NextResponse.json({ error: "doublon_confirme", doublon: true }, { status: 409 });
+  }
 
   const { error: insertError } = await supabase.from("payments").insert({
     school_id: schoolId,

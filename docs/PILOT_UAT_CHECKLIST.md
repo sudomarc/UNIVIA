@@ -24,7 +24,7 @@
 | Storage | URLs signées, MIME/size, ACL | | |
 | Finance | Totaux, paiements, doublons, exports | | |
 | QR | Scan confirmé, doublon, hors ligne, reprise | | |
-| Rôles | directeur, admin, registrar, comptable, enseignant | | |
+| Rôles | directeur, admin, admissions, registrar, comptable, enseignant | | |
 | Confidentialité | Inventaire, responsables, export/effacement décidés | | |
 | UAT | Parcours réels sur données synthétiques | | |
 | Autorisation Production | Sauvegarde, revue, plan retour | | |
@@ -60,6 +60,8 @@
 - directeur/admin restent tenant-scoped ;
 - comptable n'accède pas aux vues académiques non autorisées ;
 - registrar n'accède pas aux opérations financières ;
+- Admissions est limité aux candidatures de son tenant et ne peut pas accepter/refuser ;
+- seul le directeur peut accepter/refuser une candidature, y compris via API/RLS ;
 - enseignant reste dans son périmètre ;
 - chaque lien directeur vers une vue placeholder est identifiable comme non livré.
 

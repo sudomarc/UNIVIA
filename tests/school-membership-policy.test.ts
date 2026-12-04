@@ -31,14 +31,14 @@ test("only director and admin manage their school team", () => {
 });
 
 test("director can assign every school role except another director", () => {
-  for (const role of ["admin", "accountant", "registrar", "teacher"]) {
+  for (const role of ["admin", "accountant", "registrar", "teacher", "admissions"]) {
     assert.equal(canAssignSchoolMemberRole("director", role), true);
   }
   assert.equal(canAssignSchoolMemberRole("director", "director"), false);
 });
 
 test("admin can assign only delegated non-privileged roles", () => {
-  for (const role of ["accountant", "registrar", "teacher"]) {
+  for (const role of ["accountant", "registrar", "teacher", "admissions"]) {
     assert.equal(canAssignSchoolMemberRole("admin", role), true);
   }
   assert.equal(canAssignSchoolMemberRole("admin", "director"), false);

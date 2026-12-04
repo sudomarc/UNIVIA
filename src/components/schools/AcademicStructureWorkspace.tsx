@@ -7,10 +7,31 @@ type Faculty = { id: string; name: string; code: string; description: string | n
 type Department = { id: string; faculty_id: string; name: string; code: string; head_teacher_id: string | null; is_active: boolean };
 type LmdLevel = { id: string; name: "Licence" | "Master" | "Doctorat"; code: "L" | "M" | "D"; cycle_order: number; standard_duration_years: number };
 type Program = {
-  id: string; department_id: string; lmd_level_id: string; name: string; code: string;
-  degree_type: string; accreditor: string | null; standard_duration_semesters: number;
-  total_credits: number; is_active: boolean;
+  id: string; department_id: string; lmd_level_id: string | null; name: string; code: string;
+  degree_type: string; accreditor: string | null; structure_model: string;
+  standard_duration_semesters: number | null; duration_periods: number | null;
+  total_credits: number | null; credits_required: number | null; is_active: boolean;
 };
+type AcademicCycle = { id: string; code: string; name: string; structure_model: string | null; sort_order: number; is_active: boolean };
+type AcademicLevel = {
+  id: string; cycle_id: string | null; program_id: string | null; code: string; name: string;
+  sort_order: number; duration_periods: number | null; credits_required: number | null; is_active: boolean;
+};
+type AcademicPeriod = {
+  id: string; academic_year_id: string; program_id: string | null; level_id: string | null;
+  code: string; label: string; period_type: string; sequence: number;
+  start_date: string; end_date: string; is_active: boolean;
+};
+type StudentGroup = {
+  id: string; academic_year_id: string; program_id: string; level_id: string | null;
+  curriculum_version_id: string | null; code: string; name: string; capacity: number | null; is_active: boolean;
+};
+type TeachingAssignment = {
+  id: string; academic_year_id: string; teacher_id: string; ue_id: string | null; ec_id: string | null;
+  academic_period_id: string | null; hours_cm: number; hours_td: number; hours_tp: number;
+  assignment_role: string; is_active: boolean;
+};
+type Teacher = { id: string; nom: string; prenom: string | null };
 type AcademicYear = { id: string; label: string; start_date: string; end_date: string; is_current: boolean };
 type Semester = {
   id: string; academic_year_id: string; number: number; label: string;
@@ -34,7 +55,23 @@ type AcademicRules = {
   enrollment_deadline_days: number | null; grade_submission_deadline_days: number | null;
 };
 
-type Tab = "structure" | "calendar" | "curriculum" | "rules";
+type Tab = "structure" | "cycles" | "calendar" | "periods" | "curriculum" | "groups" | "teaching" | "rules";
+
+const STRUCTURE_MODELS = [
+  { id: "lmd", label: "LMD" },
+  { id: "bts", label: "BTS" },
+  { id: "engineering", label: "Formation d'ingénieur" },
+  { id: "university_diploma", label: "Diplôme universitaire" },
+  { id: "certificate", label: "Certificat" },
+  { id: "custom", label: "Structure personnalisée" },
+];
+const PERIOD_TYPES = [
+  { id: "semester", label: "Semestre" },
+  { id: "trimester", label: "Trimestre" },
+  { id: "term", label: "Terme" },
+  { id: "year", label: "Année" },
+  { id: "custom", label: "Période libre" },
+];
 async function readJson<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -80,6 +117,12 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
   const [versions, setVersions] = useState<CurriculumVersion[]>([]);
   const [ues, setUes] = useState<UE[]>([]);
   const [rules, setRules] = useState<AcademicRules[]>([]);
+  const [cycles, setCycles] = useState<AcademicCycle[]>([]);
+  const [academicLevels, setAcademicLevels] = useState<AcademicLevel[]>([]);
+  const [periods, setPeriods] = useState<AcademicPeriod[]>([]);
+  const [groups, setGroups] = useState<StudentGroup[]>([]);
+  const [assignments, setAssignments] = useState<TeachingAssignment[]>([]);
+  const [teachers, setTeachers] = useState<Teacher[]>([]);
 
   const [facultyId, setFacultyId] = useState("");
   const [departmentId, setDepartmentId] = useState("");
@@ -94,14 +137,46 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
   const [facultyDescription, setFacultyDescription] = useState("");
   const [departmentName, setDepartmentName] = useState("");
   const [departmentCode, setDepartmentCode] = useState("");
-  const [levelName, setLevelName] = useState<"Licence" | "Master" | "Doctorat">("Licence");
+  const [lmdLevelName, setLmdLevelName] = useState<"Licence" | "Master" | "Doctorat">("Licence");
   const [levelYears, setLevelYears] = useState("3");
   const [programName, setProgramName] = useState("");
   const [programCode, setProgramCode] = useState("");
   const [degreeType, setDegreeType] = useState("Licence");
+  const [structureModel, setStructureModel] = useState("lmd");
   const [programDuration, setProgramDuration] = useState("6");
   const [programCredits, setProgramCredits] = useState("180");
   const [accreditor, setAccreditor] = useState("");
+
+  const [cycleName, setCycleName] = useState("");
+  const [cycleCode, setCycleCode] = useState("");
+  const [levelCycleId, setLevelCycleId] = useState("");
+  const [levelProgramId, setLevelProgramId] = useState("");
+  const [levelName, setLevelName] = useState<string>("");
+  const [levelCode, setLevelCode] = useState("");
+  const [levelOrder, setLevelOrder] = useState("0");
+
+  const [periodProgramId, setPeriodProgramId] = useState("");
+  const [periodType, setPeriodType] = useState("semester");
+  const [periodCode, setPeriodCode] = useState("");
+  const [periodLabel, setPeriodLabel] = useState("");
+  const [periodSequence, setPeriodSequence] = useState("1");
+  const [periodStart, setPeriodStart] = useState("");
+  const [periodEnd, setPeriodEnd] = useState("");
+
+  const [groupProgramId, setGroupProgramId] = useState("");
+  const [groupLevelId, setGroupLevelId] = useState("");
+  const [groupVersionId, setGroupVersionId] = useState("");
+  const [groupCode, setGroupCode] = useState("");
+  const [groupName, setGroupName] = useState("");
+  const [groupCapacity, setGroupCapacity] = useState("");
+
+  const [assignmentTeacherId, setAssignmentTeacherId] = useState("");
+  const [assignmentUeId, setAssignmentUeId] = useState("");
+  const [assignmentPeriodId, setAssignmentPeriodId] = useState("");
+  const [assignmentRole, setAssignmentRole] = useState("responsible");
+  const [assignmentHoursCm, setAssignmentHoursCm] = useState("0");
+  const [assignmentHoursTd, setAssignmentHoursTd] = useState("0");
+  const [assignmentHoursTp, setAssignmentHoursTp] = useState("0");
 
   const [yearLabel, setYearLabel] = useState("2026-2027");
   const [yearStart, setYearStart] = useState("2026-10-01");
@@ -172,18 +247,24 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
     setLoading(true);
     setError("");
     try {
-      const [facultyRows, departmentRows, levelRows, programRows, yearRows] = await Promise.all([
+      const [facultyRows, departmentRows, levelRows, programRows, yearRows, cycleRows, academicLevelRows, teacherRows] = await Promise.all([
         get<Faculty>("/faculties", "faculties"),
         get<Department>("/departments", "departments"),
         get<LmdLevel>("/lmd-levels", "lmd_levels"),
         get<Program>("/programs", "programs"),
         get<AcademicYear>("/academic-years", "academic_years"),
+        get<AcademicCycle>("/academic-cycles", "academic_cycles"),
+        get<AcademicLevel>("/academic-levels", "academic_levels"),
+        get<Teacher>("/teachers", "teachers").catch(() => []),
       ]);
       setFaculties(facultyRows);
       setDepartments(departmentRows);
       setLevels(levelRows);
       setPrograms(programRows);
       setYears(yearRows);
+      setCycles(cycleRows);
+      setAcademicLevels(academicLevelRows);
+      setTeachers(teacherRows);
       setFacultyId((value) => value || facultyRows[0]?.id || "");
       setDepartmentId((value) => value || departmentRows[0]?.id || "");
       setLevelId((value) => value || levelRows[0]?.id || "");
@@ -207,6 +288,9 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
       const timer = window.setTimeout(() => {
         setSemesters([]);
         setRules([]);
+        setPeriods([]);
+        setGroups([]);
+        setAssignments([]);
         setSemesterId("");
       }, 0);
       return () => window.clearTimeout(timer);
@@ -215,6 +299,16 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
     const loadYearData = async () => {
       try {
         const semesterRows = await get<Semester>(`/semesters?academic_year_id=${encodeURIComponent(yearId)}`, "semesters");
+        const [periodRows, groupRows, assignmentRows] = await Promise.all([
+          get<AcademicPeriod>(`/academic-periods?academic_year_id=${encodeURIComponent(yearId)}`, "academic_periods"),
+          get<StudentGroup>(`/student-groups?academic_year_id=${encodeURIComponent(yearId)}`, "student_groups"),
+          get<TeachingAssignment>(`/teaching-assignments?academic_year_id=${encodeURIComponent(yearId)}`, "teaching_assignments"),
+        ]);
+        if (!cancelled) {
+          setPeriods(periodRows);
+          setGroups(groupRows);
+          setAssignments(assignmentRows);
+        }
         const ruleRows = programId && versionId
           ? await get<AcademicRules>(`/academic-rules?academic_year_id=${encodeURIComponent(yearId)}&program_id=${encodeURIComponent(programId)}&curriculum_version_id=${encodeURIComponent(versionId)}`, "academic_rules")
           : [];
@@ -360,9 +454,9 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
       Licence: { code: "L", cycle_order: 1 },
       Master: { code: "M", cycle_order: 2 },
       Doctorat: { code: "D", cycle_order: 3 },
-    }[levelName];
+    }[lmdLevelName];
     await runCreate("level",
-      () => post<LmdLevel>("/lmd-levels", { name: levelName, code: config.code, cycle_order: config.cycle_order, standard_duration_years: Number(levelYears) }, "lmd_level"),
+      () => post<LmdLevel>("/lmd-levels", { name: lmdLevelName, code: config.code, cycle_order: config.cycle_order, standard_duration_years: Number(levelYears) }, "lmd_level"),
       (value) => { setLevels((rows) => [...rows, value].sort((a, b) => a.cycle_order - b.cycle_order)); setLevelId(value.id); },
       "Niveau LMD créé."
     );
@@ -370,15 +464,97 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
 
   async function createProgram(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!departmentId || !levelId) return;
+    const usesLmdLevel = structureModel === "lmd";
+    if (!departmentId || (usesLmdLevel && !levelId)) return;
     await runCreate("program",
       () => post<Program>("/programs", {
-        name: programName, code: programCode.toUpperCase(), department_id: departmentId, lmd_level_id: levelId,
-        degree_type: degreeType, standard_duration_semesters: Number(programDuration), total_credits: Number(programCredits),
+        name: programName, code: programCode.toUpperCase(), department_id: departmentId,
+        lmd_level_id: usesLmdLevel ? levelId : null,
+        degree_type: degreeType,
+        structure_model: structureModel,
+        standard_duration_semesters: usesLmdLevel && programDuration ? Number(programDuration) : null,
+        duration_periods: programDuration ? Number(programDuration) : null,
+        total_credits: programCredits ? Number(programCredits) : null,
         accreditor: accreditor || null,
       }, "program"),
       (value) => { setPrograms((rows) => [...rows, value].sort((a, b) => a.name.localeCompare(b.name, "fr"))); setProgramId(value.id); setProgramName(""); setProgramCode(""); setAccreditor(""); },
       "Programme créé."
+    );
+  }
+
+  async function createCycle(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await runCreate("cycle",
+      () => post<AcademicCycle>("/academic-cycles", {
+        code: cycleCode.toUpperCase(), name: cycleName, structure_model: structureModel, sort_order: cycles.length,
+      }, "academic_cycle"),
+      (value) => { setCycles((rows) => [...rows, value].sort((a, b) => a.sort_order - b.sort_order)); setCycleCode(""); setCycleName(""); },
+      "Cycle créé."
+    );
+  }
+
+  async function createAcademicLevel(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await runCreate("academic-level",
+      () => post<AcademicLevel>("/academic-levels", {
+        cycle_id: levelCycleId || null,
+        program_id: levelProgramId || null,
+        code: levelCode.toUpperCase(), name: levelName, sort_order: Number(levelOrder),
+      }, "academic_level"),
+      (value) => { setAcademicLevels((rows) => [...rows, value].sort((a, b) => a.sort_order - b.sort_order)); setLevelCode(""); setLevelName(""); },
+      "Niveau créé."
+    );
+  }
+
+  async function createPeriod(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!yearId) return;
+    await runCreate("period",
+      () => post<AcademicPeriod>("/academic-periods", {
+        academic_year_id: yearId,
+        program_id: periodProgramId || null,
+        code: periodCode.toUpperCase(), label: periodLabel,
+        period_type: periodType, sequence: Number(periodSequence),
+        start_date: periodStart, end_date: periodEnd,
+      }, "academic_period"),
+      (value) => { setPeriods((rows) => [...rows, value].sort((a, b) => a.sequence - b.sequence)); setPeriodCode(""); setPeriodLabel(""); },
+      "Période académique créée."
+    );
+  }
+
+  async function createGroup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!yearId) return;
+    await runCreate("group",
+      () => post<StudentGroup>("/student-groups", {
+        academic_year_id: yearId,
+        program_id: groupProgramId,
+        level_id: groupLevelId || null,
+        curriculum_version_id: groupVersionId || null,
+        code: groupCode.toUpperCase(), name: groupName,
+        capacity: groupCapacity ? Number(groupCapacity) : null,
+      }, "student_group"),
+      (value) => { setGroups((rows) => [...rows, value].sort((a, b) => a.name.localeCompare(b.name, "fr"))); setGroupCode(""); setGroupName(""); setGroupCapacity(""); },
+      "Groupe créé."
+    );
+  }
+
+  async function createAssignment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!yearId || !assignmentTeacherId || !assignmentUeId) return;
+    await runCreate("assignment",
+      () => post<TeachingAssignment>("/teaching-assignments", {
+        academic_year_id: yearId,
+        teacher_id: assignmentTeacherId,
+        ue_id: assignmentUeId,
+        academic_period_id: assignmentPeriodId || null,
+        assignment_role: assignmentRole,
+        hours_cm: Number(assignmentHoursCm),
+        hours_td: Number(assignmentHoursTd),
+        hours_tp: Number(assignmentHoursTp),
+      }, "teaching_assignment"),
+      (value) => { setAssignments((rows) => [value, ...rows]); },
+      "Affectation d'enseignement créée."
     );
   }
 
@@ -483,14 +659,17 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
   }
 
   const tabs: { id: Tab; label: string }[] = [
-    { id: "structure", label: "Structure" },
+    { id: "structure", label: "Facultés & formations" },
+    { id: "cycles", label: "Cycles & niveaux" },
     { id: "calendar", label: "Années & semestres" },
-    { id: "curriculum", label: "Programmes & UE" },
+    { id: "periods", label: "Périodes & groupes" },
+    { id: "curriculum", label: "Maquettes & UE" },
+    { id: "teaching", label: "Enseignements" },
     { id: "rules", label: "Règles académiques" },
   ];
 
   return (
-    <section className={styles.manager} aria-label="Structure universitaire LMD">
+    <section className={styles.manager} aria-label="Structure académique configurable">
       <div className={styles.tabList} role="tablist" aria-label="Rubriques académiques">
         {tabs.map((item) => (
           <button key={item.id} type="button" role="tab" aria-selected={tab === item.id}
@@ -552,7 +731,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
               <h2 className={styles.panelTitle}>Niveaux LMD</h2>
               <form onSubmit={createLevel} className={styles.manager}>
                 <label className={styles.field}>Cycle
-                  <select className={styles.select} value={levelName} onChange={(event) => setLevelName(event.target.value as typeof levelName)}>
+                  <select className={styles.select} value={lmdLevelName} onChange={(event) => setLmdLevelName(event.target.value as typeof lmdLevelName)}>
                     <option value="Licence">Licence</option><option value="Master">Master</option><option value="Doctorat">Doctorat</option>
                   </select>
                 </label>
@@ -576,12 +755,19 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                     {departmentsForProgram.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>
                 </label>
-                <label className={styles.field}>Niveau LMD
-                  <select required className={styles.select} value={levelId} onChange={(event) => setLevelId(event.target.value)}>
-                    <option value="">Choisir un niveau</option>
-                    {levels.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                <label className={styles.field}>Modèle pédagogique
+                  <select className={styles.select} value={structureModel} onChange={(event) => setStructureModel(event.target.value)}>
+                    {STRUCTURE_MODELS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
                   </select>
                 </label>
+                {structureModel === "lmd" ? (
+                  <label className={styles.field}>Niveau LMD
+                    <select className={styles.select} value={levelId} onChange={(event) => setLevelId(event.target.value)}>
+                      <option value="">Choisir un niveau</option>
+                      {levels.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                  </label>
+                ) : null}
                 <label className={styles.field}>Nom du programme
                   <input required minLength={2} maxLength={160} className={styles.input} value={programName} onChange={(event) => setProgramName(event.target.value)} />
                 </label>
@@ -589,27 +775,81 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                   <input required pattern="[A-Za-z]{2,10}" maxLength={10} className={styles.input} value={programCode} onChange={(event) => setProgramCode(event.target.value)} />
                 </label>
                 <label className={styles.field}>Type de diplôme
-                  <select className={styles.select} value={degreeType} onChange={(event) => setDegreeType(event.target.value)}>
-                    {["Licence","Master","Doctorat","Diplôme universitaire","Certificat"].map((item) => <option key={item} value={item}>{item}</option>)}
-                  </select>
+                  <input required minLength={2} maxLength={80} className={styles.input} value={degreeType} onChange={(event) => setDegreeType(event.target.value)} />
                 </label>
-                <label className={styles.field}>Durée (semestres)
-                  <input type="number" min={1} max={30} required className={styles.input} value={programDuration} onChange={(event) => setProgramDuration(event.target.value)} />
+                <label className={styles.field}>Durée (périodes, facultative)
+                  <input type="number" min={1} max={60} className={styles.input} value={programDuration} onChange={(event) => setProgramDuration(event.target.value)} />
                 </label>
-                <label className={styles.field}>Total de crédits
-                  <input type="number" min={30} max={1000} required className={styles.input} value={programCredits} onChange={(event) => setProgramCredits(event.target.value)} />
+                <label className={styles.field}>Crédits requis (facultatif)
+                  <input type="number" min={0} max={2000} className={styles.input} value={programCredits} onChange={(event) => setProgramCredits(event.target.value)} />
                 </label>
                 <label className={styles.field}>Accréditation (facultative)
                   <input maxLength={160} className={styles.input} value={accreditor} onChange={(event) => setAccreditor(event.target.value)} />
                 </label>
-                <button className={styles.button} type="submit" disabled={busy !== null || !departmentId || !levelId}>{busy === "program" ? "Création…" : "Créer le programme"}</button>
+                <p className={styles.hint}>Le modèle choisi détermine les champs et périodes requis. Aucun modèle LMD n&apos;est imposé aux autres formations.</p>
+                <button className={styles.button} type="submit" disabled={busy !== null || !departmentId || (structureModel === "lmd" && !levelId)}>{busy === "program" ? "Création…" : "Créer le programme"}</button>
               </form>
               <div className={styles.manager} style={{ marginTop: 14 }}>
-                {programs.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code} · {item.total_credits} crédits</span></div>)}
+                {programs.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code} · {STRUCTURE_MODELS.find((model) => model.id === item.structure_model)?.label ?? item.structure_model}{item.total_credits !== null ? ` · ${item.total_credits} crédits` : ""}</span></div>)}
                 {!programs.length ? <p className={styles.empty}>Aucun programme.</p> : null}
               </div>
             </article>
           </div>
+        </div>
+      ) : null}
+
+      {!loading && tab === "cycles" ? (
+        <div className={styles.financialGrid}>
+          <article className={styles.panel}>
+            <h2 className={styles.panelTitle}>Cycles pédagogiques</h2>
+            <p className={styles.hint}>Un cycle regroupe des niveaux. Il est propre à l&apos;établissement et peut être utilisé par plusieurs formations.</p>
+            <form onSubmit={createCycle} className={styles.manager} style={{ marginTop: 14 }}>
+              <label className={styles.field}>Code (2–16 caractères)
+                <input required pattern="[A-Za-z0-9_-]{2,16}" maxLength={16} className={styles.input} value={cycleCode} onChange={(event) => setCycleCode(event.target.value)} />
+              </label>
+              <label className={styles.field}>Nom
+                <input required minLength={2} maxLength={160} className={styles.input} value={cycleName} onChange={(event) => setCycleName(event.target.value)} />
+              </label>
+              <button className={styles.button} type="submit" disabled={busy !== null}>{busy === "cycle" ? "Création…" : "Créer le cycle"}</button>
+            </form>
+            <div className={styles.manager} style={{ marginTop: 14 }}>
+              {cycles.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}</span></div>)}
+              {!cycles.length ? <p className={styles.empty}>Aucun cycle personnalisé.</p> : null}
+            </div>
+          </article>
+
+          <article className={styles.panel}>
+            <h2 className={styles.panelTitle}>Niveaux</h2>
+            <p className={styles.hint}>Un niveau peut être global, rattaché à un cycle, ou propre à une formation.</p>
+            <form onSubmit={createAcademicLevel} className={styles.manager} style={{ marginTop: 14 }}>
+              <label className={styles.field}>Cycle (facultatif)
+                <select className={styles.select} value={levelCycleId} onChange={(event) => setLevelCycleId(event.target.value)}>
+                  <option value="">Aucun cycle</option>
+                  {cycles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+              <label className={styles.field}>Formation (facultatif)
+                <select className={styles.select} value={levelProgramId} onChange={(event) => setLevelProgramId(event.target.value)}>
+                  <option value="">Niveau global</option>
+                  {programs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+              <label className={styles.field}>Code
+                <input required pattern="[A-Za-z0-9_-]{1,16}" maxLength={16} className={styles.input} value={levelCode} onChange={(event) => setLevelCode(event.target.value)} />
+              </label>
+              <label className={styles.field}>Nom
+                <input required maxLength={160} className={styles.input} value={levelName} onChange={(event) => setLevelName(event.target.value)} />
+              </label>
+              <label className={styles.field}>Ordre
+                <input type="number" min={0} max={1000} className={styles.input} value={levelOrder} onChange={(event) => setLevelOrder(event.target.value)} />
+              </label>
+              <button className={styles.button} type="submit" disabled={busy !== null}>{busy === "academic-level" ? "Création…" : "Créer le niveau"}</button>
+            </form>
+            <div className={styles.manager} style={{ marginTop: 14 }}>
+              {academicLevels.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}{item.program_id ? " · formation" : item.cycle_id ? " · cycle" : " · global"}</span></div>)}
+              {!academicLevels.length ? <p className={styles.empty}>Aucun niveau configuré.</p> : null}
+            </div>
+          </article>
         </div>
       ) : null}
 
@@ -745,6 +985,154 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                 <tbody>
                   {ues.map((item) => <tr key={item.id}><td><strong>{item.code}</strong></td><td>{item.name}</td><td>{item.credits}</td><td>{item.is_mandatory ? "Obligatoire" : "Optionnelle"}</td></tr>)}
                   {!loadingUes && !ues.length ? <tr><td colSpan={4} className={styles.empty}>Aucune UE dans cette maquette.</td></tr> : null}
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      ) : null}
+
+      {!loading && tab === "periods" ? (
+        <div className={styles.financialGrid}>
+          <article className={styles.panel}>
+            <h2 className={styles.panelTitle}>Périodes académiques</h2>
+            <p className={styles.hint}>Périodes libres, semestres, trimestres ou années : le type dépend du modèle de la formation. Les semestres LMD restent disponibles dans l&apos;onglet précédent.</p>
+            <form onSubmit={createPeriod} className={styles.manager} style={{ marginTop: 14 }}>
+              <label className={styles.field}>Formation (facultatif)
+                <select className={styles.select} value={periodProgramId} onChange={(event) => setPeriodProgramId(event.target.value)}>
+                  <option value="">Période commune à l&apos;année</option>
+                  {programs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+              <label className={styles.field}>Type
+                <select className={styles.select} value={periodType} onChange={(event) => setPeriodType(event.target.value)}>
+                  {PERIOD_TYPES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                </select>
+              </label>
+              <label className={styles.field}>Code
+                <input required pattern="[A-Za-z0-9_-]{1,24}" maxLength={24} className={styles.input} value={periodCode} onChange={(event) => setPeriodCode(event.target.value)} />
+              </label>
+              <label className={styles.field}>Libellé
+                <input required maxLength={160} className={styles.input} value={periodLabel} onChange={(event) => setPeriodLabel(event.target.value)} />
+              </label>
+              <label className={styles.field}>Ordre
+                <input type="number" min={1} max={60} className={styles.input} value={periodSequence} onChange={(event) => setPeriodSequence(event.target.value)} />
+              </label>
+              <div className={styles.formGrid}>
+                <label className={styles.field}>Début<input type="date" required className={styles.input} value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} /></label>
+                <label className={styles.field}>Fin<input type="date" required className={styles.input} value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} /></label>
+              </div>
+              <button className={styles.button} type="submit" disabled={busy !== null || !yearId || !periodStart || !periodEnd}>{busy === "period" ? "Création…" : "Créer la période"}</button>
+            </form>
+            <div className={styles.manager} style={{ marginTop: 14 }}>
+              {periods.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.label}</strong><span className={styles.status}>{item.period_type} · {dateLabel(item.start_date)} – {dateLabel(item.end_date)}</span></div>)}
+              {!periods.length ? <p className={styles.empty}>Aucune période pour cette année.</p> : null}
+            </div>
+          </article>
+
+          <article className={styles.panel}>
+            <h2 className={styles.panelTitle}>Promotions & groupes</h2>
+            <form onSubmit={createGroup} className={styles.manager} style={{ marginTop: 14 }}>
+              <label className={styles.field}>Formation
+                <select required className={styles.select} value={groupProgramId} onChange={(event) => { setGroupProgramId(event.target.value); setGroupVersionId(""); }}>
+                  <option value="">Choisir une formation</option>
+                  {programs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+              <label className={styles.field}>Niveau (facultatif)
+                <select className={styles.select} value={groupLevelId} onChange={(event) => setGroupLevelId(event.target.value)}>
+                  <option value="">Aucun niveau</option>
+                  {academicLevels.filter((item) => !item.program_id || item.program_id === groupProgramId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+              <label className={styles.field}>Maquette (facultative)
+                <select className={styles.select} value={groupVersionId} onChange={(event) => setGroupVersionId(event.target.value)}>
+                  <option value="">Aucune maquette</option>
+                  {versions.filter((item) => item.program_id === groupProgramId).map((item) => <option key={item.id} value={item.id}>{item.version}</option>)}
+                </select>
+              </label>
+              <label className={styles.field}>Code
+                <input required pattern="[A-Za-z0-9_-]{1,24}" maxLength={24} className={styles.input} value={groupCode} onChange={(event) => setGroupCode(event.target.value)} />
+              </label>
+              <label className={styles.field}>Nom
+                <input required maxLength={160} className={styles.input} value={groupName} onChange={(event) => setGroupName(event.target.value)} />
+              </label>
+              <label className={styles.field}>Capacité (facultative)
+                <input type="number" min={1} max={10000} className={styles.input} value={groupCapacity} onChange={(event) => setGroupCapacity(event.target.value)} />
+              </label>
+              <button className={styles.button} type="submit" disabled={busy !== null || !yearId || !groupProgramId}>{busy === "group" ? "Création…" : "Créer le groupe"}</button>
+            </form>
+            <div className={styles.manager} style={{ marginTop: 14 }}>
+              {groups.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}{item.capacity ? ` · ${item.capacity} places` : ""}</span></div>)}
+              {!groups.length ? <p className={styles.empty}>Aucun groupe pour cette année.</p> : null}
+            </div>
+          </article>
+        </div>
+      ) : null}
+
+      {!loading && tab === "teaching" ? (
+        <div className={styles.manager}>
+          <article className={styles.panel}>
+            <h2 className={styles.panelTitle}>Affectations d&apos;enseignants</h2>
+            <p className={styles.hint}>Une affectation relie un enseignant à une UE pour une année et une période. Elle ne remplace pas les permissions du compte enseignant.</p>
+            <div className={styles.formGrid} style={{ marginTop: 14 }}>
+              <label className={styles.field}>Formation
+                <select className={styles.select} value={programId} onChange={(event) => setProgramId(event.target.value)}>
+                  <option value="">Choisir une formation</option>
+                  {programs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+              <label className={styles.field}>Maquette
+                <select className={styles.select} value={versionId} onChange={(event) => setVersionId(event.target.value)}>
+                  <option value="">Choisir une version</option>
+                  {versionsForProgram.map((item) => <option key={item.id} value={item.id}>{item.version}</option>)}
+                </select>
+              </label>
+            </div>
+            <form onSubmit={createAssignment} className={styles.manager} style={{ marginTop: 14 }}>
+              <label className={styles.field}>Enseignant
+                <select required className={styles.select} value={assignmentTeacherId} onChange={(event) => setAssignmentTeacherId(event.target.value)}>
+                  <option value="">Choisir un enseignant</option>
+                  {teachers.map((item) => <option key={item.id} value={item.id}>{[item.prenom, item.nom].filter(Boolean).join(" ")}</option>)}
+                </select>
+              </label>
+              <label className={styles.field}>UE
+                <select required className={styles.select} value={assignmentUeId} onChange={(event) => setAssignmentUeId(event.target.value)}>
+                  <option value="">Choisir une UE</option>
+                  {ues.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
+                </select>
+              </label>
+              <label className={styles.field}>Période (facultative)
+                <select className={styles.select} value={assignmentPeriodId} onChange={(event) => setAssignmentPeriodId(event.target.value)}>
+                  <option value="">Toute l&apos;année</option>
+                  {periods.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                </select>
+              </label>
+              <label className={styles.field}>Rôle
+                <select className={styles.select} value={assignmentRole} onChange={(event) => setAssignmentRole(event.target.value)}>
+                  <option value="responsible">Responsable</option>
+                  <option value="lecturer">Chargé de cours</option>
+                  <option value="assistant">Assistant</option>
+                  <option value="examiner">Examinateur</option>
+                </select>
+              </label>
+              <div className={styles.formGrid}>
+                <label className={styles.field}>Heures CM<input type="number" min={0} max={2000} className={styles.input} value={assignmentHoursCm} onChange={(event) => setAssignmentHoursCm(event.target.value)} /></label>
+                <label className={styles.field}>Heures TD<input type="number" min={0} max={2000} className={styles.input} value={assignmentHoursTd} onChange={(event) => setAssignmentHoursTd(event.target.value)} /></label>
+                <label className={styles.field}>Heures TP<input type="number" min={0} max={2000} className={styles.input} value={assignmentHoursTp} onChange={(event) => setAssignmentHoursTp(event.target.value)} /></label>
+              </div>
+              <button className={styles.button} type="submit" disabled={busy !== null || !yearId || !assignmentTeacherId || !assignmentUeId}>{busy === "assignment" ? "Affectation…" : "Affecter l'enseignant"}</button>
+            </form>
+            <div className={styles.tableWrap} style={{ marginTop: 14 }}>
+              <table className={styles.table}>
+                <thead><tr><th>Enseignant</th><th>UE</th><th>Rôle</th><th>Volumes</th></tr></thead>
+                <tbody>
+                  {assignments.map((item) => {
+                    const teacher = teachers.find((row) => row.id === item.teacher_id);
+                    const ue = ues.find((row) => row.id === item.ue_id);
+                    return <tr key={item.id}><td>{teacher ? [teacher.prenom, teacher.nom].filter(Boolean).join(" ") : "—"}</td><td>{ue ? `${ue.code} · ${ue.name}` : "—"}</td><td>{item.assignment_role}</td><td>{item.hours_cm} CM · {item.hours_td} TD · {item.hours_tp} TP</td></tr>;
+                  })}
+                  {!assignments.length ? <tr><td colSpan={4} className={styles.empty}>Aucune affectation pour cette année.</td></tr> : null}
                 </tbody>
               </table>
             </div>

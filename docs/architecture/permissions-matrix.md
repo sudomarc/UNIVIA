@@ -15,16 +15,17 @@
 
 ## Capacités coarse-grained actuellement codées
 
-| Rôle | school_read | academic_read | academic_write | finance_read | finance_write | student_finance_read | teacher_workspace | Accès plateforme |
-|---|---:|---:|---:|---:|---:|---:|---|---|
-| `dev` | Non | Non | Non | Non | Non | Non | Non | Oui, API plateforme dédiée |
-| `director` | Oui* | Oui* | Oui* | Oui* | Non | Non | Non | Non |
-| `admin` | Oui* | Oui* | Oui* | Oui* | Non | Non | Non | Non |
-| `accountant` | Oui* | Non | Non | Oui* | Oui* | Oui* | Non | Non |
-| `registrar` | Oui* | Oui* | Oui* | Non | Non | Non | Non | Non |
-| `teacher` | Oui* | Non | Non | Non | Non | Non | Oui* | Non |
+| Rôle | school_read | academic_read | academic_write | finance_read | finance_write | student_finance_read | teacher_workspace | admissions_read | admissions_write | Accès plateforme |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `dev` | Non | Non | Non | Non | Non | Non | Non | Non | Non | Oui, API plateforme dédiée |
+| `director` | Oui* | Oui* | Oui* | Oui* | Non | Non | Non | Oui* | Oui* | Non |
+| `admin` | Oui* | Oui* | Oui* | Oui* | Non | Non | Non | Oui* | Oui* | Non |
+| `accountant` | Oui* | Non | Non | Oui* | Oui* | Oui* | Non | Non | Non | Non |
+| `registrar` | Oui* | Oui* | Oui* | Non | Non | Non | Non | Non | Non | Non |
+| `teacher` | Oui* | Non | Non | Non | Non | Non | Oui* | Non | Non | Non |
+| `admissions` | Oui* | Non | Non | Non | Non | Non | Non | Oui* | Oui* | Non |
 
-`finance_read` expose uniquement les indicateurs financiers agrégés nécessaires au pilotage et aux rapports. `student_finance_read` protège les comptes financiers individuels et leurs détails ; seule la Comptabilité en dispose. `finance_write` autorise les écritures opérationnelles de paiement et de dépense ; seule la Comptabilité en dispose dans cette matrice.
+`finance_read` expose uniquement les indicateurs financiers agrégés nécessaires au pilotage et aux rapports. `student_finance_read` protège les comptes financiers individuels et leurs détails ; seule la Comptabilité en dispose. `finance_write` autorise les écritures opérationnelles de paiement et de dépense ; seule la Comptabilité en dispose dans cette matrice. `admissions_read` et `admissions_write` sont séparées des capacités académiques : `admissions` peut instruire les dossiers et mettre à jour les notes internes, mais seul `director` peut accepter ou refuser une candidature.
 
 `*` Les capacités sont des regroupements, pas des autorisations universelles sur toutes les tables et tous les verbes. Les routes peuvent imposer une affectation à un cours, une classe, une période ou un état particulier ; RLS restreint les lignes et colonnes.
 
@@ -39,6 +40,7 @@
 | Indicateurs financiers agrégés | `finance_read` | `finance_read` | `finance_read` | Non | Non | Non |
 | Comptes financiers individuels et détail des paiements par étudiant | Non | Non | `student_finance_read` | Non | Non | Non |
 | Enregistrement des paiements et des dépenses | Non | Non | `finance_write` | Non | Non | Non |
+| Candidatures, pièces et historique Admissions | Décision finale et instruction | Instruction, sans décision finale | Non | Non | Non | Non |
 | Présences et QR | Selon permission, cours et RLS | Selon permission et RLS | Non | Saisie/contrôle selon RLS | Cours attribués uniquement | Non |
 | Gestion des memberships scolaires | Selon API et délégation | Selon API et délégation | Non | Non | Non | Pas via tenant ; provisionnement plateforme distinct |
 | Journal d'audit plateforme | Non | Non | Non | Non | Non | Oui, API d'audit dédiée |

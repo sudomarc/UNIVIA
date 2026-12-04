@@ -42,6 +42,7 @@ const ROLE_LABEL: Record<SchoolRole, string> = {
   accountant: "Comptable",
   registrar: "Responsable scolarité",
   teacher: "Enseignant",
+  admissions: "Admissions",
 };
 
 function NavigationIcon({ name }: { name: NavigationIconName }) {
@@ -172,7 +173,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
 
       <aside className={mobileNavOpen ? `${styles.sidebar} ${styles.sidebarOpen}` : styles.sidebar}>
         <Link
-          href={`/${slug}/dashboard`}
+          href={navigation[0].href}
           className={styles.brand}
           aria-label="Accueil UNIVIA"
           onClick={() => setMobileNavOpen(false)}

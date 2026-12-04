@@ -1,6 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  allowedTransitions,
+  isDecisionStatus,
+  DECISION_REASON_MIN_LENGTH,
+  type AdmissionsActorRole,
+} from "@/lib/admissions";
 import styles from "@/components/dashboard/Management.module.css";
 
 type Status =
@@ -11,7 +17,8 @@ type Status =
   | "accepted"
   | "rejected"
   | "withdrawn"
-  | "cancelled";
+  | "cancelled"
+  | "converted";
 
 type ApplicationListItem = {
   id: string;
@@ -31,6 +38,7 @@ type ApplicationDetail = {
   status: Status;
   form_data: Record<string, unknown> | null;
   admin_notes: string | null;
+  decision_reason: string | null;
   submitted_at: string | null;
   reviewed_at: string | null;
   decided_at: string | null;
@@ -77,17 +85,9 @@ const STATUS_LABEL: Record<Status, string> = {
   rejected: "Refusée",
   withdrawn: "Retirée",
   cancelled: "Annulée",
+  converted: "Convertie en étudiant",
 };
-const TRANSITIONS: Record<Status, Status[]> = {
-  draft: ["submitted", "withdrawn"],
-  submitted: ["under_review", "additional_docs_requested", "withdrawn"],
-  under_review: ["additional_docs_requested", "accepted", "rejected"],
-  additional_docs_requested: ["submitted", "under_review", "accepted", "rejected", "withdrawn"],
-  accepted: [],
-  rejected: ["withdrawn"],
-  withdrawn: [],
-  cancelled: [],
-};
+
 
 async function readJson<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
@@ -98,6 +98,9 @@ async function readJson<T>(response: Response): Promise<T> {
       permission_admissions_requise: "Vous n'avez pas accès aux admissions.",
       candidature_introuvable: "Cette candidature n'existe plus.",
       transition_invalide: "Cette transition de statut n'est pas autorisée.",
+      motif_decision_requis: "Une décision officielle exige un motif d'au moins 5 caractères.",
+      decision_reservee_direction: "Seule la direction peut prendre la décision d'admission.",
+      pieces_non_verifiees: "Des pièces requises ne sont pas encore vérifiées.",
       mise_a_jour_impossible: "La mise à jour n'a pas pu être enregistrée.",
       trop_de_requetes: "Trop de demandes. Réessayez dans une minute.",
       erreur_base: "Les données des admissions sont indisponibles.",
@@ -131,7 +134,7 @@ function displayValue(value: unknown): string {
   return "Valeur structurée";
 }
 
-export default function AdmissionsWorkspace({ slug }: { slug: string }) {
+export default function AdmissionsWorkspace({ slug, role }: { slug: string; role: AdmissionsActorRole }) {
   const base = `/api/schools/${encodeURIComponent(slug)}/admissions/applications`;
   const [applications, setApplications] = useState<ApplicationListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -139,11 +142,16 @@ export default function AdmissionsWorkspace({ slug }: { slug: string }) {
   const [query, setQuery] = useState("");
   const [detail, setDetail] = useState<ApplicationDetail | null>(null);
   const [notes, setNotes] = useState("");
+  const [decisionReason, setDecisionReason] = useState("");
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const transitions = detail ? allowedTransitions(role, detail.status) : [];
+  const decisionTarget = transitions.find((status) => isDecisionStatus(status)) ?? null;
+  const decisionReasonMissing = decisionTarget !== null
+    && decisionReason.trim().length < DECISION_REASON_MIN_LENGTH;
 
   const loadApplications = useCallback(async () => {
     setLoading(true);
@@ -196,6 +204,7 @@ export default function AdmissionsWorkspace({ slug }: { slug: string }) {
       );
       setDetail(result.application);
       setNotes(result.application.admin_notes ?? "");
+      setDecisionReason(result.application.decision_reason ?? "");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible de charger le dossier.");
     } finally {
@@ -205,6 +214,13 @@ export default function AdmissionsWorkspace({ slug }: { slug: string }) {
 
   async function updateStatus(status: Status) {
     if (!detail || busy) return;
+    // An official decision is never implicit: the motive is mandatory and is a
+    // candidate-facing field, never the internal staff note.
+    if (isDecisionStatus(status) && decisionReason.trim().length < DECISION_REASON_MIN_LENGTH) {
+      setError("Une décision officielle exige un motif d'au moins 5 caractères.");
+      setNotice("");
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");
@@ -213,7 +229,7 @@ export default function AdmissionsWorkspace({ slug }: { slug: string }) {
         method: "PATCH",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify(isDecisionStatus(status) ? { status, decision_reason: decisionReason.trim() } : { status }),
       }));
       setNotice("Statut de candidature mis à jour.");
       await openApplication(detail.id);
@@ -388,13 +404,33 @@ export default function AdmissionsWorkspace({ slug }: { slug: string }) {
               <span className={statusClass(detail.status)}>{STATUS_LABEL[detail.status]}</span>
             </div>
             <div className={styles.actions}>
-              {TRANSITIONS[detail.status].map((status) => (
-                <button key={status} type="button" className={status === "accepted" ? styles.button : styles.buttonSecondary} onClick={() => void updateStatus(status)} disabled={busy}>
+              {transitions.map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  className={status === "accepted" ? styles.button : styles.buttonSecondary}
+                  onClick={() => void updateStatus(status)}
+                  disabled={busy || (isDecisionStatus(status) && decisionReasonMissing)}
+                >
                   {STATUS_LABEL[status]}
                 </button>
               ))}
-              {!TRANSITIONS[detail.status].length ? <span className={styles.hint}>Aucune transition disponible pour ce statut.</span> : null}
+              {!transitions.length ? <span className={styles.hint}>Aucune transition disponible pour ce statut.</span> : null}
             </div>
+            {decisionTarget ? (
+              <label className={styles.field}>Motif de la décision (communiqué au candidat)
+                <textarea
+                  className={styles.textarea}
+                  maxLength={1000}
+                  value={decisionReason}
+                  onChange={(event) => setDecisionReason(event.target.value)}
+                  placeholder="Motif officiel de la décision d'admission..."
+                />
+              </label>
+            ) : null}
+            {decisionTarget && decisionReasonMissing ? (
+              <p className={styles.hint}>Le motif de décision est obligatoire pour accepter ou refuser un dossier.</p>
+            ) : null}
             <form onSubmit={saveNotes} className={styles.manager}>
               <label className={styles.field}>Note administrative
                 <textarea className={styles.textarea} maxLength={5000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Consigner une note interne..." />

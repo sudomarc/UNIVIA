@@ -20,7 +20,7 @@ interface SchoolFixture {
 interface RoleFixture {
   userId: string;
   schoolId: string;
-  role: "director" | "admin" | "accountant" | "registrar" | "teacher";
+  role: "director" | "admin" | "accountant" | "registrar" | "teacher" | "admissions";
 }
 
 interface TestContext {
@@ -74,7 +74,7 @@ function generateTestContext(): TestContext {
     is_demo: false,
   };
 
-  const schoolRoles = ["director", "admin", "accountant", "registrar", "teacher"] as const;
+  const schoolRoles = ["director", "admin", "accountant", "registrar", "teacher", "admissions"] as const;
 
   const rolesA: RoleFixture[] = schoolRoles.map((role) => ({
     userId: deterministicUUID(SEED, `user-${schoolA.slug}-${role}`),
@@ -115,7 +115,7 @@ test("synthetic schools and users use distinct identifiers", () => {
 test("synthetic schools contain one fixture user per school role", () => {
   const ctx = generateTestContext();
 
-  const roles = ["director", "admin", "accountant", "registrar", "teacher"] as const;
+  const roles = ["director", "admin", "accountant", "registrar", "teacher", "admissions"] as const;
 
   for (const school of [ctx.schoolA, ctx.schoolB]) {
     const schoolRoleUsers = school === ctx.schoolA ? ctx.rolesA : ctx.rolesB;

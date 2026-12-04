@@ -36,7 +36,7 @@ type SupportTemplateRule = {
 
 const SUPPORT_NOTIFICATION_RULES: Record<string, SupportTemplateRule> = {
   "support.ticket.created": {
-    roles: ["director", "admin", "registrar", "accountant", "teacher"],
+    roles: ["director", "admin", "registrar", "accountant", "teacher", "admissions"],
     recipient: "self",
     priority: "normal",
     actionLabel: "Voir le support",

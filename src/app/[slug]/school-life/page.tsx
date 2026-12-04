@@ -27,6 +27,7 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
   }
 
   const { access } = result;
+  if (access.role === "admissions") redirect(`/${slug}/admissions`);
   if (access.role === "accountant") redirect(`/${slug}/dashboard`);
 
   // For school leadership and the registrar, Scolarité is its own screen:

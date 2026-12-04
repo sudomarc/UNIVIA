@@ -45,6 +45,21 @@ test("registrar manages academic records but not accounting capabilities", () =>
   assert.equal(roleCanAccess("registrar", "finance_read"), false);
   assert.equal(roleCanAccess("registrar", "finance_write"), false);
   assert.equal(roleCanAccess("registrar", "student_finance_read"), false);
+  assert.equal(roleCanAccess("registrar", "admissions_read"), false);
+  assert.equal(roleCanAccess("registrar", "admissions_write"), false);
+});
+
+test("admissions role can process applications without school, academic or financial access", () => {
+  assert.equal(isSchoolRole("admissions"), true);
+  assert.equal(roleCanAccess("admissions", "school_read"), true);
+  assert.equal(roleCanAccess("admissions", "admissions_read"), true);
+  assert.equal(roleCanAccess("admissions", "admissions_write"), true);
+  assert.equal(roleCanAccess("admissions", "academic_read"), false);
+  assert.equal(roleCanAccess("admissions", "academic_write"), false);
+  assert.equal(roleCanAccess("admissions", "finance_read"), false);
+  assert.equal(roleCanAccess("admissions", "finance_write"), false);
+  assert.equal(roleCanAccess("admissions", "student_finance_read"), false);
+  assert.equal(roleCanAccess("admissions", "teacher_workspace"), false);
 });
 
 test("teacher receives only teacher workspace capabilities", () => {

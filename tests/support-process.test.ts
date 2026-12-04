@@ -44,7 +44,7 @@ test("catégories, priorités et références sont bornées", () => {
 });
 
 test("la navigation scolaire expose le support à tous les rôles tenant", () => {
-  for (const role of ["director", "admin", "accountant", "registrar", "teacher"] as const) {
+  for (const role of ["director", "admin", "accountant", "registrar", "teacher", "admissions"] as const) {
     assert.ok(
       getSchoolNavigation("ecole-test", role).some((item) => item.href === "/ecole-test/support")
     );

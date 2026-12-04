@@ -23,6 +23,7 @@ Donner à chaque rôle un espace de travail cohérent, orienté métier, sans cr
 | Comptable | Oui | Non | Oui | Non |
 | Responsable scolarité | Oui | Oui | Non | Non |
 | Enseignant | Oui | Espace pédagogique limité | Non | Non |
+| Admissions | Non | Admissions uniquement | Non | Non |
 
 La navigation applique les capacités définies dans `src/lib/school-permissions.ts`. Elle ne remplace jamais les vérifications côté serveur ou API.
 
@@ -73,6 +74,14 @@ La navigation applique les capacités définies dans `src/lib/school-permissions
 - Liste d’élèves limitée aux classes affectées.
 - Aucun accès aux données financières, à la gestion d’équipe ou aux opérations globales de scolarité.
 - Si aucune fiche enseignant n’est associée, afficher une explication et ne pas exposer de données pédagogiques.
+
+### 7. Admissions — candidatures
+
+- Liste tenant-scoped des candidatures, avec recherche, filtres et consultation des dossiers.
+- Lecture des pièces et de l'historique d'audit ; notes internes et transitions d'instruction.
+- Aucun accès aux dossiers académiques, à la comptabilité, à l'équipe ou aux rapports.
+- Les actions d'acceptation et de refus ne sont visibles et autorisées que pour le directeur.
+- Aucune conversion automatique en dossier étudiant ou inscription pédagogique.
 
 ## Contrats de données et sécurité
 

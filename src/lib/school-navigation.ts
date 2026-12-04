@@ -12,6 +12,14 @@ export type SchoolNavigationSection = {
 };
 
 export function getSchoolNavigation(slug: string, role: SchoolRole): SchoolNavigationItem[] {
+  if (role === "admissions") {
+    return [
+      { href: `/${slug}/admissions`, label: "Admissions" },
+      { href: `/${slug}/notifications`, label: "Notifications" },
+      { href: `/${slug}/support`, label: "Support" },
+    ];
+  }
+
   const canManageAcademics = roleCanAccess(role, "academic_write");
   const canManagePersonnel = role === "director" || role === "admin";
   const canManageLmdStructure = role === "director" || role === "admin";

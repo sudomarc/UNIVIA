@@ -412,9 +412,67 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000000_lmd_foundation.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203000001_admissions_system.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203120000_admissions_role_separation.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211000000_admissions_workflow.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216000000_harden_admissions_notification_and_storage_scope.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218000000_fix_admissions_workflow_coherence.sql
 
-      - name: Assert schema, tenant constraints and partial uniqueness
-        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/foundational_migrations_assertions.sql
+      - name: Assert schema, tenant constraints and Admissions workflow security
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/foundational_migrations_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/admissions_role_separation_assertions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/admissions_workflow_coherence_assertions.sql
+
+  postgres-admissions-lifecycle:
+    name: PostgreSQL 17 — cycle de vie complet du candidat Admissions
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_admissions_lifecycle_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_admissions_lifecycle_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: univia_admissions_lifecycle_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      # The whole candidate lifecycle is replayed on a synthetic schema:
+      # candidate submits → admissions instructs → director decides →
+      # registrar converts → a second conversion is idempotent.
+      - name: Bootstrap and apply the LMD, Admissions and lifecycle migrations
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/foundational_migrations_bootstrap.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000000_lmd_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202120000_student_matricule_qr_lifecycle.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203000001_admissions_system.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203000002_candidate_password_hash_deprecation.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203120000_admissions_role_separation.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211000000_admissions_workflow.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216000000_harden_admissions_notification_and_storage_scope.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218000000_fix_admissions_workflow_coherence.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261220000000_fix_admissions_submission_and_scolarite_read.sql
+
+      - name: Seed two synthetic schools, four staff roles and one candidate
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/admissions_lifecycle_setup.sql
+
+      - name: Verify the full candidate lifecycle and its negative controls
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/admissions_lifecycle_assertions.sql
 
   # E2E Tests - syntax validation and Playwright configuration check
   postgres-academic-rules:
@@ -725,8 +783,6 @@ jobs:
             -f supabase/migrations/20261210000000_finance_accountant_only_rls.sql
           psql -h localhost -U postgres -d univia_finance_rbac_test -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261215000000_finance_installments_payment_methods.sql
-          psql -h localhost -U postgres -d univia_finance_rbac_test -v ON_ERROR_STOP=1 \
-            -f supabase/tests/fixtures/finance_rbac_test_seed.sql
 
       - name: Verify finance RBAC by role and tenant
         env:
@@ -795,16 +851,69 @@ jobs:
           psql -h localhost -U postgres -d univia_lmd_admissions_test -v ON_ERROR_STOP=1 \
             -f supabase/tests/fixtures/lmd_admissions_rls_assertions.sql
 
+  postgres-academic-structure:
+    name: PostgreSQL generic academic structure and student lifecycle
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_academic_structure_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_academic_structure_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: univia_academic_structure_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Prepare synthetic tenants and legacy students
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/academic_structure_setup.sql
+
+      - name: Apply foundational, rules, and identifier migrations
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000000_lmd_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202130000_academic_rules_program_scope.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202120000_student_matricule_qr_lifecycle.sql
+
+      - name: Seed legacy LMD program
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/academic_structure_seed.sql
+
+      - name: Apply generic academic and QR lifecycle migrations
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261213000000_academic_structure_generic.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261213000100_student_qr_scan_audit.sql
+
+      - name: Verify generic models, backfill, results, QR and tenant isolation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/academic_structure_assertions.sql
+
 # Aggregate status
   status:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-audit, postgres-student-identifiers, postgres-notifications, postgres-finance-rls, postgres-finance-rbac, postgres-lmd-admissions-rls]
+    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-audit, postgres-student-identifiers, postgres-notifications, postgres-finance-rls, postgres-finance-rbac, postgres-lmd-admissions-rls, postgres-academic-structure, postgres-admissions-lifecycle]
     if: always()
     steps:
       - name: Check all jobs passed
         if: |
           needs.typecheck.result != 'success' ||
+          needs.postgres-academic-structure.result != 'success' ||
+          needs.postgres-admissions-lifecycle.result != 'success' ||
           needs.postgres-finance-rls.result != 'success' ||
           needs.postgres-finance-rbac.result != 'success' ||
           needs.postgres-lmd-admissions-rls.result != 'success' ||
@@ -832,6 +941,8 @@ jobs:
       - name: All checks passed
         if: |
           needs.typecheck.result == 'success' &&
+          needs.postgres-academic-structure.result == 'success' &&
+          needs.postgres-admissions-lifecycle.result == 'success' &&
           needs.postgres-finance-rls.result == 'success' &&
           needs.postgres-finance-rbac.result == 'success' &&
           needs.postgres-lmd-admissions-rls.result == 'success' &&

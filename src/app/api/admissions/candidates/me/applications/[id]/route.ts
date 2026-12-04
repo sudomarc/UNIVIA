@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabase } from "@/lib/auth";
 import { candidateJson, resolveCandidateSession } from "@/lib/candidate-auth";
+import { canTransitionApplication } from "@/lib/admissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -24,8 +25,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
 
   const { data: application, error } = await supabaseAdmin.from("applications")
     .select(`
-      id, reference, status, form_data, documents, admin_notes,
-      submitted_at, reviewed_at, decided_at,
+      id, reference, status, form_data, documents,
+      submitted_at, reviewed_at, decided_at, decision_reason,
       admission_program_id,
       admission_programs!inner(
         id, school_id,
@@ -92,6 +93,34 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 
   const supabaseAdmin = createServerSupabase(accessToken);
 
+  if (submit) {
+    // Submission is a server-side transition: the database owns the status and
+    // stamps `submitted_at` itself, so a candidate can never set an
+    // institutional field (the status transition trigger rejects it).
+    const { data: submitted, error: submitError } = await supabaseAdmin.rpc(
+      "submit_candidate_application",
+      {
+        p_application_id: id,
+        p_form_data: form_data ?? null,
+        p_correlation_id: crypto.randomUUID(),
+      }
+    );
+    if (submitError) {
+      const message = submitError.message ?? "";
+      const status = /not found|not your application/i.test(message) ? 404
+        : /only a draft/i.test(message) ? 400
+          : /application window|published/i.test(message) ? 409
+            : /duplicate|already/i.test(message) ? 409
+              : 500;
+      const error = status === 404 ? "candidature_introuvable"
+        : status === 400 ? "seul_brouillon_soumittable"
+          : status === 409 ? (/duplicate|already/i.test(message) ? "candidature_deja_en_cours" : "candidatures_cloturees")
+            : "soumission_impossible";
+      return candidateJson(auth, { error }, { status });
+    }
+    return candidateJson(auth, { application: submitted });
+  }
+
   const { data: application, error: appError } = await supabaseAdmin.from("applications")
     .select("id, status, admission_program_id")
     .eq("id", id)
@@ -101,30 +130,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   if (appError) return candidateJson(auth, { error: "erreur_base" }, { status: 500 });
   if (!application) return candidateJson(auth, { error: "candidature_introuvable" }, { status: 404 });
 
-  // Vérifier les transitions de statut autorisées
-  const currentStatus = application.status;
-
-  if (submit) {
-    if (currentStatus !== "draft") {
-      return candidateJson(auth, { error: "seul_brouillon_soumittable" }, { status: 400 });
-    }
-
-    const update = {
-      status: "submitted",
-      submitted_at: new Date().toISOString(),
-      ...(form_data !== undefined ? { form_data } : {}),
-    };
-
-    // Persister les données avec la transition de statut dans une même mise à jour.
-    const { data: updated, error: updateError } = await supabaseAdmin.from("applications")
-      .update(update)
-      .eq("id", id)
-      .select("id, status, submitted_at")
-      .maybeSingle();
-
-    if (updateError) return candidateJson(auth, { error: "soumission_impossible" }, { status: 500 });
-
-    return candidateJson(auth, { application: updated });
+  // A candidate may only complete a file that is still open; a decided,
+  // converted or withdrawn application is read-only for them.
+  if (!["draft", "submitted", "under_review", "additional_docs_requested"].includes(application.status)) {
+    return candidateJson(auth, { error: "candidature_non_modifiable" }, { status: 409 });
   }
 
   // Mise à jour du brouillon
@@ -136,6 +145,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       .maybeSingle();
 
     if (updateError) return candidateJson(auth, { error: "mise_a_jour_impossible" }, { status: 500 });
+    if (!updated) return candidateJson(auth, { error: "candidature_non_modifiable" }, { status: 409 });
 
     return candidateJson(auth, { application: updated });
   }
@@ -170,12 +180,15 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   if (!application) return candidateJson(auth, { error: "candidature_introuvable" }, { status: 404 });
 
   // Seules les brouillons ou candidatures retirées peuvent être supprimées
-  if (!["draft", "withdrawn"].includes(application.status)) {
+  // Le candidat ne peut pas supprimer, seulement "retirer" (withdrawn)
+  if (!canTransitionApplication("candidate", application.status, "withdrawn")) {
     return candidateJson(auth, { error: "suppression_interdite" }, { status: 400 });
   }
 
-  const { error } = await supabaseAdmin.from("applications").delete().eq("id", id);
-  if (error) return candidateJson(auth, { error: "suppression_impossible" }, { status: 500 });
+  const { error: updateError } = await supabaseAdmin.from("applications")
+    .update({ status: "withdrawn" })
+    .eq("id", id);
+  if (updateError) return candidateJson(auth, { error: "suppression_impossible" }, { status: 500 });
 
   return candidateJson(auth, { ok: true });
 }

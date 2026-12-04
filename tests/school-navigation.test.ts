@@ -8,7 +8,7 @@ import {
 } from "../src/lib/school-navigation.ts";
 
 const slug = "ucao";
-const roles = ["director", "admin", "accountant", "registrar", "teacher"] as const;
+const roles = ["director", "admin", "accountant", "registrar", "teacher", "admissions"] as const;
 
 function routeFile(href: string): string {
   const prefix = "/" + slug + "/";
@@ -51,6 +51,9 @@ test("school navigation respects role capabilities", () => {
 
   const teacher = getSchoolNavigation(slug, "teacher");
   assert.deepEqual(teacher.map((item) => item.label), ["Vue générale", "Mon espace pédagogique", "Notifications", "Support"]);
+
+  const admissions = getSchoolNavigation(slug, "admissions");
+  assert.deepEqual(admissions.map((item) => item.label), ["Admissions", "Notifications", "Support"]);
 });
 
 test("every school page resolves the requested membership and enforces server-side role rules", () => {
@@ -121,4 +124,9 @@ test("school navigation sections group existing routes without changing role acc
   const academicSection = directorSections.find((section) => section.label === "Académique");
   assert.ok(academicSection?.items.some((item) => item.href.endsWith("/admissions")));
   assert.ok(academicSection?.items.some((item) => item.href.endsWith("/academic-structure")));
+
+  assert.deepEqual(
+    getSchoolNavigationSections(slug, "admissions").flatMap((section) => section.items.map((item) => item.href)),
+    getSchoolNavigation(slug, "admissions").map((item) => item.href)
+  );
 });

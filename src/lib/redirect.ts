@@ -12,5 +12,6 @@ export function safeNext(value: string | null | undefined): string {
 /** Destination par défaut selon le rôle vérifié côté serveur. */
 export function accountHomePath(role: string, schoolSlug: string | null): string {
   if (role === "dev") return "/platform/schools";
+  if (role === "admissions" && schoolSlug) return `/${schoolSlug}/admissions`;
   return schoolSlug ? "/" + schoolSlug : "/dashboard";
 }

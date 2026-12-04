@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import styles from "@/components/dashboard/Management.module.css";
 
-type Role = "director" | "admin" | "accountant" | "registrar" | "teacher";
+type Role = "director" | "admin" | "accountant" | "registrar" | "teacher" | "admissions";
 type ActorRole = "dev" | "director" | "admin";
 type Member = {
   id: string;
@@ -24,6 +24,7 @@ const ROLE_LABEL: Record<Role, string> = {
   accountant: "Comptable",
   registrar: "Responsable scolarité",
   teacher: "Enseignant",
+  admissions: "Admissions",
 };
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -81,10 +82,10 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
   }, [members, query, statusFilter]);
 
   const roles: Role[] = actorRole === "dev"
-    ? ["director", "admin", "accountant", "registrar", "teacher"]
+    ? ["director", "admin", "accountant", "registrar", "teacher", "admissions"]
     : actorRole === "director"
-      ? ["admin", "accountant", "registrar", "teacher"]
-      : ["accountant", "registrar", "teacher"];
+      ? ["admin", "accountant", "registrar", "teacher", "admissions"]
+      : ["accountant", "registrar", "teacher", "admissions"];
 
   const load = useCallback(async () => {
     setError("");

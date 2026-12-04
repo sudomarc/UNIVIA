@@ -26,7 +26,7 @@ export default async function SchoolReportsPage({ params }: { params: Promise<{ 
   }
 
   const { access } = result;
-  if (access.role === "teacher") redirect(`/${slug}/dashboard`);
+  if (access.role === "teacher" || access.role === "admissions") redirect(`/${slug}/dashboard`);
 
   const canAcademic = roleCanAccess(access.role, "academic_write");
   const canFinance = roleCanAccess(access.role, "finance_read");

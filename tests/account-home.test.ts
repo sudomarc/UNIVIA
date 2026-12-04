@@ -21,6 +21,10 @@ test("school staff land in their own school context", () => {
   assert.equal(accountHomePath("teacher", "cao"), "/cao");
 });
 
+test("the admissions role lands directly in the admissions workspace", () => {
+  assert.equal(accountHomePath("admissions", "cao"), "/cao/admissions");
+});
+
 test("legacy platform ADMIN keeps the legacy dashboard", () => {
   assert.equal(accountHomePath("admin", null), "/dashboard");
 });

@@ -22,18 +22,23 @@ create schema private;
 create schema storage;
 
 create table auth.users (id uuid primary key);
+-- The JWT claim is the only identity source in the synthetic cluster, so the
+-- tenant-RLS assertions can actually observe role and membership changes.
 create function auth.uid()
 returns uuid language sql stable
-as $fn$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $fn$;
+as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 
 create table public.schools (id uuid primary key);
-create table public.app_user_roles (
+
+-- Tenancy tables required by the tenant isolation migrations
+-- (20261130011800_block_platform_dev_tenant_rls_bypass.sql and later).
+create table if not exists public.app_user_roles (
   user_id uuid not null,
   role text not null
 );
-create table public.school_memberships (
+create table if not exists public.school_memberships (
   user_id uuid not null,
-  school_id uuid not null references public.schools(id),
+  school_id uuid not null,
   status text not null,
   role text not null,
   teacher_id uuid

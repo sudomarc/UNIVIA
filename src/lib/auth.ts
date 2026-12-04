@@ -170,7 +170,7 @@ export async function requireAdmin(
   const isLegacyAdmin = roleRow?.role === "admin" && roleRow.is_active === true;
 
   // A school membership, not the old platform role registry, grants access.
-  // This prevents a school user downgraded to accountant/registrar/teacher or
+  // This prevents a school user downgraded to accountant/registrar/teacher/admissions or
   // suspended from retaining access to legacy ADMIN APIs.
   const { data: membership, error: membershipError } = await roleClient
     .from("school_memberships")

@@ -1,4 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  canTransitionApplication,
+  isApplicationStatus,
+  isDecisionReason,
+  isDecisionStatus,
+} from "@/lib/admissions";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
@@ -8,7 +14,23 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 type Context = { params: Promise<{ slug: string; id: string }> };
 
 function canManageAdmission(actorRole: string): boolean {
-  return ["dev", "director", "admin", "registrar"].includes(actorRole);
+  return ["director", "admin", "admissions"].includes(actorRole);
+}
+
+/** Map a transition RPC failure onto an accurate HTTP status and stable error code. */
+function transitionFailure(message: string): { error: string; status: 400 | 403 | 409 | 500 } {
+  const text = message ?? "";
+  if (/decision reason required/i.test(text)) return { error: "motif_decision_requis", status: 400 };
+  if (/only the institutional authority may decide/i.test(text)) {
+    return { error: "decision_reservee_direction", status: 403 };
+  }
+  if (/admissions permission required/i.test(text)) {
+    return { error: "permission_admissions_requise", status: 403 };
+  }
+  if (/required document not verified/i.test(text)) return { error: "pieces_non_verifiees", status: 409 };
+  if (/invalid application transition/i.test(text)) return { error: "transition_invalide", status: 409 };
+  if (/outside current school/i.test(text)) return { error: "etablissement_invalide", status: 403 };
+  return { error: "mise_a_jour_impossible", status: 500 };
 }
 
 async function authorize(request: NextRequest, slug: string) {
@@ -132,6 +154,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   const body = payload as Record<string, unknown>;
   const status = typeof body.status === "string" ? body.status : undefined;
   const adminNotes = body.admin_notes === undefined || body.admin_notes === "" ? null : typeof body.admin_notes === "string" ? body.admin_notes.trim() : null;
+  const decisionReason = typeof body.decision_reason === "string" ? body.decision_reason.trim() : "";
 
   if (status === undefined && adminNotes === null) {
     return NextResponse.json({ error: "aucune_modification" }, { status: 400 });
@@ -150,43 +173,48 @@ export async function PATCH(request: NextRequest, context: Context) {
 
   // Valider les transitions de statut
   const currentStatus = (application as Record<string, unknown>).status as string;
-  const validTransitions: Record<string, string[]> = {
-    draft: ["submitted", "withdrawn"],
-    submitted: ["under_review", "additional_docs_requested", "withdrawn"],
-    under_review: ["additional_docs_requested", "accepted", "rejected"],
-    additional_docs_requested: ["submitted", "under_review", "accepted", "rejected", "withdrawn"],
-    accepted: [],
-    rejected: ["withdrawn"],
-    withdrawn: [],
-    cancelled: [],
-  };
-
   if (status !== undefined) {
-    if (!validTransitions[currentStatus]?.includes(status)) {
+    if (!isApplicationStatus(currentStatus) || !isApplicationStatus(status)
+      || !canTransitionApplication(guard.access.role, currentStatus, status)) {
       return NextResponse.json({ error: "transition_invalide" }, { status: 400 });
     }
 
-    const updates: Record<string, unknown> = { status };
-    if (status === "accepted" || status === "rejected") {
-      updates.decided_at = new Date().toISOString();
-      updates.decided_by = guard.access.userId;
-    } else if (status === "under_review") {
-      updates.reviewed_at = new Date().toISOString();
-      updates.reviewed_by = guard.access.userId;
-    } else if (status === "additional_docs_requested") {
-      updates.reviewed_at = new Date().toISOString();
-      updates.reviewed_by = guard.access.userId;
+    // An official decision always carries a candidate-facing motive. Internal
+    // notes stay staff-only and are never reused as the decision reason.
+    if (isDecisionStatus(status) && !isDecisionReason(decisionReason)) {
+      return NextResponse.json({ error: "motif_decision_requis" }, { status: 400 });
     }
 
-    const { data, error } = await supabase.from("applications")
-      .update(updates)
-      .eq("id", id)
-      .select("id, status, updated_at")
-      .maybeSingle();
+    // The audited transition RPC runs with the caller's own JWT so that the
+    // actor, the school role and the tenant are the authenticated ones.
+    const correlationId = crypto.randomUUID();
+    const { data: rpcData, error: rpcError } = await guard.access.supabase.rpc(
+      "transition_application",
+      {
+        p_application_id: id,
+        p_target_status: status,
+        p_reason: isDecisionStatus(status) ? decisionReason : "",
+        p_correlation_id: correlationId,
+      }
+    );
+    if (rpcError) {
+      const failure = transitionFailure(rpcError.message ?? "");
+      return NextResponse.json({ error: failure.error }, { status: failure.status });
+    }
 
-    if (error) return NextResponse.json({ error: "mise_a_jour_impossible" }, { status: 500 });
+    // Notes sent in the same request are persisted after the transition so a
+    // staff member never loses an instruction while recording a decision.
+    if (adminNotes !== null) {
+      const { error: notesError } = await supabase.from("applications")
+        .update({ admin_notes: adminNotes })
+        .eq("id", id)
+        .eq("school_id", guard.access.school.id);
+      if (notesError) {
+        return NextResponse.json({ error: "mise_a_jour_impossible" }, { status: 500 });
+      }
+    }
 
-    const response = NextResponse.json({ application: data });
+    const response = NextResponse.json({ application: rpcData });
     if (guard.access.session) setSessionCookies(response, guard.access.session);
     return response;
   }

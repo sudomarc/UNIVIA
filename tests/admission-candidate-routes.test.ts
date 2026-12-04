@@ -32,11 +32,12 @@ test("candidate application payloads are bounded objects", () => {
   assert.match(item, /100_000/);
 });
 
-test("candidate submission persists form data with the status transition", () => {
+test("candidate submission persists form data through the server-side transition", () => {
   const item = read("src/app/api/admissions/candidates/me/applications/[id]/route.ts");
 
-  assert.match(item, /status:\s*"submitted"/);
-  assert.match(item, /submitted_at:\s*new Date\(\)\.toISOString\(\)/);
+  assert.match(item, /submit_candidate_application/);
+  assert.match(item, /p_form_data/);
   assert.match(item, /form_data !== undefined/);
-  assert.match(item, /\.update\(update\)/);
+  // `submitted_at` is an institutional field: only the database may stamp it.
+  assert.doesNotMatch(item, /submitted_at:\s*new Date\(\)\.toISOString\(\)/);
 });

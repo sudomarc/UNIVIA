@@ -47,6 +47,7 @@ function errorLabel(code: string): string {
     reglement_impossible: "Le règlement n'a pas pu être enregistré.",
     verification_dossiers_impossible: "Impossible de vérifier l'élève et les frais.",
     verification_doublon_impossible: "Impossible de vérifier les règlements existants.",
+    doublon_confirme: "Une saisie identique existe déjà. Confirme le règlement pour l'enregistrer quand même.",
     trop_de_requetes: "Trop de demandes. Réessaie dans une minute.",
   };
   return labels[code] ?? "Une erreur est survenue. Vérifie les informations et réessaie.";
@@ -70,6 +71,7 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
   const [loading, setLoading] = useState<"lookup" | "payment" | "expense" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [awaitingDuplicateConfirmation, setAwaitingDuplicateConfirmation] = useState(false);
 
   const selectedStudent = useMemo(
     () => results.find((item) => item.id === selectedStudentId) ?? null,
@@ -87,6 +89,7 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
     setNotice("");
     setSelectedStudentId("");
     setSelectedFeeId("");
+    setAwaitingDuplicateConfirmation(false);
     try {
       const result = await readResult<{ results: StudentTarget[] }>(
         await fetch(`${apiBase}/lookup?q=${encodeURIComponent(search)}`, {
@@ -103,7 +106,7 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
     }
   }
 
-  async function recordPayment(event: FormEvent<HTMLFormElement>) {
+  async function recordPayment(event: FormEvent<HTMLFormElement>, confirmDuplicate = false) {
     event.preventDefault();
     if (!selectedStudent || !selectedFee) {
       setError("Sélectionne un élève et ses frais avant d'enregistrer un règlement.");
@@ -124,6 +127,7 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
             montant_gnf: Number(paymentAmount),
             recu_le: paymentDate,
             note: paymentNote,
+            confirm_duplicate: confirmDuplicate,
           }),
         })
       );
@@ -134,7 +138,14 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
       setPaymentNote("");
       router.refresh();
     } catch (cause) {
-      setError(errorLabel(cause instanceof Error ? cause.message : "reglement_impossible"));
+      // A suspected duplicate is never persisted silently: the accountant has to
+      // confirm it explicitly, then the same form is submitted again.
+      if (cause instanceof Error && cause.message === "doublon_confirme") {
+        setError("Une saisie identique existe déjà pour cet élève et ces frais. Confirme le règlement pour l'enregistrer quand même.");
+        setAwaitingDuplicateConfirmation(true);
+      } else {
+        setError(errorLabel(cause instanceof Error ? cause.message : "reglement_impossible"));
+      }
     } finally {
       setLoading(null);
     }
@@ -201,9 +212,9 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
             </div>
           ) : null}
           {selectedStudent ? (
-            <form onSubmit={recordPayment} className={styles.manager} style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid #EDF1F5" }}>
+            <form onSubmit={(event) => void recordPayment(event, awaitingDuplicateConfirmation)} className={styles.manager} style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid #EDF1F5" }}>
               <label className={styles.field}>Frais à régler
-                <select className={styles.select} required value={selectedFeeId} onChange={(event) => setSelectedFeeId(event.target.value)}>
+                <select className={styles.select} required value={selectedFeeId} onChange={(event) => { setSelectedFeeId(event.target.value); setAwaitingDuplicateConfirmation(false); }}>
                   <option value="">Choisir des frais</option>
                   {selectedStudent.fees.map((fee) => <option key={fee.id} value={fee.id}>{fee.libelle} · {fee.annee_scolaire} · {MONEY(fee.montant_gnf)}</option>)}
                 </select>
@@ -219,8 +230,15 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
                 <input className={styles.input} maxLength={500} value={paymentNote} onChange={(event) => setPaymentNote(event.target.value)} />
               </label>
               <button className={styles.button} type="submit" disabled={loading !== null || !selectedStudent.fees.length}>
-                {loading === "payment" ? "Enregistrement…" : "Enregistrer le règlement"}
+                {loading === "payment"
+                  ? "Enregistrement…"
+                  : awaitingDuplicateConfirmation
+                    ? "Confirmer le règlement malgré le doublon"
+                    : "Enregistrer le règlement"}
               </button>
+              {awaitingDuplicateConfirmation ? (
+                <p className={styles.hint}>Une saisie identique existe déjà. Le bouton enregistre maintenant ce second règlement après confirmation explicite.</p>
+              ) : null}
             </form>
           ) : null}
         </article>

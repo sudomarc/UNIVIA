@@ -15,6 +15,7 @@ const ROLE_LABEL: Record<string, string> = {
   accountant: "Comptable",
   registrar: "Responsable scolarité",
   teacher: "Enseignant",
+  admissions: "Admissions",
 };
 
 type CourseRow = {
@@ -56,6 +57,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
 
   const { access } = result;
   const { school, role, supabase, teacherId } = access;
+  if (role === "admissions") redirect(`/${slug}/admissions`);
   const canFinance = roleCanAccess(role, "finance_read");
   const canAcademic = roleCanAccess(role, "academic_write");
 

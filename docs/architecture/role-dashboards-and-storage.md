@@ -37,6 +37,7 @@ Toutes les routes `/api/schools/<slug>/...` résolvent le slug côté serveur av
 - **accountant** : consultation du grand livre détaillé et enregistrement des règlements/dépenses (`student_finance_read`, `finance_write`). La recherche de règlement ne renvoie que les informations minimales nécessaires à la facturation. Pas d'accès général aux dossiers scolaires.
 - **registrar** : classes, élèves, cours et grilles de frais. Pas d'accès à la comptabilité.
 - **teacher** : ses cours, les élèves de ses classes affectées et l'enregistrement des présences de ses propres cours.
+- **admissions** : espace Admissions, candidatures, pièces et historique de son établissement ; aucune donnée scolaire générale ou financière. L'instruction est permise, mais l'acceptation et le refus sont réservés au directeur.
 
 Le rôle plateforme DEV est lu dans `app_user_roles`, séparément du rôle scolaire lu dans `school_memberships`. Les métadonnées modifiables par l'utilisateur ne sont pas une source d'autorisation. Une appartenance absente ou suspendue est un refus d'accès scolaire ; un compte `app_user_roles.admin` sans membership ne récupère pas un accès scolaire dès lors que la table des memberships existe.
 

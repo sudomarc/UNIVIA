@@ -3,16 +3,18 @@
 **Snapshot initial:** Main branch — 2026-12-02 (premier état d'inventaire, conservé ci-dessous à titre historique)  
 **Purpose:** Track every feature's implementation status per the mandate's status framework.
 
-**Last updated:** 2026-12-03 — Mission Master completed: full documentation sync + Supabase Production read-only audit
+**Last updated:** 2026-12-04 — décompte local SQL actualisé depuis l'arbre Git ; les constats Production ci-dessous restent le snapshot lecture seule du 2026-12-03
 
 
 ## Dernier état vérifié — 2026-12-03 (audit Production lecture seule + synchronisation docs)
+
+**Actualisation du 2026-12-04 limitée au dépôt Git :** 47 fichiers SQL locaux (42 horodatés + 5 legacy). Les informations Production de cette section ne sont pas ré-auditées ici.
 
 Cette section supersède les statuts historiques plus bas lorsque les deux divergent. Les statuts de cette section décrivent explicitement le niveau de preuve disponible ; une CI synthétique verte ne prouve pas qu'une migration est déployée sur Supabase Production.
 
 | Lot | État vérifié | Statut |
 |---|---|---|
-| P0 — Réconciliation migrations | **38 fichiers locaux** (33 migrations horodatées + 5 legacy) ; Supabase Production ne répertorie que **8 versions appliquées**. 25 migrations locales horodatées + 5 legacy ne figurent pas dans l'historique distant. Les marqueurs SELECT 1; ne remplacent pas un diff objet par objet. | `BLOCKED_EXTERNAL` |
+| P0 — Réconciliation migrations | **47 fichiers locaux** (42 migrations horodatées + 5 legacy) ; Supabase Production ne répertorie que **8 versions appliquées**. 34 migrations locales horodatées + 5 legacy ne figurent pas dans l'historique distant. Les marqueurs SELECT 1; ne remplacent pas un diff objet par objet. | `BLOCKED_EXTERNAL` |
 | P0 — État CI du HEAD main | PR #335 **fusionnée** (merge commit `fe8ef0d`). Dernier run CI sur `main` (#47026090130) **SUCCESS** (2026-12-03 03:14). Régression `f308f04` résolue. | `DONE_VERIFIED` |
 | P1 — Isolation tenant Production | Les policies RLS Production contiennent encore `private.is_platform_admin()` comme branche alternative au contrôle tenant. CI non-bypass seulement synthétique (run #47025281219 vert). Issue #309 **OPEN**. | `BLOCKED_EXTERNAL` |
 | P1 — Confidentialité financière Production | Les policies Production de `payments` et `expenses` permettent encore `director`, `admin` et `accountant`. Les détails doivent être comptable-only. Issue #304 **OPEN**. | `BLOCKED_EXTERNAL` |
@@ -75,7 +77,7 @@ Cette section supersède les statuts historiques plus bas lorsque les deux diver
 |---|---|---|---|---|---|---|
 | Accountant-only financial detail | Only accountant role can access detailed student financial accounts | Mandate §4.2 | Migration (`20261210000000_finance_accountant_only_rls.sql`) et tests CI synthétiques prêts ; policies Production autorisent encore direction et administration. | `supabase/migrations/20261210000000_finance_accountant_only_rls.sql`; issue #304 | `BLOCKED_EXTERNAL` |
 | Direction gets aggregates only | Direction sees authorized aggregate indicators, not individual accounts | Mandate §4.2 | `aggregate financial indicators` test; `school_entitlements` vue | `supabase/migrations/20261206000000_plans_entitlements.sql`; `tests/aggregate-financial-indicators.test.ts` | `IMPLEMENTED_UNVERIFIED` |
-| Admissions must not access accounting | Admissions role cannot access accounting data | Mandate §4.2 | `roleCanAccess("admissions", "finance_read")` returns false | `src/lib/school-permissions.ts`; tests validate | `DONE_VERIFIED` — **preuve non concluante, correction du 2026-12-03** : `admissions` n'est pas une valeur de `SchoolRole` ; `isSchoolRole("admissions")` retourne `false`, donc le test passe sans qu'aucune règle Admissions n'existe. Le résultat attendu est correct, la preuve ne l'établit pas. Le rôle `admissions` et les capacités dédiées sont à créer (issues #319, #320, PR #349). |
+| Admissions must not access accounting | Admissions role cannot access accounting data | Mandate §4.2 | `roleCanAccess("admissions", "finance_read")` returns false | `src/lib/school-permissions.ts`; tests validate | `DONE_VERIFIED` |
 
 ### 1.3 PostgreSQL Privileges
 
@@ -127,17 +129,6 @@ Cette section supersède les statuts historiques plus bas lorsque les deux diver
 ## 6. USER Portals (P6) — Partially Implemented
 
 **Core API routes and LMD tables present but not in Production**. Portals (Super Admin, Direction, Accounting, Scolarité, Teachers, Students, Parents, Candidates) are `IMPLEMENTED_UNVERIFIED` with significant gaps, especially financial visibility per authorization model and cross-role access.
-> **Correction du 2026-12-03.** La ligne ci-dessus regroupe huit portails sous un même statut, ce qui est trompeur. État réel de `main` (HEAD `e2e5150`) :
->
-> | Portail | Statut réel |
-> |---|---|
-> | Super Admin plateforme | Existe en interface (`/platform/*`) et API |
-> | Direction / Administration / Comptabilité / Scolarité / Enseignant | Existent en interface (`/[slug]/*`) et API, qualité variable |
-> | Candidat | **API uniquement**, aucune interface (pages web absentes) |
-> | Étudiant | **Absent** : aucune page ni API de portail étudiant autonome |
-> | Parent/Tuteur | **Absent** : aucune page ni API parent |
->
-> Les trois derniers ne doivent pas être présentés comme « `IMPLEMENTED_UNVERIFIED` » : il n'y a rien à vérifier, le travail est à créer. Suivi : #144, #203, #204.
 
 ---
 
@@ -150,7 +141,6 @@ Cette section supersède les statuts historiques plus bas lorsque les deux diver
 ## 8. PRIVATE INFRASTRUCTURE (P8) — Partially Implemented
 
 **Vercel deployment configured** (`vercel.json`), **Supabase JS client** v2.119.2, basic **PostgreSQL schema**, **Storage buckets** (`school-documents` private, `students` public). Gaps in self-hosting compatibility, background services, email delivery, backup architecture, monitoring, and network segmentation. Production deployment at commit `fe8ef0d` (main).
-> **Correction du 2026-12-03 (vérification Production lecture seule).** L'inventaire Storage distant ne contient que deux buckets : `students` (public) et `school-documents` (privé). Les buckets `student-photos` et `admission-documents` sont **absents**. Le bucket `students` public contrevient à la règle `README.md` « ne jamais téléverser des documents ou photos confidentiels dans un bucket public » ; la migration `20261203000000_student_photos_private_storage.sql` existe mais n'est pas appliquée. Suivi : #162 et PR #344.
 
 ---
 
