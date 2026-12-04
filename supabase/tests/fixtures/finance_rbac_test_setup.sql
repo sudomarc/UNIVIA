@@ -78,6 +78,10 @@ CREATE TABLE IF NOT EXISTS public.expenses (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- These legacy tables already have RLS in the application schema.
+ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.expenses ENABLE ROW LEVEL SECURITY;
+
 INSERT INTO auth.users (id) VALUES
   ('00000000-0000-0000-0000-000000000001'),
   ('00000000-0000-0000-0000-000000000002'),
