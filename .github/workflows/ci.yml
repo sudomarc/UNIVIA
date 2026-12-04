@@ -365,6 +365,8 @@ jobs:
         run: |
           psql -h localhost -U postgres -d univia_acl_test -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261130010500_restrict_public_table_acl_defaults.sql
+          psql -h localhost -U postgres -d univia_acl_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261222000000_revoke_authenticated_structural_privileges.sql
 
       - name: Verify effective table privileges and default ACLs
         env:
