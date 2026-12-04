@@ -24,9 +24,20 @@ create schema storage;
 create table auth.users (id uuid primary key);
 create function auth.uid()
 returns uuid language sql stable
-as $$ select null::uuid $$;
+as $ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
 
 create table public.schools (id uuid primary key);
+create table public.app_user_roles (
+  user_id uuid not null,
+  role text not null
+);
+create table public.school_memberships (
+  user_id uuid not null,
+  school_id uuid not null references public.schools(id),
+  status text not null,
+  role text not null,
+  teacher_id uuid
+);
 create table public.teachers (
   id uuid primary key,
   school_id uuid not null,
