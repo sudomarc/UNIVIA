@@ -13,6 +13,7 @@
 ### Inventaire des migrations
 
 - Dépôt Git : **38 fichiers** dans `supabase/migrations/` — 33 migrations horodatées et 5 fichiers historiques au format date simple.
+  > **Vérification du 4 décembre 2026.** Deux migrations horodatées ont été ajoutées sur `main` depuis ce snapshot (`20261210000001_rls_lmd_admissions_no_dev_bypass.sql` et `20261215000000_finance_installments_payment_methods.sql`, commit `e2e5150`). Le dépôt contient désormais **40 fichiers — 35 migrations horodatées et 5 fichiers historiques**, soit **27 migrations horodatées absentes** de l'historique distant plus les 5 fichiers historiques. Le reste du snapshot (schéma Production, Storage, Auth) n'a pas été réinspecté et reste daté du 2 décembre 2026.
 - Historique distant Supabase Production : **8 versions appliquées** :
   - `20261124133350`
   - `20261124134547`
