@@ -13,6 +13,7 @@
 ### Inventaire des migrations
 
 - Dépôt Git : **38 fichiers** dans `supabase/migrations/` — 33 migrations horodatées et 5 fichiers historiques au format date simple.
+  > **Vérification du 4 décembre 2026.** Deux migrations horodatées ont été ajoutées sur `main` depuis ce snapshot (`20261210000001_rls_lmd_admissions_no_dev_bypass.sql` et `20261215000000_finance_installments_payment_methods.sql`, commit `e2e5150`). Le dépôt contient désormais **40 fichiers — 35 migrations horodatées et 5 fichiers historiques**, soit **27 migrations horodatées absentes** de l'historique distant plus les 5 fichiers historiques. Le reste du snapshot (schéma Production, Storage, Auth) n'a pas été réinspecté et reste daté du 2 décembre 2026.
 - Historique distant Supabase Production : **8 versions appliquées** :
   - `20261124133350`
   - `20261124134547`
@@ -396,3 +397,68 @@ Les tests utilisent un schéma synthétique et ne démontrent pas la compatibili
 ### Production
 
 Aucune migration n'a été appliquée à Supabase Production. Aucun historique distant ni donnée réelle n'a été modifié. Toute opération Supabase Production demeure hors périmètre de cette correction et exige un plan et une autorisation distincts.
+
+---
+
+## NOUVEAUTES — 3 Décembre 2026
+
+### Migrations RLS critiques ajoutées
+
+Suite à l'audit QA, les migrations suivantes ont été créées pour corriger les lacunes de sécurité :
+
+#### 1. RLS LMD/Admissions Hardening — `20261210000001_rls_lmd_admissions_no_dev_bypass.sql`
+
+**Problème :** Les tables LMD et Admissions utilisaient `private.is_platform_admin()` dans leurs policies RLS, ce qui permettait au rôle DEV de contourner l'isolation tenant.
+
+**Solution :** Migration qui remplace toutes les policies utilisant `is_platform_admin()` par des clauses tenant-scoped uniquement.
+
+**Tables impactées :**
+- `academic_years`, `semesters`, `faculties`, `departments`, `lmd_levels`, `programs`, `curriculum_versions`, `ues`, `ecs`
+- `administrative_enrollments`, `pedagogical_enrollments`, `academic_rules`
+- `admission_programs`, `applications`, `application_documents`, `application_events`, `candidate_notifications`
+- Storage policies pour bucket `admission-documents`
+
+#### 2. Finance RBAC (P3 Features) — `20261215000000_finance_installments_payment_methods.sql`
+
+**Problème :** Tables manquantes pour les features financières P3 (payment_methods, installments, student_credits, scholarships, overdue_alerts).
+
+**Solution :** Migration complète avec :
+- Schéma de tables
+- RLS policies selon matrice de rôles
+- Triggers de mise à jour
+- Contraintes d'intégrité
+
+### Nouveaux tests CI PostgreSQL
+
+Deux nouveaux jobs CI ont été ajoutés :
+
+- **`postgres-finance-rbac`** : Tests RLS pour les nouvelles tables financières (payment_methods, installments, student_credits, scholarships, overdue_alerts)
+- **`postgres-lmd-admissions-rls`** : Tests d'isolation tenant pour LMD et Admissions après suppression du bypass DEV
+
+### Résumé des migrations critiques
+
+| Ordre | Migration | Statut |
+|-------|-----------|--------|
+| 1 | `20261130011800_block_platform_dev_tenant_rls_bypass.sql` (#309) | À déployer |
+| 2 | `20261210000000_finance_accountant_only_rls.sql` (#304) | À déployer |
+| 3 | `20261210000001_rls_lmd_admissions_no_dev_bypass.sql` | Nouvelle |
+| 4 | `20261215000000_finance_installments_payment_methods.sql` | Nouvelle |
+
+### Checklist mise à jour
+
+- [ ] `supabase migration list` affiche toutes les 19+ migrations
+- [ ] Toutes tables critiques existent avec colonnes exactes
+- [ ] FK constraints valides (pas d'orphelins)
+- [ ] RLS activé sur toutes tables tenant
+- [ ] **Policies RLS accountant-only pour payments/expenses** (migration #304)
+- [ ] **Policies LMD/Admissions sans is_platform_admin()** (nouvelle migration)
+- [ ] Index composites `(school_id, id)` présents
+- [ ] Triggers audit fonctionnels sur tables critiques
+- [ ] Bucket `school-documents` créé + policies
+- [ ] Bucket `admission-documents` créé
+- [ ] Données démo (is_demo=true) accessibles
+- [ ] Test isolation : user school A ne peut pas lire school B
+- [ ] Test finance : DEV ne peut pas lire payments/expenses
+- [ ] Test finance : accountant seul peut écrire payments
+- [ ] API `/api/schools/[slug]/*` fonctionnelles
+- [ ] Dashboard `scolarite` + `comptabilite` fonctionnelles
