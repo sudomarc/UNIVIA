@@ -685,6 +685,54 @@ jobs:
           psql -h localhost -U postgres -d univia_finance_rls_test -v ON_ERROR_STOP=1 \
             -f supabase/tests/fixtures/finance_rls_assertions.sql
 
+  postgres-finance-rbac:
+    name: PostgreSQL finance RBAC integration test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_finance_rbac_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_finance_rbac_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Prepare synthetic school, memberships and roles
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_finance_rbac_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/finance_rbac_test_setup.sql
+
+      - name: Apply school isolation and new finance RBAC migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_finance_rbac_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261130011800_block_platform_dev_tenant_rls_bypass.sql
+          psql -h localhost -U postgres -d univia_finance_rbac_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261210000000_finance_accountant_only_rls.sql
+          psql -h localhost -U postgres -d univia_finance_rbac_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261215000000_finance_installments_payment_methods.sql
+
+      - name: Verify finance RBAC by role and tenant
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_finance_rbac_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/finance_rbac_test_assertions.sql
+
   postgres-academic-structure:
     name: PostgreSQL generic academic structure and student lifecycle
     runs-on: ubuntu-latest
@@ -736,18 +784,80 @@ jobs:
       - name: Verify generic models, backfill, results, QR and tenant isolation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/academic_structure_assertions.sql
 
+  postgres-lmd-admissions-rls:
+    name: PostgreSQL LMD and Admissions RLS integration test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_lmd_admissions_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_lmd_admissions_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Bootstrap synthetic academic schema
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_lmd_admissions_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/foundational_migrations_bootstrap.sql
+
+      - name: Apply LMD foundation, tenant isolation and DEV bypass block
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_lmd_admissions_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261130011800_block_platform_dev_tenant_rls_bypass.sql
+          psql -h localhost -U postgres -d univia_lmd_admissions_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261201000000_lmd_foundation.sql
+
+      - name: Apply admissions migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_lmd_admissions_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261203000001_admissions_system.sql
+
+      - name: Apply RLS hardening to remove DEV bypass from LMD and Admissions
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_lmd_admissions_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261210000001_rls_lmd_admissions_no_dev_bypass.sql
+
+      - name: Verify LMD and Admissions RLS by role
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_lmd_admissions_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/lmd_admissions_rls_assertions.sql
+
 # Aggregate status
   status:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-audit, postgres-student-identifiers, postgres-notifications, postgres-finance-rls, postgres-academic-structure]
+    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-audit, postgres-student-identifiers, postgres-notifications, postgres-finance-rls, postgres-academic-structure, postgres-finance-rbac, postgres-lmd-admissions-rls]
     if: always()
     steps:
       - name: Check all jobs passed
         if: |
           needs.typecheck.result != 'success' ||
-          needs.postgres-academic-structure.result != 'success' ||
           needs.postgres-finance-rls.result != 'success' ||
+          needs.postgres-academic-structure.result != 'success' ||
+          needs.postgres-finance-rbac.result != 'success' ||
+          needs.postgres-lmd-admissions-rls.result != 'success' ||
           needs.postgres-notifications.result != 'success' ||
           needs.postgres-student-identifiers.result != 'success' ||
           needs.postgres-audit.result != 'success' ||
@@ -772,8 +882,10 @@ jobs:
       - name: All checks passed
         if: |
           needs.typecheck.result == 'success' &&
-          needs.postgres-academic-structure.result == 'success' &&
           needs.postgres-finance-rls.result == 'success' &&
+          needs.postgres-academic-structure.result == 'success' &&
+          needs.postgres-finance-rbac.result == 'success' &&
+          needs.postgres-lmd-admissions-rls.result == 'success' &&
           needs.postgres-notifications.result == 'success' &&
           needs.postgres-student-identifiers.result == 'success' &&
           needs.postgres-audit.result == 'success' &&
