@@ -394,3 +394,74 @@ test("email confirmation and password recovery never return tokens in JSON", () 
   assert.doesNotMatch(password, /access_token:/);
   assert.doesNotMatch(password, /refresh_token:/);
 });
+
+// ---------------------------------------------------------------------------
+// Candidate lifecycle corrections (20261220000000)
+// ---------------------------------------------------------------------------
+
+test("the submission instant is imposed by the server, never by the client", () => {
+  const fix = read("supabase/migrations/20261220000000_fix_admissions_submission_and_scolarite_read.sql");
+  // The submission instant is institutional metadata: a candidate (or any caller
+  // able to write the row) must not be able to backdate it.
+  assert.ok(fix.includes("if new.status = 'submitted' and old.status in ('draft', 'additional_docs_requested') then"), "the allowed submission transition must stamp it");
+  assert.ok(fix.includes("new.submitted_at := now();"), "the server must impose its own timestamp");
+  assert.ok(fix.includes("raise exception 'the submission instant is imposed by the server'"), "any other write must be refused");
+
+  // The candidate route no longer writes the status itself: it calls the
+  // server-side RPC, which is what makes the imposed timestamp authoritative.
+  const candidate = read("src/app/api/admissions/candidates/me/applications/[id]/route.ts");
+  assert.doesNotMatch(candidate, /submitted_at:\s*new Date\(\)/);
+  assert.match(candidate, /submit_candidate_application/);
+});
+
+test("the stale staff guard no longer blocks the scolarite conversion", () => {
+  // The state machine introduced by 20261211000000 is authoritative; the older
+  // guard kept the pre-conversion role list and state map and rejected every
+  // conversion (registrar -> permission_admissions_requise, director ->
+  // transition_admissions_invalide).
+  const fix = read("supabase/migrations/20261220000000_fix_admissions_submission_and_scolarite_read.sql");
+  assert.match(fix, /create or replace function private\.enforce_admission_application_staff_update/);
+  assert.ok(fix.includes("candidature content is candidate-owned"), "candidate-owned fields stay protected");
+  assert.ok(fix.includes("and new.status = 'converted'"), "the conversion state is recognised");
+  assert.ok(fix.includes("and actor_role not in ('director', 'admin', 'registrar')"), "Scolarite may convert");
+  // Neither obsolete refusal may survive in executable code.
+  const code = fix.split('comment on')[0];
+  assert.ok(!code.includes("transition_admissions_invalide"), "the obsolete transition map is gone");
+  assert.ok(!/raise exception.*permission_admissions_requise/.test(code), "the obsolete role list is gone");
+});
+
+test("scolarite can read the accepted application it takes over (#319)", () => {
+  const fix = read("supabase/migrations/20261220000000_fix_admissions_submission_and_scolarite_read.sql");
+  assert.match(fix, /create policy "scolarite read accepted applications"/);
+  assert.match(fix, /status in \('accepted', 'converted'\)/);
+  assert.match(fix, /has_school_capability\('academic_read'\)/);
+
+  // The read is granted without any write, so a registrar still cannot modify.
+  const policies = fix.slice(fix.indexOf('create policy "scolarite read accepted applications"'));
+  assert.doesNotMatch(policies, /for update|for insert|for delete|for all/);
+});
+
+test("the staff transition RPC runs with the caller session, never the service key", () => {
+  // transition_application derives the actor from auth.uid() and the tenant from
+  // the membership joined on it; a service-key connection has no `sub` claim, so
+  // every staff transition failed with 'authentication required' (HTTP 500).
+  // transition_application derives the actor from auth.uid() and the tenant from
+  // the membership joined on it; a service-key connection has no `sub` claim, so
+  // every staff transition failed with 'authentication required' (HTTP 500).
+  const detail = read("src/app/api/schools/[slug]/admissions/applications/[id]/route.ts");
+  assert.doesNotMatch(detail, /createSupabaseAdmin/);
+  assert.match(detail, /transition_application/);
+});
+
+test("the internal note is never silently dropped by a status transition", () => {
+  const detail = read("src/app/api/schools/[slug]/admissions/applications/[id]/route.ts");
+  assert.match(detail, /admin_notes/);
+  assert.match(detail, /update\(\{ admin_notes/);
+});
+
+test("the full lifecycle is replayed by a PostgreSQL 17 CI job", () => {
+  const ci = read(".github/workflows/ci.yml");
+  assert.match(ci, /postgres-admissions-lifecycle:/);
+  assert.match(ci, /admissions_lifecycle_assertions\.sql/);
+  assert.match(ci, /20261220000000_fix_admissions_submission_and_scolarite_read\.sql/);
+});

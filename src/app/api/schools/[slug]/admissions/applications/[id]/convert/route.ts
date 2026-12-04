@@ -73,6 +73,8 @@ export async function POST(request: NextRequest, context: Context) {
 
   if (error) {
     const message = error.message ?? "";
+    // The RPC and its triggers refuse with explicit SQLSTATE-backed messages;
+    // map each refusal to the status the caller deserves instead of a 500.
     if (message.includes("required document not verified")) {
       return NextResponse.json({ error: "pieces_non_verifiees" }, { status: 409 });
     }
@@ -83,6 +85,22 @@ export async function POST(request: NextRequest, context: Context) {
       return NextResponse.json({ error: "etablissement_invalide" }, { status: 403 });
     }
     if (message.includes("only an accepted application")) {
+      return NextResponse.json({ error: "candidature_non_acceptee" }, { status: 409 });
+    }
+    if (message.includes("official decision required")) {
+      return NextResponse.json({ error: "decision_officielle_manquante" }, { status: 409 });
+    }
+    if (message.includes("authentication required")) {
+      return NextResponse.json({ error: "session_requise" }, { status: 401 });
+    }
+    if (message.includes("scolarity permission required")
+      || message.includes("permission_scolarite_requise")) {
+      return NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 });
+    }
+    if (message.includes("application not found") || message.includes("conversion source not found")) {
+      return NextResponse.json({ error: "candidature_introuvable" }, { status: 404 });
+    }
+    if (message.includes("invalid application transition")) {
       return NextResponse.json({ error: "candidature_non_acceptee" }, { status: 409 });
     }
     return NextResponse.json({ error: "conversion_impossible" }, { status: 500 });

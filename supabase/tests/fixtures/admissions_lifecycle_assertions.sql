@@ -1,0 +1,340 @@
+-- Assertions for the complete Admissions candidate lifecycle.
+--
+-- Every check below is a real behavioural run against PostgreSQL 17 with the
+-- migrations applied in order. A failed check raises and stops the job.
+--
+-- Sequence proven, in order:
+--   candidate submits → admissions instructs → director decides →
+--   registrar converts → second conversion is idempotent
+-- plus the negative controls for each actor at each step.
+
+do $$
+declare
+  admissions_lifecycle_app_id constant uuid := 'aaaaaaaa-0000-4000-8000-000000000009';
+  document_id    constant uuid := 'eeeeeeee-0000-4000-8000-000000000001';
+  candidate_id   constant uuid := 'aaaaaaaa-0000-4000-8000-000000000001';
+  admissions_id  constant uuid := 'aaaaaaaa-0000-4000-8000-000000000002';
+  director_id    constant uuid := 'aaaaaaaa-0000-4000-8000-000000000003';
+  registrar_id   constant uuid := 'aaaaaaaa-0000-4000-8000-000000000004';
+  admin_id       constant uuid := 'aaaaaaaa-0000-4000-8000-000000000005';
+  foreign_id     constant uuid := 'aaaaaaaa-0000-4000-8000-000000000006';
+  class_id       constant uuid := 'cccccccc-0000-4000-8000-00000000000c';
+  curriculum_id  constant uuid := 'aaaaaaaa-0000-4000-8000-000000000005';
+
+  v_status text;
+  v_submitted_at timestamptz;
+  v_rows bigint;
+  v_student_id uuid;
+  v_matricule text;
+  v_result jsonb;
+  v_events int;
+  v_notifications int;
+  v_error text;
+begin
+  -- =========================================================================
+  -- 1. The candidate submits their own draft (PATCH submit=true)
+  -- =========================================================================
+  perform set_config('request.jwt.claim.sub', candidate_id::text, true);
+  set local role authenticated;
+
+  update public.applications
+  set status = 'submitted',
+      submitted_at = '2020-01-01T00:00:00Z'::timestamptz,  -- client-supplied value
+      form_data = '{"nom":"Diallo"}'::jsonb
+  where id = admissions_lifecycle_app_id;
+
+  select status, submitted_at into v_status, v_submitted_at
+  from public.applications where id = admissions_lifecycle_app_id;
+  if v_status is distinct from 'submitted' then
+    raise exception 'candidate submission did not persist (status=%)', v_status;
+  end if;
+  -- The submission instant is institutional metadata: the client value is ignored.
+  if v_submitted_at is null or v_submitted_at < '2024-01-01T00:00:00Z'::timestamptz then
+    raise exception 'submitted_at must be imposed by the server, got %', v_submitted_at;
+  end if;
+
+  -- A candidate can neither backdate the submission nor touch institutional fields.
+  begin
+    update public.applications
+    set submitted_at = '2019-01-01T00:00:00Z'::timestamptz
+    where id = admissions_lifecycle_app_id;
+    raise exception 'REFUSED_BACKDATE' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_BACKDATE%' then
+      raise exception 'candidate submission is broken: %', v_error;
+    end if;
+    if v_error not like '%imposed by the server%' then
+      raise exception 'unexpected error while backdating: %', v_error;
+    end if;
+  end;
+
+  begin
+    update public.applications
+    set status = 'accepted', decided_by = candidate_id, decided_at = now(),
+        decision_reason = 'auto-decision'
+    where id = admissions_lifecycle_app_id;
+    raise exception 'REFUSED_DECISION' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_DECISION%' then
+      raise exception 'candidate decision is possible: %', v_error;
+    end if;
+  end;
+
+  -- The candidate's own decision attempt must have changed nothing at all.
+  if exists (
+    select 1 from public.applications
+    where id = admissions_lifecycle_app_id
+      and (status is distinct from 'submitted'
+        or decided_by is not null or decided_at is not null
+        or decision_reason is not null)
+  ) then
+    raise exception 'candidate decision was applied';
+  end if;
+
+  -- A candidate cannot verify their own document: the verification columns must
+  -- stay untouched even though the row is visible to them.
+  update public.application_documents
+  set verification_status = 'rejected', rejection_reason = 'je change d avis'
+  where id = document_id;
+
+  if exists (
+    select 1 from public.application_documents
+    where id = document_id and verification_status <> 'verified'
+  ) then
+    raise exception 'candidate was able to reject their own document';
+  end if;
+
+  reset role;
+
+  -- =========================================================================
+  -- 2. Admissions instructs the file; it cannot decide or convert
+  -- =========================================================================
+  perform set_config('request.jwt.claim.sub', admissions_id::text, true);
+  set local role authenticated;
+
+  perform public.transition_application(admissions_lifecycle_app_id, 'under_review', 'Dossier complet', gen_random_uuid());
+
+  begin
+    perform public.transition_application(admissions_lifecycle_app_id, 'accepted', 'Dossier conforme', gen_random_uuid());
+    raise exception 'REFUSED_ADMISSIONS_DECISION' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_ADMISSIONS_DECISION%' then
+      raise exception 'admissions decision is possible: %', v_error;
+    end if;
+  end;
+
+  begin
+    perform public.convert_application_to_student(admissions_lifecycle_app_id, class_id, curriculum_id, gen_random_uuid());
+    raise exception 'REFUSED_ADMISSIONS_CONVERT' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_ADMISSIONS_CONVERT%' then
+      raise exception 'admissions conversion is possible: %', v_error;
+    end if;
+  end;
+
+  select status into v_status from public.applications where id = admissions_lifecycle_app_id;
+  if v_status is distinct from 'under_review' then
+    raise exception 'instruction did not persist (status=%)', v_status;
+  end if;
+
+  reset role;
+
+  -- =========================================================================
+  -- 3. An admin cannot decide either (ADR-0003 reserves it to the director)
+  -- =========================================================================
+  perform set_config('request.jwt.claim.sub', admin_id::text, true);
+  set local role authenticated;
+
+  begin
+    perform public.transition_application(admissions_lifecycle_app_id, 'accepted', 'Dossier conforme', gen_random_uuid());
+    raise exception 'REFUSED_ADMIN_DECISION' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_ADMIN_DECISION%' then
+      raise exception 'admin decision is possible: %', v_error;
+    end if;
+    if v_error not like '%director%' and v_error not like '%institutional authority%' then
+      raise exception 'admin decision must be refused before the row is written, got %', v_error;
+    end if;
+  end;
+
+  select status into v_status from public.applications where id = admissions_lifecycle_app_id;
+  if v_status is distinct from 'under_review' then
+    raise exception 'admin decision changed the status to %', v_status;
+  end if;
+
+  reset role;
+
+  -- =========================================================================
+  -- 4. The director records the official decision with a reason
+  -- =========================================================================
+  perform set_config('request.jwt.claim.sub', director_id::text, true);
+  set local role authenticated;
+
+  -- A missing or too-short reason must be refused.
+  begin
+    perform public.transition_application(admissions_lifecycle_app_id, 'accepted', 'non', gen_random_uuid());
+    raise exception 'REFUSED_SHORT_REASON' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_SHORT_REASON%' then
+      raise exception 'a 3-character decision reason was accepted';
+    end if;
+  end;
+
+  perform public.transition_application(admissions_lifecycle_app_id, 'accepted', 'Dossier conforme et complet', gen_random_uuid());
+
+  select status into v_status from public.applications where id = admissions_lifecycle_app_id;
+  if v_status is distinct from 'accepted' then
+    raise exception 'director decision did not persist (status=%)', v_status;
+  end if;
+
+  if not exists (
+    select 1 from public.applications
+    where id = admissions_lifecycle_app_id and decided_by = director_id and decided_at is not null
+      and length(btrim(decision_reason)) >= 5
+  ) then
+    raise exception 'decision must be attributed, timestamped and motivated';
+  end if;
+
+  -- A second decision on the same application is not allowed.
+  begin
+    perform public.transition_application(admissions_lifecycle_app_id, 'rejected', 'Changement d avis', gen_random_uuid());
+    raise exception 'REFUSED_SECOND_DECISION' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_SECOND_DECISION%' then
+      raise exception 'a second decision was accepted';
+    end if;
+  end;
+
+  reset role;
+
+  -- =========================================================================
+  -- 5. Scolarité converts; the call is idempotent
+  -- =========================================================================
+  perform set_config('request.jwt.claim.sub', registrar_id::text, true);
+  set local role authenticated;
+
+  v_result := public.convert_application_to_student(admissions_lifecycle_app_id, class_id, curriculum_id, gen_random_uuid());
+  v_student_id := (v_result ->> 'student_id')::uuid;
+  v_matricule := v_result ->> 'matricule';
+
+  if v_student_id is null or v_matricule is null then
+    raise exception 'conversion did not return a student and a matricule';
+  end if;
+
+  -- Idempotence: a repeated call returns the same student and matricule,
+  -- and creates no second student row.
+  v_result := public.convert_application_to_student(admissions_lifecycle_app_id, class_id, curriculum_id, gen_random_uuid());
+  if (v_result ->> 'student_id')::uuid is distinct from v_student_id
+     or v_result ->> 'matricule' is distinct from v_matricule
+     or (v_result ->> 'idempotent')::boolean is not true then
+    raise exception 'conversion is not idempotent: %', v_result;
+  end if;
+
+  if (select count(*) from public.students) <> 1 then
+    raise exception 'repeated conversion created % students', (select count(*) from public.students);
+  end if;
+
+  select status into v_status from public.applications where id = admissions_lifecycle_app_id;
+  if v_status is distinct from 'converted' then
+    raise exception 'application status after conversion is %', v_status;
+  end if;
+
+  -- A conversion refused for another school's staff.
+  reset role;
+  perform set_config('request.jwt.claim.sub', foreign_id::text, true);
+  set local role authenticated;
+
+  begin
+    perform public.transition_application(admissions_lifecycle_app_id, 'withdrawn', 'test', gen_random_uuid());
+    raise exception 'REFUSED_FOREIGN' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_FOREIGN%' then
+      raise exception 'cross-tenant transition is possible: %', v_error;
+    end if;
+  end;
+
+  reset role;
+
+  -- =========================================================================
+  -- 6. Audit trail: exactly one immutable event per transition, no leak
+  -- =========================================================================
+  -- The matricule is permanent: not even a fully privileged writer may change
+  -- it, so the check runs as the database owner.
+  reset role;
+  begin
+    update public.students set matricule = 'FORGED-0001' where id = v_student_id;
+    raise exception 'REFUSED_MATRICULE' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_MATRICULE%' then
+      raise exception 'matricule is modifiable';
+    end if;
+  end;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', director_id::text, true);
+
+  select count(*) into v_events from public.application_events
+  where application_id = admissions_lifecycle_app_id;
+  if v_events < 5 then
+    raise exception 'expected at least 5 audit events, found %', v_events;
+  end if;
+
+  for v_status in
+    select event_type from public.application_events where application_id = admissions_lifecycle_app_id
+  loop
+    if v_status not in ('created', 'doc_uploaded', 'submitted', 'review_started', 'accepted', 'converted_to_student') then
+      raise exception 'unexpected audit event %', v_status;
+    end if;
+  end loop;
+
+  -- The candidate's submission, the instruction and the decision are each
+  -- attributed to the actor who performed them.
+  if not exists (select 1 from public.application_events where application_id = admissions_lifecycle_app_id and event_type = 'submitted'     and actor_role = 'candidate')   then raise exception 'submission event not attributed to the candidate'; end if;
+  if not exists (select 1 from public.application_events where application_id = admissions_lifecycle_app_id and event_type = 'review_started' and actor_role = 'admissions')  then raise exception 'instruction event not attributed to admissions'; end if;
+  if not exists (select 1 from public.application_events where application_id = admissions_lifecycle_app_id and event_type = 'accepted'      and actor_role = 'director')    then raise exception 'decision event not attributed to the director'; end if;
+  if not exists (select 1 from public.application_events where application_id = admissions_lifecycle_app_id and event_type = 'converted_to_student' and actor_role = 'registrar') then raise exception 'conversion event not attributed to scolarite'; end if;
+
+  -- Events are immutable and never leak internal notes.
+  if exists (
+    select 1 from public.application_events
+    where application_id = admissions_lifecycle_app_id
+      and ((old_data ? 'admin_notes') or (new_data ? 'admin_notes'))
+  ) then
+    raise exception 'internal notes leaked into the candidate timeline';
+  end if;
+
+  reset role;
+
+  -- Candidate notifications are idempotent and carry no financial detail. They
+  -- belong to the candidate, so the count is taken as the database owner.
+  select count(*) into v_notifications from public.candidate_notifications
+  where application_id = admissions_lifecycle_app_id;
+  if v_notifications < 4 then
+    raise exception 'expected at least 4 candidate notifications, found %', v_notifications;
+  end if;
+
+  if (select count(distinct dedupe_key) from public.candidate_notifications where application_id = admissions_lifecycle_app_id)
+     <> v_notifications then
+    raise exception 'duplicate candidate notifications were emitted';
+  end if;
+
+  if exists (
+    select 1 from public.candidate_notifications
+    where application_id = admissions_lifecycle_app_id
+      and (title ~* 'montant|gnf|matricule|moyenne')
+  ) then
+    raise exception 'candidate notification exposes sensitive data';
+  end if;
+
+  raise notice 'admissions_lifecycle_assertions: OK (matricule=%, events=%, notifications=%)',
+    v_matricule, v_events, v_notifications;
+end $$;

@@ -19,7 +19,11 @@ export async function GET(request: NextRequest, context: Context) {
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!roleCanAccess(access.role, "admissions_read")) {
+  // Admissions staff verify the pieces; Scolarité reads the pieces of the
+  // accepted candidates it takes over (#319). The `application_documents` RLS
+  // policy restricts a registrar to the accepted/converted applications only.
+  if (!roleCanAccess(access.role, "admissions_read")
+    && !roleCanAccess(access.role, "academic_read")) {
     return NextResponse.json({ error: "permission_admissions_requise" }, { status: 403 });
   }
 
