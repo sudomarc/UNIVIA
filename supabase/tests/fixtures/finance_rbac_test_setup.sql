@@ -57,12 +57,7 @@ INSERT INTO public.school_memberships (user_id, school_id, status, role, teacher
   ('00000000-0000-0000-0000-000000000007', '10000000-0000-0000-0000-000000000002', 'active', 'director', NULL),
   ('00000000-0000-0000-0000-000000000008', '10000000-0000-0000-0000-000000000002', 'active', 'accountant', NULL);
 
--- Seed some test data in school_alpha (school 1)
-INSERT INTO public.payment_methods (school_id, name, type, is_active, config) VALUES
-  ('10000000-0000-0000-0000-000000000001', 'Espèces', 'cash', true, '{}'::jsonb),
-  ('10000000-0000-0000-0000-000000000001', 'Mobile Money', 'mobile_money', true, '{"provider": "orange"}'),
-  ('10000000-0000-0000-0000-000000000002', 'Chèque', 'check', true, '{}'::jsonb)
-ON CONFLICT DO NOTHING;
+-- payment_methods are created by the migration and seeded after it runs.
 
 -- Create minimal fees for installments test
 INSERT INTO public.fees (school_id, classe_id, libelle, annee_scolaire, montant_gnf) VALUES
