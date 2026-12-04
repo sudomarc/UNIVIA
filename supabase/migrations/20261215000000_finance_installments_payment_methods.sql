@@ -50,8 +50,11 @@ create index if not exists installments_due_date_idx on public.installments (due
 create index if not exists installments_status_idx on public.installments (status);
 
 -- Ensure installment_number matches total_installments
-create check if not exists installments_number_bounds
-  on public.installments check (installment_number <= total_installments);
+-- (idempotent form: PostgreSQL has no "create check if not exists" statement)
+alter table public.installments
+  drop constraint if exists installments_number_bounds;
+alter table public.installments
+  add constraint installments_number_bounds check (installment_number <= total_installments);
 
 -- ============================================================================
 -- STUDENT CREDITS
