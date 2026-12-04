@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 
   let query = supabase
     .from("payments")
-    .select("id,student_id,fee_id,montant_gnf,recu_le,note")
+    .select("id,student_id,fee_id,montant_gnf,recu_le,note,status")
     .eq("school_id", schoolId)
     .eq("student_id", studentId)
     .order("recu_le", { ascending: false })

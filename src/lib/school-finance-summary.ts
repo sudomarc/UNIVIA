@@ -3,6 +3,7 @@ import "server-only";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { sumPagedAmounts } from "@/lib/paged-financial-totals";
 import { roleCanAccess, type SchoolRole } from "@/lib/school-permissions";
+import { COLLECTED_PAYMENTS_FILTER } from "@/lib/accounting-payment-status";
 
 export type SchoolFinanceSummary = {
   collected: number;
@@ -42,7 +43,7 @@ export async function getSchoolFinanceSummary(
         .order("id", { ascending: true })
         .limit(pageSize);
       if (afterId) query = query.gt("id", afterId);
-      if (table === "payments") query = query.or("status.is.null,status.eq.validated");
+      if (table === "payments") query = query.or(COLLECTED_PAYMENTS_FILTER);
       return query;
     });
 

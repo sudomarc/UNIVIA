@@ -12,6 +12,7 @@
  */
 
 import { csvEscape } from "./csv.ts";
+import { isPendingOrRejectedPayment } from "./accounting-payment-status.ts";
 import { formatGnf } from "./scolarite.ts";
 import { isIsoDate } from "./dashboard.ts";
 
@@ -50,6 +51,8 @@ export type RecetteRow = {
   montant_gnf: number;
   recu_le: string; // date ISO (YYYY-MM-DD)
   libelle?: string | null;
+  /** Validation status; NULL for rows that predate the status column (#302). */
+  status?: string | null;
 };
 
 /** Une dépense saisie par la direction. */
@@ -99,6 +102,10 @@ export function buildComptabilite(
   const ecritures: Ecriture[] = [
     ...raw.recettes
       .filter((r) => inRange(r.recu_le))
+      // Only accounting-validated payments are revenue. A pending declaration
+      // or a rejected payment never reached the institution and must not appear
+      // in the ledger, the balance or the CSV export (#302).
+      .filter((r) => !isPendingOrRejectedPayment(r.status))
       .map<Ecriture>((r) => ({
         id: `recette-${r.id}`,
         date: r.recu_le,

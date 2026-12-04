@@ -1,3 +1,5 @@
+import { isPendingOrRejectedPayment } from "./accounting-payment-status.ts";
+
 /**
  * Service scolarité — frais de scolarité (logique pure, testable sans base).
  *
@@ -42,6 +44,8 @@ export type ReglementRow = {
   montant_gnf: number;
   recu_le: string; // date ISO (YYYY-MM-DD)
   note?: string | null;
+  /** Validation status; NULL for rows that predate the status column (#302). */
+  status?: string | null;
 };
 
 /** Statut d'un élève vis-à-vis des frais attendus pour sa classe. */
@@ -140,6 +144,11 @@ export function buildScolarite(
     const fee = fraisParId.get(payment.fee_id);
     const studentClassId = eleveClasse.get(payment.student_id);
     if (!fee || !studentClassId || fee.classe_id !== studentClassId) continue;
+    // A payment settles a fee only once accounting validated it. A pending
+    // declaration or a rejected payment never reached the institution and must
+    // not reduce the student's balance (#302). Historical rows with a NULL
+    // status predate the column and remain settled money.
+    if (isPendingOrRejectedPayment(payment.status)) continue;
     regleParEleve.set(
       payment.student_id,
       (regleParEleve.get(payment.student_id) ?? 0) + payment.montant_gnf

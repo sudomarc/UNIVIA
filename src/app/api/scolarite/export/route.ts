@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
     admin.from("classes").select("id, nom").eq("school_id", schoolId).order("nom"),
     admin.from("students").select("id, nom, classe_id").eq("school_id", schoolId).is("archived_at", null).order("nom"),
     admin.from("fees").select("id, classe_id, libelle, annee_scolaire, montant_gnf, echeance").eq("school_id", schoolId),
-    supabase.from("payments").select("id, student_id, fee_id, montant_gnf, recu_le, note").eq("school_id", schoolId),
+    supabase.from("payments").select("id, student_id, fee_id, montant_gnf, recu_le, note, status").eq("school_id", schoolId),
   ]);
   if (classesRes.error || elevesRes.error || fraisRes.error || reglementsRes.error) {
     return NextResponse.json({ error: "erreur_base" }, { status: 500 });

@@ -3,6 +3,7 @@ import { requestAccessToken } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { sumPagedAmounts } from "@/lib/paged-financial-totals";
+import { COLLECTED_PAYMENTS_FILTER } from "@/lib/accounting-payment-status";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
@@ -22,12 +23,19 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
         .order("id", { ascending: true })
         .limit(pageSize);
       if (afterId) query = query.gt("id", afterId);
-      if (table === "payments") query = query.or("status.is.null,status.eq.validated");
+      // A payment is collected only once accounting validated it. A pending
+      // declaration or a rejected payment never reached the institution and
+      // must not appear in any balance (#302).
+      if (table === "payments") query = query.or(COLLECTED_PAYMENTS_FILTER);
       return query;
     });
 
   const [payments, expenses] = await Promise.all([
-    access.supabase.from("payments").select("id,montant_gnf,recu_le,status,validated_at,validated_by,rejection_reason").eq("school_id", schoolId),
+    // The accounting detail (validated_at, validated_by, rejection_reason) is
+    // not returned here: `student_finance_read` also covers director and admin,
+    // who may see a school's totals but not another person's validation work
+    // nor an internal refusal reason.
+    access.supabase.from("payments").select("id,montant_gnf,recu_le,status").eq("school_id", schoolId),
     access.supabase.from("expenses").select("id,montant_gnf,date_depense,categorie,libelle").eq("school_id", schoolId),
   ]);
   if (payments.error || expenses.error) {

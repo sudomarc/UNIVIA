@@ -4,13 +4,14 @@ import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { sumPagedAmounts } from "@/lib/paged-financial-totals";
+import { COLLECTED_PAYMENTS_FILTER, collectedAmountOf } from "@/lib/accounting-payment-status";
 import AccountingWorkspace from "@/components/schools/AccountingWorkspace";
 import SchoolShell from "@/components/schools/SchoolShell";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 export const metadata = { title: "Comptabilité — UNIVIA" };
 
-type PaymentRow = { id: string; montant_gnf: number | string | null; recu_le: string };
+type PaymentRow = { id: string; montant_gnf: number | string | null; recu_le: string; status?: string | null };
 type ExpenseRow = {
   id: string;
   libelle: string;
@@ -41,8 +42,10 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
   if (!roleCanAccess(access.role, "student_finance_read")) redirect(`/${slug}/dashboard`);
 
   const [paymentsResult, expensesResult] = await Promise.all([
-    access.supabase.from("payments").select("id,montant_gnf,recu_le")
-      .eq("school_id", access.school.id).order("recu_le", { ascending: false }).limit(100),
+    access.supabase.from("payments").select("id,montant_gnf,recu_le,status")
+      .eq("school_id", access.school.id)
+      .or(COLLECTED_PAYMENTS_FILTER)
+      .order("recu_le", { ascending: false }).limit(100),
     access.supabase.from("expenses").select("id,libelle,categorie,montant_gnf,date_depense")
       .eq("school_id", access.school.id).order("date_depense", { ascending: false }).limit(100),
   ]);
@@ -65,7 +68,10 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
   });
   const sum = (rows: { montant_gnf: number | string | null }[]) =>
     rows.reduce((total, row) => total + Number(row.montant_gnf ?? 0), 0);
-  const collected = sum(payments);
+  // A payment is collected only once accounting validated it. A pending
+  // declaration or a rejected payment never reached the institution and must
+  // not be presented as money in hand (#302).
+  const collected = collectedAmountOf(payments);
   const spent = sum(expenses);
   const scheduled = scheduledFees.amount;
   const metric = (label: string, value: number, hint: string) => (
