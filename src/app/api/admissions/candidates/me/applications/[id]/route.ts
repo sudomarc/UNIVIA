@@ -141,6 +141,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const { data: updated, error: updateError } = await supabaseAdmin.from("applications")
       .update({ form_data })
       .eq("id", id)
+      .eq("candidate_id", user.id)
       .select("id, form_data, updated_at")
       .maybeSingle();
 
@@ -185,10 +186,14 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
     return candidateJson(auth, { error: "suppression_interdite" }, { status: 400 });
   }
 
-  const { error: updateError } = await supabaseAdmin.from("applications")
+  const { data: withdrawn, error: updateError } = await supabaseAdmin.from("applications")
     .update({ status: "withdrawn" })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("candidate_id", user.id)
+    .select("id")
+    .maybeSingle();
   if (updateError) return candidateJson(auth, { error: "suppression_impossible" }, { status: 500 });
+  if (!withdrawn) return candidateJson(auth, { error: "candidature_non_modifiable" }, { status: 409 });
 
   return candidateJson(auth, { ok: true });
 }

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabase } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { applyRateLimit } from "@/lib/rate-limit";
-import { setCandidateSessionCookies } from "@/lib/candidate-auth";
+import { markCandidateResponsePrivate, setCandidateSessionCookies } from "@/lib/candidate-auth";
 
 /**
  * POST /api/admissions/candidates/auth/confirm
@@ -62,5 +62,5 @@ export async function POST(request: NextRequest) {
     access_token: data.session.access_token,
     refresh_token: data.session.refresh_token,
   });
-  return response;
+  return markCandidateResponsePrivate(response);
 }

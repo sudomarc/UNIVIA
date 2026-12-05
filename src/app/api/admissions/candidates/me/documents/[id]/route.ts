@@ -30,7 +30,7 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   const supabaseAdmin = createServerSupabase(accessToken);
   const { data: document, error: docError } = await supabaseAdmin.from("application_documents")
     .select(`
-      id, storage_path, mime_type,
+      id, application_id, storage_path, mime_type,
       applications!inner(candidate_id, status)
     `)
     .eq("id", id)
@@ -47,11 +47,16 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   const application = Array.isArray(document.applications)
     ? document.applications[0]
     : document.applications;
-  if (!application || !["draft", "submitted"].includes(application.status)) {
+  if (!application || !["draft", "submitted", "additional_docs_requested"].includes(application.status)) {
     return candidateJson(auth, { error: "suppression_interdite" }, { status: 400 });
   }
 
   if (document.storage_path) {
+    // Defense in depth: never remove an object outside the candidate namespace.
+    if (!document.storage_path.startsWith(`${user.id}/`)) {
+      return candidateJson(auth, { error: "suppression_interdite" }, { status: 400 });
+    }
+
     const storage = supabaseAdmin.storage.from("admission-documents");
     const { data: fileData, error: downloadError } = await storage.download(document.storage_path);
     if (downloadError || !fileData) {
@@ -63,12 +68,14 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
       return candidateJson(auth, { error: "suppression_fichier_impossible" }, { status: 500 });
     }
 
-    const { error: deleteError } = await supabaseAdmin.from("application_documents")
+    const { data: deleted, error: deleteError } = await supabaseAdmin.from("application_documents")
       .delete()
       .eq("id", id)
-       .eq("id", id);
+      .eq("application_id", document.application_id)
+      .select("id")
+      .maybeSingle();
 
-    if (deleteError) {
+    if (deleteError || !deleted) {
       const { error: restoreError } = await storage.upload(document.storage_path, fileData, {
         upsert: true,
         contentType: document.mime_type ?? "application/octet-stream",
@@ -79,10 +86,13 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
       return candidateJson(auth, { error: "suppression_impossible" }, { status: 500 });
     }
   } else {
-    const { error: deleteError } = await supabaseAdmin.from("application_documents")
+    const { data: deleted, error: deleteError } = await supabaseAdmin.from("application_documents")
       .delete()
-      .eq("id", id);
-    if (deleteError) {
+      .eq("id", id)
+      .eq("application_id", document.application_id)
+      .select("id")
+      .maybeSingle();
+    if (deleteError || !deleted) {
       return candidateJson(auth, { error: "suppression_impossible" }, { status: 500 });
     }
   }

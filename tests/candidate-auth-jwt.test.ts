@@ -15,6 +15,10 @@ const documents = read("src/app/api/admissions/candidates/me/documents/route.ts"
 const document = read("src/app/api/admissions/candidates/me/documents/[id]/route.ts");
 const notifications = read("src/app/api/admissions/candidates/me/notifications/route.ts");
 const passwordHashMigration = read("supabase/migrations/20261203000002_candidate_password_hash_deprecation.sql");
+const candidateFixesMigration = read(
+  "supabase/migrations/20261223000000_candidate_auth_catalog_and_documents_fixes.sql"
+);
+const documentHelper = read("src/lib/admission-document.ts");
 const envExample = read(".env.example");
 
 test("candidate sessions validate a JWT and active confirmed profile, then rotate HTTP-only cookies", () => {
@@ -45,6 +49,14 @@ test("candidate login and session never return access or refresh tokens in JSON"
   assert.match(session, /candidateJson\(auth/);
 });
 
+test("candidate auth responses are marked no-store", () => {
+  for (const source of [login, register, logout, password]) {
+    assert.match(source, /no-store|markCandidateResponsePrivate/);
+  }
+  assert.match(session, /candidateJson\(auth/);
+  assert.match(helper, /response\.headers\.set\("Cache-Control", "no-store"\)/);
+});
+
 test("candidate logout revokes the current Supabase session and clears cookies", () => {
   assert.match(logout, /auth\.admin\.signOut/);
   assert.match(logout, /clearCandidateSessionCookies/);
@@ -67,10 +79,23 @@ test("all candidate owner APIs use the resolved JWT rather than the user UUID", 
 });
 
 test("candidate document uploads enforce private-bucket size and MIME limits", () => {
-  assert.match(documents, /MAX_FILE_SIZE = 10 \* 1024 \* 1024/);
-  assert.match(documents, /ALLOWED_MIME_TYPES\.has\(file\.type\)/);
+  assert.match(documents, /MAX_ADMISSION_DOCUMENT_SIZE/);
+  assert.match(documents, /ALLOWED_ADMISSION_DOCUMENT_MIME_TYPES\.has\(file\.type\)/);
+  assert.match(documents, /isValidAdmissionDocumentContent\(fileBytes, file\.type\)/);
+  assert.match(documents, /admissionDocumentExtension\(file\.type\)/);
   assert.match(documents, /crypto\.randomUUID\(\)/);
   assert.match(documents, /\.from\("admission-documents"\)/);
+  assert.match(documentHelper, /0x25, 0x50, 0x44, 0x46, 0x2d/);
+  assert.doesNotMatch(documents, /file\.name\.split\("\."\)/);
+});
+
+test("candidate uploads and deletions are bound to the candidate's own application", () => {
+  assert.match(documents, /\.eq\("candidate_id", user\.id\)/);
+  assert.match(documents, /EDITABLE_APPLICATION_STATUSES/);
+  assert.match(documents, /"additional_docs_requested"/);
+  assert.match(document, /\.eq\("applications\.candidate_id", user\.id\)/);
+  assert.match(document, /storage_path\.startsWith\(`\$\{user\.id\}\/`\)/);
+  assert.match(document, /\.eq\("application_id", document\.application_id\)/);
 });
 
 test("candidate document deletion stops on storage failure and attempts compensation on DB failure", () => {
@@ -78,4 +103,29 @@ test("candidate document deletion stops on storage failure and attempts compensa
   assert.match(document, /return candidateJson\(auth, \{ error: "suppression_fichier_impossible" \}/);
   assert.match(document, /restoreError/);
   assert.match(document, /upsert: true/);
+});
+
+test("candidate application listing reports an exact total and aggregates the global cap safely", () => {
+  assert.match(applications, /count: "exact"/);
+  assert.match(applications, /count_active_program_applications/);
+  assert.doesNotMatch(applications, /\.select\("id", \{ count: "exact", head: true \}\)/);
+  assert.match(candidateFixesMigration, /create or replace function public\.count_active_program_applications/);
+  assert.match(candidateFixesMigration, /security definer/);
+});
+
+test("candidate mutations filter by candidate_id so a foreign application cannot be touched", () => {
+  assert.match(application, /\.eq\("candidate_id", user\.id\)/);
+  assert.match(application, /candidature_non_modifiable/);
+  assert.match(notifications, /count: "exact"/);
+});
+
+test("the corrective migration hardens the public catalogue, resubmission and notifications", () => {
+  assert.match(candidateFixesMigration, /grant usage on schema public to anon/);
+  assert.match(candidateFixesMigration, /grant select on public\.admission_programs/);
+  assert.match(candidateFixesMigration, /in \('draft', 'additional_docs_requested'\)/);
+  assert.match(candidateFixesMigration, /submitted_at = coalesce\(submitted_at, now\(\)\)/);
+  assert.match(candidateFixesMigration, /drop policy if exists "system insert candidate notifications"/);
+  assert.match(candidateFixesMigration, /revoke all on public\.candidates from authenticated/);
+  assert.match(candidateFixesMigration, /bucket_id = 'admission-documents'/);
+  assert.match(candidateFixesMigration, /'additional_docs_requested'/);
 });

@@ -12,7 +12,7 @@
 -- ---------------------------------------------------------------------------
 grant usage on schema auth, storage to authenticated;
 grant execute on function auth.uid() to authenticated;
-grant select on storage.objects to authenticated;
+grant select, insert, update, delete on storage.objects to authenticated;
 -- Production grants school staff SELECT on students; the bootstrap stub does not.
 grant select on public.students to authenticated;
 alter table storage.objects enable row level security;
@@ -83,7 +83,8 @@ insert into auth.users(id) values
  ('aaaaaaaa-0000-4000-8000-000000000003'), -- director
  ('aaaaaaaa-0000-4000-8000-000000000004'), -- registrar (Scolarité)
  ('aaaaaaaa-0000-4000-8000-000000000005'), -- admin
- ('aaaaaaaa-0000-4000-8000-000000000006') -- admissions officer, other tenant
+ ('aaaaaaaa-0000-4000-8000-000000000006'), -- admissions officer, other tenant
+ ('aaaaaaaa-0000-4000-8000-000000000007') -- second candidate (cross-candidate controls)
 on conflict (id) do nothing;
 
 insert into public.schools (id, name, slug, is_demo) values
@@ -178,4 +179,43 @@ values
  ('eeeeeeee-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000009',
   'birth_certificate', 'acte-naissance.pdf', 2048, 'application/pdf',
   'aaaaaaaa-0000-4000-8000-000000000001/acte-naissance.pdf', 'verified', true)
+on conflict (id) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- 6. Cross-candidate / cross-application isolation fixtures
+-- ---------------------------------------------------------------------------
+-- Candidate 1 holds a second, school-B application awaiting additional
+-- documents; candidate 2 holds a draft in school A. Neither candidate may see,
+-- mutate or read the Storage object of the other.
+insert into public.candidates (id, email, full_name) values
+ ('aaaaaaaa-0000-4000-8000-000000000007', 'candidat-synthetique-2@example.invalid', 'Beta Camara')
+on conflict (id) do nothing;
+
+insert into public.applications
+  (id, candidate_id, admission_program_id, school_id, reference, status, form_data) values
+  ('aaaaaaaa-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000001',
+   'bbbbbbbb-0000-4000-8000-000000000008', '22222222-2222-4222-8222-222222222222',
+   'SYNTH-RESUBMIT-0002', 'additional_docs_requested', '{"nom":"Diallo"}'::jsonb),
+  ('aaaaaaaa-0000-4000-8000-000000000012', 'aaaaaaaa-0000-4000-8000-000000000007',
+   'aaaaaaaa-0000-4000-8000-000000000008', '11111111-1111-4111-8111-111111111111',
+   'SYNTH-FOREIGN-0003', 'draft', '{"nom":"Camara"}'::jsonb)
+on conflict (id) do nothing;
+
+insert into public.application_documents
+  (id, application_id, document_type, file_name, file_size, mime_type, storage_path,
+   verification_status, verified)
+values
+  ('eeeeeeee-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000011',
+   'birth_certificate', 'acte-naissance-resoumission.pdf', 2048, 'application/pdf',
+   'aaaaaaaa-0000-4000-8000-000000000001/aaaaaaaa-0000-4000-8000-000000000011/acte.pdf',
+   'pending', false),
+  ('eeeeeeee-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-000000000012',
+   'birth_certificate', 'acte-naissance-candidat-2.pdf', 2048, 'application/pdf',
+   'aaaaaaaa-0000-4000-8000-000000000007/aaaaaaaa-0000-4000-8000-000000000012/acte.pdf',
+   'pending', false)
+on conflict (id) do nothing;
+
+insert into storage.objects (bucket_id, name) values
+  ('admission-documents', 'aaaaaaaa-0000-4000-8000-000000000001/aaaaaaaa-0000-4000-8000-000000000011/acte.pdf'),
+  ('admission-documents', 'aaaaaaaa-0000-4000-8000-000000000007/aaaaaaaa-0000-4000-8000-000000000012/acte.pdf')
 on conflict (id) do nothing;

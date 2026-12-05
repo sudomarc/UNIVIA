@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabase } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
-import { clearCandidateSessionCookies, CANDIDATE_ACCESS_COOKIE, CANDIDATE_REFRESH_COOKIE } from "@/lib/candidate-auth";
+import { clearCandidateSessionCookies, markCandidateResponsePrivate, CANDIDATE_ACCESS_COOKIE, CANDIDATE_REFRESH_COOKIE } from "@/lib/candidate-auth";
 
 export async function POST(request: NextRequest) {
   const accessToken = request.cookies.get(CANDIDATE_ACCESS_COOKIE)?.value;
@@ -23,5 +23,5 @@ export async function POST(request: NextRequest) {
 
   const response = NextResponse.json({ ok: true });
   clearCandidateSessionCookies(response);
-  return response;
+  return markCandidateResponsePrivate(response);
 }

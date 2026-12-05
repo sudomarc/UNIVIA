@@ -3,7 +3,7 @@ import { createServerSupabase } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isValidEmailAddress } from "@/lib/validation";
-import { clearCandidateSessionCookies } from "@/lib/candidate-auth";
+import { clearCandidateSessionCookies, markCandidateResponsePrivate } from "@/lib/candidate-auth";
 
 export async function POST(request: NextRequest) {
   const rl = applyRateLimit(request, { max: 3, windowMs: 60_000, keyPrefix: "public:candidates:password:forgot" });
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     if (error) return NextResponse.json({ error: "envoi_impossible" }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true, message: "Si cette adresse correspond à un compte candidat, une instruction de récupération sera envoyée." });
+  return markCandidateResponsePrivate(NextResponse.json({ ok: true, message: "Si cette adresse correspond à un compte candidat, une instruction de récupération sera envoyée." }));
 }
 
 export async function PATCH(request: NextRequest) {
@@ -80,5 +80,5 @@ export async function PATCH(request: NextRequest) {
   await createSupabaseAdmin().auth.admin.signOut(data.session.access_token, "local");
   const response = NextResponse.json({ ok: true });
   clearCandidateSessionCookies(response);
-  return response;
+  return markCandidateResponsePrivate(response);
 }

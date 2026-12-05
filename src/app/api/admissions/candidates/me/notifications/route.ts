@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
   const supabaseAdmin = createServerSupabase(accessToken);
 
   let query = supabaseAdmin.from("candidate_notifications")
-    .select("id, application_id, notification_type, title, message, is_read, read_at, created_at")
+    .select("id, application_id, notification_type, title, message, is_read, read_at, created_at", { count: "exact" })
     .eq("candidate_id", user.id)
     .order("created_at", { ascending: false });
 

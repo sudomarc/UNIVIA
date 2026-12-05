@@ -3,7 +3,7 @@ import { createServerSupabase } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isValidEmailAddress } from "@/lib/validation";
-import { setCandidateSessionCookies } from "@/lib/candidate-auth";
+import { markCandidateResponsePrivate, setCandidateSessionCookies } from "@/lib/candidate-auth";
 
 export async function POST(request: NextRequest) {
   const rl = applyRateLimit(request, { max: 10, windowMs: 60_000, keyPrefix: "public:candidates:login" });
@@ -56,5 +56,5 @@ export async function POST(request: NextRequest) {
     access_token: data.session.access_token,
     refresh_token: data.session.refresh_token,
   });
-  return response;
+  return markCandidateResponsePrivate(response);
 }

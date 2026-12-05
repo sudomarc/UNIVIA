@@ -1,18 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabase } from "@/lib/auth";
 import { candidateJson, resolveCandidateSession } from "@/lib/candidate-auth";
+import {
+  ALLOWED_ADMISSION_DOCUMENT_MIME_TYPES,
+  MAX_ADMISSION_DOCUMENT_SIZE,
+  admissionDocumentExtension,
+  isValidAdmissionDocumentContent,
+} from "@/lib/admission-document";
 import { applyRateLimit } from "@/lib/rate-limit";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set([
-  "application/pdf",
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-]);
+const DOCUMENT_TYPE = /^[A-Za-z0-9_-]{1,80}$/;
+const EDITABLE_APPLICATION_STATUSES = ["draft", "submitted", "additional_docs_requested"];
 
 /**
  * POST /api/admissions/candidates/me/documents
@@ -40,13 +39,19 @@ const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "cand
   if (!applicationId || !UUID.test(applicationId as string)) {
     return candidateJson(auth, { error: "application_id_invalide" }, { status: 400 });
   }
-  if (!documentType || typeof documentType !== "string") {
+  const normalizedDocumentType = typeof documentType === "string" ? documentType.trim() : "";
+  if (!DOCUMENT_TYPE.test(normalizedDocumentType)) {
     return candidateJson(auth, { error: "document_type_requis" }, { status: 400 });
   }
   if (!file || typeof file === "string" || !("arrayBuffer" in file)) {
     return candidateJson(auth, { error: "fichier_requis" }, { status: 400 });
   }
-  if (file.size <= 0 || file.size > MAX_FILE_SIZE || !ALLOWED_MIME_TYPES.has(file.type)) {
+  if (
+    file.name.length > 255 ||
+    file.size <= 0 ||
+    file.size > MAX_ADMISSION_DOCUMENT_SIZE ||
+    !ALLOWED_ADMISSION_DOCUMENT_MIME_TYPES.has(file.type)
+  ) {
     return candidateJson(auth, { error: "fichier_non_autorise" }, { status: 400 });
   }
 
@@ -61,19 +66,25 @@ const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "cand
 
   if (appError) return candidateJson(auth, { error: "erreur_base" }, { status: 500 });
   if (!application) return candidateJson(auth, { error: "candidature_introuvable" }, { status: 404 });
-  if (!["draft", "submitted"].includes(application.status)) {
+  if (!EDITABLE_APPLICATION_STATUSES.includes(application.status)) {
     return candidateJson(auth, { error: "ajout_document_interdit" }, { status: 400 });
   }
 
-  // Upload vers Supabase Storage
+  // Read once, then verify the real content matches the declared MIME type.
   const fileBuffer = await file.arrayBuffer();
-  const extension = file.name.includes(".") ? file.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "").slice(0, 10) : "";
-  const fileName = `${user.id}/${applicationId}/${crypto.randomUUID()}${extension ? `.${extension}` : ""}`;
+  const fileBytes = new Uint8Array(fileBuffer);
+  if (!isValidAdmissionDocumentContent(fileBytes, file.type)) {
+    return candidateJson(auth, { error: "fichier_non_autorise" }, { status: 400 });
+  }
+
+  // Upload vers Supabase Storage. The path is candidate/application/random and
+  // the extension comes from the validated MIME type, never from the file name.
+  const fileName = `${user.id}/${applicationId}/${crypto.randomUUID()}.${admissionDocumentExtension(file.type)}`;
   const mimeType = file.type;
 
   const { data: uploadData, error: uploadError } = await supabaseAdmin.storage
     .from("admission-documents")
-    .upload(fileName, new Uint8Array(fileBuffer), {
+    .upload(fileName, fileBytes, {
       contentType: mimeType,
       upsert: false,
     });
@@ -83,9 +94,9 @@ const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "cand
   // Enregistrer le document en base
   const { data: document, error: docError } = await supabaseAdmin.from("application_documents").insert({
     application_id: applicationId,
-    document_type: documentType,
+    document_type: normalizedDocumentType,
     file_name: file.name,
-    file_size: fileBuffer.byteLength,
+    file_size: fileBytes.byteLength,
     mime_type: mimeType,
     storage_path: uploadData.path,
   }).select("id,document_type,file_name,file_size,uploaded_at").single();

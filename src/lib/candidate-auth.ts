@@ -8,6 +8,9 @@ import { createSupabaseAdmin } from "@/lib/supabase-admin";
 export const CANDIDATE_ACCESS_COOKIE = "sb-candidate-access-token";
 export const CANDIDATE_REFRESH_COOKIE = "sb-candidate-refresh-token";
 
+const ACCESS_COOKIE_MAX_AGE = 60 * 60; // 1 h, aligned with the Supabase access token
+const REFRESH_COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 d
+
 export type CandidateSession = {
   ok: true;
   user: User;
@@ -33,14 +36,14 @@ export function setCandidateSessionCookies(
     secure,
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60,
+    maxAge: ACCESS_COOKIE_MAX_AGE,
   });
   response.cookies.set(CANDIDATE_REFRESH_COOKIE, session.refresh_token, {
     httpOnly: true,
     secure,
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 24 * 30,
+    maxAge: REFRESH_COOKIE_MAX_AGE,
   });
 }
 
@@ -55,10 +58,26 @@ export function candidateJson(
   init?: ResponseInit
 ) {
   const response = NextResponse.json(body, init);
+  response.headers.set("Cache-Control", "no-store");
   if (auth.ok && auth.refreshedSession) {
     setCandidateSessionCookies(response, auth.refreshedSession);
   }
   return response;
+}
+
+/** Apply no-store to authentication responses that do not go through candidateJson. */
+export function markCandidateResponsePrivate<T extends NextResponse>(response: T): T {
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+}
+
+/** Best-effort revocation: a missing admin configuration must not turn a 401 into a 500. */
+async function revokeCandidateSessionQuietly(accessToken: string) {
+  try {
+    await createSupabaseAdmin().auth.admin.signOut(accessToken, "global");
+  } catch {
+    // The caller still denies access; cookies are cleared by the response.
+  }
 }
 
 /**
@@ -74,7 +93,7 @@ export async function resolveCandidateSession(request: NextRequest): Promise<Can
     const { data, error } = await client.auth.getUser(accessToken);
     if (!error && data.user) {
       if (!data.user.email_confirmed_at) {
-        await createSupabaseAdmin().auth.admin.signOut(accessToken, "global");
+        await revokeCandidateSessionQuietly(accessToken);
         return { ok: false };
       }
       const { data: candidate, error: candidateError } = await client.from("candidates")
@@ -85,7 +104,7 @@ export async function resolveCandidateSession(request: NextRequest): Promise<Can
         return { ok: true, user: data.user, accessToken, candidate };
       }
       if (!candidateError) {
-        await createSupabaseAdmin().auth.admin.signOut(accessToken, "global");
+        await revokeCandidateSessionQuietly(accessToken);
         return { ok: false };
       }
     }
@@ -96,7 +115,7 @@ export async function resolveCandidateSession(request: NextRequest): Promise<Can
     const { data, error } = await client.auth.refreshSession({ refresh_token: refreshToken });
     if (!error && data.session && data.user) {
       if (!data.user.email_confirmed_at) {
-        await createSupabaseAdmin().auth.admin.signOut(data.session.access_token, "global");
+        await revokeCandidateSessionQuietly(data.session.access_token);
         return { ok: false };
       }
       const userClient = createServerSupabase(data.session.access_token);
@@ -117,7 +136,7 @@ export async function resolveCandidateSession(request: NextRequest): Promise<Can
         };
       }
       if (!candidateError) {
-        await createSupabaseAdmin().auth.admin.signOut(data.session.access_token, "global");
+        await revokeCandidateSessionQuietly(data.session.access_token);
         return { ok: false };
       }
     }

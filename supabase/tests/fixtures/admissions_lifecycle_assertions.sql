@@ -338,3 +338,164 @@ begin
   raise notice 'admissions_lifecycle_assertions: OK (matricule=%, events=%, notifications=%)',
     v_matricule, v_events, v_notifications;
 end $$;
+
+-- ===========================================================================
+-- 7. Candidate auth isolation: cross-candidate, cross-application, Storage
+-- ===========================================================================
+-- These controls run after the lifecycle block. They prove that the JWT
+-- owner APIs can only reach their own rows and objects: the same constraints
+-- the routes rely on (RLS + Storage policies + the submission RPC).
+do $$
+declare
+  candidate_one  constant uuid := 'aaaaaaaa-0000-4000-8000-000000000001';
+  candidate_two  constant uuid := 'aaaaaaaa-0000-4000-8000-000000000007';
+  foreign_app_id constant uuid := 'aaaaaaaa-0000-4000-8000-000000000012';
+  resubmit_app_id constant uuid := 'aaaaaaaa-0000-4000-8000-000000000011';
+  foreign_doc_id constant uuid := 'eeeeeeee-0000-4000-8000-000000000003';
+  resubmit_doc_id constant uuid := 'eeeeeeee-0000-4000-8000-000000000002';
+  v_count bigint;
+  v_rows integer;
+  v_status text;
+  v_error text;
+  v_result jsonb;
+begin
+  reset role;
+  perform set_config('request.jwt.claim.sub', candidate_one::text, true);
+  set local role authenticated;
+
+  -- Candidate 1 must not see candidate 2's application.
+  select count(*) into v_count from public.applications where id = foreign_app_id;
+  if v_count <> 0 then
+    raise exception 'cross-candidate application is readable';
+  end if;
+
+  -- Candidate 1 must see their own two applications (school A + school B).
+  select count(*) into v_count from public.applications where candidate_id = candidate_one;
+  if v_count <> 2 then
+    raise exception 'candidate 1 sees % of their applications instead of 2', v_count;
+  end if;
+
+  -- A foreign update touches zero rows and cannot change the row.
+  update public.applications set form_data = '{"nom":"Forge"}'::jsonb where id = foreign_app_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
+    raise exception 'cross-candidate application update affected % rows', v_rows;
+  end if;
+
+  -- Candidate 2's document is invisible, and cannot be mutated or deleted.
+  select count(*) into v_count from public.application_documents where id = foreign_doc_id;
+  if v_count <> 0 then
+    raise exception 'cross-candidate document is readable';
+  end if;
+
+  update public.application_documents set document_type = 'forged' where id = foreign_doc_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
+    raise exception 'cross-candidate document update affected % rows', v_rows;
+  end if;
+
+  delete from public.application_documents where id = foreign_doc_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
+    raise exception 'cross-candidate document delete affected % rows', v_rows;
+  end if;
+
+  -- The submission RPC refuses another candidate's application.
+  begin
+    perform public.submit_candidate_application(foreign_app_id, null, gen_random_uuid());
+    raise exception 'REFUSED_FOREIGN_SUBMISSION' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_FOREIGN_SUBMISSION%' then
+      raise exception 'cross-candidate submission is possible';
+    end if;
+    if v_error not like '%not your application%' then
+      raise exception 'cross-candidate submission must be refused by ownership, got %', v_error;
+    end if;
+  end;
+
+  -- Storage: candidate 1 cannot read candidate 2's object.
+  select count(*) into v_count
+  from storage.objects
+  where bucket_id = 'admission-documents'
+    and name like candidate_two::text || '/%';
+  if v_count <> 0 then
+    raise exception 'cross-candidate storage object is readable';
+  end if;
+
+  -- Storage: cannot insert under another candidate's prefix.
+  begin
+    insert into storage.objects (bucket_id, name)
+    values ('admission-documents', candidate_two::text || '/' || foreign_app_id::text || '/forged.pdf');
+    raise exception 'REFUSED_FOREIGN_STORAGE_INSERT' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_FOREIGN_STORAGE_INSERT%' then
+      raise exception 'cross-candidate storage upload is possible';
+    end if;
+  end;
+
+  -- Storage: cannot insert under own prefix but a foreign application id.
+  begin
+    insert into storage.objects (bucket_id, name)
+    values ('admission-documents', candidate_one::text || '/' || foreign_app_id::text || '/forged.pdf');
+    raise exception 'REFUSED_CROSS_APPLICATION_STORAGE_INSERT' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_CROSS_APPLICATION_STORAGE_INSERT%' then
+      raise exception 'cross-application storage upload is possible';
+    end if;
+  end;
+
+  -- Storage: the owner may upload and delete on their additional-docs request.
+  insert into storage.objects (bucket_id, name)
+  values ('admission-documents', candidate_one::text || '/' || resubmit_app_id::text || '/additional.pdf');
+  delete from storage.objects
+  where bucket_id = 'admission-documents'
+    and name = candidate_one::text || '/' || resubmit_app_id::text || '/additional.pdf';
+  get diagnostics v_rows = row_count;
+  if v_rows <> 1 then
+    raise exception 'the owner could not remove their own storage object (% rows)', v_rows;
+  end if;
+
+  -- Resubmission after an additional-documents request is allowed and keeps
+  -- the server-stamped submission instant.
+  v_result := public.submit_candidate_application(resubmit_app_id, null, gen_random_uuid());
+  if (v_result ->> 'status') <> 'submitted' then
+    raise exception 'resubmission did not reach submitted (status=%)', v_result ->> 'status';
+  end if;
+  select status into v_status from public.applications where id = resubmit_app_id;
+  if v_status is distinct from 'submitted' then
+    raise exception 'resubmission did not persist (status=%)', v_status;
+  end if;
+  if (select submitted_at from public.applications where id = resubmit_app_id) is null then
+    raise exception 'resubmission did not stamp submitted_at';
+  end if;
+
+  reset role;
+
+  -- The bucket stays private and bounded.
+  if not exists (
+    select 1 from storage.buckets
+    where id = 'admission-documents' and public = false and file_size_limit = 10485760
+  ) then
+    raise exception 'the admission-documents bucket is not private and bounded';
+  end if;
+
+  -- A candidate cannot read a historical password hash through PostgREST.
+  if has_column_privilege('authenticated', 'public.candidates', 'password_hash', 'SELECT') then
+    raise exception 'authenticated can still read candidates.password_hash';
+  end if;
+
+  -- No open insert policy remains on candidate notifications.
+  if exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'candidate_notifications'
+      and cmd = 'INSERT'
+  ) then
+    raise exception 'candidate notifications still expose an insert policy';
+  end if;
+
+  raise notice 'candidate_auth_isolation_assertions: OK';
+end $$;

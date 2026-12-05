@@ -3,6 +3,7 @@ import { createServerSupabase } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isValidEmailAddress } from "@/lib/validation";
+import { markCandidateResponsePrivate } from "@/lib/candidate-auth";
 
 function validText(value: unknown, max: number): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
@@ -88,8 +89,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "creation_profil_impossible" }, { status: 500 });
   }
 
-  return NextResponse.json({
+  return markCandidateResponsePrivate(NextResponse.json({
     candidate,
     email_verification_required: !data.user.email_confirmed_at,
-  }, { status: 201 });
+  }, { status: 201 }));
 }

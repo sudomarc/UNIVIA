@@ -19,14 +19,14 @@ export async function GET(request: NextRequest) {
     return candidateJson(auth, { error: "trop_de_requetes" }, { status: 429 });
   }
 
-  const supabaseAdmin = createServerSupabase(accessToken);
+  const supabase = createServerSupabase(accessToken);
 
   const params = request.nextUrl.searchParams;
   const status = params.get("status");
   const page = Math.max(1, Number(params.get("page") ?? 1));
   const perPage = Math.max(1, Math.min(20, Number(params.get("perPage") ?? 10)));
 
-  let query = supabaseAdmin.from("applications")
+  let query = supabase.from("applications")
     .select(`
       id,
       reference,
@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
         programs!inner(id, name, code, degree_type),
         academic_years!inner(id, label)
       )
-    `)
+    `, { count: "exact" })
     .eq("candidate_id", user.id)
     .order("created_at", { ascending: false });
 
@@ -164,14 +164,15 @@ export async function POST(request: NextRequest) {
     return candidateJson(auth, { error: "candidatures_cloturees" }, { status: 403 });
   }
 
-  // Vérifier limite de candidatures
+  // Vérifier limite de candidatures. The aggregate is computed by a
+  // SECURITY DEFINER function so the candidate RLS cannot hide other files.
   if (program.max_applications) {
-    const { count, error: countError } = await supabaseAdmin.from("applications")
-      .select("id", { count: "exact", head: true })
-      .eq("admission_program_id", admission_program_id)
-      .in("status", ["submitted", "under_review", "additional_docs_requested"]);
+    const { data: activeCount, error: countError } = await supabaseAdmin.rpc(
+      "count_active_program_applications",
+      { p_admission_program_id: admission_program_id }
+    );
     if (countError) return candidateJson(auth, { error: "verification_impossible" }, { status: 500 });
-    if ((count ?? 0) >= program.max_applications) {
+    if (Number(activeCount ?? 0) >= program.max_applications) {
       return candidateJson(auth, { error: "limite_atteinte" }, { status: 409 });
     }
   }
