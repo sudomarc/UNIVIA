@@ -9,14 +9,14 @@ import { resolveStudentPhotoUrlServer } from "../src/lib/student-photo-url.ts";
 function createMockSupabaseAdmin(signedUrl: string | null, error: Error | null = null) {
   return {
     storage: {
-      from: (bucket: string) => ({
-        createSignedUrl: async (path: string, expiresIn: number) => ({
+      from: () => ({
+        createSignedUrl: async () => ({
           data: signedUrl ? { signedUrl } : null,
           error,
         }),
       }),
     },
-  } as ReturnType<typeof import("@/lib/supabase-admin").createSupabaseAdmin>;
+  } as unknown as ReturnType<typeof import("@/lib/supabase-admin").createSupabaseAdmin>;
 }
 
 test("resolveStudentPhotoUrlServer returns root-relative assets unchanged", async () => {
