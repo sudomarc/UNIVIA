@@ -530,6 +530,42 @@ begin
 end $$;
 
 -- --------------------------------------------------------------------------
+-- public.audit_logs (1 policy(ies))
+--
+-- Guarded per policy, not per table: the finance migration applied later in
+-- the chain rewrites payments/expenses to their accountant-only form, which
+-- carries no bypass branch. That form must be preserved, so each policy is
+-- only rewritten while it still contains the bypass.
+-- --------------------------------------------------------------------------
+do $$
+begin
+  if to_regclass('public.audit_logs') is null then
+    return;
+  end if;
+
+  if exists (
+    select 1 from pg_policy p
+    join pg_class c on c.oid = p.polrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = 'audit_logs'
+      and p.polname = 'school leadership read audit'
+      and (pg_get_expr(p.polqual, p.polrelid) ilike '%is_platform_admin%'
+        or coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '') ilike '%is_platform_admin%')
+  ) then
+    drop policy if exists "school leadership read audit" on public.audit_logs;
+    create policy "school leadership read audit"
+    on public.audit_logs
+    for select to "authenticated"
+    using (
+      (school_id = ( SELECT private.current_school_id() AS current_school_id)) AND (( SELECT private.current_school_role() AS current_school_role) = ANY (ARRAY['director'::text, 'admin'::text]))
+    )
+    ;
+  end if;
+
+end $$;
+
+-- --------------------------------------------------------------------------
 -- public.classes (2 policy(ies))
 -- --------------------------------------------------------------------------
 do $$
@@ -596,6 +632,60 @@ begin
 end $$;
 
 -- --------------------------------------------------------------------------
+-- public.expenses (2 policy(ies))
+-- --------------------------------------------------------------------------
+do $$
+begin
+  if to_regclass('public.expenses') is null then
+    return;
+  end if;
+
+  if exists (
+    select 1 from pg_policy p
+    join pg_class c on c.oid = p.polrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = 'expenses'
+      and p.polname = 'finance roles manage expenses'
+      and (pg_get_expr(p.polqual, p.polrelid) ilike '%is_platform_admin%'
+        or coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '') ilike '%is_platform_admin%')
+  ) then
+    drop policy if exists "finance roles manage expenses" on public.expenses;
+    create policy "finance roles manage expenses"
+    on public.expenses
+    for all to "authenticated"
+    using (
+      (school_id = ( SELECT private.current_school_id() AS current_school_id)) AND (( SELECT private.current_school_role() AS current_school_role) = ANY (ARRAY['director'::text, 'admin'::text, 'accountant'::text]))
+    )
+    with check (
+      (school_id = ( SELECT private.current_school_id() AS current_school_id)) AND (( SELECT private.current_school_role() AS current_school_role) = ANY (ARRAY['director'::text, 'admin'::text, 'accountant'::text]))
+    )
+    ;
+  end if;
+
+  if exists (
+    select 1 from pg_policy p
+    join pg_class c on c.oid = p.polrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = 'expenses'
+      and p.polname = 'finance roles read expenses'
+      and (pg_get_expr(p.polqual, p.polrelid) ilike '%is_platform_admin%'
+        or coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '') ilike '%is_platform_admin%')
+  ) then
+    drop policy if exists "finance roles read expenses" on public.expenses;
+    create policy "finance roles read expenses"
+    on public.expenses
+    for select to "authenticated"
+    using (
+      (school_id = ( SELECT private.current_school_id() AS current_school_id)) AND (( SELECT private.current_school_role() AS current_school_role) = ANY (ARRAY['director'::text, 'admin'::text, 'accountant'::text]))
+    )
+    ;
+  end if;
+
+end $$;
+
+-- --------------------------------------------------------------------------
 -- public.fees (2 policy(ies))
 -- --------------------------------------------------------------------------
 do $$
@@ -624,6 +714,60 @@ begin
     (school_id = ( SELECT private.current_school_id() AS current_school_id)) AND (( SELECT private.current_school_role() AS current_school_role) = ANY (ARRAY['director'::text, 'admin'::text, 'registrar'::text]))
   )
 ;
+
+end $$;
+
+-- --------------------------------------------------------------------------
+-- public.payments (2 policy(ies))
+-- --------------------------------------------------------------------------
+do $$
+begin
+  if to_regclass('public.payments') is null then
+    return;
+  end if;
+
+  if exists (
+    select 1 from pg_policy p
+    join pg_class c on c.oid = p.polrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = 'payments'
+      and p.polname = 'finance roles manage payments'
+      and (pg_get_expr(p.polqual, p.polrelid) ilike '%is_platform_admin%'
+        or coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '') ilike '%is_platform_admin%')
+  ) then
+    drop policy if exists "finance roles manage payments" on public.payments;
+    create policy "finance roles manage payments"
+    on public.payments
+    for all to "authenticated"
+    using (
+      (school_id = ( SELECT private.current_school_id() AS current_school_id)) AND (( SELECT private.current_school_role() AS current_school_role) = ANY (ARRAY['director'::text, 'admin'::text, 'accountant'::text]))
+    )
+    with check (
+      (school_id = ( SELECT private.current_school_id() AS current_school_id)) AND (( SELECT private.current_school_role() AS current_school_role) = ANY (ARRAY['director'::text, 'admin'::text, 'accountant'::text]))
+    )
+    ;
+  end if;
+
+  if exists (
+    select 1 from pg_policy p
+    join pg_class c on c.oid = p.polrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = 'payments'
+      and p.polname = 'finance roles read payments'
+      and (pg_get_expr(p.polqual, p.polrelid) ilike '%is_platform_admin%'
+        or coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '') ilike '%is_platform_admin%')
+  ) then
+    drop policy if exists "finance roles read payments" on public.payments;
+    create policy "finance roles read payments"
+    on public.payments
+    for select to "authenticated"
+    using (
+      (school_id = ( SELECT private.current_school_id() AS current_school_id)) AND (( SELECT private.current_school_role() AS current_school_role) = ANY (ARRAY['director'::text, 'admin'::text, 'accountant'::text]))
+    )
+    ;
+  end if;
 
 end $$;
 
