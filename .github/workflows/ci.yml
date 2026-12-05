@@ -940,8 +940,10 @@ jobs:
       - name: Bootstrap the synthetic legacy schema
         env:
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 -q \
-          -f supabase/tests/fixtures/tenant_isolation_full_setup.sql
+        run: |
+          psql -h localhost -U postgres -d univia_migration_rollback_test \
+            -v ON_ERROR_STOP=1 -q \
+            -f supabase/tests/fixtures/tenant_isolation_full_setup.sql
 
       - name: Apply the complete ordered migration chain
         env:
