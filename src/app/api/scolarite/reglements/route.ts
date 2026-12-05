@@ -2,7 +2,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requestAccessToken, createServerSupabase } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { checkEntitlements, type EntitlementError } from "@/lib/entitlements";
-import { SchoolCapability } from "@/lib/school-permissions";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -17,7 +16,7 @@ async function getEntitlementsForStudentFinanceRead(request: NextRequest) {
   const accessToken = requestAccessToken(request);
   if (!accessToken) {
     const { EntitlementError } = await import("@/lib/entitlements");
-    throw new EntitlementError("session_requise", 401, {} as any);
+    throw new EntitlementError("session_requise", 401, {});
   }
   try {
     return await checkEntitlements(accessToken, {
@@ -27,7 +26,7 @@ async function getEntitlementsForStudentFinanceRead(request: NextRequest) {
   } catch (e) {
     if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
     const { EntitlementError } = await import("@/lib/entitlements");
-    throw new EntitlementError("verification_entitlements_echouee", 500, {} as any);
+    throw new EntitlementError("verification_entitlements_echouee", 500, {});
   }
 }
 

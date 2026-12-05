@@ -3,7 +3,6 @@ import { requestAccessToken, createServerSupabase } from "@/lib/auth";
 import { checkEntitlements, type EntitlementError } from "@/lib/entitlements";
 import { buildComptabilite, buildComptabiliteCsv } from "@/lib/comptabilite";
 import { isIsoDate } from "@/lib/dashboard";
-import { SchoolCapability } from "@/lib/school-permissions";
 
 /**
  * GET /api/comptabilite/export — export CSV du grand livre (recettes + dépenses).
@@ -21,7 +20,7 @@ async function getEntitlementsForStudentFinanceRead(request: NextRequest) {
   const accessToken = requestAccessToken(request);
   if (!accessToken) {
     const { EntitlementError } = await import("@/lib/entitlements");
-    throw new EntitlementError("session_requise", 401, {} as any);
+    throw new EntitlementError("session_requise", 401, {});
   }
   try {
     return await checkEntitlements(accessToken, {
@@ -31,7 +30,7 @@ async function getEntitlementsForStudentFinanceRead(request: NextRequest) {
   } catch (e) {
     if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
     const { EntitlementError } = await import("@/lib/entitlements");
-    throw new EntitlementError("verification_entitlements_echouee", 500, {} as any);
+    throw new EntitlementError("verification_entitlements_echouee", 500, {});
   }
 }
 
