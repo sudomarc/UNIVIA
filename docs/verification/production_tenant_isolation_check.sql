@@ -99,10 +99,22 @@ where schemaname = 'storage'
 order by policyname;
 
 \echo '=== 10. Migration history (record before/after)'
-\echo '    Requires a Supabase-managed cluster; harmless to skip elsewhere.'
-select version::text, name
-from supabase_migrations.schema_migrations
-order by version desc
-limit 12;
+\echo '    Requires a Supabase-managed cluster; skipped elsewhere.'
+-- The history table only exists on a Supabase-managed cluster. On a plain
+-- PostgreSQL mirror the check is skipped instead of aborting the script:
+-- \set ON_ERROR_STOP is on, so an unguarded select would fail the whole run
+-- and hide the ten preceding checks.
+--
+-- \if is evaluated by psql, and the guarded query is only sent to the server
+-- when the branch is taken, so the missing relation is never parsed.
+select (to_regclass('supabase_migrations.schema_migrations') is not null)::text as has_migration_history \gset
+\if :has_migration_history
+  select version::text, name
+  from supabase_migrations.schema_migrations
+  order by version desc
+  limit 12;
+\else
+  \echo '    skipped: supabase_migrations.schema_migrations is absent (not a Supabase-managed cluster)'
+\endif
 
 \echo '=== END OF VERIFICATION (read only: nothing was written)'
