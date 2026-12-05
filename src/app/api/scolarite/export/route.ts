@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { setSessionCookies } from "@/lib/auth";
+import { requestAccessToken } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
-import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
+import { checkEntitlements, type EntitlementError } from "@/lib/entitlements";
 import { buildScolarite, buildScolariteCsv, type StatutFrais } from "@/lib/scolarite";
+import { SchoolCapability } from "@/lib/school-permissions";
 
 /**
  * GET /api/scolarite/export — export CSV des frais (une ligne par élève).
@@ -11,11 +12,41 @@ import { buildScolarite, buildScolariteCsv, type StatutFrais } from "@/lib/scola
 
 const STATUTS: StatutFrais[] = ["regle", "partiel", "impaye", "sans-frais"];
 
-export async function GET(request: NextRequest) {
-  const auth = await resolveLegacySchoolCapability(request, "student_finance_read");
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
 
-  const { schoolId, supabase, session } = auth.access;
+async function getEntitlementsForStudentFinanceRead(request: NextRequest) {
+  const accessToken = requestAccessToken(request);
+  if (!accessToken) {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("session_requise", 401, {} as any);
+  }
+  try {
+    return await checkEntitlements(accessToken, {
+      requiredModule: "finance",
+      requiredCapability: "student_finance_read",
+    });
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("verification_entitlements_echouee", 500, {} as any);
+  }
+}
+
+export async function GET(request: NextRequest) {
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getEntitlementsForStudentFinanceRead(request);
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
+  }
+
+  const { schoolId } = entitlementsResult;
 
   const params = request.nextUrl.searchParams;
   const classe = params.get("classe") ?? undefined;
@@ -40,7 +71,7 @@ export async function GET(request: NextRequest) {
     admin.from("classes").select("id, nom").eq("school_id", schoolId).order("nom"),
     admin.from("students").select("id, nom, classe_id").eq("school_id", schoolId).is("archived_at", null).order("nom"),
     admin.from("fees").select("id, classe_id, libelle, annee_scolaire, montant_gnf, echeance").eq("school_id", schoolId),
-    supabase.from("payments").select("id, student_id, fee_id, montant_gnf, recu_le, note").eq("school_id", schoolId),
+    admin.from("payments").select("id, student_id, fee_id, montant_gnf, recu_le, note").eq("school_id", schoolId),
   ]);
   if (classesRes.error || elevesRes.error || fraisRes.error || reglementsRes.error) {
     return NextResponse.json({ error: "erreur_base" }, { status: 500 });
@@ -63,6 +94,5 @@ export async function GET(request: NextRequest) {
       "Content-Disposition": `attachment; filename="scolarite${classe ? `-${classe}` : ""}${anneeScolaire ? `-${anneeScolaire}` : ""}.csv"`,
     },
   });
-  if (session) setSessionCookies(response, session);
   return response;
 }

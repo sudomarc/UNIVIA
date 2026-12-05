@@ -3,30 +3,55 @@ import {
   REFRESH_COOKIE,
   requestAccessToken,
   createServerSupabase,
-  requireAdmin,
-  setSessionCookies,
 } from "@/lib/auth";
 import { isCourseActive, schoolInstant } from "@/lib/time";
+import { checkEntitlements, type EntitlementError } from "@/lib/entitlements";
 
 /**
  * GET /api/scan/context — contexte de pointage de l'agent :
  * classes, cours du jour scolaire (Conakry) avec heures et statut actif.
  * Source de l'écran « contexte » de la PWA. Auth admin requise.
  */
-export async function GET(request: NextRequest) {
+
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
+
+async function getScanContextEntitlements(request: NextRequest) {
   const accessToken = requestAccessToken(request);
-  const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
-  if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  if (!accessToken) {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("session_requise", 401, {});
+  }
+  try {
+    return await checkEntitlements(accessToken, {
+      requiredModule: "academic",
+      requiredCapability: "academic_read",
+    });
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("verification_entitlements_echouee", 500, {});
+  }
+}
+
+export async function GET(request: NextRequest) {
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getScanContextEntitlements(request);
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
   }
 
-  // Require explicit tenant context
-  const schoolId = auth.user.schoolId;
-  if (!schoolId) {
-    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
-  }
+  const schoolId = entitlementsResult.schoolId;
+  const accessToken = requestAccessToken(request)!;
+  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
+  const supabase = createServerSupabase(accessToken);
 
-  const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
   const { data: schoolSettings } = await supabase
     .from("school_settings")
     .select("timezone")
@@ -68,6 +93,8 @@ export async function GET(request: NextRequest) {
       actif: isCourseActive(c.heure_debut, c.heure_fin, now),
     })),
   });
-  if (auth.session) setSessionCookies(response, auth.session);
+  const authModule = await import("@/lib/auth");
+  const authCheck = await authModule.requireAdmin(accessToken, refreshToken);
+  if (authCheck.ok && authCheck.session) authModule.setSessionCookies(response, authCheck.session);
   return response;
 }

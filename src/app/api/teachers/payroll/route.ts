@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, requireAdmin, createServerSupabase, setSessionCookies } from "@/lib/auth";
+import { REFRESH_COOKIE, requestAccessToken, createServerSupabase } from "@/lib/auth";
 import { calculateTeacherClassAttendance, type TeacherCourseSession } from "@/lib/teacher-attendance";
 import { calculateTeacherPayroll, isPayrollMonth } from "@/lib/teacher-payroll";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { schoolInstant } from "@/lib/time";
+import { checkEntitlements, type EntitlementError } from "@/lib/entitlements";
+import { SchoolCapability } from "@/lib/school-permissions";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -11,18 +13,64 @@ function payrollMonth(request: NextRequest): string {
   return request.nextUrl.searchParams.get("month") ?? schoolInstant().jour.slice(0, 7);
 }
 
-export async function GET(request: NextRequest) {
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
+
+async function getPayrollEntitlements(request: NextRequest, capability: SchoolCapability) {
   const accessToken = requestAccessToken(request);
-  const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  if (!accessToken) {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("session_requise", 401, {});
+  }
+  try {
+    return await checkEntitlements(accessToken, {
+      requiredModule: "finance",
+      requiredCapability: capability,
+    });
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("verification_entitlements_echouee", 500, {});
+  }
+}
+
+async function getPayrollEntitlementsPost(request: NextRequest) {
+  const accessToken = requestAccessToken(request);
+  if (!accessToken) {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("session_requise", 401, {});
+  }
+  try {
+    return await checkEntitlements(accessToken, {
+      requiredModule: "finance",
+      requiredCapability: "finance_write",
+    });
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("verification_entitlements_echouee", 500, {});
+  }
+}
+
+export async function GET(request: NextRequest) {
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getPayrollEntitlements(request, "finance_read");
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
+  }
+
   const rateLimit = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "api:teacher-payroll" });
   if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
-  // Require explicit tenant context: schoolId must come from the authenticated user's membership.
-  const schoolId = auth.user.schoolId;
-  if (!schoolId) {
-    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
-  }
+  const schoolId = entitlementsResult.schoolId;
+  const accessToken = requestAccessToken(request)!;
+  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
 
   const month = payrollMonth(request);
   const currentMonth = schoolInstant().jour.slice(0, 7);
@@ -34,11 +82,11 @@ export async function GET(request: NextRequest) {
   if ((teacherId && !UUID.test(teacherId)) || (classId && !UUID.test(classId))) {
     return NextResponse.json({ error: "filtre_invalide" }, { status: 400 });
   }
-  const includeDemo = auth.user.role === "dev" && request.nextUrl.searchParams.get("demo") === "1";
+  const includeDemo = entitlementsResult.userRole === "dev" && request.nextUrl.searchParams.get("demo") === "1";
   const monthStart = `${month}-01`;
   const nextMonth = new Date(`${monthStart}T00:00:00.000Z`);
   nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
-  const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
+  const supabase = createServerSupabase(accessToken);
   const finalizedQuery = supabase.from("teacher_payrolls")
     .select("teacher_id,teacher_name,total_hours,hourly_rate_gnf,salary_gnf,finalized_at")
     .eq("month_start", monthStart)
@@ -109,11 +157,13 @@ export async function GET(request: NextRequest) {
       )
       : finalizedRows;
     const response = NextResponse.json({ month, finalized: true, rows, classAttendance });
-    if (auth.session) setSessionCookies(response, auth.session);
+    const authModule = await import("@/lib/auth");
+    const authCheck = await authModule.requireAdmin(accessToken, refreshToken);
+    if (authCheck.ok && authCheck.session) authModule.setSessionCookies(response, authCheck.session);
     return response;
   }
 
-const [
+  const [
     { data: teachers, error: teachersError },
     { data: activities2, error: activitiesError2 }
   ] = await Promise.all([
@@ -130,22 +180,26 @@ const [
   if (teachersError || activitiesError2) return NextResponse.json({ error: "paie_indisponible" }, { status: 500 });
   const rows = calculateTeacherPayroll(teachers ?? [], activities2 ?? [], month);
   const response = NextResponse.json({ month, finalized: false, rows, classAttendance });
-  if (auth.session) setSessionCookies(response, auth.session);
+  const authModule = await import("@/lib/auth");
+  const authCheck = await authModule.requireAdmin(accessToken, refreshToken);
+  if (authCheck.ok && authCheck.session) authModule.setSessionCookies(response, authCheck.session);
   return response;
 }
 
 export async function POST(request: NextRequest) {
-  const accessToken = requestAccessToken(request);
-  const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getPayrollEntitlementsPost(request);
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
+  }
+
+  const schoolId = entitlementsResult.schoolId;
+  const accessToken = requestAccessToken(request)!;
+  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
   const rateLimit = applyRateLimit(request, { max: 10, windowMs: 60_000, keyPrefix: "api:teacher-payroll-finalize" });
   if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
-
-  // Require explicit tenant context: schoolId must come from the authenticated user's membership.
-  const schoolId = auth.user.schoolId;
-  if (!schoolId) {
-    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
-  }
 
   let payload: unknown;
   try { payload = await request.json(); } catch { return NextResponse.json({ error: "corps_invalide" }, { status: 400 }); }
@@ -158,11 +212,11 @@ export async function POST(request: NextRequest) {
   if (!isPayrollMonth(month) || month >= currentMonth) {
     return NextResponse.json({ error: "mois_non_clos" }, { status: 400 });
   }
-  const includeDemo = auth.user.role === "dev" && (payload as { is_demo?: unknown }).is_demo === true;
+  const includeDemo = entitlementsResult.userRole === "dev" && (payload as { is_demo?: unknown }).is_demo === true;
   const monthStart = `${month}-01`;
   const nextMonth = new Date(`${monthStart}T00:00:00.000Z`);
   nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
-  const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
+  const supabase = createServerSupabase(accessToken);
   const [{ data: teachers, error: teachersError }, { data: activities, error: activitiesError }] = await Promise.all([
     supabase.from("teachers")
       .select("id,nom,prenom,hourly_rate_gnf")
@@ -186,13 +240,15 @@ export async function POST(request: NextRequest) {
     hourly_rate_gnf: row.hourly_rate_gnf,
     salary_gnf: row.salary_gnf,
     is_demo: includeDemo,
-    finalized_by: auth.user.id,
+    finalized_by: entitlementsResult.userId,
   }))).select("teacher_id,teacher_name,total_hours,hourly_rate_gnf,salary_gnf,finalized_at");
   if (error) {
     const alreadyFinalized = error.code === "23505";
     return NextResponse.json({ error: alreadyFinalized ? "paie_deja_finalisee" : "finalisation_paie_impossible" }, { status: alreadyFinalized ? 409 : 500 });
   }
   const response = NextResponse.json({ month, finalized: true, rows: data ?? [] }, { status: 201 });
-  if (auth.session) setSessionCookies(response, auth.session);
+  const authModule = await import("@/lib/auth");
+  const authCheck = await authModule.requireAdmin(accessToken, refreshToken);
+  if (authCheck.ok && authCheck.session) authModule.setSessionCookies(response, authCheck.session);
   return response;
 }

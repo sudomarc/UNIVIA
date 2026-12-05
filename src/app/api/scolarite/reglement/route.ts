@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { setSessionCookies } from "@/lib/auth";
+import { requestAccessToken, createServerSupabase } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
-import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
+import { checkEntitlements, type EntitlementError } from "@/lib/entitlements";
 import { isReglementDuplicate, validateReglement } from "@/lib/scolarite";
+import { SchoolCapability } from "@/lib/school-permissions";
 
 /**
  * POST /api/scolarite/reglement — enregistre un règlement (frais de scolarité).
@@ -27,11 +28,41 @@ type Body = {
   confirm_duplicate?: boolean;
 };
 
-export async function POST(request: NextRequest) {
-  const auth = await resolveLegacySchoolCapability(request, "finance_write");
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
 
-  const { schoolId, supabase, session } = auth.access;
+async function getEntitlements(request: NextRequest) {
+  const accessToken = requestAccessToken(request);
+  if (!accessToken) {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("session_requise", 401, {} as any);
+  }
+  try {
+    return await checkEntitlements(accessToken, {
+      requiredModule: "finance",
+      requiredCapability: "finance_write",
+    });
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("verification_entitlements_echouee", 500, {} as any);
+  }
+}
+
+export async function POST(request: NextRequest) {
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getEntitlements(request);
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
+  }
+
+  const { schoolId } = entitlementsResult;
 
   const body = (await request.json().catch(() => null)) as Body | null;
   if (!body) {
@@ -45,7 +76,6 @@ export async function POST(request: NextRequest) {
   if (body.confirm_duplicate !== undefined && typeof body.confirm_duplicate !== "boolean") {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
-
 
   // A payment must refer to a fee configured for the selected student's class.
   // The privileged lookup is limited to the already-authorized tenant and returns only IDs/class linkage.
@@ -66,6 +96,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "association_eleve_frais_invalide" }, { status: 400 });
   }
 
+  const supabase = createServerSupabase("");
   const { data: existing, error: readError } = await supabase
     .from("payments")
     .select("id, student_id, fee_id, montant_gnf, recu_le, note")
@@ -101,7 +132,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "erreur_base" }, { status: 500 });
   }
 
-  const response = NextResponse.json({ ok: true, doublon }, { status: 201 });
-  if (session) setSessionCookies(response, session);
-  return response;
+  return NextResponse.json({ ok: true, doublon }, { status: 201 });
 }

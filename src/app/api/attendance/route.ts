@@ -1,17 +1,48 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, requireAdmin, createServerSupabase, setSessionCookies } from "@/lib/auth";
+import { REFRESH_COOKIE, requestAccessToken, createServerSupabase } from "@/lib/auth";
 import { dayWindow, isIsoDate, weekdayOfIso } from "@/lib/dashboard";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { schoolInstant } from "@/lib/time";
+import { checkEntitlements, type EntitlementError } from "@/lib/entitlements";
+import { SchoolCapability } from "@/lib/school-permissions";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const STATUSES = new Set(["present", "absent", "retard"]);
 
-export async function GET(request: NextRequest) {
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
+
+async function getEntitlements(request: NextRequest, capability: SchoolCapability) {
   const accessToken = requestAccessToken(request);
-  const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  if (!accessToken) {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("session_requise", 401, {});
+  }
+  try {
+    return await checkEntitlements(accessToken, {
+      requiredModule: "academic",
+      requiredCapability: capability,
+    });
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("verification_entitlements_echouee", 500, {});
+  }
+}
+
+export async function GET(request: NextRequest) {
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getEntitlements(request, "academic_read");
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
+  }
 
   // Rate limiting : 60 requetes/minute par IP pour la consultation des présences.
   const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "api:attendance" });
@@ -22,11 +53,10 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // Require explicit tenant context: schoolId must come from the authenticated user's membership.
-  const schoolId = auth.user.schoolId;
-  if (!schoolId) {
-    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
-  }
+  const schoolId = entitlementsResult.schoolId;
+  const accessToken = requestAccessToken(request)!;
+  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
+  const supabase = createServerSupabase(accessToken);
 
   const params = request.nextUrl.searchParams;
   const date = params.get("date") ?? schoolInstant().jour;
@@ -44,8 +74,7 @@ export async function GET(request: NextRequest) {
   }
   const q = qRaw.trim().slice(0, 80);
   const { startAt, endAt } = dayWindow(date);
-  const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
-  const includeDemo = auth.user.role === "dev" && params.get("demo") === "1";
+  const includeDemo = entitlementsResult.userRole === "dev" && params.get("demo") === "1";
   let query = supabase.from("attendance").select(
     "id,student_id,course_id,scanned_at,statut,source,motif,updated_by,students!inner(id,nom,prenom,code_qr,classe_id,is_demo),courses!inner(id,nom,classe_id,salle)",
     { count: "exact" }
@@ -61,20 +90,24 @@ export async function GET(request: NextRequest) {
   const { data, error, count } = await query;
   if (error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
   const response = NextResponse.json({ attendances: data ?? [], date, page, perPage, total: count ?? 0 });
-  if (auth.session) setSessionCookies(response, auth.session);
+  // Set session cookies if they were refreshed
+  const authModule = await import("@/lib/auth");
+  const authCheck = await authModule.requireAdmin(accessToken, refreshToken);
+  if (authCheck.ok && authCheck.session) authModule.setSessionCookies(response, authCheck.session);
   return response;
 }
 
 export async function POST(request: NextRequest) {
-  const accessToken = requestAccessToken(request);
-  const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-
-  // Require explicit tenant context
-  const schoolId = auth.user.schoolId;
-  if (!schoolId) {
-    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getEntitlements(request, "academic_write");
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
   }
+
+  const schoolId = entitlementsResult.schoolId;
+  const accessToken = requestAccessToken(request)!;
 
   let payload: unknown;
   try { payload = await request.json(); } catch { return NextResponse.json({ error: "corps_invalide" }, { status: 400 }); }
@@ -91,7 +124,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
-  const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
+  const supabase = createServerSupabase(accessToken);
   const [{ data: student, error: studentError }, { data: course, error: courseError }] = await Promise.all([
     supabase.from("students").select("id,classe_id,is_demo").eq("id", studentId).eq("school_id", schoolId).is("archived_at", null).maybeSingle(),
     supabase.from("courses").select("id,classe_id,is_demo,jour_semaine").eq("id", courseId).eq("school_id", schoolId).is("archived_at", null).maybeSingle(),
@@ -111,11 +144,15 @@ export async function POST(request: NextRequest) {
     statut: status,
     source: "manual",
     motif: reason,
-    updated_by: auth.user.id,
+    updated_by: entitlementsResult.userId,
   }).select("id,student_id,course_id,scanned_at,statut,source,motif").single();
   if (error) return NextResponse.json({ error: error.code === "23505" ? "presence_deja_enregistree" : "enregistrement_impossible" }, { status: error.code === "23505" ? 409 : 500 });
 
   const response = NextResponse.json({ attendance: data }, { status: 201 });
-  if (auth.session) setSessionCookies(response, auth.session);
+  // Set session cookies if they were refreshed
+  const authModule = await import("@/lib/auth");
+  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
+  const authCheck = await authModule.requireAdmin(accessToken, refreshToken);
+  if (authCheck.ok && authCheck.session) authModule.setSessionCookies(response, authCheck.session);
   return response;
 }

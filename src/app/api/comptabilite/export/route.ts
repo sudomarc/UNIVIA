@@ -1,19 +1,50 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { setSessionCookies } from "@/lib/auth";
-import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
+import { requestAccessToken, createServerSupabase } from "@/lib/auth";
+import { checkEntitlements, type EntitlementError } from "@/lib/entitlements";
 import { buildComptabilite, buildComptabiliteCsv } from "@/lib/comptabilite";
 import { isIsoDate } from "@/lib/dashboard";
+import { SchoolCapability } from "@/lib/school-permissions";
 
 /**
  * GET /api/comptabilite/export — export CSV du grand livre (recettes + dépenses).
  * Params : from?, to?.
  */
 
-export async function GET(request: NextRequest) {
-  const auth = await resolveLegacySchoolCapability(request, "student_finance_read");
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
 
-  const { schoolId, supabase, session } = auth.access;
+async function getEntitlementsForStudentFinanceRead(request: NextRequest) {
+  const accessToken = requestAccessToken(request);
+  if (!accessToken) {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("session_requise", 401, {} as any);
+  }
+  try {
+    return await checkEntitlements(accessToken, {
+      requiredModule: "finance",
+      requiredCapability: "student_finance_read",
+    });
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("verification_entitlements_echouee", 500, {} as any);
+  }
+}
+
+export async function GET(request: NextRequest) {
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getEntitlementsForStudentFinanceRead(request);
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
+  }
+
+  const { schoolId } = entitlementsResult;
 
   const params = request.nextUrl.searchParams;
   const from = params.get("from") ?? undefined;
@@ -22,6 +53,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "periode_invalide" }, { status: 400 });
   }
 
+  const supabase = createServerSupabase("");
   const [recettesRes, depensesRes] = await Promise.all([
     supabase.from("payments").select("id, montant_gnf, recu_le").eq("school_id", schoolId),
     supabase.from("expenses").select("id, libelle, categorie, montant_gnf, date_depense, note").eq("school_id", schoolId),
@@ -46,6 +78,5 @@ export async function GET(request: NextRequest) {
       "Content-Disposition": `attachment; filename="comptabilite${suffix}.csv"`,
     },
   });
-  if (session) setSessionCookies(response, session);
   return response;
 }

@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isValidEmailAddress } from "@/lib/validation";
+import { checkEntitlements, type EntitlementError } from "@/lib/entitlements";
+import { SchoolCapability } from "@/lib/school-permissions";
 
 type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -12,15 +13,57 @@ function text(value: unknown, max: number): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
 }
 
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
+
+async function getSchoolStudentsEntitlements(request: NextRequest, slug: string, capability: SchoolCapability) {
+  const accessToken = requestAccessToken(request);
+  if (!accessToken) {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("session_requise", 401, {});
+  }
+  try {
+    // First resolve school access
+    const { resolveSchoolAccess } = await import("@/lib/school-access");
+    const auth = await resolveSchoolAccess(accessToken, slug, request.cookies.get(REFRESH_COOKIE)?.value);
+    if (!auth.ok) {
+      const { EntitlementError } = await import("@/lib/entitlements");
+      throw new EntitlementError(auth.error, auth.status, {});
+    }
+
+    // Then check entitlements
+    const entitlements = await checkEntitlements(accessToken, {
+      requiredModule: "academic",
+      requiredCapability: capability,
+    });
+
+    // Combine the results
+    return {
+      ...entitlements,
+      access: auth.access,
+    };
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("verification_entitlements_echouee", 500, {});
+  }
+}
+
 export async function GET(request: NextRequest, context: Context) {
   const { slug } = await context.params;
-  const auth = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-  const { access } = auth;
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getSchoolStudentsEntitlements(request, slug, "academic_read");
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
+  }
+
+  const { access } = entitlementsResult;
   if (!["director", "admin", "registrar", "teacher"].includes(access.role)) {
     return NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 });
   }
@@ -67,13 +110,15 @@ export async function GET(request: NextRequest, context: Context) {
 
 export async function POST(request: NextRequest, context: Context) {
   const { slug } = await context.params;
-  const auth = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-  const { access } = auth;
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getSchoolStudentsEntitlements(request, slug, "academic_write");
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
+  }
+
+  const { access } = entitlementsResult;
   if (!roleCanAccess(access.role, "academic_write")) {
     return NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 });
   }

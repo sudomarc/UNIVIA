@@ -1,7 +1,85 @@
-"use server";
+
 
 import { createServerSupabase } from "@/lib/auth";
 import { ModuleCode, PlanCode, SchoolEntitlements } from "@/lib/entitlements-catalog";
+import type { SchoolCapability } from "@/lib/school-permissions";
+
+/**
+ * Erreur d'entitlement retournée par les gardes d'accès commerciaux.
+ * Porte un message stable, un code HTTP et des détails pour la réponse API.
+ */
+export class EntitlementError extends Error {
+  public readonly status: number;
+  public readonly details: Record<string, unknown>;
+
+  constructor(message: string, status: number, details: Record<string, unknown> = {}) {
+    super(message);
+    this.status = status;
+    this.details = details;
+    this.name = "EntitlementError";
+  }
+}
+
+/**
+ * Résultat de la vérification d'entitlements pour un appelant authentifié.
+ */
+export type EntitlementsResult = {
+  userId: string;
+  schoolId: string;
+  userRole: string;
+  hasAccess: boolean;
+  entitlements: SchoolEntitlements | null;
+  error?: string;
+};
+
+/**
+ * Vérifie si l'appelant authentifié a accès à un module et à une capacité.
+ * Résout l'établissement depuis la membership active (jamais depuis le client),
+ * puis vérifie l'entitlement commercial du module. Échoue fermé (EntitlementError)
+ * lorsque la session est invalide, l'établissement est introuvable, la membership
+ * est absente/suspendue ou le module n'est pas inclus.
+ */
+export async function checkEntitlements(
+  accessToken: string,
+  opts: { requiredModule: ModuleCode; requiredCapability: SchoolCapability }
+): Promise<EntitlementsResult> {
+  const supabase = createServerSupabase(accessToken);
+
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) {
+    throw new EntitlementError("session_requise", 401, {});
+  }
+
+  const { data: membership, error: membershipError } = await supabase
+    .from("school_memberships")
+    .select("school_id, role, status")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (membershipError || !membership) {
+    throw new EntitlementError("membreship_requise", 403, {});
+  }
+  if (membership.status !== "active") {
+    throw new EntitlementError("membreship_suspendue", 403, {});
+  }
+
+  const moduleCheck = await checkSchoolModuleAccess(accessToken, opts.requiredModule);
+  if (!moduleCheck.hasAccess) {
+    throw new EntitlementError(
+      moduleCheck.error ?? "module_non_inclus",
+      403,
+      { module: opts.requiredModule }
+    );
+  }
+
+  return {
+    userId: user.id,
+    schoolId: membership.school_id,
+    userRole: membership.role,
+    hasAccess: true,
+    entitlements: moduleCheck.entitlements,
+  };
+}
 
 /**
  * Vérifie si une école a accès à un module donné.

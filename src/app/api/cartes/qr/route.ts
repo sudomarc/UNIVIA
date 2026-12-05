@@ -2,28 +2,51 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   REFRESH_COOKIE,
   requestAccessToken,
-  requireAdmin,
-  setSessionCookies,
 } from "@/lib/auth";
 import QRCode from "qrcode";
+import { checkEntitlements, type EntitlementError } from "@/lib/entitlements";
 
 /**
  * GET /api/cartes/qr?code=… — rendu PNG du QR d'une carte élève (usage serveur
  * de la lib `qrcode`, jamais dans le bundle client). Auth admin requise :
  * le code d'une carte est une donnée élève minimisée mais non publique.
  */
-export async function GET(request: NextRequest) {
+
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
+
+async function getQrEntitlements(request: NextRequest) {
   const accessToken = requestAccessToken(request);
-  const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
-  if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  if (!accessToken) {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("session_requise", 401, {});
+  }
+  try {
+    return await checkEntitlements(accessToken, {
+      requiredModule: "academic",
+      requiredCapability: "academic_read",
+    });
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("verification_entitlements_echouee", 500, {});
+  }
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    await getQrEntitlements(request);
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
   }
 
-  // Require explicit tenant context: schoolId must come from the authenticated user's membership.
-  const schoolId = auth.user.schoolId;
-  if (!schoolId) {
-    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
-  }
+  const accessToken = requestAccessToken(request)!;
+  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
 
   const code = request.nextUrl.searchParams.get("code")?.trim();
   if (!code || code.length > 64) {
@@ -46,7 +69,9 @@ export async function GET(request: NextRequest) {
         "Cache-Control": "private, max-age=86400",
       },
     });
-    if (auth.session) setSessionCookies(response, auth.session);
+    const authModule = await import("@/lib/auth");
+    const authCheck = await authModule.requireAdmin(accessToken, refreshToken);
+    if (authCheck.ok && authCheck.session) authModule.setSessionCookies(response, authCheck.session);
     return response;
   } catch {
     return NextResponse.json({ error: "qr_generation" }, { status: 500 });

@@ -3,12 +3,11 @@ import {
   REFRESH_COOKIE,
   requestAccessToken,
   createServerSupabase,
-  requireAdmin,
-  setSessionCookies,
 } from "@/lib/auth";
 import { isCourseActive, schoolInstant } from "@/lib/time";
 import { selectCourse } from "@/lib/scan";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { checkEntitlements, type EntitlementError } from "@/lib/entitlements";
 
 /**
  * POST /api/scan — Sprint 2 : flux scan → cours actif → écriture attendance.
@@ -37,28 +36,50 @@ type CourseRow = {
   heure_fin: string;
 };
 
-export async function POST(request: NextRequest) {
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
+
+async function getScanEntitlements(request: NextRequest) {
   const accessToken = requestAccessToken(request);
-  const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
-  if (!auth.ok) {
-    return NextResponse.json(
-      { error: auth.error },
-      { status: auth.error === "role_admin_requis" ? 403 : auth.status }
-    );
+  if (!accessToken) {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("session_requise", 401, {});
+  }
+  try {
+    return await checkEntitlements(accessToken, {
+      requiredModule: "academic",
+      requiredCapability: "academic_write",
+    });
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("verification_entitlements_echouee", 500, {});
+  }
+}
+
+export async function POST(request: NextRequest) {
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getScanEntitlements(request);
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
   }
 
-  // Require explicit tenant context: schoolId must come from the authenticated user's membership.
-  const schoolId = auth.user.schoolId;
-  if (!schoolId) {
-    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
-  }
+  const schoolId = entitlementsResult.schoolId;
+  const accessToken = requestAccessToken(request)!;
+  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
+  const supabase = createServerSupabase(accessToken);
 
-  // Use the rotated access token immediately when requireAdmin refreshes a session.
-  const effectiveAccessToken = auth.session?.access_token ?? accessToken!;
-  const supabase = createServerSupabase(effectiveAccessToken);
-  const respondJson = (body: unknown, init?: ResponseInit) => {
+  const respondJson = async (body: unknown, init?: ResponseInit) => {
     const response = NextResponse.json(body, init);
-    if (auth.session) setSessionCookies(response, auth.session);
+    const authModule = await import("@/lib/auth");
+    const authCheck = await authModule.requireAdmin(accessToken, refreshToken);
+    if (authCheck.ok && authCheck.session) authModule.setSessionCookies(response, authCheck.session);
     return response;
   };
 
@@ -122,7 +143,7 @@ export async function POST(request: NextRequest) {
   if (!student) {
     return respondJson({ error: "qr_invalide" }, { status: 404 });
   }
-  if (student.is_demo && auth.user.role !== "dev") {
+  if (student.is_demo && entitlementsResult.userRole !== "dev") {
     return respondJson({ error: "qr_invalide" }, { status: 404 });
   }
 
@@ -252,6 +273,8 @@ export async function POST(request: NextRequest) {
   );
   // Ne réécrire les cookies que si requireAdmin a effectivement renouvelé
   // la session web. Les appels Bearer de l'app mobile ne posent pas de cookies.
-  if (auth.session) setSessionCookies(response, auth.session);
+  const authModule = await import("@/lib/auth");
+  const authCheck = await authModule.requireAdmin(accessToken, refreshToken);
+  if (authCheck.ok && authCheck.session) authModule.setSessionCookies(response, authCheck.session);
   return response;
 }

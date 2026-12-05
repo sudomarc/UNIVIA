@@ -1,15 +1,46 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { setSessionCookies } from "@/lib/auth";
+import { requestAccessToken, createServerSupabase } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
-import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
+import { checkEntitlements, type EntitlementError } from "@/lib/entitlements";
+import { SchoolCapability } from "@/lib/school-permissions";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export async function GET(request: NextRequest) {
-  const auth = await resolveLegacySchoolCapability(request, "student_finance_read");
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
 
-  const { schoolId, supabase, session } = auth.access;
+async function getEntitlementsForStudentFinanceRead(request: NextRequest) {
+  const accessToken = requestAccessToken(request);
+  if (!accessToken) {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("session_requise", 401, {} as any);
+  }
+  try {
+    return await checkEntitlements(accessToken, {
+      requiredModule: "finance",
+      requiredCapability: "student_finance_read",
+    });
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("verification_entitlements_echouee", 500, {} as any);
+  }
+}
+
+export async function GET(request: NextRequest) {
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getEntitlementsForStudentFinanceRead(request);
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
+  }
+
+  const { schoolId } = entitlementsResult;
 
   const params = request.nextUrl.searchParams;
   const studentId = params.get("student_id") ?? "";
@@ -34,6 +65,7 @@ export async function GET(request: NextRequest) {
   if (studentError) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
   if (!student) return NextResponse.json({ error: "eleve_introuvable" }, { status: 404 });
 
+  const supabase = createServerSupabase("");
   let query = supabase
     .from("payments")
     .select("id,student_id,fee_id,montant_gnf,recu_le,note")
@@ -46,7 +78,5 @@ export async function GET(request: NextRequest) {
   const { data, error } = await query;
   if (error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
 
-  const response = NextResponse.json({ reglements: data ?? [] });
-  if (session) setSessionCookies(response, session);
-  return response;
+  return NextResponse.json({ reglements: data ?? [] });
 }
