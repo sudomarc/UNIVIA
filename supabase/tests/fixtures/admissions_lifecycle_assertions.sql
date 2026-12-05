@@ -25,6 +25,7 @@ declare
   v_submitted_at timestamptz;
   v_rows bigint;
   v_student_id uuid;
+  v_second_student_id uuid;
   v_matricule text;
   v_result jsonb;
   v_events int;
@@ -239,6 +240,29 @@ begin
 
   if (select count(*) from public.students) <> 1 then
     raise exception 'repeated conversion created % students', (select count(*) from public.students);
+  end if;
+
+  -- Unicite par candidat: une deuxieme candidature du meme candidat dans le
+  -- meme etablissement retourne le meme dossier etudiant, sans doublon.
+  v_result := public.convert_application_to_student(
+    'dddddddd-0000-4000-8000-00000000000d', class_id, curriculum_id, gen_random_uuid()
+  );
+  v_second_student_id := (v_result ->> 'student_id')::uuid;
+  if v_second_student_id is distinct from v_student_id
+     or v_result ->> 'matricule' is distinct from v_matricule
+     or (v_result ->> 'idempotent')::boolean is not true then
+    raise exception 'cross-candidate conversion is not idempotent: %', v_result;
+  end if;
+
+  if (select count(*) from public.students) <> 1 then
+    raise exception 'cross-candidate conversion created % students', (select count(*) from public.students);
+  end if;
+
+  select converted_student_id into v_second_student_id
+  from public.applications
+  where id = 'dddddddd-0000-4000-8000-00000000000d';
+  if v_second_student_id is distinct from v_student_id then
+    raise exception 'second application not linked to the existing student';
   end if;
 
   select status into v_status from public.applications where id = admissions_lifecycle_app_id;
