@@ -153,7 +153,7 @@ jobs:
           NODE
 
       - name: Publish resolved mobile lockfile
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mobile-package-lock
           path: mobile/package-lock.json
@@ -175,7 +175,7 @@ jobs:
         run: npm ci
 
       - name: Download resolved mobile lockfile
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: mobile-package-lock
           path: mobile
@@ -207,7 +207,7 @@ jobs:
         run: npm ci
 
       - name: Download resolved mobile lockfile
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: mobile-package-lock
           path: mobile
@@ -239,7 +239,7 @@ jobs:
         run: npm ci
 
       - name: Download resolved mobile lockfile
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: mobile-package-lock
           path: mobile
@@ -280,7 +280,7 @@ jobs:
         run: npm ci
 
       - name: Download resolved mobile lockfile
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: mobile-package-lock
           path: mobile
