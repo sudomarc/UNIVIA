@@ -1,0 +1,597 @@
+import "server-only";
+
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import type { SchoolAccess } from "@/lib/school-access";
+import {
+  computeObligations,
+  localDate,
+  type CreditRef,
+  type FeeRef,
+  type ObligationReport,
+  type PaymentRef,
+  type ScholarshipRef,
+  type StudentRef,
+} from "@/lib/finance-obligations";
+import {
+  canRetry,
+  dedupePlannedReminders,
+  nextRetryAt,
+  planAccountantReminders,
+  planStudentReminders,
+  reconcileReminders,
+  type ExistingReminder,
+  type PlannedReminder,
+  type ReminderChannel,
+  type ReminderPlan,
+  type ReminderResult,
+} from "@/lib/finance-reminder-plan";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export type FinanceAlertSettings = {
+  student_alerts_enabled: boolean;
+  accountant_alerts_enabled: boolean;
+  student_channels: ReminderChannel[];
+  business_days_only: boolean;
+  non_working_weekdays: number[];
+  min_days_overdue: number;
+};
+
+export const DEFAULT_FINANCE_ALERT_SETTINGS: FinanceAlertSettings = {
+  student_alerts_enabled: true,
+  accountant_alerts_enabled: true,
+  student_channels: ["email"],
+  business_days_only: false,
+  non_working_weekdays: [0],
+  min_days_overdue: 0,
+};
+
+export type FinanceContext = {
+  access: SchoolAccess;
+  timezone: string;
+  today: string;
+  settings: FinanceAlertSettings;
+  report: ObligationReport;
+  students: StudentRef[];
+};
+
+type DatabaseError = { code?: string | null; message?: string | null } | null;
+
+function isMissingSchema(error: DatabaseError): boolean {
+  if (!error) return false;
+  if (["42P01", "42703", "PGRST204", "PGRST205"].includes(error.code ?? "")) return true;
+  return /does not exist|n'existe pas|column .* does not exist/i.test(error.message ?? "");
+}
+
+async function optionalRows<T>(
+  query: PromiseLike<{ data: T[] | null; error: DatabaseError }>,
+  fallback: T[]
+): Promise<T[]> {
+  const result = await query;
+  if (!result.error) return result.data ?? fallback;
+  if (isMissingSchema(result.error)) return fallback;
+  throw new Error(result.error.message ?? "finance_query_failed");
+}
+
+function normalizeChannels(value: unknown): ReminderChannel[] {
+  const allowed: ReminderChannel[] = ["email", "sms", "in_app"];
+  if (!Array.isArray(value)) return DEFAULT_FINANCE_ALERT_SETTINGS.student_channels;
+  const channels = value.filter(
+    (channel): channel is ReminderChannel => typeof channel === "string" && allowed.includes(channel as ReminderChannel)
+  );
+  return channels.length > 0 ? channels : DEFAULT_FINANCE_ALERT_SETTINGS.student_channels;
+}
+
+function normalizeWeekdays(value: unknown): number[] {
+  if (!Array.isArray(value)) return DEFAULT_FINANCE_ALERT_SETTINGS.non_working_weekdays;
+  return value.filter(
+    (day): day is number => typeof day === "number" && Number.isInteger(day) && day >= 0 && day <= 6
+  );
+}
+
+/**
+ * Charge les données financières déjà autorisées pour l'école et calcule les
+ * obligations. Toutes les lectures utilisent le client porteur de la session
+ * de l'appelant : les policies RLS restent la barrière d'isolation tenant.
+ */
+export async function loadFinanceContext(
+  access: SchoolAccess,
+  options: { annee_scolaire?: string } = {}
+): Promise<FinanceContext> {
+  const schoolId = access.school.id;
+  if (!UUID.test(schoolId)) throw new Error("finance_invalid_school");
+
+  const settingsResult = await access.supabase
+    .from("school_settings")
+    .select("timezone")
+    .eq("school_id", schoolId)
+    .maybeSingle();
+  const timezone = settingsResult.data?.timezone ?? "Africa/Conakry";
+  const today = localDate(new Date(), timezone);
+
+  const alertSettingsResult = await access.supabase
+    .from("finance_alert_settings")
+    .select("student_alerts_enabled,accountant_alerts_enabled,student_channels,business_days_only,non_working_weekdays,min_days_overdue")
+    .eq("school_id", schoolId)
+    .maybeSingle();
+
+  const alertSettings: FinanceAlertSettings = alertSettingsResult.error
+    && !isMissingSchema(alertSettingsResult.error)
+    ? (() => { throw new Error(alertSettingsResult.error.message ?? "finance_settings_failed"); })()
+    : {
+        student_alerts_enabled:
+          alertSettingsResult.data?.student_alerts_enabled ?? DEFAULT_FINANCE_ALERT_SETTINGS.student_alerts_enabled,
+        accountant_alerts_enabled:
+          alertSettingsResult.data?.accountant_alerts_enabled ?? DEFAULT_FINANCE_ALERT_SETTINGS.accountant_alerts_enabled,
+        student_channels: normalizeChannels(alertSettingsResult.data?.student_channels),
+        business_days_only:
+          alertSettingsResult.data?.business_days_only ?? DEFAULT_FINANCE_ALERT_SETTINGS.business_days_only,
+        non_working_weekdays: normalizeWeekdays(alertSettingsResult.data?.non_working_weekdays),
+        min_days_overdue:
+          alertSettingsResult.data?.min_days_overdue ?? DEFAULT_FINANCE_ALERT_SETTINGS.min_days_overdue,
+      };
+
+  const studentsResult = await access.supabase
+    .from("students")
+    .select("id,nom,prenom,classe_id,email,telephone")
+    .eq("school_id", schoolId)
+    .eq("is_demo", access.school.is_demo)
+    .is("archived_at", null);
+  if (studentsResult.error) {
+    throw new Error(studentsResult.error.message ?? "finance_students_failed");
+  }
+
+  const feesResult = await access.supabase
+    .from("fees")
+    .select("id,classe_id,libelle,annee_scolaire,montant_gnf,echeance,status")
+    .eq("school_id", schoolId);
+  if (feesResult.error && isMissingSchema(feesResult.error)) {
+    const fallback = await access.supabase
+      .from("fees")
+      .select("id,classe_id,libelle,annee_scolaire,montant_gnf,echeance")
+      .eq("school_id", schoolId);
+    if (fallback.error) throw new Error(fallback.error.message ?? "finance_fees_failed");
+    const feesRows = (fallback.data ?? []).map(
+      (row: Record<string, unknown>) => ({ ...row, status: "active" } as FeeRef)
+    );
+    const students = (studentsResult.data ?? []) as StudentRef[];
+    return buildReport(feesRows, students);
+  }
+  if (feesResult.error) {
+    throw new Error(feesResult.error.message ?? "finance_fees_failed");
+  }
+
+  const paymentsResult = await access.supabase
+    .from("payments")
+    .select("id,student_id,fee_id,montant_gnf,recu_le,status")
+    .eq("school_id", schoolId);
+  if (paymentsResult.error && isMissingSchema(paymentsResult.error)) {
+    const fallback = await access.supabase
+      .from("payments")
+      .select("id,student_id,fee_id,montant_gnf,recu_le")
+      .eq("school_id", schoolId);
+    if (fallback.error) throw new Error(fallback.error.message ?? "finance_payments_failed");
+    const paymentsRows = (fallback.data ?? []).map(
+      (row: Record<string, unknown>) => ({ ...row, status: "validated" } as PaymentRef)
+    );
+    const students = (studentsResult.data ?? []) as StudentRef[];
+    return buildReport(
+      (feesResult.data ?? []) as FeeRef[],
+      students,
+      paymentsRows
+    );
+  }
+  if (paymentsResult.error) {
+    throw new Error(paymentsResult.error.message ?? "finance_payments_failed");
+  }
+
+  const students = (studentsResult.data ?? []) as StudentRef[];
+  return buildReport(
+    (feesResult.data ?? []) as FeeRef[],
+    students,
+    (paymentsResult.data ?? []) as PaymentRef[]
+  );
+
+  async function buildReport(
+    feesRows: FeeRef[],
+    studentsRows: StudentRef[],
+    paymentsRows: PaymentRef[] = []
+  ): Promise<FinanceContext> {
+    const credits = await optionalRows<CreditRef>(
+      access.supabase
+        .from("student_credits")
+        .select("id,student_id,amount_gnf,remaining_balance_gnf")
+        .eq("school_id", schoolId),
+      []
+    );
+    const scholarships = await optionalRows<ScholarshipRef>(
+      access.supabase
+        .from("scholarships")
+        .select("id,student_id,fee_id,type,percentage,amount_gnf,status")
+        .eq("school_id", schoolId)
+        .eq("status", "active"),
+      []
+    );
+    const report = computeObligations(
+      {
+        students: studentsRows,
+        fees: feesRows,
+        payments: paymentsRows,
+        credits,
+        scholarships,
+      },
+      { timeZone: timezone, annee_scolaire: options.annee_scolaire }
+    );
+    return { access, timezone, today, settings: alertSettings, report, students: studentsRows };
+  }
+}
+
+export type RunRemindersResult = {
+  today: string;
+  timezone: string;
+  dry_run: boolean;
+  blocked_by_business_day: boolean;
+  overdue_obligations: number;
+  overdue_amount_gnf: number;
+  cancelled: number;
+  created_student: number;
+  created_accountant: number;
+  skipped_students: number;
+  sent_accountants: number;
+  failed_accountants: number;
+  duplicate_plans: number;
+};
+
+type ReminderRow = ExistingReminder & {
+  idempotency_key: string;
+  attempts: number;
+  next_attempt_at: string | null;
+  recipient_user_id: string | null;
+  recipient_label: string | null;
+  channel: ReminderChannel;
+  reason: string;
+  metadata?: Record<string, unknown> | null;
+};
+
+function recipientContact(students: StudentRef[]): Record<string, { email: string | null; phone: string | null }> {
+  const contacts: Record<string, { email: string | null; phone: string | null }> = {};
+  for (const student of students) {
+    const row = student as StudentRef & { email?: string | null; telephone?: string | null };
+    contacts[student.id] = { email: row.email ?? null, phone: row.telephone ?? null };
+  }
+  return contacts;
+}
+
+async function insertReminder(
+  admin: ReturnType<typeof createSupabaseAdmin>,
+  schoolId: string,
+  plan: PlannedReminder,
+  result: ReminderResult,
+  metadata: Record<string, unknown> = {},
+  errorCode: string | null = null
+): Promise<{ id: string } | null> {
+  const now = new Date().toISOString();
+  const { data, error } = await admin
+    .from("finance_reminders")
+    .upsert(
+      {
+        school_id: schoolId,
+        student_id: plan.student_id,
+        fee_id: plan.fee_id,
+        recipient_type: plan.recipient_type,
+        recipient_user_id: plan.recipient_user_id,
+        recipient_label: plan.recipient_label,
+        channel: plan.channel,
+        reason: plan.reason,
+        result,
+        attempts: 0,
+        amount_gnf: plan.amount_gnf,
+        due_date: plan.due_date,
+        next_attempt_at: result === "pending" ? now : null,
+        error_code: errorCode,
+        metadata,
+        idempotency_key: plan.idempotency_key,
+      },
+      { onConflict: "school_id,idempotency_key", ignoreDuplicates: true }
+    )
+    .select("id")
+    .maybeSingle();
+  if (error) return null;
+  return data;
+}
+
+async function sendAccountantNotification(
+  access: SchoolAccess,
+  plan: PlannedReminder,
+  details: { period: string; count: number; amount: number }
+): Promise<{ notificationId: string | null; error?: string }> {
+  if (!plan.recipient_user_id || !UUID.test(plan.recipient_user_id)) {
+    return { notificationId: null, error: "destinataire_invalide" };
+  }
+  const admin = createSupabaseAdmin();
+  const { data: recipient, error: recipientError } = await admin
+    .from("school_memberships")
+    .select("user_id")
+    .eq("school_id", access.school.id)
+    .eq("user_id", plan.recipient_user_id)
+    .eq("status", "active")
+    .eq("role", "accountant")
+    .maybeSingle();
+  if (recipientError || !recipient) {
+    return { notificationId: null, error: "destinataire_hors_tenant" };
+  }
+
+  const { data: notificationId, error } = await admin.rpc("send_notification", {
+    p_user_id: plan.recipient_user_id,
+    p_template_code: "finance.overdue.accountant",
+    p_data: {
+      period: details.period,
+      count: String(details.count),
+    },
+    p_channels: ["in_app"],
+    p_priority: "normal",
+    p_school_id: access.school.id,
+    p_action_url: `/${access.school.slug}/accounting`,
+    p_action_label: "Voir le suivi des échéances",
+    p_thread_id: null,
+  });
+  if (error) return { notificationId: null, error: error.message };
+  return { notificationId: typeof notificationId === "string" ? notificationId : null };
+}
+
+async function retryReminderRow(
+  access: SchoolAccess,
+  row: ReminderRow,
+  now: Date
+): Promise<{ result: ReminderResult; errorCode: string | null; notificationId: string | null }> {
+  if (!canRetry(row.attempts)) {
+    return { result: "failed", errorCode: "tentatives_epuisees", notificationId: null };
+  }
+  if (row.recipient_type === "accountant" && row.recipient_user_id) {
+    const metadata = row.metadata ?? {};
+    const sent = await sendAccountantNotification(
+      access,
+      {
+        recipient_type: "accountant",
+        student_id: null,
+        fee_id: null,
+        recipient_user_id: row.recipient_user_id,
+        recipient_label: null,
+        channel: "in_app",
+        reason: "echeance_depassee",
+        due_date: null,
+        amount_gnf: 0,
+        idempotency_key: row.idempotency_key,
+      },
+      {
+        period: typeof metadata.period === "string" ? metadata.period : localDate(now, "Africa/Conakry"),
+        count: typeof metadata.count === "number" ? metadata.count : Number(metadata.count ?? 0),
+        amount: 0,
+      }
+    );
+    return sent.notificationId
+      ? { result: "sent", errorCode: null, notificationId: sent.notificationId }
+      : { result: "failed", errorCode: sent.error ?? "envoi_impossible", notificationId: null };
+  }
+  // Aucun fournisseur d'e-mail/SMS n'est configuré dans ce dépôt : la relance
+  // étudiante reste traçable et retentable, sans être déclarée envoyée.
+  return {
+    result: "failed",
+    errorCode: row.channel === "email" ? "fournisseur_email_non_configure" : "fournisseur_sms_non_configure",
+    notificationId: null,
+  };
+}
+
+/**
+ * Recalcule les obligations, annule les relances devenues contradictoires et
+ * crée les relances manquantes. Aucune écriture ne touche aux accès, aux
+ * inscriptions, aux présences, aux résultats ou aux documents.
+ */
+export async function runFinanceReminders(
+  access: SchoolAccess,
+  options: { annee_scolaire?: string; dry_run?: boolean } = {}
+): Promise<RunRemindersResult> {
+  const context = await loadFinanceContext(access, { annee_scolaire: options.annee_scolaire });
+  const schoolId = access.school.id;
+  const admin = createSupabaseAdmin();
+  const now = new Date();
+
+  const existingResult = await admin
+    .from("finance_reminders")
+    .select("id,recipient_type,student_id,fee_id,due_date,result,idempotency_key,attempts,next_attempt_at,recipient_user_id,recipient_label,channel,reason,metadata")
+    .eq("school_id", schoolId);
+  if (existingResult.error && !isMissingSchema(existingResult.error)) {
+    throw new Error(existingResult.error.message ?? "finance_reminders_failed");
+  }
+  const existing = (existingResult.data ?? []) as ReminderRow[];
+
+  const cancellations = reconcileReminders(existing, context.report.obligations);
+  if (!options.dry_run && cancellations.length > 0) {
+    for (const cancellation of cancellations) {
+      const { error } = await admin
+        .from("finance_reminders")
+        .update({
+          result: "cancelled",
+          error_code: cancellation.reason,
+          next_attempt_at: null,
+          updated_at: now.toISOString(),
+        })
+        .eq("school_id", schoolId)
+        .eq("id", cancellation.id);
+      if (error) throw new Error(error.message ?? "finance_cancel_failed");
+    }
+  }
+
+  const overdue = context.report.obligations.filter((obligation) => obligation.en_retard && obligation.solde_gnf > 0);
+  const overdueAmount = overdue.reduce((total, obligation) => total + obligation.solde_gnf, 0);
+
+  const baseOptions = {
+    schoolId,
+    today: context.today,
+    businessDaysOnly: context.settings.business_days_only,
+    nonWorkingWeekdays: context.settings.non_working_weekdays,
+    minDaysOverdue: context.settings.min_days_overdue,
+  };
+
+  const studentPlan = context.settings.student_alerts_enabled
+    ? planStudentReminders(context.report.obligations, {
+        ...baseOptions,
+        studentContacts: recipientContact(context.students),
+        studentChannels: context.settings.student_channels,
+      })
+    : { reminders: [], skipped: [], blockedByBusinessDay: false };
+
+  let accountantPlan: ReminderPlan = {
+    reminders: [],
+    skipped: [],
+    blockedByBusinessDay: false,
+  };
+  if (context.settings.accountant_alerts_enabled) {
+    const accountantResult = await admin
+      .from("school_memberships")
+      .select("user_id")
+      .eq("school_id", schoolId)
+      .eq("status", "active")
+      .eq("role", "accountant");
+    if (accountantResult.error) throw new Error(accountantResult.error.message ?? "finance_accountants_failed");
+    accountantPlan = planAccountantReminders(context.report.obligations, {
+      ...baseOptions,
+      accountantUserIds: (accountantResult.data ?? [])
+        .map((row: { user_id?: string | null }) => row.user_id)
+        .filter((id): id is string => typeof id === "string"),
+    });
+  }
+
+  const blockedByBusinessDay = studentPlan.blockedByBusinessDay || accountantPlan.blockedByBusinessDay;
+  const existingKeys = new Set(existing.map((row) => row.idempotency_key));
+  const studentDedupe = dedupePlannedReminders(studentPlan.reminders, existingKeys);
+  const accountantDedupe = dedupePlannedReminders(accountantPlan.reminders, existingKeys);
+
+  if (options.dry_run) {
+    return {
+      today: context.today,
+      timezone: context.timezone,
+      dry_run: true,
+      blocked_by_business_day: blockedByBusinessDay,
+      overdue_obligations: overdue.length,
+      overdue_amount_gnf: overdueAmount,
+      cancelled: cancellations.length,
+      created_student: studentDedupe.fresh.length,
+      created_accountant: accountantDedupe.fresh.length,
+      skipped_students: studentPlan.skipped.length,
+      sent_accountants: 0,
+      failed_accountants: 0,
+      duplicate_plans: studentDedupe.duplicates.length + accountantDedupe.duplicates.length,
+    };
+  }
+
+  let createdStudent = 0;
+  for (const plan of studentDedupe.fresh) {
+    const inserted = await insertReminder(admin, schoolId, plan, "pending");
+    if (inserted) createdStudent += 1;
+  }
+
+  let createdAccountant = 0;
+  let sentAccountants = 0;
+  let failedAccountants = 0;
+  for (const plan of accountantDedupe.fresh) {
+    const inserted = await insertReminder(admin, schoolId, plan, "pending", {
+      period: context.today,
+      count: overdue.length,
+    });
+    if (!inserted) continue;
+    createdAccountant += 1;
+    const sent = await sendAccountantNotification(access, plan, {
+      period: context.today,
+      count: overdue.length,
+      amount: overdueAmount,
+    });
+    const { error } = await admin
+      .from("finance_reminders")
+      .update({
+        result: sent.notificationId ? "sent" : "failed",
+        attempts: 1,
+        last_attempt_at: now.toISOString(),
+        next_attempt_at: sent.notificationId ? null : nextRetryAt(1, now),
+        error_code: sent.notificationId ? null : (sent.error ?? "envoi_impossible"),
+        notification_id: sent.notificationId,
+      })
+      .eq("school_id", schoolId)
+      .eq("id", inserted.id);
+    if (error) throw new Error(error.message ?? "finance_reminder_update_failed");
+    if (sent.notificationId) sentAccountants += 1;
+    else failedAccountants += 1;
+  }
+
+  return {
+    today: context.today,
+    timezone: context.timezone,
+    dry_run: false,
+    blocked_by_business_day: blockedByBusinessDay,
+    overdue_obligations: overdue.length,
+    overdue_amount_gnf: overdueAmount,
+    cancelled: cancellations.length,
+    created_student: createdStudent,
+    created_accountant: createdAccountant,
+    skipped_students: studentPlan.skipped.length,
+    sent_accountants: sentAccountants,
+    failed_accountants: failedAccountants,
+    duplicate_plans: studentDedupe.duplicates.length + accountantDedupe.duplicates.length,
+  };
+}
+
+export type RetryRemindersResult = {
+  retried: number;
+  sent: number;
+  failed: number;
+};
+
+/** Rejoue les relances en attente ou en échec, dans la limite des tentatives. */
+export async function retryFinanceReminders(
+  access: SchoolAccess,
+  options: { ids?: string[]; limit?: number } = {}
+): Promise<RetryRemindersResult> {
+  const schoolId = access.school.id;
+  const admin = createSupabaseAdmin();
+  const now = new Date();
+  let query = admin
+    .from("finance_reminders")
+    .select("id,recipient_type,student_id,fee_id,due_date,result,idempotency_key,attempts,next_attempt_at,recipient_user_id,recipient_label,channel,reason,metadata")
+    .eq("school_id", schoolId)
+    .in("result", ["pending", "failed"])
+    .lt("attempts", 5)
+    .order("created_at", { ascending: true })
+    .limit(Math.max(1, Math.min(50, Math.trunc(options.limit ?? 20))));
+
+  const ids = (options.ids ?? []).filter((id) => UUID.test(id));
+  if (ids.length > 0) query = query.in("id", ids);
+
+  const { data, error } = await query;
+  if (error) throw new Error(error.message ?? "finance_retry_failed");
+
+  let sent = 0;
+  let failed = 0;
+  const rows = (data ?? []) as ReminderRow[];
+  for (const row of rows) {
+    if (row.next_attempt_at && new Date(row.next_attempt_at).getTime() > now.getTime()) continue;
+    const outcome = await retryReminderRow(access, row, now);
+    const attempts = row.attempts + 1;
+    const { error: updateError } = await admin
+      .from("finance_reminders")
+      .update({
+        result: outcome.result,
+        attempts,
+        last_attempt_at: now.toISOString(),
+        next_attempt_at: outcome.result === "sent" || !canRetry(attempts) ? null : nextRetryAt(attempts, now),
+        error_code: outcome.errorCode,
+        notification_id: outcome.notificationId,
+      })
+      .eq("school_id", schoolId)
+      .eq("id", row.id);
+    if (updateError) throw new Error(updateError.message ?? "finance_retry_update_failed");
+    if (outcome.result === "sent") sent += 1;
+    else failed += 1;
+  }
+
+  return { retried: rows.length, sent, failed };
+}
