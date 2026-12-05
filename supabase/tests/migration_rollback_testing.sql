@@ -113,7 +113,7 @@ BEGIN
     END IF;
 
     -- Create a test table (simulating migration)
-    CREATE TABLE private.rollback_test_table (id serial PRIMARY KEY, data text);
+    CREATE TABLE public.rollback_test_table (id serial PRIMARY KEY, data text);
 
     -- Record post-migration checkpoint
     checkpoint_id := private.record_migration_checkpoint(
@@ -121,7 +121,7 @@ BEGIN
     );
 
     -- Drop the table (simulating rollback)
-    DROP TABLE private.rollback_test_table;
+    DROP TABLE public.rollback_test_table;
 
     -- Record rollback checkpoint
     checkpoint_id := private.record_migration_checkpoint(
@@ -151,7 +151,7 @@ BEGIN
     );
 
     -- Create test table
-    CREATE TABLE private.rollback_dirty_test (id serial PRIMARY KEY);
+    CREATE TABLE public.rollback_dirty_test (id serial PRIMARY KEY);
 
     -- Record post-migration checkpoint
     PERFORM private.record_migration_checkpoint(
@@ -159,8 +159,8 @@ BEGIN
     );
 
     -- Rollback but leave an extra object (dirty rollback)
-    DROP TABLE private.rollback_dirty_test;
-    CREATE TABLE private.extra_table_left_behind (id int);
+    DROP TABLE public.rollback_dirty_test;
+    CREATE TABLE public.extra_table_left_behind (id int);
 
     -- Record rollback checkpoint
     PERFORM private.record_migration_checkpoint(
@@ -175,7 +175,7 @@ BEGIN
     END IF;
 
     -- Clean up
-    DROP TABLE private.extra_table_left_behind;
+    DROP TABLE public.extra_table_left_behind;
     PERFORM private.cleanup_migration_test_checkpoints(session_id);
 END $$;
 

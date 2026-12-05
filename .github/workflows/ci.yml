@@ -931,14 +931,27 @@ jobs:
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
 
-      - name: Apply migration safety and rollback testing migrations
+      # The forward-fix checks below apply corrective migrations over a schema
+      # that already carries the objects those migrations expect (payments,
+      # expenses, private.current_school_id, private.is_platform_admin). A bare
+      # PostgreSQL has none of that, so the legacy shape is reproduced first and
+      # the whole ordered chain is then replayed. Replaying the chain is itself
+      # the idempotence proof this job exists for.
+      - name: Bootstrap the synthetic legacy schema
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 -q \
+          -f supabase/tests/fixtures/tenant_isolation_full_setup.sql
+
+      - name: Apply the complete ordered migration chain
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 \
-            -f supabase/migrations/20261222000000_migration_safety_guardrails.sql
-          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 \
-            -f supabase/migrations/20261222000001_migration_rollback_testing.sql
+          set -e
+          for f in $(ls supabase/migrations/*.sql | grep -E '/[0-9]{14}_' | sort); do
+            echo "applying $f"
+            psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 -q -f "$f"
+          done
 
       - name: Verify migration rollback testing infrastructure
         env:
@@ -992,30 +1005,55 @@ jobs:
           "
           echo 'DEV bypass forward-fix verified in postgres-tenant-isolation job'
 
-      # Test 3: Finance RLS forward-fix (accountant-only)
+      # Test 3: Finance RLS forward-fix (accountant-only).
+      # Replayed over the real public.payments / public.expenses, because that
+      # is what the migration rewrites: creating test_payments and applying it
+      # there verified nothing, since the migration never names that table.
       - name: Test Finance RLS forward-fix
         env:
           PGPASSWORD: postgres
         run: |
-          # Setup: Create payments/expenses tables with old permissive policies
-          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 -c "
-            CREATE TABLE public.test_payments (id serial PRIMARY KEY, school_id uuid, amount numeric);
-            CREATE TABLE public.test_expenses (id serial PRIMARY_KEY, school_id uuid, amount numeric);
-            ALTER TABLE public.test_payments ENABLE ROW LEVEL SECURITY;
-            ALTER TABLE public.test_expenses ENABLE ROW LEVEL SECURITY;
-            -- Old policies (permissive)
-            CREATE POLICY old_payments ON public.test_payments FOR ALL TO authenticated
-              USING (school_id = (SELECT private.current_school_id()) OR (SELECT private.is_platform_admin()));
-            CREATE POLICY old_expenses ON public.test_expenses FOR ALL TO authenticated
-              USING (school_id = (SELECT private.current_school_id()) OR (SELECT private.is_platform_admin()));
-          "
-          # Apply finance RLS migration (accountant-only)
           psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261210000000_finance_accountant_only_rls.sql
-          # Verify new policies are in place (accountant only)
-          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 -c "
-            \echo 'Finance RLS forward-fix applied'
-          "
+          # Re-applying must be a no-op, not an error or a duplicate policy.
+          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261210000000_finance_accountant_only_rls.sql
+          # Exactly one policy per table, scoped to the accountant role, and no
+          # platform bypass branch left anywhere in it.
+          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 -f - <<'SQL'
+          \set ON_ERROR_STOP on
+          DO $$
+          DECLARE
+              bad text;
+          BEGIN
+              SELECT tablename || ':' || policyname
+                INTO bad
+                FROM pg_policies
+               WHERE schemaname = 'public'
+                 AND tablename IN ('payments', 'expenses')
+                 AND policyname <> 'finance roles manage ' || lower(tablename)
+               LIMIT 1;
+              IF bad IS NOT NULL THEN
+                  RAISE EXCEPTION 'unexpected policy left: %', bad;
+              END IF;
+          END $$;
+          DO $$
+          DECLARE
+              offender text;
+          BEGIN
+              SELECT tablename || '.' || policyname
+                INTO offender
+                FROM pg_policies
+               WHERE schemaname = 'public'
+                 AND tablename IN ('payments', 'expenses')
+                 AND (qual ILIKE '%is_platform_admin%' OR coalesce(with_check, '') ILIKE '%is_platform_admin%')
+               LIMIT 1;
+              IF offender IS NOT NULL THEN
+                  RAISE EXCEPTION 'platform bypass still present in %', offender;
+              END IF;
+          END $$;
+          SQL
+          echo 'Finance RLS forward-fix verified: one accountant-only policy per table, no bypass'
 
   postgres-tenant-isolation:
     name: PostgreSQL tenant isolation (issue #309) — full migration chain

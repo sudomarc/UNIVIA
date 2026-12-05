@@ -201,7 +201,7 @@ CREATE OR REPLACE FUNCTION private.record_migration_checkpoint(
 AS $$
 DECLARE
     snapshot jsonb;
-    checkpoint_id integer;
+    new_checkpoint_id integer;
 BEGIN
     snapshot := private.create_schema_snapshot('public');
 
@@ -209,9 +209,9 @@ BEGIN
         (migration_version, migration_name, checkpoint_type, schema_snapshot, test_session_id)
     VALUES
         (p_migration_version, p_migration_name, p_checkpoint_type, snapshot, p_test_session_id)
-    RETURNING checkpoint_id INTO checkpoint_id;
+    RETURNING checkpoint_id INTO new_checkpoint_id;
 
-    RETURN checkpoint_id;
+    RETURN new_checkpoint_id;
 END;
 $$;
 
@@ -333,5 +333,5 @@ END $$;
 COMMENT ON FUNCTION private.create_schema_snapshot(text) IS 'Creates a complete JSONB snapshot of schema objects for comparison.';
 COMMENT ON FUNCTION private.compare_schema_snapshots(jsonb, jsonb) IS 'Compares two schema snapshots and returns differences.';
 COMMENT ON FUNCTION private.record_migration_checkpoint(text, text, text, uuid) IS 'Records a schema snapshot checkpoint for migration testing.';
-COMMENT ON FUNCTION private.validate_rollback(uuid, text) RETURNS jsonb IS 'Validates that a rollback restores the exact pre-migration schema state.';
+COMMENT ON FUNCTION private.validate_rollback(uuid, text) IS 'Validates that a rollback restores the exact pre-migration schema state.';
 COMMENT ON FUNCTION private.cleanup_migration_test_checkpoints(uuid) IS 'Cleans up test checkpoints after a test session.';
