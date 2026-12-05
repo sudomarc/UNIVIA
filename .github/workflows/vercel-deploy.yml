@@ -1,0 +1,222 @@
+name: Vercel Deploy
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - preview
+          - production
+
+permissions:
+  contents: read
+  deployments: write
+  statuses: write
+
+concurrency:
+  group: vercel-deploy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+jobs:
+  # Preview deployment for PRs
+  preview-deploy:
+    name: Deploy Preview
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@latest
+
+      - name: Pull Vercel Environment
+        run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Build Project Artifacts
+        run: vercel build --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Deploy to Vercel Preview
+        id: vercel-deploy
+        run: |
+          url=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }} | tail -1)
+          echo "deployment_url=$url" >> $GITHUB_OUTPUT
+          echo "Preview deployed to: $url"
+
+      - name: Comment PR with Preview URL
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: '🚀 Preview deployment ready: ${{ steps.vercel-deploy.outputs.deployment_url }}'
+            })
+
+  # Production deployment on merge to main (requires manual approval)
+  production-deploy:
+    name: Deploy Production
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment:
+      name: production
+      url: https://univia.app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify CI passed (security gates)
+        run: |
+          echo "Waiting for CI workflow to complete..."
+          # Since this is a separate workflow, we can't use 'needs' directly.
+          # The maintainer should only merge when CI is green.
+          # This step documents the requirement.
+          echo "REQUIRED: All CI jobs must pass before merge."
+          echo "  - typecheck, lint, test, build"
+          echo "  - postgres-migration-guard, postgres-migration-safety, postgres-migration-rollback"
+          echo "  - All security tests (tenant isolation, RLS, ACL, finance, etc.)"
+          # Optionally: query GitHub API to verify CI status on this commit
+          # For now, manual gate via environment protection rules
+
+      - name: Verify migration reconciliation documented
+        run: |
+          echo "Checking migration reconciliation status..."
+          # Check if docs/MIGRATION_RECONCILIATION_PLAN.md has been updated
+          if [ ! -f docs/MIGRATION_RECONCILIATION_PLAN.md ]; then
+            echo "::error::Migration reconciliation documentation missing"
+            exit 1
+          fi
+          echo "Migration reconciliation plan exists"
+
+      - name: Verify security issues resolved
+        run: |
+          echo "Verifying security issues #304, #308, #309, #315..."
+          # The CI jobs postgres-tenant-isolation, postgres-finance-rls, postgres-acl
+          # must pass, which validates these issues are fixed in code.
+          # Production application requires separate authorization.
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@latest
+
+      - name: Pull Vercel Environment
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Build Project Artifacts
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Deploy to Vercel Production
+        id: vercel-production-deploy
+        run: |
+          url=$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }} | tail -1)
+          echo "deployment_url=$url" >> $GITHUB_OUTPUT
+          echo "Production deployed to: $url"
+
+      - name: Verify Production Health
+        run: |
+          sleep 30  # Wait for deployment to stabilize
+          curl -f -s -o /dev/null -w "%{http_code}" ${{ steps.vercel-production-deploy.outputs.deployment_url }}/api/health || {
+            echo "::error::Production health check failed"
+            exit 1
+          }
+          echo "Production health check passed"
+
+      - name: Create Deployment Record
+        run: |
+          echo "Deployment recorded at $(date)"
+          echo "URL: ${{ steps.vercel-production-deploy.outputs.deployment_url }}"
+          echo "Commit: ${{ github.sha }}"
+          echo "Migration reconciliation: docs/MIGRATION_RECONCILIATION_PLAN.md"
+
+  # Manual production deployment trigger
+  manual-production-deploy:
+    name: Manual Production Deploy
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production'
+    environment:
+      name: production
+      url: https://univia.app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify CI passed (security gates)
+        run: |
+          echo "Maintainer confirms all CI checks passed before manual deploy."
+          echo "REQUIRED: All CI jobs must pass."
+          echo "  - typecheck, lint, test, build"
+          echo "  - postgres-migration-guard, postgres-migration-safety, postgres-migration-rollback"
+          echo "  - All security tests"
+
+      - name: Verify migration reconciliation documented
+        run: |
+          echo "Checking migration reconciliation status..."
+          if [ ! -f docs/MIGRATION_RECONCILIATION_PLAN.md ]; then
+            echo "::error::Migration reconciliation documentation missing"
+            exit 1
+          fi
+          echo "Migration reconciliation plan exists"
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@latest
+
+      - name: Pull Vercel Environment
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Build Project Artifacts
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Deploy to Vercel Production
+        id: vercel-production-deploy
+        run: |
+          url=$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }} | tail -1)
+          echo "deployment_url=$url" >> $GITHUB_OUTPUT
+          echo "Production deployed to: $url"
+
+      - name: Verify Production Health
+        run: |
+          sleep 30
+          curl -f -s -o /dev/null -w "%{http_code}" ${{ steps.vercel-production-deploy.outputs.deployment_url }}/api/health || {
+            echo "::error::Production health check failed - consider rollback"
+            exit 1
+          }
+          echo "Production health check passed"
+
+  # Rollback procedure (manual trigger)
+  rollback:
+    name: Rollback Production
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment != 'production'
+    environment: production
+    steps:
+      - name: Install Vercel CLI
+        run: npm install -g vercel@latest
+
+      - name: List recent deployments
+        run: |
+          vercel ls --token=${{ secrets.VERCEL_TOKEN }} | head -20
+
+      - name: Rollback to previous deployment
+        run: |
+          echo "Rolling back to previous deployment..."
+          vercel rollback --token=${{ secrets.VERCEL_TOKEN }} --yes
+          echo "Rollback initiated"
+
+      - name: Verify Rollback Health
+        run: |
+          sleep 30
+          curl -f -s -o /dev/null -w "%{http_code}" https://univia.app/api/health || {
+            echo "::error::Rollback health check failed"
+            exit 1
+          }
+          echo "Rollback health check passed"

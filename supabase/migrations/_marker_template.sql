@@ -1,0 +1,47 @@
+-- Marker Migration Template
+-- Purpose: Mark a migration as "applied" in Supabase history when the corresponding
+--          tables/objects were created outside the normal migration process (e.g., manually,
+--          via dashboard, or before migration tracking was established).
+--
+-- IMPORTANT RULES:
+-- 1. This migration performs NO DDL operations - only SELECT 1;
+-- 2. Before applying, you MUST verify that ALL objects referenced exist in Production
+--    with the CORRECT structure (columns, constraints, indexes, RLS, etc.)
+-- 3. Use the reconciliation script (supabase/scripts/reconcile_migrations.sql) to verify
+-- 4. Each marker must reference specific tables/features, not vague descriptions
+-- 5. Document the verification queries and results in the PR description
+-- 6. Never apply a marker to "fix" history without object-by-object verification
+
+-- ============================================================================
+-- VERIFICATION CHECKLIST (run these BEFORE applying this marker)
+-- ============================================================================
+-- For each table/feature this marker covers, verify:
+-- [ ] Table exists with correct columns, types, constraints
+-- [ ] Primary keys match expected definition
+-- [ ] Foreign keys reference correct tables/columns
+-- [ ] Indexes exist (especially composite (school_id, id) for tenant tables)
+-- [ ] RLS is ENABLED on table
+-- [ ] Policies match expected tenant isolation rules
+-- [ ] Triggers exist and function correctly
+-- [ ] Grants are minimal (no TRUNCATE/REFERENCES/TRIGGER for authenticated)
+-- [ ] Storage bucket exists with correct policies (if applicable)
+--
+-- Example verification queries:
+-- SELECT * FROM information_schema.columns WHERE table_name = 'your_table';
+-- SELECT * FROM pg_policies WHERE tablename = 'your_table';
+-- SELECT * FROM pg_indexes WHERE tablename = 'your_table';
+-- SELECT has_table_privilege('authenticated', 'your_table', 'TRUNCATE');
+-- ============================================================================
+
+-- ============================================================================
+-- MIGRATION METADATA
+-- ============================================================================
+-- Covers: <table_list_or_feature_name>
+-- Related local migration(s): <timestamp>_<name>.sql
+-- Verified by: <name/date>
+-- Verification queries run: <list queries and results>
+-- Production objects confirmed: <list tables/buckets/functions verified>
+-- ============================================================================
+
+-- No-op to register in migration history
+SELECT 1;
