@@ -19,7 +19,7 @@ import { AccueilScreen } from "./src/screens/AccueilScreen";
 import { ScannerScreen } from "./src/screens/ScannerScreen";
 import { HistoriqueScreen } from "./src/screens/HistoriqueScreen";
 import { logout, session } from "./src/services/auth";
-import { enAttente, enAttenteAvecCours, onFileChange, synchroniserFile } from "./src/store/scan";
+import { enAttente, enAttenteAvecCours, onFileChange, synchroniserFile, resetStoreForNewOrigin } from "./src/store/scan";
 import { verifierDisponibiliteServeur } from "./src/services/api";
 import { theme } from "./src/theme";
 
@@ -114,6 +114,7 @@ export default function App() {
   const deconnexion = useCallback(async () => {
     try {
       await logout();
+      await resetStoreForNewOrigin();
     } finally {
       setEmail(null);
       setOnglet("scanner");
@@ -146,7 +147,8 @@ export default function App() {
   if (!email) {
     return (
       <LoginScreen
-        onConnecte={(nextEmail) => {
+        onConnecte={async (nextEmail) => {
+          await resetStoreForNewOrigin();
           setEmail(nextEmail);
           setOnglet("scanner");
         }}
