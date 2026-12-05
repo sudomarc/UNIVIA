@@ -443,6 +443,29 @@ Deux nouveaux jobs CI ont été ajoutés :
 | 2 | `20261210000000_finance_accountant_only_rls.sql` (#304) | À déployer |
 | 3 | `20261210000001_rls_lmd_admissions_no_dev_bypass.sql` | Nouvelle |
 | 4 | `20261215000000_finance_installments_payment_methods.sql` | Nouvelle |
+| 5 | `20261221000000_remove_platform_dev_bypass_from_tenant_policies.sql` (#309) | Livrée dans Git, vérifiée en CI, **non appliquée en Production** |
+
+### Migration #309 du 4 décembre 2026 — `20261221000000_remove_platform_dev_bypass_from_tenant_policies.sql`
+
+**Constat.** La lecture de `pg_policies` sur Production montre **25 policies** contenant encore une branche `private.is_platform_admin()` (`students`, `classes`, `courses`, `attendance`, `teachers`, `teacher_activities`, `teacher_payrolls`, `fees`, `payments`, `expenses`, `audit_logs`, `schools`, `school_memberships`), et `pg_get_functiondef('private.is_platform_admin()')` confirme que la fonction renvoie toujours `true` pour un utilisateur `app_user_roles.role = 'dev'` actif. Le bypass est donc réellement accordé, pas simplement référencé.
+
+**Contenu de la migration.**
+- Réaffirme `private.is_platform_admin()` → `false` et **révoque** son `EXECUTE` aux rôles clients : une policy qui l'appellerait encore échouerait en fermeture au lieu d'accorder l'accès.
+- Supprime `platform admins manage applications` (policy dont tout le prédicat était le bypass).
+- Réécrit chaque policy publique/storage contenant `private.is_platform_admin() OR <contrôle tenant>` en `<contrôle tenant>` seul. Retirer un opérande `OR` constant-faux conserve exactement la sémantique tenant et ne peut rien élargir.
+- Filet de sécurité générique : toute policy restante qui référence encore le bypass est réécrite en retirant son opérande `OR` de tête ; une forme inattendue fait échouer la transaction.
+- Durcit `v_school_settings_resolved` (`security_invoker` + filtre tenant) et révoque l'`EXECUTE` `PUBLIC` de `get_current_school_settings()`.
+- Ferme le `WITH CHECK (true)` de `student_credit_usages`, qui permettait d'attacher une écriture au crédit d'un autre établissement.
+- Chaque instruction est gardée par un test d'existence de table/vue/fonction, donc le même fichier s'applique au schéma complet **et** au schéma des 8 migrations réellement présentes en Production.
+
+**Preuves (synthetic PostgreSQL 17, jamais Production).**
+- Job CI `postgres-tenant-isolation` : chaîne de migration ordonnée complète + seed synthétique à deux établissements + assertions comportementales (SELECT/INSERT/UPDATE/DELETE, RPC, vues, Storage, policies cumulatives, UUID/slug/school_id altérés, membership absent ou suspendu) → exit 0.
+- Même job sur le schéma « forme Production » (8 migrations seulement) → exit 0, 25 policies bypass → 0.
+- Contrôles négatifs : en retenant les migrations correctives, `DEV` lit **127 élèves** et le job échoue sur l'assertion attendue.
+- Contrôle de défense en profondeur : en réactivant `is_platform_admin()` à `true`, `DEV` ne lit toujours rien, ce qui prouve qu'aucune policy ne dépend plus du bypass.
+- `npm run typecheck`, `npm run lint`, `npm test` (405 tests), `npm run build` → OK en local.
+
+**Production.** Aucune migration appliquée. L'historique distant contient toujours 8 versions. Les privilèges `authenticated` conservent encore `TRUNCATE`, `REFERENCES`, `TRIGGER` et `MAINTAIN` sur `students`, `classes`, `courses`, `attendance`, `fees`, `payments`, `expenses` (objet de #308). L'application en Production exige une sauvegarde vérifiée, un plan d'exécution/retour, une autorisation explicite du mainteneur et une revue humaine.
 
 ### Checklist mise à jour
 

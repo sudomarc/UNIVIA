@@ -855,6 +855,123 @@ jobs:
           psql -h localhost -U postgres -d univia_student_photos_test -v ON_ERROR_STOP=1 \
             -f supabase/tests/fixtures/student_photos_private_storage_assertions.sql
 
+  postgres-tenant-isolation:
+    name: PostgreSQL tenant isolation (issue #309) — full migration chain
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_tenant_isolation_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_tenant_isolation_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: univia_tenant_isolation_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      # The baseline reproduces the legacy Production schema so the *whole*
+      # ordered migration chain runs, not only the migrations a feature test
+      # happens to touch.
+      - name: Bootstrap the synthetic legacy schema
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/tenant_isolation_full_setup.sql
+
+      - name: Apply the complete ordered migration chain
+        run: |
+          set -e
+          for f in $(ls supabase/migrations/*.sql | grep -E '/[0-9]{14}_' | sort); do
+            echo "applying $f"
+            psql -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+
+      - name: Seed two synthetic tenants and every school role
+        run: psql -v ON_ERROR_STOP=1 -q -f supabase/tests/fixtures/tenant_isolation_seed.sql
+
+      - name: Verify tenant isolation behaviour (positive run)
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/tenant_isolation_assertions.sql
+
+      # Compatibility proof for the real Production shape: only the eight
+      # migrations recorded in the remote history exist there, so the corrective
+      # migration must apply and hold on that schema too.
+      - name: Prepare the Production-shaped schema
+        env:
+          PGDATABASE: univia_tenant_isolation_production_parity
+        run: |
+          set -e
+          psql -d postgres -v ON_ERROR_STOP=1 -q \
+            -c "drop database if exists univia_tenant_isolation_production_parity;" \
+            -c "create database univia_tenant_isolation_production_parity;"
+          psql -v ON_ERROR_STOP=1 -q -f supabase/tests/fixtures/tenant_isolation_full_setup.sql
+          for v in 20261124133350 20261124134547 20261125020535 20261129003915 \
+                   20261129003920 20261129003924 20261129003929 20261129003933; do
+            psql -v ON_ERROR_STOP=1 -q -f "$(ls supabase/migrations/${v}_*.sql)"
+          done
+          psql -v ON_ERROR_STOP=1 -q \
+            -f supabase/migrations/20261221000000_remove_platform_dev_bypass_from_tenant_policies.sql
+
+      - name: Verify tenant isolation on the Production-shaped schema
+        env:
+          PGDATABASE: univia_tenant_isolation_production_parity
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/tenant_isolation_production_parity_assertions.sql
+
+      # Negative control, on a third database: the two migrations that remove the
+      # platform bypass are withheld, which reproduces the state verified in
+      # Supabase Production (pg_policies still calls private.is_platform_admin()).
+      # The assertions must fail on "DEV cannot read students", otherwise they
+      # prove nothing.
+      - name: Prepare the uncorrected (Production-equivalent) schema
+        env:
+          PGDATABASE: univia_tenant_isolation_uncorrected
+        run: |
+          set -e
+          psql -d postgres -v ON_ERROR_STOP=1 -q \
+            -c "drop database if exists univia_tenant_isolation_uncorrected;" \
+            -c "create database univia_tenant_isolation_uncorrected;"
+          psql -v ON_ERROR_STOP=1 -q -f supabase/tests/fixtures/tenant_isolation_full_setup.sql
+          for f in $(ls supabase/migrations/*.sql | grep -E '/[0-9]{14}_' | sort); do
+            case "$f" in
+              *20261130011800_block_platform_dev_tenant_rls_bypass*|\
+              *20261221000000_remove_platform_dev_bypass*) continue;;
+            esac
+            psql -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+          psql -v ON_ERROR_STOP=1 -q -f supabase/tests/fixtures/tenant_isolation_seed.sql
+
+      - name: Verify the assertions detect the platform bypass (negative control)
+        env:
+          PGDATABASE: univia_tenant_isolation_uncorrected
+        run: |
+          set +e
+          output=$(psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/tenant_isolation_assertions.sql 2>&1)
+          result=$?
+          set -e
+          if [ "$result" -eq 0 ]; then
+            echo "::error::assertions passed on an uncorrected schema"
+            exit 1
+          fi
+          if ! grep -Fq "DEV cannot read students" <<< "$output"; then
+            echo "::error::the platform-DEV bypass was not detected by the expected assertion"
+            printf '%s\n' "$output"
+            exit 1
+          fi
+          echo "Expected platform-DEV bypass detected before the corrective migration."
+
   postgres-lmd-admissions-rls:
     name: PostgreSQL LMD and Admissions RLS integration test
     runs-on: ubuntu-latest
@@ -1002,7 +1119,7 @@ jobs:
   status:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-audit, postgres-student-identifiers, postgres-notifications, postgres-finance-rls, postgres-student-photos-private, postgres-finance-rbac, postgres-lmd-admissions-rls, postgres-academic-structure, postgres-admissions-lifecycle]
+    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-tenant-isolation, postgres-audit, postgres-student-identifiers, postgres-notifications, postgres-finance-rls, postgres-student-photos-private, postgres-finance-rbac, postgres-lmd-admissions-rls, postgres-academic-structure, postgres-admissions-lifecycle]
     if: always()
     steps:
       - name: Check all jobs passed
@@ -1020,6 +1137,7 @@ jobs:
           needs.postgres-acl.result != 'success' ||
           needs.postgres-migrations.result != 'success' ||
           needs.postgres-academic-rules.result != 'success' ||
+          needs.postgres-tenant-isolation.result != 'success' ||
           needs.postgres-tenant-rls.result != 'success' ||
           needs.lint.result != 'success' ||
           needs.test.result != 'success' ||
@@ -1051,6 +1169,7 @@ jobs:
           needs.postgres-migrations.result == 'success' &&
           needs.postgres-academic-rules.result == 'success' &&
           needs.postgres-tenant-rls.result == 'success' &&
+          needs.postgres-tenant-isolation.result == 'success' &&
           needs.lint.result == 'success' &&
           needs.test.result == 'success' &&
           needs.build.result == 'success' &&

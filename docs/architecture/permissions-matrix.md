@@ -9,7 +9,7 @@
 2. Le tenant courant est résolu depuis l'identité authentifiée et le membership actif. Le slug d'URL ne prouve pas l'appartenance.
 3. `dev` est un rôle plateforme, jamais un `SchoolRole` ni un membership scolaire.
 4. Les routes plateforme sont réservées à `requirePlatformDev` et n'ouvrent pas les données scolaires.
-5. Le code contient une migration qui désactive le bypass RLS général de `private.is_platform_admin()` ; cette migration n'est pas enregistrée dans l'historique Supabase Production consulté, où le bypass reste actif.
+5. Le code contient deux migrations qui suppriment le bypass plateforme : `20261130011800_block_platform_dev_tenant_rls_bypass.sql` désactive `private.is_platform_admin()` et `20261221000000_remove_platform_dev_bypass_from_tenant_policies.sql` retire la branche bypass de **chaque** policy publique ou storage, supprime la policy `platform admins manage applications`, révoque l'`EXECUTE` de la fonction et durcit la vue `v_school_settings_resolved`. Aucune des deux n'est enregistrée dans l'historique Supabase Production consulté, où **25 policies** contiennent encore la branche bypass et où la fonction renvoie toujours `true` pour un compte `dev` actif.
 6. `service_role` contourne RLS ; son usage reste côté serveur et ne remplace jamais l'autorisation métier.
 7. Les entitlements d'un tenant sont distincts des permissions individuelles.
 
