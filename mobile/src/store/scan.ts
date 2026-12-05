@@ -1,10 +1,10 @@
 /**
- * Store du scanner mobile : orchestration du pointage et file hors ligne.
+ * Store du scanner mobile : orchestration du pointage et file hors ligne chiffrée.
  * Les écritures locales sont sérialisées afin qu'une synchronisation ne puisse
  * pas écraser un scan ajouté en parallèle.
+ * Les données sont chiffrées au repos (AES-GCM), clé dans SecureStore.
  */
 
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   dejaEnAttente,
   nouvelleEntree,
@@ -14,50 +14,20 @@ import {
   synchroniser,
   type FileItem,
   type FileStore,
+  type QueueOrigin,
 } from "../lib/queue";
 import type { ScanEtat } from "../lib/scanStatus";
 import { identiteScannerCourante, pointer, rejouerPointage } from "../services/api";
+import { createEncryptedFileStore, clearUserEncryptedData, EncryptedFileStore } from "../services/encryptedQueue";
 
 export type LocalItem = FileItem;
 export type ResumeLocal = ReturnType<typeof resumeFile> & { derniereSynchronisation: string | null };
 
-const KEY = "vc.mobile.queue.v1";
 const SYNC_KEY = "vc.mobile.sync.v1";
 
-function estFileItem(value: unknown): value is FileItem {
-  if (!value || typeof value !== "object") return false;
-  const item = value as Partial<FileItem>;
-  return (
-    typeof item.id === "string" &&
-    typeof item.code_qr === "string" &&
-    typeof item.cours === "string" &&
-    typeof item.at === "string" &&
-    (item.etat === "en_attente" || item.etat === "confirme" || item.etat === "rejete" || item.etat === "quarantaine") &&
-    (item.origin === undefined ||
-      (typeof item.origin === "object" &&
-        item.origin !== null &&
-        typeof item.origin.userId === "string" &&
-        typeof item.origin.schoolSlug === "string")) &&
-    typeof item.essais === "number"
-  );
-}
-
-const asyncStore: FileStore = {
-  async load() {
-    const raw = await AsyncStorage.getItem(KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed) || !parsed.every(estFileItem)) {
-      throw new Error("La file locale est illisible.");
-    }
-    return parsed;
-  },
-  async save(items) {
-    await AsyncStorage.setItem(KEY, JSON.stringify(items));
-  },
-};
-
 let mutationTail: Promise<void> = Promise.resolve();
+let currentStore: FileStore | null = null;
+let currentOrigin: QueueOrigin | null = null;
 
 function serialiserMutation<T>(work: () => Promise<T>): Promise<T> {
   const result = mutationTail.then(work, work);
@@ -68,6 +38,73 @@ function serialiserMutation<T>(work: () => Promise<T>): Promise<T> {
 const uid = () =>
   "m-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 
+/**
+ * Obtient ou crée le magasin de file pour l'origine courante.
+ * Crée un nouveau magasin chiffré si l'origine a changé.
+ */
+async function getStore(): Promise<FileStore> {
+  const origin = await identiteScannerCourante();
+
+  // Si l'origine a changé, créer un nouveau magasin isolé
+  if (currentStore && currentOrigin &&
+      origin &&
+      origin.userId === currentOrigin.userId &&
+      origin.schoolSlug === currentOrigin.schoolSlug) {
+    return currentStore;
+  }
+
+  // Origine différente (ou première utilisation) : nouveau magasin isolé
+  currentOrigin = origin;
+  currentStore = createEncryptedFileStore(origin ?? undefined);
+  return currentStore;
+}
+
+/**
+ * Force la réinitialisation du magasin (changement de compte/établissement).
+ * Appelé explicitement lors de la déconnexion ou changement d'utilisateur.
+ */
+export async function resetStoreForNewOrigin(): Promise<void> {
+  // Ne pas supprimer les données de l'ancien utilisateur ici
+  // Elles restent isolées et accessibles si l'utilisateur revient
+  currentStore = null;
+  currentOrigin = null;
+  // Le prochain appel à getStore() créera un nouveau magasin pour la nouvelle origine
+}
+
+/**
+ * Supprime complètement les données chiffrées d'un utilisateur (RGPD, suppression compte).
+ * À appeler explicitement avec confirmation utilisateur.
+ */
+export async function purgeUserData(origin: QueueOrigin): Promise<void> {
+  await clearUserEncryptedData(origin);
+  // Aussi nettoyer le stockage legacy si présent
+  if (currentStore instanceof EncryptedFileStore) {
+    await currentStore.clearLegacyStorage();
+  }
+}
+
+/**
+ * Vérifie si une migration legacy est en attente pour l'origine courante.
+ */
+export async function hasPendingLegacyMigration(): Promise<boolean> {
+  const store = await getStore();
+  if (store instanceof EncryptedFileStore) {
+    return await store.hasLegacyData();
+  }
+  return false;
+}
+
+/**
+ * Valide et finalise la migration legacy (supprime l'ancien stockage en clair).
+ * À appeler après vérification manuelle de l'intégrité des données migrées.
+ */
+export async function confirmLegacyMigration(): Promise<void> {
+  const store = await getStore();
+  if (store instanceof EncryptedFileStore) {
+    await store.clearLegacyStorage();
+  }
+}
+
 export async function mettreEnAttente(
   codeQr: string,
   selection?: { coursId: string; coursNom: string; salle?: string }
@@ -75,7 +112,8 @@ export async function mettreEnAttente(
   return serialiserMutation(async () => {
     const origin = await identiteScannerCourante();
     if (!origin) return { kind: "session_expiree" };
-    const items = await asyncStore.load();
+    const store = await getStore();
+    const items = await store.load();
     const sameOrigin = (item: FileItem) =>
       item.origin?.userId === origin.userId &&
       item.origin?.schoolSlug === origin.schoolSlug;
@@ -93,7 +131,7 @@ export async function mettreEnAttente(
       }, origin),
       cours_nom: selection?.coursNom,
     };
-    await asyncStore.save([...items, entry]);
+    await store.save([...items, entry]);
     emitChange();
     return { kind: "hors_ligne", fileId: entry.id };
   });
@@ -114,46 +152,47 @@ export async function enregistrerScan(
       const origin = await identiteScannerCourante();
       if (!origin) return etat;
       await serialiserMutation(async () => {
-      const items = await asyncStore.load();
-      const coursId = selection?.coursId ?? "";
-      const courseId = etat.coursId ?? coursId;
-      const unresolved = items.map((item) =>
-        item.origin?.userId === origin.userId &&
-        item.origin?.schoolSlug === origin.schoolSlug &&
-        item.etat === "en_attente" && !item.cours && item.code_qr === codeQr.toUpperCase()
-          ? {
-              ...item,
+        const store = await getStore();
+        const items = await store.load();
+        const coursId = selection?.coursId ?? "";
+        const courseId = etat.coursId ?? coursId;
+        const unresolved = items.map((item) =>
+          item.origin?.userId === origin.userId &&
+          item.origin?.schoolSlug === origin.schoolSlug &&
+          item.etat === "en_attente" && !item.cours && item.code_qr === codeQr.toUpperCase()
+            ? {
+                ...item,
+                cours: courseId,
+                cours_nom: etat.cours ?? selection?.coursNom,
+                eleve: etat.eleve,
+                at: new Date().toISOString(),
+                etat: "confirme" as const,
+                note: "résolu après validation serveur lors d'un nouveau scan",
+              }
+            : item
+        );
+        const alreadyResolved = unresolved.some(
+          (item) =>
+            item.etat === "confirme" &&
+            item.code_qr === codeQr.toUpperCase() &&
+            item.cours === courseId
+        );
+
+        if (!alreadyResolved && etat.kind === "confirmee") {
+          unresolved.push({
+            ...nouvelleEntree(uid(), {
+              code_qr: codeQr,
               cours: courseId,
-              cours_nom: etat.cours ?? selection?.coursNom,
-              eleve: etat.eleve,
+              salle: selection?.salle,
               at: new Date().toISOString(),
-              etat: "confirme" as const,
-              note: "résolu après validation serveur lors d'un nouveau scan",
-            }
-          : item
-      );
-      const alreadyResolved = unresolved.some(
-        (item) =>
-          item.etat === "confirme" &&
-          item.code_qr === codeQr.toUpperCase() &&
-          item.cours === courseId
-      );
+            }, origin),
+            etat: "confirme",
+            eleve: etat.eleve,
+            cours_nom: etat.cours ?? selection?.coursNom,
+          });
+        }
 
-      if (!alreadyResolved && etat.kind === "confirmee") {
-        unresolved.push({
-          ...nouvelleEntree(uid(), {
-            code_qr: codeQr,
-            cours: courseId,
-            salle: selection?.salle,
-            at: new Date().toISOString(),
-          }, origin),
-          etat: "confirme",
-          eleve: etat.eleve,
-          cours_nom: etat.cours ?? selection?.coursNom,
-        });
-      }
-
-        await asyncStore.save(unresolved);
+        await store.save(unresolved);
         emitChange();
       });
     } catch {
@@ -167,34 +206,51 @@ export async function enregistrerScan(
 
 export async function synchroniserFile(): Promise<number> {
   return serialiserMutation(async () => {
-    const items = await asyncStore.load();
+    const store = await getStore();
+    const items = await store.load();
     if (nombreEnAttenteAvecCours(items) === 0) return 0;
 
     const currentOrigin = await identiteScannerCourante();
     const { items: next, synchronises } = await synchroniser(items, rejouerPointage, currentOrigin);
-    await asyncStore.save(next);
-    await AsyncStorage.setItem(SYNC_KEY, new Date().toISOString());
+    await store.save(next);
+    // Mettre à jour la date de dernière sync (stockée en clair, non sensible)
+    // On utilise une clé séparée par origine pour l'isolation
+    const syncKey = currentOrigin
+      ? `${SYNC_KEY}.${currentOrigin.userId}.${currentOrigin.schoolSlug}`
+      : SYNC_KEY;
+    // Import dynamique AsyncStorage
+    const AsyncStorage = (await import("@react-native-async-storage/async-storage")).default;
+    await AsyncStorage.setItem(syncKey, new Date().toISOString());
     emitChange();
     return synchronises;
   });
 }
 
 export async function enAttente(): Promise<number> {
-  return nombreEnAttente(await asyncStore.load());
+  const store = await getStore();
+  return nombreEnAttente(await store.load());
 }
 
 export async function enAttenteAvecCours(): Promise<number> {
-  return nombreEnAttenteAvecCours(await asyncStore.load());
+  const store = await getStore();
+  return nombreEnAttenteAvecCours(await store.load());
 }
 
 export async function resumeLocal(): Promise<ResumeLocal> {
-  const items = await asyncStore.load();
-  const derniereSynchronisation = await AsyncStorage.getItem(SYNC_KEY);
+  const store = await getStore();
+  const items = await store.load();
+  const origin = await identiteScannerCourante();
+  const syncKey = origin
+    ? `${SYNC_KEY}.${origin.userId}.${origin.schoolSlug}`
+    : SYNC_KEY;
+  const AsyncStorage = (await import("@react-native-async-storage/async-storage")).default;
+  const derniereSynchronisation = await AsyncStorage.getItem(syncKey);
   return { ...resumeFile(items), derniereSynchronisation };
 }
 
 export async function historique(): Promise<FileItem[]> {
-  const items = await asyncStore.load();
+  const store = await getStore();
+  const items = await store.load();
   return items.slice().reverse().slice(0, 20);
 }
 
