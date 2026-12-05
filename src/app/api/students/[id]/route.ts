@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, requireAdmin, createServerSupabase, setSessionCookies } from "@/lib/auth";
 import { isValidEmailAddress } from "@/lib/validation";
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import { resolveStudentPhotoUrlServer } from "@/lib/student-photo-url";
 
 type Context = { params: Promise<{ id: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -67,6 +69,19 @@ export async function PATCH(request: NextRequest, context: Context) {
   const { data, error } = await supabase.from("students").update({ ...changes, updated_at: new Date().toISOString() })
     .eq("id", id).eq("school_id", schoolId).select("id,nom,prenom,code_qr,classe_id,email,telephone,photo_url,archived_at,is_demo").single();
   if (error) return NextResponse.json({ error: error.code === "23505" ? "matricule_duplique" : "modification_impossible" }, { status: error.code === "23505" ? 409 : 500 });
+
+  // Résoudre l'URL de photo côté serveur
+  if (data) {
+    const supabaseAdmin = createSupabaseAdmin();
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+    data.photo_url = await resolveStudentPhotoUrlServer(
+      data.photo_url ?? null,
+      supabaseAdmin,
+      schoolId,
+      supabaseUrl
+    );
+  }
+
   const response = NextResponse.json({ student: data });
   if (auth.session) setSessionCookies(response, auth.session);
   return response;

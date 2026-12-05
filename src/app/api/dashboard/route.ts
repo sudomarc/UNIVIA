@@ -6,8 +6,10 @@ import {
   requireAdmin,
   setSessionCookies,
 } from "@/lib/auth";
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { buildDashboard, dayWindow, isIsoDate } from "@/lib/dashboard";
 import { isMissingStudentPhotoUrlColumn } from "@/lib/student-photo-compat";
+import { resolveStudentPhotoUrlServer } from "@/lib/student-photo-url";
 import { schoolInstant } from "@/lib/time";
 
 /**
@@ -69,11 +71,26 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "erreur_base" }, { status: 500 });
   }
 
+  // Résoudre les URLs de photos côté serveur avec signatures pour le bucket privé
+  const supabaseAdmin = createSupabaseAdmin();
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const studentsWithResolvedPhotos = await Promise.all(
+    ((studentsRes.data ?? []) as Array<{ photo_url?: string | null }>).map(async (student) => ({
+      ...student,
+      photo_url: await resolveStudentPhotoUrlServer(
+        student.photo_url ?? null,
+        supabaseAdmin,
+        schoolId,
+        supabaseUrl
+      ),
+    }))
+  );
+
   const result = buildDashboard(
     {
       classes: (classesRes.data ?? []) as never,
       courses: (coursesRes.data ?? []) as never,
-      students: (studentsRes.data ?? []) as never,
+      students: studentsWithResolvedPhotos as never,
       attendance: (attendanceRes.data ?? []) as never,
     },
     {

@@ -7,7 +7,6 @@ import { buildAbsences, formatPresenceAt, STATUT_LABEL, statutEleve, type Statut
 import { formatGnf } from "@/lib/scolarite";
 import { libelleSolde } from "@/lib/comptabilite";
 import { ComptabiliteWorkspace, ScolariteWorkspace } from "./FinancialWorkspaces";
-import { studentPhotoSrc } from "@/lib/student-photo-url";
 import { getDashboardFilters, isDashboardViewEnabled, isDeveloperView, type DashboardView } from "@/lib/dashboard-navigation";
 import { StudentsManager, CoursesManager, AttendanceManager, UsersManager, AuditManager, PasswordManager, DeveloperWorkspace, DemoDataManager, DeveloperSettings } from "./ManagementViews";
 import { TeachersManager } from "./TeachersManager";
@@ -977,8 +976,8 @@ export default function DashboardClient() {
                       statut: statutEleve(e, c, date, nowConakry()),
                       presence: e.presences.find((p) => p.course_id === c.id),
                     }));
-                  // Build Supabase Storage public URL if photo_url exists
-                  const photoUrl = studentPhotoSrc(e.photo_url, process.env.NEXT_PUBLIC_SUPABASE_URL);
+                  // photo_url is pre-resolved by the API (signed URLs for private bucket)
+                  const photoUrl = e.photo_url;
                   return (
                     <tr key={e.id}>
                       <td>
@@ -1133,8 +1132,8 @@ export default function DashboardClient() {
                     </thead>
                     <tbody>
                       {scolarite.lignes.map((l) => {
-                        // Build Supabase Storage public URL if photo_url exists
-                        const photoUrl = studentPhotoSrc(l.photo_url, process.env.NEXT_PUBLIC_SUPABASE_URL);
+                        // photo_url is pre-resolved by the API (signed URLs for private bucket)
+                        const photoUrl = l.photo_url;
                         return (
                           <tr key={l.eleve_id}>
                             <td>
@@ -1353,8 +1352,8 @@ function CartesQR({
       </h2>
       <div className={styles.cards}>
         {eleves.map((e) => {
-          // Build Supabase Storage public URL if photo_url exists
-          const photoUrl = studentPhotoSrc(e.photo_url, process.env.NEXT_PUBLIC_SUPABASE_URL);
+          // photo_url is pre-resolved by the API (signed URLs for private bucket)
+          const photoUrl = e.photo_url;
           return (
             <article key={e.id} className={styles.card}>
               <div className={styles.cardHead}>

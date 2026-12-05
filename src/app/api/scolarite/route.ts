@@ -4,6 +4,7 @@ import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
 import { buildScolarite, type StatutFrais } from "@/lib/scolarite";
 import { isMissingStudentPhotoUrlColumn } from "@/lib/student-photo-compat";
+import { resolveStudentPhotoUrlServer } from "@/lib/student-photo-url";
 
 /**
  * GET /api/scolarite — service scolarité (frais).
@@ -60,10 +61,24 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "erreur_base" }, { status: 500 });
   }
 
+  // Résoudre les URLs de photos côté serveur
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const elevesWithResolvedPhotos = await Promise.all(
+    ((elevesRes.data ?? []) as Array<{ photo_url?: string | null }>).map(async (eleve) => ({
+      ...eleve,
+      photo_url: await resolveStudentPhotoUrlServer(
+        eleve.photo_url ?? null,
+        admin,
+        schoolId,
+        supabaseUrl
+      ),
+    }))
+  );
+
   const result = buildScolarite(
     {
       classes: (classesRes.data ?? []) as never,
-      eleves: (elevesRes.data ?? []) as never,
+      eleves: elevesWithResolvedPhotos as never,
       frais: (fraisRes.data ?? []) as never,
       reglements: (reglementsRes.data ?? []) as never,
     },

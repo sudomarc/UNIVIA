@@ -3,6 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import { resolveStudentPhotoUrlServer } from "@/lib/student-photo-url";
 import QrCardsWorkspace from "@/components/schools/QrCardsWorkspace";
 import SchoolShell from "@/components/schools/SchoolShell";
 
@@ -16,6 +18,7 @@ type StudentRow = {
   matricule: string | null;
   classe_id: string;
   photo_url: string | null;
+  resolvedPhotoUrl?: string | null;
 };
 
 const PAGE_SIZE = 500;
@@ -62,14 +65,29 @@ export default async function SchoolQrCardsPage({ params }: { params: Promise<{ 
     if (batch.length < PAGE_SIZE) break;
   }
 
+  // Résoudre les URLs de photos côté serveur avec signatures pour le bucket privé
+  const supabaseAdmin = createSupabaseAdmin();
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const studentsWithResolvedPhotos = await Promise.all(
+    students.map(async (student) => ({
+      ...student,
+      resolvedPhotoUrl: await resolveStudentPhotoUrlServer(
+        student.photo_url,
+        supabaseAdmin,
+        access.school.id,
+        supabaseUrl
+      ),
+    }))
+  );
+
   return (
     <SchoolShell schoolName={access.school.name} slug={slug} role={access.role} email={access.email}>
       <QrCardsWorkspace
         slug={slug}
         schoolName={access.school.name}
-        students={students}
+        students={studentsWithResolvedPhotos}
         classes={(classesResult.data ?? []).map((item) => ({ id: item.id, nom: item.nom }))}
-        truncated={students.length === MAX_STUDENTS}
+        truncated={studentsWithResolvedPhotos.length === MAX_STUDENTS}
       />
     </SchoolShell>
   );

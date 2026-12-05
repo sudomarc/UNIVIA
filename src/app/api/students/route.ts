@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, requireAdmin, createServerSupabase, setSessionCookies } from "@/lib/auth";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isValidEmailAddress } from "@/lib/validation";
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import { resolveStudentPhotoUrlServer } from "@/lib/student-photo-url";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -57,7 +59,23 @@ export async function GET(request: NextRequest) {
 
   const { data, error, count } = await query;
   if (error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
-  const response = NextResponse.json({ students: data ?? [], page, perPage, total: count ?? 0 });
+
+  // Résoudre les URLs de photos côté serveur
+  const supabaseAdmin = createSupabaseAdmin();
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const studentsWithResolvedPhotos = await Promise.all(
+    ((data ?? []) as Array<{ photo_url?: string | null }>).map(async (student) => ({
+      ...student,
+      photo_url: await resolveStudentPhotoUrlServer(
+        student.photo_url ?? null,
+        supabaseAdmin,
+        schoolId,
+        supabaseUrl
+      ),
+    }))
+  );
+
+  const response = NextResponse.json({ students: studentsWithResolvedPhotos, page, perPage, total: count ?? 0 });
   if (auth.session) setSessionCookies(response, auth.session);
   return response;
 }

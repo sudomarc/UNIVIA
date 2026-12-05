@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { studentPhotoSrc } from "../src/lib/student-photo-url.ts";
+import { studentPhotoSrc, isPrivateStudentPhoto, isLegacyPublicStudentPhoto, buildStudentPhotoPath } from "../src/lib/student-photo-url.ts";
 
 test("studentPhotoSrc uses root-relative public assets unchanged", () => {
   assert.equal(
@@ -16,7 +16,7 @@ test("studentPhotoSrc preserves absolute URLs", () => {
   );
 });
 
-test("studentPhotoSrc builds a public Supabase Storage URL", () => {
+test("studentPhotoSrc builds a public Supabase Storage URL for legacy students bucket", () => {
   assert.equal(
     studentPhotoSrc("students/student.png", "https://example.supabase.co/"),
     "https://example.supabase.co/storage/v1/object/public/students/student.png"
@@ -26,4 +26,38 @@ test("studentPhotoSrc builds a public Supabase Storage URL", () => {
 test("studentPhotoSrc returns null when no usable reference is available", () => {
   assert.equal(studentPhotoSrc(null, "https://example.supabase.co"), null);
   assert.equal(studentPhotoSrc("students/student.png", null), null);
+});
+
+test("isPrivateStudentPhoto identifies student-photos/ paths", () => {
+  assert.equal(isPrivateStudentPhoto("student-photos/school-id/photo.png"), true);
+  assert.equal(isPrivateStudentPhoto("student-photos/"), true); // startsWith matches
+  assert.equal(isPrivateStudentPhoto("students/photo.png"), false);
+  assert.equal(isPrivateStudentPhoto("/students/photo.png"), false);
+  assert.equal(isPrivateStudentPhoto(null), false);
+});
+
+test("isLegacyPublicStudentPhoto identifies students/ paths", () => {
+  assert.equal(isLegacyPublicStudentPhoto("students/photo.png"), true);
+  assert.equal(isLegacyPublicStudentPhoto("student-photos/school-id/photo.png"), false);
+  assert.equal(isLegacyPublicStudentPhoto("/students/photo.png"), false);
+  assert.equal(isLegacyPublicStudentPhoto(null), false);
+});
+
+test("buildStudentPhotoPath constructs correct private path", () => {
+  const schoolId = "10000000-0000-0000-0000-000000000001";
+  const filename = "photo.png";
+  assert.equal(
+    buildStudentPhotoPath(schoolId, filename),
+    "student-photos/10000000-0000-0000-0000-000000000001/photo.png"
+  );
+});
+
+test("buildStudentPhotoPath normalizes schoolId case", () => {
+  // UUIDs should be lowercase in Storage paths
+  const schoolId = "10000000-0000-0000-0000-000000000001".toUpperCase();
+  const filename = "photo.png";
+  assert.equal(
+    buildStudentPhotoPath(schoolId, filename),
+    "student-photos/10000000-0000-0000-0000-000000000001/photo.png"
+  );
 });

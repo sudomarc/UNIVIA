@@ -4,6 +4,8 @@ import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isValidEmailAddress } from "@/lib/validation";
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import { resolveStudentPhotoUrlServer } from "@/lib/student-photo-url";
 
 type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -60,7 +62,23 @@ export async function GET(request: NextRequest, context: Context) {
 
   const { data, error, count } = await query;
   if (error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
-  const response = NextResponse.json({ students: data ?? [], page, perPage, total: count ?? 0 });
+
+  // Résoudre les URLs de photos côté serveur
+  const supabaseAdmin = createSupabaseAdmin();
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const studentsWithResolvedPhotos = await Promise.all(
+    ((data ?? []) as Array<{ photo_url?: string | null }>).map(async (student) => ({
+      ...student,
+      photo_url: await resolveStudentPhotoUrlServer(
+        student.photo_url ?? null,
+        supabaseAdmin,
+        access.school.id,
+        supabaseUrl
+      ),
+    }))
+  );
+
+  const response = NextResponse.json({ students: studentsWithResolvedPhotos, page, perPage, total: count ?? 0 });
   if (access.session) setSessionCookies(response, access.session);
   return response;
 }
@@ -122,8 +140,20 @@ export async function POST(request: NextRequest, context: Context) {
   }).select("id,nom,prenom,matricule,code_qr,classe_id,email,telephone,photo_url,is_demo,created_at").single();
   if (error) {
     return NextResponse.json({
-      error: error.code === "23505" ? "identifiant_duplique" : "creation_impossible",
+      error: error.code === "23505" ? "identifiant_duplice" : "creation_impossible",
     }, { status: error.code === "23505" ? 409 : 500 });
+  }
+
+  // Résoudre l'URL de photo côté serveur
+  if (data) {
+    const supabaseAdmin = createSupabaseAdmin();
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+    data.photo_url = await resolveStudentPhotoUrlServer(
+      data.photo_url ?? null,
+      supabaseAdmin,
+      access.school.id,
+      supabaseUrl
+    );
   }
 
   const response = NextResponse.json({ student: data }, { status: 201 });

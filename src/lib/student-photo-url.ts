@@ -85,6 +85,67 @@ export async function createStudentPhotoSignedUrl(
 }
 
 /**
+ * Résout une référence de photo élève côté serveur pour un établissement donné.
+ * Génère des URLs signées pour le bucket privé, retourne les URLs publiques/racines.
+ *
+ * @param photoUrl - La référence photo depuis la base de données
+ * @param supabaseAdmin - Client Supabase admin (service_role)
+ * @param schoolId - ID de l'établissement (pour validation du bucket privé)
+ * @param supabaseUrl - URL Supabase (pour compatibilité bucket public legacy)
+ * @returns URL résolue ou null
+ */
+export async function resolveStudentPhotoUrlServer(
+  photoUrl: string | null | undefined,
+  supabaseAdmin: ReturnType<typeof import("@/lib/supabase-admin").createSupabaseAdmin>,
+  schoolId: string,
+  supabaseUrl: string
+): Promise<string | null> {
+  if (!photoUrl) return null;
+
+  // Chemins racine-relatifs (assets publics versionnés) : inchangés
+  if (photoUrl.startsWith("/")) return photoUrl;
+
+  // URLs absolues (CDN, etc.) : inchangées
+  if (/^https?:\/\//i.test(photoUrl)) return photoUrl;
+
+  // Nouveau format : bucket privé 'student-photos'
+  // Format : 'student-photos/<school_id>/filename.png'
+  // Générer une URL signée côté serveur
+  if (photoUrl.startsWith("student-photos/")) {
+    const pathParts = photoUrl.split("/");
+    if (pathParts.length !== 3) {
+      return null; // Format invalide
+    }
+    const pathSchoolId = pathParts[1];
+    // Sécurité : vérifier que le chemin appartient à l'établissement
+    if (pathSchoolId !== schoolId) {
+      return null; // Tentative d'accès inter-établissement
+    }
+    return createStudentPhotoSignedUrl(supabaseAdmin, photoUrl);
+  }
+
+  // Références Supabase Storage legacy (bucket public 'students')
+  // Format attendu : 'students/filename.png' ou 'students/school_id/filename.png'
+  // ATTENTION: Ce bucket est public legacy - à migrer. On génère l'URL publique.
+  // NOTE: Ce code sera supprimé une fois la migration complète validée.
+  if (photoUrl.startsWith("students/")) {
+    const base = supabaseUrl.replace(/\/+$/, "");
+    const path = photoUrl.replace(/^\/+/, "");
+    return `${base}/storage/v1/object/public/${path}`;
+  }
+
+  // Chemin d'objet brut (sans préfixe bucket) - traiter comme public legacy
+  // NOTE: Ce code sera supprimé une fois la migration complète validée.
+  if (supabaseUrl) {
+    const base = supabaseUrl.replace(/\/+$/, "");
+    const path = photoUrl.replace(/^\/+/, "");
+    return `${base}/storage/v1/object/public/${path}`;
+  }
+
+  return null;
+}
+
+/**
  * Construction du chemin d'objet pour une photo d'élève dans le bucket privé.
  * Format : student-photos/<school_id>/<filename>
  */

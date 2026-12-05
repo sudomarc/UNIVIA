@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { studentPhotoSrc } from "@/lib/student-photo-url";
 import styles from "./QrCardsWorkspace.module.css";
 
 type Student = {
@@ -12,6 +11,7 @@ type Student = {
   matricule: string | null;
   classe_id: string;
   photo_url: string | null;
+  resolvedPhotoUrl?: string | null;
 };
 
 type ClassItem = { id: string; nom: string };
@@ -104,7 +104,7 @@ export default function QrCardsWorkspace({
 
       <div className={styles.cards}>
         {visibleStudents.map((student) => {
-          const photoUrl = studentPhotoSrc(student.photo_url, process.env.NEXT_PUBLIC_SUPABASE_URL);
+          const photoUrl = student.resolvedPhotoUrl;
           const fullName = [student.prenom, student.nom].filter(Boolean).join(" ");
 
           return (
