@@ -10,6 +10,7 @@ import {
   supabaseUrl,
 } from "@/lib/auth";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { classifyAuthError, leakedPasswordUserMessage } from "@/lib/auth-error";
 
 export async function POST(request: NextRequest) {
   const accessToken = requestAccessToken(request);
@@ -60,7 +61,12 @@ export async function POST(request: NextRequest) {
   if (sessionError) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
 
   const { error: updateError } = await supabase.auth.updateUser({ password: body.new_password });
-  if (updateError) return NextResponse.json({ error: "modification_mot_de_passe_impossible" }, { status: 400 });
+  if (updateError) {
+    if (classifyAuthError(updateError)?.leakedPassword) {
+      return NextResponse.json({ error: "mot_de_passe_compromis", message: leakedPasswordUserMessage() }, { status: 400 });
+    }
+    return NextResponse.json({ error: "modification_mot_de_passe_impossible" }, { status: 400 });
+  }
 
   const response = NextResponse.json({ ok: true, message: "mot_de_passe_modifie" });
   if (auth.session) setSessionCookies(response, auth.session);
