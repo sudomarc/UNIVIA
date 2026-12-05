@@ -90,6 +90,9 @@ export async function POST(request: NextRequest, context: Context) {
     if (message.includes("official decision required")) {
       return NextResponse.json({ error: "decision_officielle_manquante" }, { status: 409 });
     }
+    if (message.includes("candidate already converted in this school")) {
+      return NextResponse.json({ error: "candidat_deja_converti" }, { status: 409 });
+    }
     if (message.includes("authentication required")) {
       return NextResponse.json({ error: "session_requise" }, { status: 401 });
     }
