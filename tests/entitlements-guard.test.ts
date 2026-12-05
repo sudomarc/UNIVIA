@@ -279,9 +279,9 @@ test("entitlements: module access requires valid subscription", () => {
   const user = makeUser("director", school);
 
   // No subscription = no module access (except core)
-  for (const module of ["academic", "finance", "admin", "communication", "admissions"] as ModuleCode[]) {
-    const result = checkEntitlementsLogic(module, undefined, false, user, school, null);
-    assert.equal(result.hasAccess, false, `${module} should require subscription`);
+  for (const moduleCode of ["academic", "finance", "admin", "communication", "admissions"] as ModuleCode[]) {
+    const result = checkEntitlementsLogic(moduleCode, undefined, false, user, school, null);
+    assert.equal(result.hasAccess, false, `${moduleCode} should require subscription`);
     assert.ok(result.reasons.includes("abonnements_inactif"), "should report inactive subscription");
   }
 });
@@ -307,9 +307,9 @@ test("entitlements: all modules in Professional plan except admissions", () => {
   const sub = makeSubscription("active", "professional");
 
   const modulesInPro: ModuleCode[] = ["academic", "finance", "admin", "communication"];
-  for (const module of modulesInPro) {
-    const result = checkEntitlementsLogic(module, undefined, false, user, school, sub);
-    assert.equal(result.hasAccess, true, `${module} should be in Professional plan`);
+  for (const moduleCode of modulesInPro) {
+    const result = checkEntitlementsLogic(moduleCode, undefined, false, user, school, sub);
+    assert.equal(result.hasAccess, true, `${moduleCode} should be in Professional plan`);
   }
 
   // Admissions NOT in Professional
@@ -323,9 +323,9 @@ test("entitlements: all modules in Enterprise plan", () => {
   const sub = makeSubscription("active", "enterprise");
 
   const allModules: ModuleCode[] = ["academic", "finance", "admin", "communication", "admissions"];
-  for (const module of allModules) {
-    const result = checkEntitlementsLogic(module, undefined, false, user, school, sub);
-    assert.equal(result.hasAccess, true, `${module} should be in Enterprise plan`);
+  for (const moduleCode of allModules) {
+    const result = checkEntitlementsLogic(moduleCode, undefined, false, user, school, sub);
+    assert.equal(result.hasAccess, true, `${moduleCode} should be in Enterprise plan`);
   }
 });
 
@@ -407,30 +407,23 @@ test("entitlements: subscription states - expired", () => {
 });
 
 test("entitlements: user permissions - role-based capability check", () => {
-  const school = makeSchool("Test School", "test-school");
-  const sub = makeSubscription("active", "professional");
-
   // Accountant has finance_read, finance_write, student_finance_read
-  const accountant = makeUser("accountant", school);
   assert.ok(checkUserPermission("accountant", "finance_read"));
   assert.ok(checkUserPermission("accountant", "finance_write"));
   assert.ok(checkUserPermission("accountant", "student_finance_read"));
   assert.ok(!checkUserPermission("accountant", "academic_write"));
 
   // Registrar has academic_read, academic_write
-  const registrar = makeUser("registrar", school);
   assert.ok(checkUserPermission("registrar", "academic_read"));
   assert.ok(checkUserPermission("registrar", "academic_write"));
   assert.ok(!checkUserPermission("registrar", "finance_read"));
 
   // Teacher has teacher_workspace only
-  const teacher = makeUser("teacher", school);
   assert.ok(checkUserPermission("teacher", "teacher_workspace"));
   assert.ok(!checkUserPermission("teacher", "academic_write"));
   assert.ok(!checkUserPermission("teacher", "finance_read"));
 
   // Admissions has admissions_read, admissions_write
-  const admissions = makeUser("admissions", school);
   assert.ok(checkUserPermission("admissions", "admissions_read"));
   assert.ok(checkUserPermission("admissions", "admissions_write"));
   assert.ok(!checkUserPermission("admissions", "academic_write"));
@@ -636,15 +629,15 @@ test("entitlements: module access matrix matches PLANS_CATALOG", () => {
   };
 
   for (const [planCode, modules] of Object.entries(expectedPlans)) {
-    for (const module of modules) {
-      const inTestLogic = MODULE_PLANS[module as ModuleCode]?.includes(planCode as any) ?? false;
-      assert.ok(inTestLogic, `Module ${module} should be in plan ${planCode} in test logic`);
+    for (const moduleCode of modules) {
+      const inTestLogic = MODULE_PLANS[moduleCode as ModuleCode]?.includes(planCode as any) ?? false;
+      assert.ok(inTestLogic, `Module ${moduleCode} should be in plan ${planCode} in test logic`);
     }
     // Check modules NOT in plan
-    for (const module of ["academic", "finance", "admin", "communication", "admissions"] as ModuleCode[]) {
-      if (!expectedPlans[planCode as keyof typeof expectedPlans].includes(module)) {
-        const inTestLogic = MODULE_PLANS[module]?.includes(planCode as any) ?? false;
-        assert.ok(!inTestLogic, `Module ${module} should NOT be in plan ${planCode} in test logic`);
+    for (const moduleCode of ["academic", "finance", "admin", "communication", "admissions"] as ModuleCode[]) {
+      if (!expectedPlans[planCode as keyof typeof expectedPlans].includes(moduleCode)) {
+        const inTestLogic = MODULE_PLANS[moduleCode]?.includes(planCode as any) ?? false;
+        assert.ok(!inTestLogic, `Module ${moduleCode} should NOT be in plan ${planCode} in test logic`);
       }
     }
   }
