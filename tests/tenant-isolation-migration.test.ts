@@ -29,31 +29,47 @@ const orderedMigrations = readdirSync(migrationsDir)
 
 const withoutComments = (sql: string) => sql.replace(/--.*$/gm, "");
 
-test("the corrective migration is ordered last in the tracked chain", () => {
+test("the corrective migration exists and is ordered after the migrations it repairs", () => {
   assert.ok(
     orderedMigrations.includes(CORRECTIVE),
     "the corrective migration is missing from supabase/migrations"
   );
-  assert.equal(
-    orderedMigrations.at(-1),
-    CORRECTIVE,
-    "the corrective migration must be the last ordered migration"
-  );
-  // Nothing newer may reintroduce a bypass branch after the corrective one.
-  for (const file of orderedMigrations) {
-    assert.notEqual(file, "99999999999999_placeholder.sql");
+  // The corrective migration must run after the ones that emit the bypass
+  // branches; it does not have to be the newest file in the directory.
+  for (const source of [
+    "20261129003915_20261128233000_multi_school_foundation.sql",
+    "20261129003920_20261128235000_school_roles_storage.sql",
+    "20261129003924_20261128235900_school_role_scope_hardening.sql",
+    "20261130011800_block_platform_dev_tenant_rls_bypass.sql",
+    "20261201000000_lmd_foundation.sql",
+    "20261203000001_admissions_system.sql",
+    "20261203120000_admissions_role_separation.sql",
+    "20261211000000_admissions_workflow.sql",
+    "20261213000000_academic_structure_generic.sql",
+    "20261213000100_student_qr_scan_audit.sql",
+    "20261220000000_fix_admissions_submission_and_scolarite_read.sql",
+  ]) {
+    if (!orderedMigrations.includes(source)) continue;
+    assert.ok(
+      orderedMigrations.indexOf(CORRECTIVE) > orderedMigrations.indexOf(source),
+      `${source} must be ordered before ${CORRECTIVE}`
+    );
   }
 });
 
 test("no migration after the corrective one calls the platform bypass", () => {
   const index = orderedMigrations.indexOf(CORRECTIVE);
-  for (const file of orderedMigrations.slice(index + 1)) {
+  const later = orderedMigrations.slice(index + 1);
+  for (const file of later) {
     assert.ok(
       !readMigration(file).includes("private.is_platform_admin()"),
       `${file} reintroduces private.is_platform_admin() after the corrective migration`
     );
+    assert.ok(
+      !readMigration(file).includes("is_platform_admin"),
+      `${file} references the disabled platform bypass helper after the corrective migration`
+    );
   }
-  assert.equal(index, orderedMigrations.length - 1);
 });
 
 test("the corrective migration disables the bypass and revokes its EXECUTE grant", () => {
