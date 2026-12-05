@@ -118,6 +118,7 @@ async function readJson<T>(response: Response): Promise<T> {
       email_non_confirme: "Confirmez votre adresse e-mail avant de vous connecter.",
       compte_inactif_ou_inexistant: "Ce compte candidat n'est pas actif.",
       email_deja_utilise: "Un compte existe déjà pour cette adresse.",
+      mot_de_passe_compromis: "Ce mot de passe a déjà été découvert dans une fuite de données publique. Veuillez en choisir un autre, non exposé sur un autre service.",
       champs_invalides: "Vérifiez les champs du formulaire.",
       programme_introuvable: "Cette formation n'est plus disponible.",
       programme_non_publie: "Cette formation n'accepte pas de candidatures.",

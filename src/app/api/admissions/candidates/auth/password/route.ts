@@ -4,6 +4,7 @@ import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isValidEmailAddress } from "@/lib/validation";
 import { clearCandidateSessionCookies, markCandidateResponsePrivate } from "@/lib/candidate-auth";
+import { classifyAuthError, leakedPasswordUserMessage } from "@/lib/auth-error";
 
 export async function POST(request: NextRequest) {
   const rl = applyRateLimit(request, { max: 3, windowMs: 60_000, keyPrefix: "public:candidates:password:forgot" });
@@ -75,7 +76,12 @@ export async function PATCH(request: NextRequest) {
 
   const userClient = createServerSupabase(data.session.access_token);
   const { error: updateError } = await userClient.auth.updateUser({ password });
-  if (updateError) return NextResponse.json({ error: "mise_a_jour_impossible" }, { status: 400 });
+  if (updateError) {
+    if (classifyAuthError(updateError)?.leakedPassword) {
+      return NextResponse.json({ error: "mot_de_passe_compromis", message: leakedPasswordUserMessage() }, { status: 400 });
+    }
+    return NextResponse.json({ error: "mise_a_jour_impossible" }, { status: 400 });
+  }
 
   await createSupabaseAdmin().auth.admin.signOut(data.session.access_token, "local");
   const response = NextResponse.json({ ok: true });

@@ -4,6 +4,7 @@ import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isValidEmailAddress } from "@/lib/validation";
 import { markCandidateResponsePrivate } from "@/lib/candidate-auth";
+import { classifyAuthError, leakedPasswordUserMessage } from "@/lib/auth-error";
 
 function validText(value: unknown, max: number): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
@@ -67,6 +68,10 @@ export async function POST(request: NextRequest) {
   });
 
   if (error || !data.user) {
+    // Mot de passe compromis (HaveIBeenPwned) : message clair sans exposer le mot de passe.
+    if (classifyAuthError(error)?.leakedPassword) {
+      return NextResponse.json({ error: "mot_de_passe_compromis", message: leakedPasswordUserMessage() }, { status: 400 });
+    }
     return NextResponse.json({ error: (error?.code === "user_already_exists" || error?.code === "email_exists") ? "email_deja_utilise" : "inscription_impossible" }, { status: (error?.code === "user_already_exists" || error?.code === "email_exists") ? 409 : 400 });
   }
   if (data.user.identities?.length === 0) {

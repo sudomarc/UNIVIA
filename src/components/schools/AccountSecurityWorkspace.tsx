@@ -41,6 +41,7 @@ export default function AccountSecurityWorkspace() {
         const labels: Record<string, string> = {
           champs_invalides: "Vérifiez la longueur du nouveau mot de passe et sa confirmation.",
           mot_de_passe_actuel_incorrect: "Le mot de passe actuel est incorrect.",
+          mot_de_passe_compromis: "Ce mot de passe a déjà été découvert dans une fuite de données publique. Veuillez en choisir un autre, non exposé sur un autre service.",
           session_requise: "Votre session a expiré. Reconnectez-vous.",
           session_invalide: "La session n'a pas pu être renouvelée. Reconnectez-vous.",
           modification_mot_de_passe_impossible: "Le changement de mot de passe a échoué.",
