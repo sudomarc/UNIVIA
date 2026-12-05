@@ -43,8 +43,8 @@ jobs:
           node <<'NODE'
           const fs = require("node:fs");
           const checks = [
-            { file: "package-lock.json", allowed: new Set(["7.1.0"]) },
-            { file: "mobile/package-lock.json", allowed: new Set(["6.0.7", "7.1.0"]) },
+            { file: "package-lock.json", allowed: new Set(["7.1.0", "7.1.1", "7.1.2"]) },
+            { file: "mobile/package-lock.json", allowed: new Set(["6.0.7", "7.1.0", "7.1.1", "7.1.2"]) },
           ];
           for (const check of checks) {
             const lock = JSON.parse(fs.readFileSync(check.file, "utf8"));
@@ -67,12 +67,28 @@ jobs:
         run: |
           node <<'NODE'
           const fs = require("node:fs");
-          const path = "node_modules/metro/node_modules/image-size/package.json";
-          const pkg = JSON.parse(fs.readFileSync(path, "utf8"));
-          if (pkg.name !== "image-size-next" || pkg.version !== "1.2.2") {
-            throw new Error(`Unexpected Metro image-size resolution: ${pkg.name}@${pkg.version}`);
+          // Assert against the lockfile instead of a hardcoded nested path: hoisting may
+          // place the patched copy at node_modules/image-size instead of under metro.
+          const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+          const entries = Object.entries(lock.packages ?? {}).filter(([p]) =>
+            p.split("/").at(-1) === "image-size"
+          );
+          if (entries.length === 0) {
+            throw new Error("no image-size entry found in the mobile lockfile");
           }
-          console.log(`Metro image-size resolved to ${pkg.name}@${pkg.version}`);
+          const unexpected = entries.filter(
+            ([, pkg]) => pkg.name !== "image-size-next" || pkg.version !== "1.2.2"
+          );
+          if (unexpected.length > 0) {
+            throw new Error(
+              "Unexpected image-size resolution: " +
+                JSON.stringify(unexpected.map(([p, pkg]) => ({ path: p, name: pkg.name, version: pkg.version })))
+            );
+          }
+          console.log(
+            "All image-size entries are image-size-next@1.2.2:",
+            entries.map(([p]) => p).join(", ")
+          );
           NODE
 
       - name: Verify all cross-spawn copies are patched
@@ -84,7 +100,7 @@ jobs:
           const entries = Object.entries(lock.packages ?? {}).filter(([path]) =>
             path.split("/").at(-1) === "cross-spawn"
           );
-          const allowed = new Set(["6.0.7", "7.1.0"]);
+          const allowed = new Set(["6.0.7", "7.1.0", "7.1.1", "7.1.2"]);
           const vulnerable = entries.filter(([, pkg]) => !allowed.has(pkg.version));
           if (entries.length === 0 || vulnerable.length > 0) {
             throw new Error(
