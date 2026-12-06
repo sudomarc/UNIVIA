@@ -142,6 +142,12 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA private FROM PUBLIC;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA private FROM PUBLIC;
 REVOKE ALL ON SCHEMA private FROM PUBLIC;
 
+-- PUBLIC receives no schema privileges, but authenticated needs USAGE to
+-- resolve PostgREST objects. CREATE remains revoked; private USAGE is limited
+-- to calling explicitly granted private SECURITY DEFINER functions.
+GRANT USAGE ON SCHEMA public TO authenticated;
+GRANT USAGE ON SCHEMA private TO authenticated;
+
 -- ============================================================================
 -- 7. VERIFICATION: ENSURE SERVICE_ROLE DEFAULTS ARE PRESERVED
 -- ============================================================================
