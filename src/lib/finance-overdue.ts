@@ -303,8 +303,7 @@ async function sendAccountantNotification(
 
 async function retryReminderRow(
   access: SchoolAccess,
-  row: ReminderRow,
-  now: Date
+  row: ReminderRow
 ): Promise<{ result: ReminderResult; errorCode: string | null; notificationId: string | null; persisted?: boolean }> {
   if (!canRetry(row.attempts)) {
     return { result: "failed", errorCode: "tentatives_epuisees", notificationId: null };
@@ -620,7 +619,7 @@ export async function retryFinanceReminders(
       continue;
     }
 
-    const outcome = await retryReminderRow(access, row, now);
+    const outcome = await retryReminderRow(access, row);
     retried += 1;
     if (!outcome.persisted) {
       const attempts = row.attempts + 1;
