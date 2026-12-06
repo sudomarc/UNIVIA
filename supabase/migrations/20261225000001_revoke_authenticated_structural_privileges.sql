@@ -116,11 +116,11 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
 
 -- PostgreSQL grants EXECUTE to PUBLIC globally by default for every new function.
 -- A schema-scoped default revoke cannot remove that global default grant, so
--- revoke it at the postgres role level and explicitly preserve server-side access.
+-- revoke it at the postgres role level. Do not modify service_role-specific
+-- defaults: migrations must explicitly grant EXECUTE to service_role only on
+-- server functions that require it.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres
-  GRANT EXECUTE ON FUNCTIONS TO service_role;
 
 -- Functions created by postgres in public must not be executable by client roles.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
@@ -160,11 +160,11 @@ GRANT USAGE ON SCHEMA public TO service_role;
 GRANT USAGE ON SCHEMA private TO service_role;
 
 -- ============================================================================
--- 7. VERIFICATION: ENSURE SERVICE_ROLE DEFAULTS ARE PRESERVED
+-- 7. VERIFICATION: SERVICE_ROLE IS NOT GIVEN IMPLICIT FUNCTION ACCESS
 -- ============================================================================
--- The above REVOKE statements target anon and authenticated only.
--- service_role is not mentioned, so its existing default privileges remain.
--- Individual migrations that need service_role access grant it explicitly.
+-- No service_role-specific default privilege is changed. Existing
+-- service_role default ACL entries are preserved; server functions must
+-- receive explicit EXECUTE grants in the migration that defines them.
 
 commit;
 
