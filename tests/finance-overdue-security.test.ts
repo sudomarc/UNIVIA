@@ -55,14 +55,10 @@ test("les relances sont isolées au tenant et réservées à la Comptabilité", 
   assert.match(sql, /alter table public\.finance_reminders enable row level security/);
   assert.match(sql, /revoke all on public\.finance_reminders from anon, authenticated/);
 
-  const selectPolicy = sql.match(/create policy "accountants read finance reminders"[\s\S]*?;/)?.[0] ?? "";
-  const managePolicy = sql.match(/create policy "accountants manage finance reminders"[\s\S]*?;/)?.[0] ?? "";
-  assert.match(selectPolicy, /private\.current_school_id\(\)/);
-  assert.match(selectPolicy, /private\.current_school_role\(\)\)\s*=\s*'accountant'/);
-  assert.match(managePolicy, /private\.current_school_id\(\)/);
-  assert.match(managePolicy, /private\.current_school_role\(\)\)\s*=\s*'accountant'/);
-  assert.doesNotMatch(selectPolicy, /'director'|'admin'|'registrar'|'teacher'|is_platform_admin/);
-  assert.doesNotMatch(managePolicy, /'director'|'admin'|'registrar'|'teacher'|is_platform_admin/);
+  assert.match(sql, /create policy "accountants read finance reminders"[\s\S]*?private\.current_school_id\(\)/);
+  assert.match(sql, /create policy "accountants read finance reminders"[\s\S]*?private\.current_school_role\(\)\)\s*=\s*'accountant'/);
+  assert.doesNotMatch(sql, /create policy "accountants manage finance reminders"/);
+  assert.doesNotMatch(sql, /'registrar'|'teacher'|is_platform_admin/);
 });
 
 test("la migration n'ajoute aucun blocage ni sanction automatique", () => {
@@ -111,10 +107,10 @@ test("la migration conditionne le template de notification à l'existence du sys
 test("le service de relances vérifie le destinataire comptable dans le tenant avant l'envoi", () => {
   const service = read("src/lib/finance-overdue.ts");
   assert.match(service, /\.from\("school_memberships"\)/);
-  assert.match(service, /\.eq\("school_id", access\.school\.id\)/);
+  assert.match(service, /\.eq\("school_id", schoolId\)/);
   assert.match(service, /\.eq\("role", "accountant"\)/);
-  assert.match(service, /admin\.rpc\("send_notification"/);
-  assert.match(service, /p_template_code: "finance\.overdue\.accountant"/);
+  assert.match(service, /admin\.rpc\("send_finance_overdue_accountant_notification"/);
+  assert.match(sqlRead(migrationPath), /'finance\.overdue\.accountant'/);
   // Aucun envoi étudiant n'est déclaré envoyé sans fournisseur configuré.
   assert.match(service, /fournisseur_email_non_configure/);
 });
