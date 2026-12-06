@@ -48,6 +48,7 @@ async function getEntitlements(request: NextRequest, capability: SchoolCapabilit
     return await requireModuleAccess(accessToken, {
       requiredModule: "academic",
       requiredCapability: capability,
+      allowPlatformDev: true,
     });
   } catch (e) {
     if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;

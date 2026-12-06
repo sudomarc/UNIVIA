@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requestAccessToken, createServerSupabase } from "@/lib/auth";
-import { requireModuleAccess, type EntitlementError } from "@/lib/entitlements";
+import { EntitlementError } from "@/lib/entitlements";
+import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
 import { buildComptabilite, buildComptabiliteCsv } from "@/lib/comptabilite";
 import { isIsoDate } from "@/lib/dashboard";
 
@@ -17,23 +17,10 @@ function handleEntitlementError(error: EntitlementError): NextResponse {
 }
 
 async function getEntitlementsForStudentFinanceRead(request: NextRequest) {
-  const accessToken = requestAccessToken(request);
-  if (!accessToken) {
-    const { EntitlementError } = await import("@/lib/entitlements");
-    throw new EntitlementError("session_requise", 401, {});
-  }
-  try {
-    return await requireModuleAccess(accessToken, {
-      requiredModule: "finance",
-      requiredCapability: "student_finance_read",
-    });
-  } catch (e) {
-    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
-    const { EntitlementError } = await import("@/lib/entitlements");
-    throw new EntitlementError("verification_entitlements_echouee", 500, {});
-  }
+  const result = await resolveLegacySchoolCapability(request, "student_finance_read");
+  if (!result.ok) throw new EntitlementError(result.error, result.status);
+  return result.access;
 }
-
 export async function GET(request: NextRequest) {
   let entitlementsResult;
   try {
@@ -43,7 +30,7 @@ export async function GET(request: NextRequest) {
     throw e;
   }
 
-  const { schoolId } = entitlementsResult;
+  const { schoolId, supabase } = entitlementsResult;
 
   const params = request.nextUrl.searchParams;
   const from = params.get("from") ?? undefined;
@@ -52,8 +39,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "periode_invalide" }, { status: 400 });
   }
 
-  const supabase = createServerSupabase("");
-  const [recettesRes, depensesRes] = await Promise.all([
+    const [recettesRes, depensesRes] = await Promise.all([
     supabase.from("payments").select("id, montant_gnf, recu_le").eq("school_id", schoolId),
     supabase.from("expenses").select("id, libelle, categorie, montant_gnf, date_depense, note").eq("school_id", schoolId),
   ]);

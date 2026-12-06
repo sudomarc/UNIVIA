@@ -52,6 +52,12 @@ export async function authorizeAcademicRequestAny(
   if (!auth.ok) {
     return { ok: false, response: NextResponse.json({ error: auth.error }, { status: auth.status }) };
   }
+  const canAccessAnyCapability = capabilities.some((capability) =>
+    roleCanAccess(auth.access.role, capability)
+  );
+  if (!canAccessAnyCapability) {
+    return { ok: false, response: NextResponse.json({ error: "permission_academique_requise" }, { status: 403 }) };
+  }
   const requiredCapability = capabilities.find((capability) =>
     roleCanAccess(auth.access.role, capability)
   );

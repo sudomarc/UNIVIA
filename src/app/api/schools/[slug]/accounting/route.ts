@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
+import { roleCanAccess } from "@/lib/school-permissions";
 import { sumPagedAmounts } from "@/lib/paged-financial-totals";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
@@ -7,6 +8,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
   const auth = await resolveSchoolAccessWithEntitlements(request, slug, "student_finance_read");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
+  if (!roleCanAccess(access.role, "student_finance_read")) {
+    return NextResponse.json({ error: "permission_finance_requise" }, { status: 403 });
+  }
 
   const schoolId = access.school.id;
   const sumSchoolTable = (table: "payments" | "expenses" | "fees") =>

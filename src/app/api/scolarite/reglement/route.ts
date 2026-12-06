@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requestAccessToken, createServerSupabase } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
-import { requireModuleAccess, type EntitlementError } from "@/lib/entitlements";
+import { EntitlementError } from "@/lib/entitlements";
+import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
 import { isReglementDuplicate, validateReglement } from "@/lib/scolarite";
 
 /**
@@ -35,23 +35,10 @@ function handleEntitlementError(error: EntitlementError): NextResponse {
 }
 
 async function getEntitlements(request: NextRequest) {
-  const accessToken = requestAccessToken(request);
-  if (!accessToken) {
-    const { EntitlementError } = await import("@/lib/entitlements");
-    throw new EntitlementError("session_requise", 401, {});
-  }
-  try {
-    return await requireModuleAccess(accessToken, {
-      requiredModule: "finance",
-      requiredCapability: "finance_write",
-    });
-  } catch (e) {
-    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
-    const { EntitlementError } = await import("@/lib/entitlements");
-    throw new EntitlementError("verification_entitlements_echouee", 500, {});
-  }
+  const result = await resolveLegacySchoolCapability(request, "finance_write");
+  if (!result.ok) throw new EntitlementError(result.error, result.status);
+  return result.access;
 }
-
 export async function POST(request: NextRequest) {
   let entitlementsResult;
   try {
@@ -61,7 +48,7 @@ export async function POST(request: NextRequest) {
     throw e;
   }
 
-  const { schoolId } = entitlementsResult;
+  const { schoolId, supabase } = entitlementsResult;
 
   const body = (await request.json().catch(() => null)) as Body | null;
   if (!body) {
@@ -95,8 +82,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "association_eleve_frais_invalide" }, { status: 400 });
   }
 
-  const supabase = createServerSupabase("");
-  const { data: existing, error: readError } = await supabase
+    const { data: existing, error: readError } = await supabase
     .from("payments")
     .select("id, student_id, fee_id, montant_gnf, recu_le, note")
     .eq("school_id", schoolId)

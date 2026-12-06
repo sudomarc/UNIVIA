@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
+import { roleCanAccess } from "@/lib/school-permissions";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { applyRateLimit } from "@/lib/rate-limit";
 
@@ -12,6 +13,9 @@ export async function GET(request: NextRequest, context: Context) {
   const auth = await resolveSchoolAccessWithEntitlements(request, slug, "student_finance_read");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
+  if (!roleCanAccess(access.role, "student_finance_read")) {
+    return NextResponse.json({ error: "permission_finance_requise" }, { status: 403 });
+  }
 
   const rateLimit = applyRateLimit(request, { max: 30, windowMs: 60_000, keyPrefix: "tenant:accounting:lookup" });
   if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });

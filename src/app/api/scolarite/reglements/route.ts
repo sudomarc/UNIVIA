@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requestAccessToken, createServerSupabase } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
-import { requireModuleAccess, type EntitlementError } from "@/lib/entitlements";
+import { EntitlementError } from "@/lib/entitlements";
+import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -13,23 +13,10 @@ function handleEntitlementError(error: EntitlementError): NextResponse {
 }
 
 async function getEntitlementsForStudentFinanceRead(request: NextRequest) {
-  const accessToken = requestAccessToken(request);
-  if (!accessToken) {
-    const { EntitlementError } = await import("@/lib/entitlements");
-    throw new EntitlementError("session_requise", 401, {});
-  }
-  try {
-    return await requireModuleAccess(accessToken, {
-      requiredModule: "finance",
-      requiredCapability: "student_finance_read",
-    });
-  } catch (e) {
-    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
-    const { EntitlementError } = await import("@/lib/entitlements");
-    throw new EntitlementError("verification_entitlements_echouee", 500, {});
-  }
+  const result = await resolveLegacySchoolCapability(request, "student_finance_read");
+  if (!result.ok) throw new EntitlementError(result.error, result.status);
+  return result.access;
 }
-
 export async function GET(request: NextRequest) {
   let entitlementsResult;
   try {
@@ -39,7 +26,7 @@ export async function GET(request: NextRequest) {
     throw e;
   }
 
-  const { schoolId } = entitlementsResult;
+  const { schoolId, supabase } = entitlementsResult;
 
   const params = request.nextUrl.searchParams;
   const studentId = params.get("student_id") ?? "";
@@ -64,8 +51,7 @@ export async function GET(request: NextRequest) {
   if (studentError) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
   if (!student) return NextResponse.json({ error: "eleve_introuvable" }, { status: 404 });
 
-  const supabase = createServerSupabase("");
-  let query = supabase
+    let query = supabase
     .from("payments")
     .select("id,student_id,fee_id,montant_gnf,recu_le,note")
     .eq("school_id", schoolId)

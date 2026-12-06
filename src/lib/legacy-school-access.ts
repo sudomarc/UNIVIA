@@ -11,7 +11,6 @@ import {
 } from "@/lib/school-permissions";
 
 type RequestLike = {
-  method?: string;
   headers: { get(name: string): string | null };
   cookies: { get(name: string): { value: string } | undefined };
 };

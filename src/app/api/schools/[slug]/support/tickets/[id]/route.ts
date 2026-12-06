@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
+import { requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { sendNotification } from "@/lib/notifications";

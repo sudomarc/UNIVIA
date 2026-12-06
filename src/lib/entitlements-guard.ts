@@ -36,7 +36,7 @@ export async function checkEntitlements(
     return {
       ...result,
       permissions: {
-        capabilities: getSchoolCapabilities(result.userRole),
+        capabilities: result.userRole === "dev" ? [] : getSchoolCapabilities(result.userRole),
         canAccessModule: true,
       },
     };

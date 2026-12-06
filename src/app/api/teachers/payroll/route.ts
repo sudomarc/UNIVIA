@@ -30,6 +30,7 @@ async function getPayrollEntitlements(request: NextRequest, capability: SchoolCa
     return await requireModuleAccess(accessToken, {
       requiredModule: "finance",
       requiredCapability: capability,
+      allowPlatformDev: true,
     });
   } catch (e) {
     if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
@@ -48,6 +49,7 @@ async function getPayrollEntitlementsPost(request: NextRequest) {
     return await requireModuleAccess(accessToken, {
       requiredModule: "finance",
       requiredCapability: "finance_write",
+      allowPlatformDev: true,
     });
   } catch (e) {
     if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
