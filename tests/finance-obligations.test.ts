@@ -269,6 +269,63 @@ test("changer l'échéance modifie l'état sans altérer les montants", () => {
   assert.equal(newRow.jours_retard, 0);
 });
 
+test("un crédit global est affecté avant le filtre annuel et ne change pas le solde", () => {
+  const input = {
+    students: [students[0]],
+    fees: [
+      { ...fees[0], id: "fee-old-year", annee_scolaire: "2025-2026", echeance: "2025-10-01", montant_gnf: 100_000 },
+      { ...fees[0], id: "fee-current-year", annee_scolaire: "2026-2027", echeance: "2026-11-01", montant_gnf: 100_000 },
+    ],
+    payments: [],
+    credits: [{ id: "school-wide-credit", student_id: "st-1", amount_gnf: 100_000, remaining_balance_gnf: 100_000 }],
+  };
+  const full = computeObligations(input, { today: "2026-12-05" });
+  const filtered = computeObligations(input, { today: "2026-12-05", annee_scolaire: "2026-2027" });
+  assert.equal(line("st-1", "fee-old-year", full).credits_gnf, 100_000);
+  assert.equal(line("st-1", "fee-current-year", full).credits_gnf, 0);
+  assert.equal(line("st-1", "fee-current-year", filtered).credits_gnf, 0);
+  assert.equal(line("st-1", "fee-current-year", filtered).solde_gnf, 100_000);
+});
+
+test("une bourse ciblée ne consomme pas le pool partagé inutilisé", () => {
+  const report = computeObligations(
+    {
+      students: [students[0]],
+      fees: [
+        { ...fees[0], id: "fee-targeted", montant_gnf: 100_000, echeance: "2026-11-01" },
+        { ...fees[0], id: "fee-shared", montant_gnf: 100_000, echeance: "2026-12-01" },
+      ],
+      payments: [],
+      scholarships: [
+        { id: "targeted-full", student_id: "st-1", fee_id: "fee-targeted", type: "full", status: "active" },
+        { id: "shared-pool", student_id: "st-1", fee_id: null, type: "fee_specific", amount_gnf: 100_000, status: "active" },
+      ],
+    },
+    { today: "2026-12-05" }
+  );
+  assert.equal(line("st-1", "fee-targeted", report).remise_gnf, 100_000);
+  assert.equal(line("st-1", "fee-shared", report).credits_gnf, 100_000);
+});
+
+test("une bourse partagée n'est pas consommée par des frais annulés", () => {
+  const report = computeObligations(
+    {
+      students: [students[0]],
+      fees: [
+        { ...fees[0], id: "fee-cancelled", status: "cancelled" },
+        { ...fees[0], id: "fee-active", echeance: "2026-11-01" },
+      ],
+      payments: [],
+      scholarships: [
+        { id: "shared-pool", student_id: "st-1", fee_id: null, type: "fee_specific", amount_gnf: 100_000, status: "active" },
+      ],
+    },
+    { today: "2026-12-05", includeCancelled: true }
+  );
+  assert.equal(line("st-1", "fee-cancelled", report).remise_gnf, 0);
+  assert.equal(line("st-1", "fee-active", report).credits_gnf, 100_000);
+});
+
 test("le changement d'année scolaire isole les obligations de l'année demandée", () => {
   const report = computeObligations(
     {
