@@ -96,14 +96,29 @@ create policy "accountant manage credit usages" on public.student_credit_usages
 for all to authenticated
 using (
   exists (
-    select 1 from public.student_credits c
+    select 1
+    from public.student_credits c
+    join public.payments p
+      on p.id = payment_id
+     and p.school_id = c.school_id
+     and p.student_id = c.student_id
     where c.id = credit_id
       and c.school_id = (select private.current_school_id())
   )
   and (select private.current_school_role()) = 'accountant'
 )
 with check (
-  (select private.current_school_role()) = 'accountant'
+  exists (
+    select 1
+    from public.student_credits c
+    join public.payments p
+      on p.id = payment_id
+     and p.school_id = c.school_id
+     and p.student_id = c.student_id
+    where c.id = credit_id
+      and c.school_id = (select private.current_school_id())
+  )
+  and (select private.current_school_role()) = 'accountant'
 );
 
 -- ============================================================================
@@ -124,15 +139,15 @@ using (
 );
 
 -- Director and admin manage scholarship grants
-create policy "school admin manage scholarships" on public.scholarships
+create policy "director manage scholarships" on public.scholarships
 for all to authenticated
 using (
   school_id = (select private.current_school_id())
-  and (select private.current_school_role()) in ('director','admin')
+  and (select private.current_school_role()) = 'director'
 )
 with check (
   school_id = (select private.current_school_id())
-  and (select private.current_school_role()) in ('director','admin')
+  and (select private.current_school_role()) = 'director'
 );
 
 -- ============================================================================
