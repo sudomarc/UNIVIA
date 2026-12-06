@@ -282,47 +282,30 @@ async function insertReminder(
 async function sendAccountantNotification(
   access: SchoolAccess,
   plan: PlannedReminder,
-  details: { period: string; count: number; amount: number }
+  reminderId: string
 ): Promise<{ notificationId: string | null; error?: string }> {
   if (!plan.recipient_user_id || !UUID.test(plan.recipient_user_id)) {
     return { notificationId: null, error: "destinataire_invalide" };
   }
   const admin = createSupabaseAdmin();
-  const { data: recipient, error: recipientError } = await admin
-    .from("school_memberships")
-    .select("user_id")
-    .eq("school_id", access.school.id)
-    .eq("user_id", plan.recipient_user_id)
-    .eq("status", "active")
-    .eq("role", "accountant")
-    .maybeSingle();
-  if (recipientError || !recipient) {
-    return { notificationId: null, error: "destinataire_hors_tenant" };
-  }
-
-  const { data: notificationId, error } = await admin.rpc("send_notification", {
-    p_user_id: plan.recipient_user_id,
-    p_template_code: "finance.overdue.accountant",
-    p_data: {
-      period: details.period,
-      count: String(details.count),
-    },
-    p_channels: ["in_app"],
-    p_priority: "normal",
+  const { data, error } = await admin.rpc("send_finance_overdue_accountant_notification", {
+    p_reminder_id: reminderId,
     p_school_id: access.school.id,
-    p_action_url: `/${access.school.slug}/accounting`,
-    p_action_label: "Voir le suivi des échéances",
-    p_thread_id: null,
   });
-  if (error) return { notificationId: null, error: error.message };
-  return { notificationId: typeof notificationId === "string" ? notificationId : null };
+  if (error) return { notificationId: null, error: error.message ?? "envoi_impossible" };
+
+  const result = data as { sent?: boolean; notification_id?: string | null; error_code?: string | null } | null;
+  if (result?.sent === true && typeof result.notification_id === "string") {
+    return { notificationId: result.notification_id };
+  }
+  return { notificationId: null, error: result?.error_code ?? "envoi_impossible" };
 }
 
 async function retryReminderRow(
   access: SchoolAccess,
   row: ReminderRow,
   now: Date
-): Promise<{ result: ReminderResult; errorCode: string | null; notificationId: string | null }> {
+): Promise<{ result: ReminderResult; errorCode: string | null; notificationId: string | null; persisted?: boolean }> {
   if (!canRetry(row.attempts)) {
     return { result: "failed", errorCode: "tentatives_epuisees", notificationId: null };
   }
@@ -342,15 +325,11 @@ async function retryReminderRow(
         amount_gnf: 0,
         idempotency_key: row.idempotency_key,
       },
-      {
-        period: typeof metadata.period === "string" ? metadata.period : localDate(now, "Africa/Conakry"),
-        count: typeof metadata.count === "number" ? metadata.count : Number(metadata.count ?? 0),
-        amount: 0,
-      }
+      row.id
     );
     return sent.notificationId
-      ? { result: "sent", errorCode: null, notificationId: sent.notificationId }
-      : { result: "failed", errorCode: sent.error ?? "envoi_impossible", notificationId: null };
+      ? { result: "sent", errorCode: null, notificationId: sent.notificationId, persisted: true }
+      : { result: "failed", errorCode: sent.error ?? "envoi_impossible", notificationId: null, persisted: true };
   }
   // Aucun fournisseur d'e-mail/SMS n'est configuré dans ce dépôt : la relance
   // étudiante reste traçable et retentable, sans être déclarée envoyée.
@@ -486,24 +465,7 @@ export async function runFinanceReminders(
     });
     if (!inserted) continue;
     createdAccountant += 1;
-    const sent = await sendAccountantNotification(access, plan, {
-      period: context.today,
-      count: overdue.length,
-      amount: overdueAmount,
-    });
-    const { error } = await admin
-      .from("finance_reminders")
-      .update({
-        result: sent.notificationId ? "sent" : "failed",
-        attempts: 1,
-        last_attempt_at: now.toISOString(),
-        next_attempt_at: sent.notificationId ? null : nextRetryAt(1, now),
-        error_code: sent.notificationId ? null : (sent.error ?? "envoi_impossible"),
-        notification_id: sent.notificationId,
-      })
-      .eq("school_id", schoolId)
-      .eq("id", inserted.id);
-    if (error) throw new Error(error.message ?? "finance_reminder_update_failed");
+    const sent = await sendAccountantNotification(access, plan, inserted.id);
     if (sent.notificationId) sentAccountants += 1;
     else failedAccountants += 1;
   }
@@ -568,20 +530,23 @@ export async function retryFinanceReminders(
   for (const row of rows) {
     const outcome = await retryReminderRow(access, row, now);
     retried += 1;
-    const attempts = row.attempts + 1;
-    const { error: updateError } = await admin
-      .from("finance_reminders")
-      .update({
-        result: outcome.result,
-        attempts,
-        last_attempt_at: now.toISOString(),
-        next_attempt_at: outcome.result === "sent" || !canRetry(attempts) ? null : nextRetryAt(attempts, now),
-        error_code: outcome.errorCode,
-        notification_id: outcome.notificationId,
-      })
-      .eq("school_id", schoolId)
-      .eq("id", row.id);
-    if (updateError) throw new Error(updateError.message ?? "finance_retry_update_failed");
+    if (!outcome.persisted) {
+      const attempts = row.attempts + 1;
+      const { error: updateError } = await admin
+        .from("finance_reminders")
+        .update({
+          result: outcome.result,
+          attempts,
+          last_attempt_at: now.toISOString(),
+          next_attempt_at: outcome.result === "sent" || !canRetry(attempts) ? null : nextRetryAt(attempts, now),
+          error_code: outcome.errorCode,
+          notification_id: outcome.notificationId,
+        })
+        .eq("school_id", schoolId)
+        .eq("id", row.id)
+        .in("result", ["pending", "failed"]);
+      if (updateError) throw new Error(updateError.message ?? "finance_retry_update_failed");
+    }
     if (outcome.result === "sent") sent += 1;
     else failed += 1;
   }
