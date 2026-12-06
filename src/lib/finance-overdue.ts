@@ -79,7 +79,8 @@ function normalizeChannels(value: unknown): ReminderChannel[] {
   const channels = value.filter(
     (channel): channel is ReminderChannel => typeof channel === "string" && allowed.includes(channel as ReminderChannel)
   );
-  return channels.length > 0 ? channels : DEFAULT_FINANCE_ALERT_SETTINGS.student_channels;
+  // An explicit [] is a deliberate opt-out, not a request for default email.
+  return channels;
 }
 
 function normalizeWeekdays(value: unknown): number[] {
@@ -131,99 +132,77 @@ export async function loadFinanceContext(
           alertSettingsResult.data?.min_days_overdue ?? DEFAULT_FINANCE_ALERT_SETTINGS.min_days_overdue,
       };
 
-  const studentsResult = await access.supabase
+  // Caller RLS intentionally hides some student/payment rows from non-accountants.
+  // Use a server-only projection after API authorization, always tenant scoped.
+  const admin = createSupabaseAdmin();
+  const studentsResult = await admin
     .from("students")
     .select("id,nom,prenom,classe_id,email,telephone")
     .eq("school_id", schoolId)
     .eq("is_demo", access.school.is_demo)
     .is("archived_at", null);
-  if (studentsResult.error) {
-    throw new Error(studentsResult.error.message ?? "finance_students_failed");
-  }
+  if (studentsResult.error) throw new Error(studentsResult.error.message ?? "finance_students_failed");
 
-  const feesResult = await access.supabase
+  const feesResult = await admin
     .from("fees")
     .select("id,classe_id,libelle,annee_scolaire,montant_gnf,echeance,status")
     .eq("school_id", schoolId);
+  let feesRows: FeeRef[];
   if (feesResult.error && isMissingSchema(feesResult.error)) {
-    const fallback = await access.supabase
+    const legacyFees = await admin
       .from("fees")
       .select("id,classe_id,libelle,annee_scolaire,montant_gnf,echeance")
       .eq("school_id", schoolId);
-    if (fallback.error) throw new Error(fallback.error.message ?? "finance_fees_failed");
-    const feesRows = (fallback.data ?? []).map(
+    if (legacyFees.error) throw new Error(legacyFees.error.message ?? "finance_fees_failed");
+    feesRows = (legacyFees.data ?? []).map(
       (row: Record<string, unknown>) => ({ ...row, status: "active" } as FeeRef)
     );
-    const students = (studentsResult.data ?? []) as StudentRef[];
-    return buildReport(feesRows, students);
-  }
-  if (feesResult.error) {
+  } else if (feesResult.error) {
     throw new Error(feesResult.error.message ?? "finance_fees_failed");
+  } else {
+    feesRows = (feesResult.data ?? []) as FeeRef[];
   }
 
-  const paymentsResult = await access.supabase
+  const paymentsResult = await admin
     .from("payments")
     .select("id,student_id,fee_id,montant_gnf,recu_le,status")
     .eq("school_id", schoolId);
+  let paymentsRows: PaymentRef[];
   if (paymentsResult.error && isMissingSchema(paymentsResult.error)) {
-    const fallback = await access.supabase
+    const legacyPayments = await admin
       .from("payments")
       .select("id,student_id,fee_id,montant_gnf,recu_le")
       .eq("school_id", schoolId);
-    if (fallback.error) throw new Error(fallback.error.message ?? "finance_payments_failed");
-    const paymentsRows = (fallback.data ?? []).map(
+    if (legacyPayments.error) throw new Error(legacyPayments.error.message ?? "finance_payments_failed");
+    paymentsRows = (legacyPayments.data ?? []).map(
       (row: Record<string, unknown>) => ({ ...row, status: "validated" } as PaymentRef)
     );
-    const students = (studentsResult.data ?? []) as StudentRef[];
-    return buildReport(
-      (feesResult.data ?? []) as FeeRef[],
-      students,
-      paymentsRows
-    );
-  }
-  if (paymentsResult.error) {
+  } else if (paymentsResult.error) {
     throw new Error(paymentsResult.error.message ?? "finance_payments_failed");
+  } else {
+    paymentsRows = (paymentsResult.data ?? []) as PaymentRef[];
   }
 
   const students = (studentsResult.data ?? []) as StudentRef[];
-  return buildReport(
-    (feesResult.data ?? []) as FeeRef[],
-    students,
-    (paymentsResult.data ?? []) as PaymentRef[]
+  const credits = await optionalRows<CreditRef>(
+    admin.from("student_credits")
+      .select("id,student_id,amount_gnf,remaining_balance_gnf")
+      .eq("school_id", schoolId),
+    []
+  );
+  const scholarships = await optionalRows<ScholarshipRef>(
+    admin.from("scholarships")
+      .select("id,student_id,fee_id,type,percentage,amount_gnf,status")
+      .eq("school_id", schoolId)
+      .eq("status", "active"),
+    []
   );
 
-  async function buildReport(
-    feesRows: FeeRef[],
-    studentsRows: StudentRef[],
-    paymentsRows: PaymentRef[] = []
-  ): Promise<FinanceContext> {
-    const credits = await optionalRows<CreditRef>(
-      access.supabase
-        .from("student_credits")
-        .select("id,student_id,amount_gnf,remaining_balance_gnf")
-        .eq("school_id", schoolId),
-      []
-    );
-    const scholarships = await optionalRows<ScholarshipRef>(
-      access.supabase
-        .from("scholarships")
-        .select("id,student_id,fee_id,type,percentage,amount_gnf,status")
-        .eq("school_id", schoolId)
-        .eq("status", "active"),
-      []
-    );
-    const report = computeObligations(
-      {
-        students: studentsRows,
-        fees: feesRows,
-        payments: paymentsRows,
-        credits,
-        scholarships,
-      },
-      { timeZone: timezone, annee_scolaire: options.annee_scolaire }
-    );
-    return { access, timezone, today, settings: alertSettings, report, students: studentsRows };
-  }
+  const report = computeObligations(
+    { students, fees: feesRows, payments: paymentsRows, credits, scholarships },
+    { timeZone: timezone, annee_scolaire: options.annee_scolaire }
+  );
+  return { access, timezone, today, settings: alertSettings, report, students };
 }
 
 export type RunRemindersResult = {
@@ -296,7 +275,7 @@ async function insertReminder(
     )
     .select("id")
     .maybeSingle();
-  if (error) return null;
+  if (error) throw new Error(error.message ?? "finance_reminder_insert_failed");
   return data;
 }
 
@@ -392,6 +371,7 @@ export async function runFinanceReminders(
   options: { annee_scolaire?: string; dry_run?: boolean } = {}
 ): Promise<RunRemindersResult> {
   const context = await loadFinanceContext(access, { annee_scolaire: options.annee_scolaire });
+  const reconciliationContext = options.annee_scolaire ? await loadFinanceContext(access) : context;
   const schoolId = access.school.id;
   const admin = createSupabaseAdmin();
   const now = new Date();
@@ -405,10 +385,11 @@ export async function runFinanceReminders(
   }
   const existing = (existingResult.data ?? []) as ReminderRow[];
 
-  const cancellations = reconcileReminders(existing, context.report.obligations);
+  const cancellations = reconcileReminders(existing, reconciliationContext.report.obligations);
+  let cancelledCount = 0;
   if (!options.dry_run && cancellations.length > 0) {
     for (const cancellation of cancellations) {
-      const { error } = await admin
+      const { data, error } = await admin
         .from("finance_reminders")
         .update({
           result: "cancelled",
@@ -417,8 +398,12 @@ export async function runFinanceReminders(
           updated_at: now.toISOString(),
         })
         .eq("school_id", schoolId)
-        .eq("id", cancellation.id);
+        .eq("id", cancellation.id)
+        .in("result", ["pending", "failed"])
+        .select("id")
+        .maybeSingle();
       if (error) throw new Error(error.message ?? "finance_cancel_failed");
+      if (data) cancelledCount += 1;
     }
   }
 
@@ -475,7 +460,7 @@ export async function runFinanceReminders(
       blocked_by_business_day: blockedByBusinessDay,
       overdue_obligations: overdue.length,
       overdue_amount_gnf: overdueAmount,
-      cancelled: cancellations.length,
+      cancelled: options.dry_run ? cancellations.length : cancelledCount,
       created_student: studentDedupe.fresh.length,
       created_accountant: accountantDedupe.fresh.length,
       skipped_students: studentPlan.skipped.length,
@@ -530,7 +515,7 @@ export async function runFinanceReminders(
     blocked_by_business_day: blockedByBusinessDay,
     overdue_obligations: overdue.length,
     overdue_amount_gnf: overdueAmount,
-    cancelled: cancellations.length,
+    cancelled: cancelledCount,
     created_student: createdStudent,
     created_accountant: createdAccountant,
     skipped_students: studentPlan.skipped.length,
@@ -554,27 +539,35 @@ export async function retryFinanceReminders(
   const schoolId = access.school.id;
   const admin = createSupabaseAdmin();
   const now = new Date();
+  if (options.ids !== undefined && options.ids.length === 0) {
+    return { retried: 0, sent: 0, failed: 0 };
+  }
   let query = admin
     .from("finance_reminders")
     .select("id,recipient_type,student_id,fee_id,due_date,result,idempotency_key,attempts,next_attempt_at,recipient_user_id,recipient_label,channel,reason,metadata")
     .eq("school_id", schoolId)
     .in("result", ["pending", "failed"])
     .lt("attempts", 5)
+    .or(`next_attempt_at.is.null,next_attempt_at.lte.${now.toISOString()}`)
     .order("created_at", { ascending: true })
     .limit(Math.max(1, Math.min(50, Math.trunc(options.limit ?? 20))));
 
-  const ids = (options.ids ?? []).filter((id) => UUID.test(id));
-  if (ids.length > 0) query = query.in("id", ids);
+  const ids = options.ids?.filter((id) => UUID.test(id));
+  if (ids !== undefined) {
+    if (ids.length === 0) return { retried: 0, sent: 0, failed: 0 };
+    query = query.in("id", ids);
+  }
 
   const { data, error } = await query;
   if (error) throw new Error(error.message ?? "finance_retry_failed");
 
   let sent = 0;
   let failed = 0;
+  let retried = 0;
   const rows = (data ?? []) as ReminderRow[];
   for (const row of rows) {
-    if (row.next_attempt_at && new Date(row.next_attempt_at).getTime() > now.getTime()) continue;
     const outcome = await retryReminderRow(access, row, now);
+    retried += 1;
     const attempts = row.attempts + 1;
     const { error: updateError } = await admin
       .from("finance_reminders")
@@ -593,5 +586,5 @@ export async function retryFinanceReminders(
     else failed += 1;
   }
 
-  return { retried: rows.length, sent, failed };
+  return { retried, sent, failed };
 }
