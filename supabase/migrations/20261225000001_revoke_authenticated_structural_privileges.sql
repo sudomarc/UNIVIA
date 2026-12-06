@@ -147,6 +147,9 @@ REVOKE ALL ON SCHEMA private FROM PUBLIC;
 -- to calling explicitly granted private SECURITY DEFINER functions.
 GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT USAGE ON SCHEMA private TO authenticated;
+-- service_role also needs direct schema USAGE after PUBLIC inheritance is removed.
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT USAGE ON SCHEMA private TO service_role;
 
 -- ============================================================================
 -- 7. VERIFICATION: ENSURE SERVICE_ROLE DEFAULTS ARE PRESERVED
