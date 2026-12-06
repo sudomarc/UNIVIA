@@ -114,7 +114,15 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
   REVOKE UPDATE ON SEQUENCES FROM authenticated;
 
--- Functions created by postgres in public must not be executable by clients.
+-- PostgreSQL grants EXECUTE to PUBLIC globally by default for every new function.
+-- A schema-scoped default revoke cannot remove that global default grant, so
+-- revoke it at the postgres role level and explicitly preserve server-side access.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres
+  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres
+  GRANT EXECUTE ON FUNCTIONS TO service_role;
+
+-- Functions created by postgres in public must not be executable by client roles.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
   REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated;
 
