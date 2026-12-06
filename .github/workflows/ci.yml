@@ -43,8 +43,8 @@ jobs:
           node <<'NODE'
           const fs = require("node:fs");
           const checks = [
-            { file: "package-lock.json", allowed: new Set(["7.1.0"]) },
-            { file: "mobile/package-lock.json", allowed: new Set(["6.0.7", "7.1.0"]) },
+            { file: "package-lock.json", allowed: new Set(["7.1.1"]) },
+            { file: "mobile/package-lock.json", allowed: new Set(["6.0.7", "7.1.1"]) },
           ];
           for (const check of checks) {
             const lock = JSON.parse(fs.readFileSync(check.file, "utf8"));
@@ -84,7 +84,7 @@ jobs:
           const entries = Object.entries(lock.packages ?? {}).filter(([path]) =>
             path.split("/").at(-1) === "cross-spawn"
           );
-          const allowed = new Set(["6.0.7", "7.1.0"]);
+          const allowed = new Set(["6.0.7", "7.1.1"]);
           const vulnerable = entries.filter(([, pkg]) => !allowed.has(pkg.version));
           if (entries.length === 0 || vulnerable.length > 0) {
             throw new Error(
@@ -366,7 +366,7 @@ jobs:
           psql -h localhost -U postgres -d univia_acl_test -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261130010500_restrict_public_table_acl_defaults.sql
           psql -h localhost -U postgres -d univia_acl_test -v ON_ERROR_STOP=1 \
-            -f supabase/migrations/20261222000000_revoke_authenticated_structural_privileges.sql
+            -f supabase/migrations/20261225000001_revoke_authenticated_structural_privileges.sql
 
       - name: Verify effective table privileges and default ACLs
         env:
