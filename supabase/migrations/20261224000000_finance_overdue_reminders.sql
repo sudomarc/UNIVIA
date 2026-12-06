@@ -24,11 +24,19 @@ begin;
 alter table public.payments
   add column if not exists status text not null default 'validated';
 
-alter table public.payments
-  drop constraint if exists payments_status_check;
-alter table public.payments
-  add constraint payments_status_check
-  check (status in ('pending', 'validated', 'rejected', 'cancelled'));
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.payments'::regclass
+      and conname = 'payments_status_check'
+  ) then
+    alter table public.payments
+      add constraint payments_status_check
+      check (status in ('pending', 'validated', 'rejected', 'cancelled'));
+  end if;
+end;
+$$;
 
 alter table public.payments
   add column if not exists validated_at timestamptz,
@@ -51,11 +59,19 @@ alter table public.fees
   add column if not exists cancelled_by uuid references auth.users(id) on delete set null,
   add column if not exists cancellation_reason text;
 
-alter table public.fees
-  drop constraint if exists fees_status_check;
-alter table public.fees
-  add constraint fees_status_check
-  check (status in ('active', 'cancelled'));
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.fees'::regclass
+      and conname = 'fees_status_check'
+  ) then
+    alter table public.fees
+      add constraint fees_status_check
+      check (status in ('active', 'cancelled'));
+  end if;
+end;
+$$;
 
 create index if not exists fees_school_status_idx
   on public.fees (school_id, status);
@@ -87,25 +103,41 @@ revoke all on public.finance_alert_settings from anon, authenticated;
 grant select, insert, update on public.finance_alert_settings to authenticated;
 grant all on public.finance_alert_settings to service_role;
 
-drop policy if exists "finance roles read alert settings" on public.finance_alert_settings;
-create policy "finance roles read alert settings" on public.finance_alert_settings
-  for select to authenticated
-  using (
-    school_id = (select private.current_school_id())
-    and (select private.current_school_role()) in ('accountant', 'director', 'admin')
-  );
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'finance_alert_settings'
+      and policyname = 'finance roles read alert settings'
+  ) then
+    create policy "finance roles read alert settings" on public.finance_alert_settings
+      for select to authenticated
+      using (
+        school_id = (select private.current_school_id())
+        and (select private.current_school_role()) in ('accountant', 'director', 'admin')
+      );
+  end if;
 
-drop policy if exists "accountants manage alert settings" on public.finance_alert_settings;
-create policy "accountants manage alert settings" on public.finance_alert_settings
-  for all to authenticated
-  using (
-    school_id = (select private.current_school_id())
-    and (select private.current_school_role()) = 'accountant'
-  )
-  with check (
-    school_id = (select private.current_school_id())
-    and (select private.current_school_role()) = 'accountant'
-  );
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'finance_alert_settings'
+      and policyname = 'accountants manage alert settings'
+  ) then
+    create policy "accountants manage alert settings" on public.finance_alert_settings
+      for all to authenticated
+      using (
+        school_id = (select private.current_school_id())
+        and (select private.current_school_role()) = 'accountant'
+      )
+      with check (
+        school_id = (select private.current_school_id())
+        and (select private.current_school_role()) = 'accountant'
+      );
+  end if;
+end;
+$$;
 
 -- ============================================================================
 -- 4. HISTORIQUE PERSISTANT DES RELANCES
@@ -157,15 +189,23 @@ grant all on public.finance_reminders to service_role;
 
 -- Les détails de relance contiennent des informations financières :
 -- seul le rôle Comptabilité du tenant courant peut les lire et les gérer.
-drop policy if exists "accountants read finance reminders" on public.finance_reminders;
-create policy "accountants read finance reminders" on public.finance_reminders
-  for select to authenticated
-  using (
-    school_id = (select private.current_school_id())
-    and (select private.current_school_role()) = 'accountant'
-  );
-
-drop policy if exists "accountants manage finance reminders" on public.finance_reminders;
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'finance_reminders'
+      and policyname = 'accountants read finance reminders'
+  ) then
+    create policy "accountants read finance reminders" on public.finance_reminders
+      for select to authenticated
+      using (
+        school_id = (select private.current_school_id())
+        and (select private.current_school_role()) = 'accountant'
+      );
+  end if;
+end;
+$$;
 
 -- Reminder history is read-only to browser sessions. Server service_role code
 -- owns state transitions and delivery attempts after explicit API authorization.
@@ -185,15 +225,31 @@ $$;
 
 revoke all on function private.set_updated_at_finance_alerts() from public, anon, authenticated;
 
-drop trigger if exists set_updated_at_finance_alert_settings on public.finance_alert_settings;
-create trigger set_updated_at_finance_alert_settings
-  before update on public.finance_alert_settings
-  for each row execute function private.set_updated_at_finance_alerts();
+do $$
+begin
+  if not exists (
+    select 1 from pg_trigger
+    where tgrelid = 'public.finance_alert_settings'::regclass
+      and tgname = 'set_updated_at_finance_alert_settings'
+      and not tgisinternal
+  ) then
+    create trigger set_updated_at_finance_alert_settings
+      before update on public.finance_alert_settings
+      for each row execute function private.set_updated_at_finance_alerts();
+  end if;
 
-drop trigger if exists set_updated_at_finance_reminders on public.finance_reminders;
-create trigger set_updated_at_finance_reminders
-  before update on public.finance_reminders
-  for each row execute function private.set_updated_at_finance_alerts();
+  if not exists (
+    select 1 from pg_trigger
+    where tgrelid = 'public.finance_reminders'::regclass
+      and tgname = 'set_updated_at_finance_reminders'
+      and not tgisinternal
+  ) then
+    create trigger set_updated_at_finance_reminders
+      before update on public.finance_reminders
+      for each row execute function private.set_updated_at_finance_alerts();
+  end if;
+end;
+$$;
 
 -- ============================================================================
 -- 5. TEMPLATE DE NOTIFICATION MÉTIER (#144)
