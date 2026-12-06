@@ -17,7 +17,7 @@ ON CONFLICT DO NOTHING;
 -- Seed installments
 INSERT INTO public.installments (school_id, fee_id, installment_number, total_installments, amount_gnf, due_date, status) VALUES
   ('10000000-0000-0000-0000-000000000001',
-   (SELECT id FROM public.fees WHERE school_id = '10000000-0000-0000-0000-000000000001' LIMIT 1),
+   '60000000-0000-0000-0000-000000000001',
    1, 3, 200000, '2026-12-01', 'pending')
 ON CONFLICT DO NOTHING;
 
@@ -39,7 +39,7 @@ ON CONFLICT DO NOTHING;
 INSERT INTO public.overdue_alerts (payment_id, student_id, school_id, fee_id, days_overdue, amount_overdue_gnf, status) VALUES
   ((SELECT id FROM public.payments WHERE school_id = '10000000-0000-0000-0000-000000000001' LIMIT 1),
    '30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001',
-   (SELECT id FROM public.fees WHERE school_id = '10000000-0000-0000-0000-000000000001' LIMIT 1),
+   '60000000-0000-0000-0000-000000000001',
    10, 50000, 'sent')
 ON CONFLICT DO NOTHING;
 
@@ -189,7 +189,7 @@ BEGIN
   BEGIN
     INSERT INTO public.installments (school_id, fee_id, installment_number, total_installments, amount_gnf, due_date, status)
     VALUES ('10000000-0000-0000-0000-000000000001',
-            (SELECT id FROM public.fees WHERE school_id = '10000000-0000-0000-0000-000000000001' LIMIT 1),
+            '60000000-0000-0000-0000-000000000001',
             2, 3, 200000, '2027-01-01', 'pending');
     insert_allowed := true;
   EXCEPTION WHEN insufficient_privilege THEN
@@ -266,7 +266,7 @@ BEGIN
     INSERT INTO public.overdue_alerts (payment_id, student_id, school_id, fee_id, days_overdue, amount_overdue_gnf, status)
     VALUES ((SELECT id FROM public.payments WHERE school_id = '10000000-0000-0000-0000-000000000001' LIMIT 1),
             '30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001',
-            (SELECT id FROM public.fees WHERE school_id = '10000000-0000-0000-0000-000000000001' LIMIT 1),
+            '60000000-0000-0000-0000-000000000001',
             5, 25000, 'sent');
     insert_allowed := true;
   EXCEPTION WHEN insufficient_privilege THEN
@@ -333,7 +333,7 @@ BEGIN
     INSERT INTO public.overdue_alerts (payment_id, student_id, school_id, fee_id, days_overdue, amount_overdue_gnf, status)
     VALUES ((SELECT id FROM public.payments WHERE school_id = '10000000-0000-0000-0000-000000000001' LIMIT 1),
             '30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001',
-            (SELECT id FROM public.fees WHERE school_id = '10000000-0000-0000-0000-000000000001' LIMIT 1),
+            '60000000-0000-0000-0000-000000000001',
             5, 25000, 'sent');
     RAISE EXCEPTION 'registrar_must_not_manage_overdue_alerts';
   EXCEPTION WHEN insufficient_privilege THEN
