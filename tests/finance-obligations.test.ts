@@ -304,7 +304,7 @@ test("une bourse ciblée ne consomme pas le pool partagé inutilisé", () => {
     { today: "2026-12-05" }
   );
   assert.equal(line("st-1", "fee-targeted", report).remise_gnf, 100_000);
-  assert.equal(line("st-1", "fee-shared", report).credits_gnf, 100_000);
+  assert.equal(line("st-1", "fee-shared", report).remise_gnf, 100_000);
 });
 
 test("une bourse partagée n'est pas consommée par des frais annulés", () => {
@@ -323,7 +323,7 @@ test("une bourse partagée n'est pas consommée par des frais annulés", () => {
     { today: "2026-12-05", includeCancelled: true }
   );
   assert.equal(line("st-1", "fee-cancelled", report).remise_gnf, 0);
-  assert.equal(line("st-1", "fee-active", report).credits_gnf, 100_000);
+  assert.equal(line("st-1", "fee-active", report).remise_gnf, 100_000);
 });
 
 test("le changement d'année scolaire isole les obligations de l'année demandée", () => {
