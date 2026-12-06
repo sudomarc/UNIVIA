@@ -31,7 +31,6 @@ test("legacy global school operations use either the canonical guard or the lega
   const canonicalRoutes = [
     "src/app/api/attendance/route.ts",
     "src/app/api/cartes/qr/route.ts",
-    "src/app/api/comptabilite/depense/route.ts",
     "src/app/api/comptabilite/export/route.ts",
     "src/app/api/comptabilite/route.ts",
     "src/app/api/courses/route.ts",
@@ -55,6 +54,7 @@ test("legacy global school operations use either the canonical guard or the lega
 
   const legacyAdapterRoutes = [
     "src/app/api/activity/route.ts",
+    "src/app/api/comptabilite/depense/route.ts",
     "src/app/api/attendance/[id]/route.ts",
     "src/app/api/attendance/export/route.ts",
     "src/app/api/dashboard/export/route.ts",
