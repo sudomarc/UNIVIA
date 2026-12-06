@@ -53,6 +53,22 @@ test("la clé d'idempotence est stable et change avec l'échéance ou le destina
   assert.match(reminderIdempotencyKey(base), /^[0-9a-f]{8}$/);
 });
 
+test("une sélection explicite de canaux vide ou non prise en charge ne retombe pas sur email", () => {
+  const noChannels = planStudentReminders(report().obligations, {
+    ...baseOptions,
+    studentContacts: { "st-1": { email: "alpha@example.test" } },
+    studentChannels: [],
+  });
+  const inAppOnly = planStudentReminders(report().obligations, {
+    ...baseOptions,
+    studentContacts: { "st-1": { email: "alpha@example.test" } },
+    studentChannels: ["in_app"],
+  });
+  assert.equal(noChannels.reminders.length, 0);
+  assert.equal(inAppOnly.reminders.length, 0);
+  assert.equal(noChannels.skipped[0]?.reason, "canal_non_configure");
+});
+
 test("une relance étudiante est créée par obligation et par canal disponible", () => {
   const plan = planStudentReminders(report().obligations, {
     ...baseOptions,
