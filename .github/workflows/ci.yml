@@ -1153,6 +1153,12 @@ jobs:
 
       - name: Seed two synthetic tenants and every school role
         run: psql -v ON_ERROR_STOP=1 -q -f supabase/tests/fixtures/tenant_isolation_seed.sql
+      # New functions created by postgres no longer inherit PUBLIC EXECUTE.
+      # Grant only the two synthetic row-count helpers used inside assertions.
+      - name: Grant explicit execution on synthetic tenant-isolation helpers
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "GRANT EXECUTE ON FUNCTION supabase_test.expected_school_a_students() TO authenticated"
+          psql -v ON_ERROR_STOP=1 -c "GRANT EXECUTE ON FUNCTION supabase_test.expected_school_b_students() TO authenticated"
 
       - name: Verify tenant isolation behaviour (positive run)
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/tenant_isolation_assertions.sql
