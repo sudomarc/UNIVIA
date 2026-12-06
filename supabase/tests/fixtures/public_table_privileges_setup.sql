@@ -58,6 +58,16 @@ CREATE SEQUENCE public.classes_seq;
 CREATE FUNCTION public.dangerous_function() RETURNS void LANGUAGE sql AS $$ SELECT 1; $$;
 CREATE FUNCTION public.another_function(p integer) RETURNS integer LANGUAGE sql AS $$ SELECT p; $$;
 
+-- Simulate an approved, caller-guarded application RPC with an explicit grant.
+CREATE FUNCTION public.transition_application(
+  p_application_id uuid,
+  p_target_status text,
+  p_reason text,
+  p_correlation_id uuid,
+  p_document_ids uuid[]
+) RETURNS void LANGUAGE plpgsql AS $$ BEGIN RETURN; END; $$;
+GRANT EXECUTE ON FUNCTION public.transition_application(uuid,text,text,uuid,uuid[]) TO authenticated;
+
 -- Schema setup - ensure public schema exists (it does by default)
 -- No additional schema creation needed for public
 
