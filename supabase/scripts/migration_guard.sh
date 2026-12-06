@@ -49,6 +49,8 @@ check_migration() {
     "20261215000000_finance_installments_payment_methods.sql"
     "20261218000000_fix_admissions_workflow_coherence.sql"
     "20261220000000_fix_admissions_submission_and_scolarite_read.sql"
+    # This forward-fix deliberately neutralises the platform bypass and revokes client EXECUTE.
+    "20261221000000_remove_platform_dev_bypass_from_tenant_policies.sql"
     # Test migrations (not for Production)
     "20261222000000_migration_safety_guardrails.sql"
     "20261222000001_migration_rollback_testing.sql"
