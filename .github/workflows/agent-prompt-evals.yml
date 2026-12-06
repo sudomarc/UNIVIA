@@ -1,0 +1,72 @@
+name: Agent Prompt Evals
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - "evals/**"
+      - ".github/workflows/agent-prompt-evals.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-prompt-evals-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evaluate:
+    name: Evaluate development-agent instructions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+      PROMPTFOO_DISABLE_TELEMETRY: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.15.0
+
+      - name: Check provider credentials
+        id: credentials
+        shell: bash
+        run: |
+          missing=()
+          for name in OPENAI_API_KEY ANTHROPIC_API_KEY GOOGLE_API_KEY; do
+            if [[ -z "${!name}" ]]; then
+              missing+=("$name")
+            fi
+          done
+
+          if (( ${#missing[@]} > 0 )); then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Prompt evaluations skipped; missing repository Actions secrets: ${missing[*]}"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Promptfoo evaluations
+        if: steps.credentials.outputs.available == 'true'
+        run: |
+          mkdir -p evals/reports
+          npx --yes promptfoo@0.127.0 eval \
+            -c evals/promptfooconfig.yaml \
+            --output evals/reports/prompt-eval.json
+
+      - name: Upload evaluation results
+        if: always() && steps.credentials.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: prompt-eval-results
+          path: evals/reports/prompt-eval.json
+          if-no-files-found: warn
+          retention-days: 14
