@@ -8,10 +8,9 @@ CREATE TABLE public.future_acl_probe_table (id bigint primary key);
 CREATE VIEW public.future_acl_probe_view AS SELECT * FROM public.future_acl_probe_table;
 -- Sequence
 CREATE SEQUENCE public.future_acl_probe_seq;
--- Function
+-- Function: do not revoke PUBLIC here. The assertion below must verify the
+-- effective defaults created by the ACL migration, not repair the probe.
 CREATE FUNCTION public.future_acl_probe_func() RETURNS void LANGUAGE sql AS $$ SELECT 1; $$;
--- PostgreSQL auto-grants EXECUTE to PUBLIC on CREATE FUNCTION; revoke it
-REVOKE EXECUTE ON FUNCTION public.future_acl_probe_func() FROM PUBLIC;
 
 DO $$
 BEGIN
