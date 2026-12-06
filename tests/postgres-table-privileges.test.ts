@@ -7,7 +7,7 @@ const migration1 = readFileSync(
   "utf8"
 );
 const migration2 = readFileSync(
-  "supabase/migrations/20261222000000_revoke_authenticated_structural_privileges.sql",
+  "supabase/migrations/20261225000001_revoke_authenticated_structural_privileges.sql",
   "utf8"
 );
 const assertions = readFileSync("supabase/tests/public_table_privileges.sql", "utf8");
@@ -54,6 +54,8 @@ test("migration 2: comprehensive structural privilege revocation covers all obje
     migration2,
     /REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM authenticated/i
   );
+  assert.match(migration2, /to_regprocedure\('public\.transition_application/);
+  assert.match(migration2, /GRANT EXECUTE ON FUNCTION %s TO authenticated/);
   assert.match(
     migration2,
     /REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM anon/i
