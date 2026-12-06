@@ -222,6 +222,10 @@ BEGIN
   IF NOT has_schema_privilege('authenticated', 'private', 'USAGE') THEN
     RAISE EXCEPTION 'authenticated_must_retain_private_schema_usage';
   END IF;
+  IF NOT has_schema_privilege('service_role', 'public', 'USAGE')
+     OR NOT has_schema_privilege('service_role', 'private', 'USAGE') THEN
+    RAISE EXCEPTION 'service_role_must_retain_schema_usage';
+  END IF;
 
   -- ========================================================================
   -- 10. DEFAULT PRIVILEGES: No client grants for future objects
