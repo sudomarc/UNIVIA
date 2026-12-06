@@ -143,11 +143,13 @@ export function planStudentReminders(
     return { reminders: [], skipped: [], blockedByBusinessDay: true };
   }
 
-  const channels =
-    options.studentChannels && options.studentChannels.length > 0
-      ? options.studentChannels.filter((channel) => channel === "email" || channel === "sms")
-      : (["email"] as ReminderChannel[]);
-  const effectiveChannels = channels.length > 0 ? channels : (["email"] as ReminderChannel[]);
+  const configuredChannels =
+    options.studentChannels === undefined
+      ? (["email"] as ReminderChannel[])
+      : options.studentChannels;
+  const effectiveChannels = configuredChannels.filter(
+    (channel) => channel === "email" || channel === "sms"
+  );
 
   const reminders: PlannedReminder[] = [];
   const skipped: SkippedReminder[] = [];
