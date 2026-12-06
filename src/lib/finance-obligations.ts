@@ -343,7 +343,7 @@ export function computeObligations(
         annee_scolaire: fee.annee_scolaire,
         echeance: fee.echeance && isIsoDate(fee.echeance) ? fee.echeance : null,
         montant_brut_gnf: gross,
-        remise_gnf: gross - exigible,
+        remise_gnf: active ? gross - exigible : 0,
         montant_exigible_gnf: exigible,
         paiements_valides_gnf: Math.min(paid, exigible),
         credits_gnf: 0,
