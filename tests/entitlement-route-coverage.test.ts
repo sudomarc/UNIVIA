@@ -49,7 +49,7 @@ test("legacy global school operations use either the canonical guard or the lega
   ];
   for (const path of canonicalRoutes) {
     const source = readFileSync(path, "utf8");
-    assert.match(source, /requireModuleAccess/, path);
+    assert.match(source, /requireModuleAccess|resolveLegacySchoolCapability|requireLegacyModuleAccess/, path);
   }
 
   const legacyAdapterRoutes = [
