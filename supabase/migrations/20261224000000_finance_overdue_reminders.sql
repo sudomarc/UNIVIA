@@ -233,4 +233,129 @@ begin
 end
 $$;
 
+
+-- Atomically lock a reminder, send its notification and persist the resulting
+-- notification ID in the same transaction. A replay after a lost HTTP response
+-- observes the committed ID and never creates a second notification.
+create or replace function public.send_finance_overdue_accountant_notification(
+  p_reminder_id uuid,
+  p_school_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_reminder public.finance_reminders%rowtype;
+  v_notification_id uuid;
+  v_school_slug text;
+  v_now timestamptz := now();
+  v_attempts integer;
+  v_error text;
+begin
+  select * into v_reminder
+  from public.finance_reminders
+  where id = p_reminder_id
+    and school_id = p_school_id
+  for update;
+
+  if not found then
+    raise exception 'finance reminder not found in school';
+  end if;
+
+  if v_reminder.recipient_type <> 'accountant' or v_reminder.recipient_user_id is null then
+    raise exception 'accountant reminder recipient required';
+  end if;
+
+  if v_reminder.notification_id is not null then
+    return jsonb_build_object(
+      'sent', true,
+      'notification_id', v_reminder.notification_id,
+      'error_code', null
+    );
+  end if;
+
+  if v_reminder.result not in ('pending', 'failed') then
+    return jsonb_build_object('sent', false, 'notification_id', null, 'error_code', 'reminder_not_pending');
+  end if;
+
+  if v_reminder.next_attempt_at is not null and v_reminder.next_attempt_at > v_now then
+    return jsonb_build_object('sent', false, 'notification_id', null, 'error_code', 'retry_not_due');
+  end if;
+
+  if v_reminder.attempts >= 5 then
+    update public.finance_reminders
+    set result = 'failed', next_attempt_at = null,
+        error_code = 'tentatives_epuisees', updated_at = v_now
+    where id = v_reminder.id;
+    return jsonb_build_object('sent', false, 'notification_id', null, 'error_code', 'tentatives_epuisees');
+  end if;
+
+  if not exists (
+    select 1
+    from public.school_memberships m
+    where m.school_id = p_school_id
+      and m.user_id = v_reminder.recipient_user_id
+      and m.status = 'active'
+      and m.role = 'accountant'
+  ) then
+    update public.finance_reminders
+    set result = 'cancelled', next_attempt_at = null,
+        error_code = 'destinataire_hors_tenant', updated_at = v_now
+    where id = v_reminder.id;
+    return jsonb_build_object('sent', false, 'notification_id', null, 'error_code', 'destinataire_hors_tenant');
+  end if;
+
+  select slug into v_school_slug
+  from public.schools
+  where id = p_school_id;
+
+  v_notification_id := public.send_notification(
+    p_user_id := v_reminder.recipient_user_id,
+    p_template_code := 'finance.overdue.accountant',
+    p_data := jsonb_build_object(
+      'period', coalesce(v_reminder.metadata ->> 'period', current_date::text),
+      'count', coalesce(nullif(v_reminder.metadata ->> 'count', '')::integer, 0)::text
+    ),
+    p_channels := array['in_app']::public.notification_channel[],
+    p_priority := 'normal'::public.notification_priority,
+    p_school_id := p_school_id,
+    p_action_url := '/' || coalesce(v_school_slug, '') || '/accounting',
+    p_action_label := 'Voir le suivi des échéances',
+    p_thread_id := null
+  );
+
+  v_attempts := v_reminder.attempts + 1;
+  if v_notification_id is null then
+    v_error := 'notification_non_creee';
+    update public.finance_reminders
+    set result = 'cancelled',
+        attempts = v_attempts,
+        last_attempt_at = v_now,
+        next_attempt_at = null,
+        error_code = v_error,
+        updated_at = v_now
+    where id = v_reminder.id;
+    return jsonb_build_object('sent', false, 'notification_id', null, 'error_code', v_error);
+  end if;
+
+  update public.finance_reminders
+  set result = 'sent',
+      attempts = v_attempts,
+      last_attempt_at = v_now,
+      next_attempt_at = null,
+      error_code = null,
+      notification_id = v_notification_id,
+      updated_at = v_now
+  where id = v_reminder.id;
+
+  return jsonb_build_object('sent', true, 'notification_id', v_notification_id, 'error_code', null);
+end;
+$$;
+
+revoke all on function public.send_finance_overdue_accountant_notification(uuid, uuid)
+  from public, anon, authenticated;
+grant execute on function public.send_finance_overdue_accountant_notification(uuid, uuid)
+  to service_role;
+
 commit;
