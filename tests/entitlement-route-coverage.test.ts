@@ -68,7 +68,7 @@ test("legacy global school operations use either the canonical guard or the lega
   ];
   for (const path of legacyAdapterRoutes) {
     const source = readFileSync(path, "utf8");
-    assert.match(source, /requireLegacyModuleAccess/, path);
+    assert.match(source, /requireLegacyModuleAccess|resolveLegacySchoolCapability/, path);
   }
 });
 

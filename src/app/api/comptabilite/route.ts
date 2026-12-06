@@ -45,7 +45,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "periode_invalide" }, { status: 400 });
   }
 
-  const supabase = supabase;
   const [recettesRes, depensesRes] = await Promise.all([
     supabase.from("payments").select("id, montant_gnf, recu_le").eq("school_id", schoolId),
     supabase.from("expenses").select("id, libelle, categorie, montant_gnf, date_depense, note").eq("school_id", schoolId),
