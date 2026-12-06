@@ -165,8 +165,7 @@ BEGIN
   END IF;
 
   -- ========================================================================
-  -- 7. FUNCTIONS: authenticated must have NO EXECUTE on public schema functions
-  --    (only private schema SECURITY DEFINER functions should be granted)
+  -- 7. FUNCTIONS: authenticated may execute only explicitly approved RPCs.
   -- ========================================================================
   IF EXISTS (
     SELECT 1
@@ -174,8 +173,30 @@ BEGIN
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public'
       AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      AND NOT EXISTS (
+        SELECT 1
+        FROM unnest(ARRAY[
+          'public.get_current_school_settings()',
+          'public.transition_application(uuid,text,text,uuid,uuid[])',
+          'public.verify_application_document(uuid,text,text,uuid)',
+          'public.convert_application_to_student(uuid,uuid,uuid,uuid)',
+          'public.submit_candidate_application(uuid,jsonb,uuid)',
+          'public.count_active_program_applications(uuid)',
+          'public.modify_published_student_result(uuid,text,numeric,integer,text)',
+          'public.validate_academic_rule(uuid,text,uuid)'
+        ]::text[]) AS approved(signature)
+        WHERE to_regprocedure(approved.signature)::oid = p.oid
+      )
   ) THEN
-    RAISE EXCEPTION 'authenticated_must_not_have_function_execute_in_public';
+    RAISE EXCEPTION 'authenticated_must_not_execute_unapproved_public_function';
+  END IF;
+
+  IF NOT has_function_privilege(
+    'authenticated',
+    'public.transition_application(uuid,text,text,uuid,uuid[])',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'authenticated_must_execute_explicit_admissions_rpc';
   END IF;
 
   -- ========================================================================
