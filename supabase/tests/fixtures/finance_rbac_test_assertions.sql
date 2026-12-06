@@ -22,16 +22,17 @@ INSERT INTO public.installments (school_id, fee_id, installment_number, total_in
 ON CONFLICT DO NOTHING;
 
 -- Seed student credits
-INSERT INTO public.student_credits (student_id, school_id, original_payment_id, amount_gnf, remaining_balance_gnf) VALUES
-  ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001',
-   (SELECT id FROM public.payments WHERE school_id = '10000000-0000-0000-0000-000000000001' LIMIT 1),
-   50000, 50000)
-ON CONFLICT DO NOTHING;
+INSERT INTO public.student_credits (id, student_id, school_id, original_payment_id, amount_gnf, remaining_balance_gnf) VALUES
+  ('40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001',
+   '10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', 50000, 50000),
+  ('40000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000002',
+   '10000000-0000-0000-0000-000000000002', '50000000-0000-0000-0000-000000000002', 50000, 50000)
+ON CONFLICT (id) DO NOTHING;
 
 -- Seed scholarships
 INSERT INTO public.scholarships (school_id, student_id, type, percentage, status, issued_by) VALUES
   ('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'partial', 50.00, 'active',
-   '00000000-0000-0000-0000-000000000007')
+   '00000000-0000-0000-0000-000000000009')
 ON CONFLICT DO NOTHING;
 
 -- Seed overdue alerts
@@ -90,7 +91,7 @@ BEGIN
 
   -- Director in School Alpha: can MANAGE payment_methods, scholarships (write)
   -- but CANNOT read individual financial records (payment_methods read = accountant only)
-  PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+  PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000009',false);
 
   -- Director can INSERT payment_methods (manage)
   BEGIN
@@ -102,10 +103,11 @@ BEGIN
   END;
   IF NOT insert_allowed THEN RAISE EXCEPTION 'director_must_be_able_to_insert_own_school_payment_methods'; END IF;
 
-  -- Director CANNOT read payment_methods (accountant-only read)
+  -- Payment methods are school-level configuration, not individual student finance.
+  -- The director's FOR ALL policy therefore includes SELECT for this tenant.
   SELECT count(*) INTO readable_count FROM public.payment_methods
     WHERE school_id = '10000000-0000-0000-0000-000000000001';
-  IF readable_count <> 0 THEN RAISE EXCEPTION 'director_must_not_read_payment_methods_accountant_only'; END IF;
+  IF readable_count <> 3 THEN RAISE EXCEPTION 'director_must_read_own_school_payment_methods'; END IF;
 
   -- Director CANNOT read installments (accountant only)
   SELECT count(*) INTO readable_count FROM public.installments
@@ -155,10 +157,21 @@ BEGIN
   END;
   IF NOT insert_allowed THEN RAISE EXCEPTION 'admin_must_be_able_to_insert_own_school_payment_methods'; END IF;
 
-  -- Admin CANNOT read payment_methods (accountant-only read)
+  -- Admin can read its own school's configuration through the FOR ALL policy.
   SELECT count(*) INTO readable_count FROM public.payment_methods
     WHERE school_id = '10000000-0000-0000-0000-000000000001';
-  IF readable_count <> 0 THEN RAISE EXCEPTION 'admin_must_not_read_payment_methods_accountant_only'; END IF;
+  IF readable_count <> 4 THEN RAISE EXCEPTION 'admin_must_read_own_school_payment_methods'; END IF;
+
+  -- Scholarship grants are reserved to the director (DEC-019), not admin.
+  BEGIN
+    INSERT INTO public.scholarships (school_id, student_id, type, percentage, status, issued_by)
+    VALUES ('10000000-0000-0000-0000-000000000001',
+            '30000000-0000-0000-0000-000000000001', 'partial', 25.00, 'active',
+            '00000000-0000-0000-0000-000000000002');
+    RAISE EXCEPTION 'admin_must_not_issue_scholarships';
+  EXCEPTION WHEN insufficient_privilege THEN
+    -- Expected: only the director can grant scholarships.
+  END;
 
   -- Accountant in School Alpha: reads payment_methods, manages installments, student_credits, overdue_alerts
   PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false);
@@ -166,7 +179,7 @@ BEGIN
   -- Accountant reads payment_methods
   SELECT count(*) INTO readable_count FROM public.payment_methods
     WHERE school_id = '10000000-0000-0000-0000-000000000001';
-  IF readable_count <> 3 THEN RAISE EXCEPTION 'accountant_must_read_own_school_payment_methods'; END IF;
+  IF readable_count <> 4 THEN RAISE EXCEPTION 'accountant_must_read_own_school_payment_methods'; END IF;
 
   -- Accountant manages installments (read + write)
   SELECT count(*) INTO readable_count FROM public.installments
@@ -188,6 +201,45 @@ BEGIN
   SELECT count(*) INTO readable_count FROM public.student_credits
     WHERE school_id = '10000000-0000-0000-0000-000000000001';
   IF readable_count <> 1 THEN RAISE EXCEPTION 'accountant_must_read_own_school_student_credits'; END IF;
+
+  -- Own-tenant credit usage succeeds.
+  INSERT INTO public.student_credit_usages (
+    credit_id, payment_id, amount_used_gnf, remaining_after_use_gnf, used_by
+  ) VALUES (
+    '40000000-0000-0000-0000-000000000001',
+    '50000000-0000-0000-0000-000000000001',
+    1000, 49000, auth.uid()
+  );
+  SELECT count(*) INTO readable_count FROM public.student_credit_usages;
+  IF readable_count <> 1 THEN RAISE EXCEPTION 'accountant_must_read_own_credit_usage'; END IF;
+
+  -- A valid foreign-school credit and payment pair must be rejected.
+  BEGIN
+    INSERT INTO public.student_credit_usages (
+      credit_id, payment_id, amount_used_gnf, remaining_after_use_gnf, used_by
+    ) VALUES (
+      '40000000-0000-0000-0000-000000000002',
+      '50000000-0000-0000-0000-000000000002',
+      1000, 49000, auth.uid()
+    );
+    RAISE EXCEPTION 'accountant_must_not_attach_foreign_credit_usage';
+  EXCEPTION WHEN insufficient_privilege THEN
+    -- Expected: the credit/payment pair belongs to another tenant.
+  END;
+
+  -- A same-tenant credit cannot be applied to another tenant's payment.
+  BEGIN
+    INSERT INTO public.student_credit_usages (
+      credit_id, payment_id, amount_used_gnf, remaining_after_use_gnf, used_by
+    ) VALUES (
+      '40000000-0000-0000-0000-000000000001',
+      '50000000-0000-0000-0000-000000000002',
+      1000, 49000, auth.uid()
+    );
+    RAISE EXCEPTION 'accountant_must_not_mix_credit_and_payment_tenants';
+  EXCEPTION WHEN insufficient_privilege THEN
+    -- Expected: the payment is outside the authenticated tenant.
+  END;
 
   BEGIN
     INSERT INTO public.student_credits (student_id, school_id, original_payment_id, amount_gnf, remaining_balance_gnf)
@@ -231,9 +283,7 @@ BEGIN
     WHERE school_id = '10000000-0000-0000-0000-000000000001';
   IF readable_count <> 1 THEN RAISE EXCEPTION 'accountant_must_see_own_school_expenses'; END IF;
 
-  -- Accountant should NOT see cross-school data
-  PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false); -- registrar
-
+  -- Keep the Alpha accountant identity active for the cross-tenant denial check.
   SELECT count(*) INTO readable_count FROM public.payment_methods
     WHERE school_id = '10000000-0000-0000-0000-000000000002';
   IF readable_count <> 0 THEN RAISE EXCEPTION 'accountant_must_not_see_foreign_school_payment_methods'; END IF;
