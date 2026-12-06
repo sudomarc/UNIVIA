@@ -587,19 +587,7 @@ export async function retryFinanceReminders(
         : context.settings.accountant_alerts_enabled &&
           Boolean(row.recipient_user_id && accountantIds.has(row.recipient_user_id));
 
-    const wouldBeEligible =
-      row.recipient_type === "student"
-        ? context.settings.student_alerts_enabled &&
-          planStudentReminders(context.report.obligations, {
-            ...businessDayOptions,
-            studentContacts: recipientContact(context.students),
-            studentChannels: context.settings.student_channels,
-          }).reminders.some((plan) => plan.idempotency_key === row.idempotency_key)
-        : context.settings.accountant_alerts_enabled &&
-          Boolean(row.recipient_user_id && (accountantResult.data ?? []).some(
-            (member: { user_id?: string | null }) => member.user_id === row.recipient_user_id
-          )) &&
-          context.report.obligations.some((obligation) => obligation.en_retard && obligation.solde_gnf > 0);
+    const wouldBeEligible = eligible;
 
     if (isBusinessDayBlocked && wouldBeEligible) {
       const { error: deferError } = await admin
