@@ -80,10 +80,14 @@ test("migration 2: comprehensive structural privilege revocation covers all obje
     migration2,
     /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\s+REVOKE ALL PRIVILEGES ON TABLES FROM anon, authenticated/i
   );
-  // Default privileges - sequences (UPDATE only)
+  // Default privileges - sequences: anon gets none; authenticated cannot setval().
   assert.match(
     migration2,
-    /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\s+REVOKE UPDATE ON SEQUENCES FROM anon, authenticated/i
+    /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\s+REVOKE ALL PRIVILEGES ON SEQUENCES FROM anon/i
+  );
+  assert.match(
+    migration2,
+    /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\s+REVOKE UPDATE ON SEQUENCES FROM authenticated/i
   );
   // Default privileges - functions
   assert.match(
@@ -114,9 +118,11 @@ test("migration 2: comprehensive structural privilege revocation covers all obje
     /REVOKE ALL ON SCHEMA public FROM PUBLIC/i
   );
 
-  // service_role must not be mentioned in REVOKE/GRANT
+  // Preserve service_role's existing default privileges while retaining schema access.
   const migrationSql = migration2.replace(/--.*$/gm, "");
-  assert.doesNotMatch(migrationSql, /\b(?:GRANT|REVOKE)\b[^;]*\bservice_role\b/i);
+  assert.match(migration2, /GRANT USAGE ON SCHEMA public TO service_role/i);
+  assert.match(migration2, /GRANT USAGE ON SCHEMA private TO service_role/i);
+  assert.doesNotMatch(migrationSql, /ALTER DEFAULT PRIVILEGES[^;]*\bservice_role\b/i);
 });
 
 test("new public tables receive no implicit grants for anon or authenticated", () => {
