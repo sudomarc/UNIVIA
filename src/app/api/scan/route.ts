@@ -53,7 +53,6 @@ async function getScanEntitlements(request: NextRequest) {
     return await requireModuleAccess(accessToken, {
       requiredModule: "academic",
       requiredCapability: "academic_write",
-      allowPlatformDev: true,
     });
   } catch (e) {
     if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
