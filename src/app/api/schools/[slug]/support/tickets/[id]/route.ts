@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
+import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { sendNotification } from "@/lib/notifications";
 import { canTransitionTicket, type TicketStatus } from "@/lib/support-process";
@@ -24,11 +24,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   if (!UUID.test(id)) {
     return NextResponse.json({ error: "ticket_invalide" }, { status: 400 });
   }
-  const auth = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
+  const auth = await resolveSchoolAccessWithEntitlements(request, slug, "core", undefined, true);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   if (auth.access.role !== "director" && auth.access.role !== "admin") {
     return NextResponse.json({ error: "permission_support_requise" }, { status: 403 });

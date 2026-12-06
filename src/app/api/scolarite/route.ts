@@ -1,10 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { setSessionCookies } from "@/lib/auth";
+import { requestAccessToken } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
-import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
+import { requireModuleAccess, type EntitlementError } from "@/lib/entitlements";
 import { buildScolarite, type StatutFrais } from "@/lib/scolarite";
 import { isMissingStudentPhotoUrlColumn } from "@/lib/student-photo-compat";
-import { resolveStudentPhotoUrlServer } from "@/lib/student-photo-url";
 
 /**
  * GET /api/scolarite — service scolarité (frais).
@@ -19,11 +18,41 @@ import { resolveStudentPhotoUrlServer } from "@/lib/student-photo-url";
 
 const STATUTS: StatutFrais[] = ["regle", "partiel", "impaye", "sans-frais"];
 
-export async function GET(request: NextRequest) {
-  const auth = await resolveLegacySchoolCapability(request, "student_finance_read");
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
 
-  const { schoolId, supabase, session } = auth.access;
+async function getEntitlementsForStudentFinanceRead(request: NextRequest) {
+  const accessToken = requestAccessToken(request);
+  if (!accessToken) {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("session_requise", 401, {});
+  }
+  try {
+    return await requireModuleAccess(accessToken, {
+      requiredModule: "finance",
+      requiredCapability: "student_finance_read",
+    });
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("verification_entitlements_echouee", 500, {});
+  }
+}
+
+export async function GET(request: NextRequest) {
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getEntitlementsForStudentFinanceRead(request);
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
+  }
+
+  const { schoolId } = entitlementsResult;
 
   const params = request.nextUrl.searchParams;
   const classe = params.get("classe") ?? undefined;
@@ -48,7 +77,7 @@ export async function GET(request: NextRequest) {
     admin.from("classes").select("id, nom").eq("school_id", schoolId).order("nom"),
     admin.from("students").select("id, nom, classe_id, photo_url").eq("school_id", schoolId).is("archived_at", null).order("nom"),
     admin.from("fees").select("id, classe_id, libelle, annee_scolaire, montant_gnf, echeance").eq("school_id", schoolId),
-    supabase.from("payments").select("id, student_id, fee_id, montant_gnf, recu_le, note").eq("school_id", schoolId),
+    admin.from("payments").select("id, student_id, fee_id, montant_gnf, recu_le, note").eq("school_id", schoolId),
   ]);
 
   // Keep the legacy Scolarité endpoint working until photo_url is migrated.
@@ -61,31 +90,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "erreur_base" }, { status: 500 });
   }
 
-  // Résoudre les URLs de photos côté serveur
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  const elevesWithResolvedPhotos = await Promise.all(
-    ((elevesRes.data ?? []) as Array<{ photo_url?: string | null }>).map(async (eleve) => ({
-      ...eleve,
-      photo_url: await resolveStudentPhotoUrlServer(
-        eleve.photo_url ?? null,
-        admin,
-        schoolId,
-        supabaseUrl
-      ),
-    }))
-  );
-
   const result = buildScolarite(
     {
       classes: (classesRes.data ?? []) as never,
-      eleves: elevesWithResolvedPhotos as never,
+      eleves: (elevesRes.data ?? []) as never,
       frais: (fraisRes.data ?? []) as never,
       reglements: (reglementsRes.data ?? []) as never,
     },
     { classe, statut, annee_scolaire: anneeScolaire }
   );
 
-  const response = NextResponse.json(result);
-  if (session) setSessionCookies(response, session);
-  return response;
+  return NextResponse.json(result);
 }

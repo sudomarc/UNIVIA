@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess, type SchoolAccess } from "@/lib/school-access";
 import { roleCanAccess, type SchoolCapability } from "@/lib/school-permissions";
+import { EntitlementError, requireModuleAccess } from "@/lib/entitlements";
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -51,9 +52,36 @@ export async function authorizeAcademicRequestAny(
   if (!auth.ok) {
     return { ok: false, response: NextResponse.json({ error: auth.error }, { status: auth.status }) };
   }
-  if (!capabilities.some((capability) => roleCanAccess(auth.access.role, capability))) {
+  const requiredCapability = capabilities.find((capability) =>
+    roleCanAccess(auth.access.role, capability)
+  );
+  if (!requiredCapability) {
     return { ok: false, response: NextResponse.json({ error: "permission_academique_requise" }, { status: 403 }) };
   }
+
+  try {
+    await requireModuleAccess(auth.access.session?.access_token ?? requestAccessToken(request) ?? "", {
+      requiredModule: "academic",
+      requiredCapability,
+      expectedSchoolId: auth.access.school.id,
+      allowGracePeriod: true,
+    });
+  } catch (error) {
+    if (error instanceof EntitlementError) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: error.message, details: error.details },
+          { status: error.status }
+        ),
+      };
+    }
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "verification_entitlements_echouee" }, { status: 503 }),
+    };
+  }
+
   return { ok: true, access: auth.access };
 }
 

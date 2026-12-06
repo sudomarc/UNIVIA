@@ -1,17 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requestAccessToken } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
-import { roleCanAccess } from "@/lib/school-permissions";
+import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { sumPagedAmounts } from "@/lib/paged-financial-totals";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
-  const auth = await resolveSchoolAccess(requestAccessToken(request), slug);
+  const auth = await resolveSchoolAccessWithEntitlements(request, slug, "student_finance_read");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!roleCanAccess(access.role, "student_finance_read")) {
-    return NextResponse.json({ error: "permission_finance_requise" }, { status: 403 });
-  }
 
   const schoolId = access.school.id;
   const sumSchoolTable = (table: "payments" | "expenses" | "fees") =>

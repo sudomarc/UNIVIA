@@ -1,234 +1,358 @@
-"use server";
+import "server-only";
 
 import { createServerSupabase } from "@/lib/auth";
-import { ModuleCode, PlanCode, SchoolEntitlements } from "@/lib/entitlements-catalog";
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import { isSchoolRole, roleCanAccess, type SchoolCapability, type SchoolRole } from "@/lib/school-permissions";
+import { calculateSubscriptionStatus, isModuleCode } from "@/lib/entitlement-rules";
+import type { ModuleCode, PlanCode, SchoolEntitlements } from "@/lib/entitlements-catalog";
+
+export class EntitlementError extends Error {
+  readonly status: number;
+  readonly details: Record<string, unknown>;
+
+  constructor(message: string, status = 403, details: Record<string, unknown> = {}) {
+    super(message);
+    this.name = "EntitlementError";
+    this.status = status;
+    this.details = details;
+  }
+}
+
+export type RequireModuleAccessOptions = {
+  requiredModule: ModuleCode;
+  requiredCapability?: SchoolCapability;
+  expectedSchoolId?: string;
+  allowGracePeriod?: boolean;
+  allowSuspendedForCoreOperations?: boolean;
+};
+
+export type EntitlementsResult = {
+  ok: true;
+  hasAccess: true;
+  userId: string;
+  schoolId: string;
+  schoolSlug: string;
+  userRole: SchoolRole;
+  entitlements: SchoolEntitlements;
+  activeModules: ModuleCode[];
+  subscription: {
+    status: string;
+    isActive: boolean;
+    isInGracePeriod: boolean;
+    periodEndsAt: string | null;
+    gracePeriodEndsAt: string | null;
+    planCode: string;
+    planName: string;
+  };
+};
+
+function noSubscriptionEntitlements(schoolId: string): SchoolEntitlements {
+  return {
+    school_id: schoolId,
+    plan_id: null,
+    subscription_status: null,
+    active_modules: ["core"],
+    max_users: 10,
+    max_students: 500,
+    max_storage_gb: 1,
+    can_use_module_academic: false,
+    can_use_module_finance: false,
+    can_use_module_admin: false,
+    can_use_module_communication: false,
+    can_use_module_admissions: false,
+  };
+}
 
 /**
- * Vérifie si une école a accès à un module donné.
- * Utilise les entitlements précalculés (table `school_entitlements`).
+ * Canonical server-side gate:
+ * verified identity -> active membership -> server-resolved tenant ->
+ * role capability -> subscription state -> plan module.
+ *
+ * Subscription and plan tables are read with the service-role client because
+ * subscription RLS is intentionally role-restricted. Every privileged query
+ * is scoped to the school_id obtained from the verified membership.
  */
+export async function requireModuleAccess(
+  accessToken: string,
+  options: RequireModuleAccessOptions
+): Promise<EntitlementsResult> {
+  if (!accessToken?.trim()) {
+    throw new EntitlementError("session_requise", 401);
+  }
+  if (!isModuleCode(options.requiredModule)) {
+    throw new EntitlementError("module_invalide", 403);
+  }
+
+  const userClient = createServerSupabase(accessToken);
+  const { data: authData, error: authError } = await userClient.auth.getUser(accessToken);
+  const user = authData?.user;
+  if (authError || !user) {
+    throw new EntitlementError("session_invalide", 401);
+  }
+
+  const { data: membership, error: membershipError } = await userClient
+    .from("school_memberships")
+    .select("school_id,role,status")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (membershipError) {
+    throw new EntitlementError("membership_indisponible", 503, {
+      code: membershipError.code ?? null,
+    });
+  }
+  if (!membership || membership.status !== "active" || !isSchoolRole(membership.role)) {
+    throw new EntitlementError("membership_active_requis", 403);
+  }
+
+  const schoolId = String(membership.school_id);
+  if (options.expectedSchoolId && options.expectedSchoolId !== schoolId) {
+    throw new EntitlementError("acces_etablissement_refuse", 403);
+  }
+  if (
+    options.requiredCapability &&
+    !roleCanAccess(membership.role, options.requiredCapability)
+  ) {
+    throw new EntitlementError("permission_requise", 403, {
+      capability: options.requiredCapability,
+    });
+  }
+
+  let admin;
+  try {
+    admin = createSupabaseAdmin();
+  } catch {
+    throw new EntitlementError("configuration_admin_indisponible", 503);
+  }
+
+  const { data: school, error: schoolError } = await admin
+    .from("schools")
+    .select("id,name,slug,status")
+    .eq("id", schoolId)
+    .maybeSingle();
+
+  if (schoolError) {
+    throw new EntitlementError("etablissement_indisponible", 503, {
+      code: schoolError.code ?? null,
+    });
+  }
+  if (!school || school.status !== "active") {
+    throw new EntitlementError("etablissement_inactif", 403);
+  }
+
+  const { data: subscription, error: subscriptionError } = await admin
+    .from("school_subscriptions")
+    .select("id,school_id,plan_id,status,current_period_end,trial_end")
+    .eq("school_id", schoolId)
+    .maybeSingle();
+
+  if (subscriptionError) {
+    throw new EntitlementError("abonnement_indisponible", 503, {
+      code: subscriptionError.code ?? null,
+    });
+  }
+
+  // Existing product behaviour: no subscription row means core only.
+  if (!subscription) {
+    if (options.requiredModule !== "core") {
+      throw new EntitlementError("abonnement_requis", 403);
+    }
+    return {
+      ok: true,
+      hasAccess: true,
+      userId: user.id,
+      schoolId,
+      schoolSlug: String(school.slug),
+      userRole: membership.role,
+      entitlements: noSubscriptionEntitlements(schoolId),
+      activeModules: ["core"],
+      subscription: {
+        status: "none",
+        isActive: false,
+        isInGracePeriod: false,
+        periodEndsAt: null,
+        gracePeriodEndsAt: null,
+        planCode: "none",
+        planName: "Sans abonnement",
+      },
+    };
+  }
+
+  const subscriptionStatus = calculateSubscriptionStatus(subscription);
+  const allowGrace = options.allowGracePeriod !== false;
+  const allowSuspendedCore =
+    options.allowSuspendedForCoreOperations === true &&
+    options.requiredModule === "core" &&
+    membership.role === "director" &&
+    subscriptionStatus.status === "suspended";
+
+  if (
+    !subscriptionStatus.isActive &&
+    !(allowGrace && subscriptionStatus.isInGracePeriod) &&
+    !allowSuspendedCore
+  ) {
+    throw new EntitlementError("abonnement_inactif", 403, {
+      subscriptionStatus: subscriptionStatus.status,
+      periodEndsAt: subscriptionStatus.periodEndsAt,
+      gracePeriodEndsAt: subscriptionStatus.gracePeriodEndsAt,
+    });
+  }
+
+  if (!subscription.plan_id) {
+    throw new EntitlementError("plan_indisponible", 503);
+  }
+
+  const { data: plan, error: planError } = await admin
+    .from("plans")
+    .select("id,code,name,max_users_per_school,max_students_per_school,max_storage_gb")
+    .eq("id", subscription.plan_id)
+    .maybeSingle();
+
+  if (planError || !plan || typeof plan.code !== "string" || !plan.code.trim()) {
+    throw new EntitlementError("plan_indisponible", 503, {
+      code: planError?.code ?? null,
+    });
+  }
+
+  const { data: planModules, error: planModulesError } = await admin
+    .from("plan_modules")
+    .select("module_id")
+    .eq("plan_id", plan.id)
+    .eq("is_included", true);
+
+  if (planModulesError) {
+    throw new EntitlementError("modules_du_plan_indisponibles", 503, {
+      code: planModulesError.code ?? null,
+    });
+  }
+
+  const moduleIds = (planModules ?? []).map((row) => row.module_id).filter(Boolean);
+  let moduleRows: Array<{ id: string; code: string }> = [];
+  if (moduleIds.length) {
+    const { data, error } = await admin
+      .from("modules")
+      .select("id,code")
+      .in("id", moduleIds);
+    if (error) {
+      throw new EntitlementError("modules_indisponibles", 503, {
+        code: error.code ?? null,
+      });
+    }
+    moduleRows = (data ?? []) as Array<{ id: string; code: string }>;
+  }
+
+  const activeModules: ModuleCode[] = [
+    "core",
+    ...moduleRows.map((row) => row.code).filter(isModuleCode).filter((code) => code !== "core"),
+  ];
+
+  if (!activeModules.includes(options.requiredModule)) {
+    throw new EntitlementError("module_non_inclus", 403, {
+      requiredModule: options.requiredModule,
+      planCode: plan.code,
+    });
+  }
+
+  const entitlements: SchoolEntitlements = {
+    school_id: schoolId,
+    plan_id: String(plan.id),
+    subscription_status: subscriptionStatus.status,
+    active_modules: activeModules,
+    max_users: Number(plan.max_users_per_school ?? 0),
+    max_students: Number(plan.max_students_per_school ?? 0),
+    max_storage_gb: Number(plan.max_storage_gb ?? 0),
+    can_use_module_academic: activeModules.includes("academic"),
+    can_use_module_finance: activeModules.includes("finance"),
+    can_use_module_admin: activeModules.includes("admin"),
+    can_use_module_communication: activeModules.includes("communication"),
+    can_use_module_admissions: activeModules.includes("admissions"),
+  };
+
+  return {
+    ok: true,
+    hasAccess: true,
+    userId: user.id,
+    schoolId,
+    schoolSlug: String(school.slug),
+    userRole: membership.role,
+    entitlements,
+    activeModules,
+    subscription: {
+      status: subscriptionStatus.status,
+      isActive: subscriptionStatus.isActive,
+      isInGracePeriod: subscriptionStatus.isInGracePeriod,
+      periodEndsAt: subscriptionStatus.periodEndsAt,
+      gracePeriodEndsAt: subscriptionStatus.gracePeriodEndsAt,
+      planCode: String(plan.code),
+      planName: String(plan.name ?? plan.code),
+    },
+  };
+}
+
+export const checkEntitlements = requireModuleAccess;
+
 export async function checkSchoolModuleAccess(
   accessToken: string,
   moduleCode: ModuleCode
-): Promise<{
-  hasAccess: boolean;
-  entitlements: SchoolEntitlements | null;
-  error?: string;
-}> {
-  const supabase = createServerSupabase(accessToken);
-
-  // Récupérer l'école courante via la session
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user) {
-    return { hasAccess: false, entitlements: null, error: "session_requise" };
-  }
-
-  // Chercher membership actif
-  const { data: membership, error: membershipError } = await supabase
-    .from("school_memberships")
-    .select("school_id")
-    .eq("user_id", user.id)
-    .eq("status", "active")
-    .maybeSingle();
-
-  if (membershipError || !membership) {
-    return { hasAccess: false, entitlements: null, error: "membreship_requise" };
-  }
-
-  // Récupérer entitlements
-  const { data: entitlements, error: entError } = await supabase
-    .from("school_entitlements")
-    .select("*")
-    .eq("school_id", membership.school_id)
-    .maybeSingle();
-
-  if (entError) {
-    return { hasAccess: false, entitlements: null, error: "entitlements_indisponibles" };
-  }
-
-  if (!entitlements) {
-    // Pas d'entitlements = pas d'abonnement actif = core seulement
-    const hasAccess = moduleCode === "core";
+): Promise<{ hasAccess: boolean; entitlements: SchoolEntitlements | null; error?: string }> {
+  try {
+    const result = await requireModuleAccess(accessToken, {
+      requiredModule: moduleCode,
+      allowGracePeriod: true,
+    });
+    return { hasAccess: true, entitlements: result.entitlements };
+  } catch (error) {
     return {
-      hasAccess,
-      entitlements: {
-        school_id: membership.school_id,
-        plan_id: null,
-        subscription_status: null,
-        active_modules: ["core"],
-        max_users: 10,
-        max_students: 500,
-        max_storage_gb: 1,
-        can_use_module_academic: false,
-        can_use_module_finance: false,
-        can_use_module_admin: false,
-        can_use_module_communication: false,
-        can_use_module_admissions: false,
-      },
-      error: hasAccess ? undefined : "module_non_inclus",
+      hasAccess: false,
+      entitlements: null,
+      error: error instanceof EntitlementError ? error.message : "verification_entitlements_echouee",
     };
   }
-
-  // Mapper moduleCode vers flag entitlements
-  const moduleFlags: Record<ModuleCode, keyof SchoolEntitlements> = {
-    core: "can_use_module_admin", // core always accessible if has membership
-    academic: "can_use_module_academic",
-    finance: "can_use_module_finance",
-    admin: "can_use_module_admin",
-    communication: "can_use_module_communication",
-    admissions: "can_use_module_admissions",
-  };
-
-  // Core est toujours accessible si membership valide
-  if (moduleCode === "core") {
-    return {
-      hasAccess: true,
-      entitlements: mapEntitlements(entitlements),
-    };
-  }
-
-  const flag = moduleFlags[moduleCode];
-  const hasAccess = entitlements[flag] === true;
-
-  return {
-    hasAccess,
-    entitlements: mapEntitlements(entitlements),
-    error: hasAccess ? undefined : "module_non_inclus",
-  };
 }
 
-/**
- * Mappe l'enregistrement SQL vers l'interface TypeScript.
- */
-function mapEntitlements(e: Record<string, unknown>): SchoolEntitlements {
-  const activeModules = (e.active_modules as string[]) ?? [];
-  return {
-    school_id: e.school_id as string,
-    plan_id: e.plan_id as string | null,
-    subscription_status: e.subscription_status as string | null,
-    active_modules: activeModules as ModuleCode[],
-    max_users: e.max_users as number,
-    max_students: e.max_students as number,
-    max_storage_gb: e.max_storage_gb as number,
-    can_use_module_academic: e.can_use_module_academic as boolean,
-    can_use_module_finance: e.can_use_module_finance as boolean,
-    can_use_module_admin: e.can_use_module_admin as boolean,
-    can_use_module_communication: e.can_use_module_communication as boolean,
-    can_use_module_admissions: activeModules.includes("admissions"),
-  };
-}
-
-/**
- * Récupère les entitlements complets d'une école (pour dashboard Super Admin).
- */
 export async function getSchoolEntitlements(
   accessToken: string,
   schoolId: string
 ): Promise<SchoolEntitlements | null> {
-  const supabase = createServerSupabase(accessToken);
-
-  const { data, error } = await supabase
-    .from("school_entitlements")
-    .select("*")
-    .eq("school_id", schoolId)
-    .maybeSingle();
-
-  if (error || !data) return null;
-
-  return mapEntitlements(data);
+  try {
+    const result = await requireModuleAccess(accessToken, {
+      requiredModule: "core",
+      expectedSchoolId: schoolId,
+      allowGracePeriod: true,
+      allowSuspendedForCoreOperations: false,
+    });
+    return result.entitlements;
+  } catch {
+    return null;
+  }
 }
 
-/**
- * Vérifie si une école a un abonnement actif (pour middleware/API).
- * Retourne un union discriminé pour TypeScript.
- */
-export async function requireActiveSubscription(
-  accessToken: string
-): Promise<
-  | { ok: true; schoolId: string; planCode: PlanCode }
+export async function requireActiveSubscription(accessToken: string): Promise<
+  | { ok: true; schoolId: string; planCode: PlanCode; expiresAt: string }
   | { ok: false; error: string }
 > {
-  const supabase = createServerSupabase(accessToken);
-
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user) {
-    return { ok: false, error: "session_requise" };
+  try {
+    const result = await requireModuleAccess(accessToken, {
+      requiredModule: "core",
+      allowGracePeriod: false,
+    });
+    const knownPlans = new Set<PlanCode>(["starter", "professional", "enterprise"]);
+    if (!knownPlans.has(result.subscription.planCode as PlanCode)) {
+      return { ok: false, error: "plan_code_inconnu" };
+    }
+    if (!result.subscription.periodEndsAt) {
+      return { ok: false, error: "abonnement_inactif" };
+    }
+    return {
+      ok: true,
+      schoolId: result.schoolId,
+      planCode: result.subscription.planCode as PlanCode,
+      expiresAt: result.subscription.periodEndsAt,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof EntitlementError ? error.message : "verification_entitlements_echouee",
+    };
   }
-
-  const { data: membership, error: membershipError } = await supabase
-    .from("school_memberships")
-    .select("school_id")
-    .eq("user_id", user.id)
-    .eq("status", "active")
-    .maybeSingle();
-
-  if (membershipError || !membership) {
-    return { ok: false, error: "membreship_requise" };
-  }
-
-  const { data: subscription, error: subError } = await supabase
-    .from("school_subscriptions")
-    .select("plan_id, status, current_period_end")
-    .eq("school_id", membership.school_id)
-    .eq("status", "active")
-    .gt("current_period_end", new Date().toISOString())
-    .maybeSingle();
-
-  if (subError) {
-    return { ok: false, error: "abonnement_indisponible" };
-  }
-
-  if (!subscription) {
-    return { ok: false, error: "abonnement_inactif_ou_expire" };
-  }
-
-  // Récupérer code plan
-  const { data: plan } = await supabase
-    .from("plans")
-    .select("code")
-    .eq("id", subscription.plan_id)
-    .maybeSingle();
-
-  return {
-    ok: true,
-    schoolId: membership.school_id,
-    planCode: (plan?.code as PlanCode) ?? "starter",
-  };
 }
-
-/**
- * Middleware helper : vérifie accès module + abonnement actif.
- * Renvoie erreur 403 si non autorisé.
- */
-export async function requireModuleAccess(
-  accessToken: string,
-  moduleCode: ModuleCode
-): Promise<{
-  ok: true;
-  schoolId: string;
-  entitlements: SchoolEntitlements;
-} | {
-  ok: false;
-  status: 401 | 403;
-  error: string;
-}> {
-  const subscriptionCheck = await requireActiveSubscription(accessToken);
-  if (!subscriptionCheck.ok) {
-    return { ok: false, status: 401, error: subscriptionCheck.error };
-  }
-
-  const moduleCheck = await checkSchoolModuleAccess(accessToken, moduleCode);
-  if (!moduleCheck.hasAccess) {
-    return { ok: false, status: 403, error: moduleCheck.error ?? "module_non_inclus" };
-  }
-
-  if (!subscriptionCheck.schoolId) {
-    return { ok: false, status: 401, error: "school_id_manquant" };
-  }
-  return {
-    ok: true,
-    schoolId: subscriptionCheck.schoolId,
-    entitlements: moduleCheck.entitlements!,
-  };
-}
-

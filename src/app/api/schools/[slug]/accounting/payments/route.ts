@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
-import { roleCanAccess } from "@/lib/school-permissions";
+import { setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { isReglementDuplicate, validateReglement } from "@/lib/scolarite";
 import { isIsoDate } from "@/lib/dashboard";
@@ -12,16 +11,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 export async function POST(request: NextRequest, context: Context) {
   const { slug } = await context.params;
-  const auth = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
+  const auth = await resolveSchoolAccessWithEntitlements(request, slug, "finance_write");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!roleCanAccess(access.role, "finance_write")) {
-    return NextResponse.json({ error: "permission_finance_requise" }, { status: 403 });
-  }
 
   const rateLimit = applyRateLimit(request, { max: 30, windowMs: 60_000, keyPrefix: "tenant:accounting:payment" });
   if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });

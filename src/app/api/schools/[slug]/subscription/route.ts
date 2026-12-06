@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
+import { setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { applyRateLimit } from "@/lib/rate-limit";
 
 type Context = { params: Promise<{ slug: string }> };
@@ -10,11 +10,7 @@ type Context = { params: Promise<{ slug: string }> };
  */
 export async function GET(request: NextRequest, context: Context) {
   const { slug } = await context.params;
-  const auth = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
+  const auth = await resolveSchoolAccessWithEntitlements(request, slug, "core", undefined, true);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
   if (!["director", "admin", "accountant"].includes(access.role)) {
@@ -71,16 +67,15 @@ export async function GET(request: NextRequest, context: Context) {
  */
 export async function POST(request: NextRequest, context: Context) {
   const { slug } = await context.params;
-  const auth = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
+  const auth = await resolveSchoolAccessWithEntitlements(request, slug, "core", undefined, true);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
   if (!["director", "admin"].includes(access.role)) {
     return NextResponse.json({ error: "permission_direction_requise" }, { status: 403 });
   }
+
+  // Reactivation is blocked until a validated payment is provided by the accounting workflow (DEC-041).
+  return NextResponse.json({ error: "validation_paiement_requise" }, { status: 409 });
 
   const rateLimit = applyRateLimit(request, { max: 10, windowMs: 60_000, keyPrefix: "tenant:subscription:create" });
   if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });

@@ -1,20 +1,60 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
+import { requestAccessToken, setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { roleCanAccess } from "@/lib/school-permissions";
+import { EntitlementError, requireModuleAccess } from "@/lib/entitlements";
 import { getSchoolFinanceSummary } from "@/lib/school-finance-summary";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
   const accessToken = requestAccessToken(request);
-  const auth = await resolveSchoolAccess(accessToken, slug, request.cookies.get(REFRESH_COOKIE)?.value);
+  const auth = await resolveSchoolAccessWithEntitlements(request, slug, "core");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
   const { access } = auth;
   const { supabase, school, role, teacherId } = access;
-  const canAcademic = roleCanAccess(role, "academic_write");
-  const canFinance = roleCanAccess(role, "finance_read");
+  const token = access.session?.access_token ?? accessToken ?? "";
   const isTeacher = role === "teacher";
+  let canAcademic = roleCanAccess(role, "academic_write");
+  let canFinance = roleCanAccess(role, "finance_read");
+
+  if (canAcademic || isTeacher) {
+    try {
+      await requireModuleAccess(token, {
+        requiredModule: "academic",
+        requiredCapability: isTeacher ? "teacher_workspace" : "academic_write",
+        expectedSchoolId: school.id,
+        allowGracePeriod: true,
+      });
+    } catch (error) {
+      if (error instanceof EntitlementError && error.message === "module_non_inclus") {
+        canAcademic = false;
+      } else if (error instanceof EntitlementError) {
+        return NextResponse.json({ error: error.message, details: error.details }, { status: error.status });
+      } else {
+        return NextResponse.json({ error: "verification_entitlements_echouee" }, { status: 503 });
+      }
+    }
+  }
+
+  if (canFinance) {
+    try {
+      await requireModuleAccess(token, {
+        requiredModule: "finance",
+        requiredCapability: "finance_read",
+        expectedSchoolId: school.id,
+        allowGracePeriod: true,
+      });
+    } catch (error) {
+      if (error instanceof EntitlementError && error.message === "module_non_inclus") {
+        canFinance = false;
+      } else if (error instanceof EntitlementError) {
+        return NextResponse.json({ error: error.message, details: error.details }, { status: error.status });
+      } else {
+        return NextResponse.json({ error: "verification_entitlements_echouee" }, { status: 503 });
+      }
+    }
+  }
   let academicMetrics: { students: number; classes: number; teachers: number } | null = null;
   if (canAcademic) {
     const counts = await Promise.all([

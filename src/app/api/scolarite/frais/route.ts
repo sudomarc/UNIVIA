@@ -7,6 +7,7 @@ import {
   setSessionCookies,
 } from "@/lib/auth";
 import { validateFrais } from "@/lib/scolarite";
+import { EntitlementError, requireModuleAccess } from "@/lib/entitlements";
 import { applyRateLimit } from "@/lib/rate-limit";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -16,10 +17,41 @@ export async function GET(request: NextRequest) {
   const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
+  const schoolId = auth.user.schoolId;
+  if (!schoolId) {
+    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
+  }
+
+  try {
+    await requireModuleAccess(auth.session?.access_token ?? accessToken ?? "", {
+      requiredModule: "finance",
+      expectedSchoolId: schoolId,
+      allowGracePeriod: true,
+    });
+  } catch (error) {
+    if (error instanceof EntitlementError) {
+      return NextResponse.json({ error: error.message, details: error.details }, { status: error.status });
+    }
+    return NextResponse.json({ error: "verification_entitlements_echouee" }, { status: 503 });
+  }
+
   // Require explicit tenant context: schoolId must come from the authenticated user's membership.
   const schoolId = auth.user.schoolId;
   if (!schoolId) {
     return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
+  }
+
+  try {
+    await requireModuleAccess(auth.session?.access_token ?? accessToken ?? "", {
+      requiredModule: "finance",
+      expectedSchoolId: schoolId,
+      allowGracePeriod: true,
+    });
+  } catch (error) {
+    if (error instanceof EntitlementError) {
+      return NextResponse.json({ error: error.message, details: error.details }, { status: error.status });
+    }
+    return NextResponse.json({ error: "verification_entitlements_echouee" }, { status: 503 });
   }
 
   const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "api:scolarite:fees" });
@@ -77,6 +109,7 @@ export async function POST(request: NextRequest) {
     .from("classes")
     .select("id")
     .eq("id", body.classe_id)
+    .eq("school_id", schoolId)
     .is("archived_at", null)
     .maybeSingle();
   if (classeError) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
@@ -85,6 +118,7 @@ export async function POST(request: NextRequest) {
   const { data, error } = await supabase
     .from("fees")
     .insert({
+      school_id: schoolId,
       classe_id: body.classe_id,
       libelle: body.libelle.trim(),
       annee_scolaire: body.annee_scolaire,
