@@ -110,7 +110,7 @@ test("le service de relances vérifie le destinataire comptable dans le tenant a
   assert.match(service, /\.eq\("school_id", schoolId\)/);
   assert.match(service, /\.eq\("role", "accountant"\)/);
   assert.match(service, /admin\.rpc\("send_finance_overdue_accountant_notification"/);
-  assert.match(sqlRead(migrationPath), /'finance\.overdue\.accountant'/);
+  assert.match(read(migrationPath), /'finance\.overdue\.accountant'/);
   // Aucun envoi étudiant n'est déclaré envoyé sans fournisseur configuré.
   assert.match(service, /fournisseur_email_non_configure/);
 });
