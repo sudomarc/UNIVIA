@@ -783,6 +783,8 @@ jobs:
             -f supabase/migrations/20261210000000_finance_accountant_only_rls.sql
           psql -h localhost -U postgres -d univia_finance_rbac_test -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261215000000_finance_installments_payment_methods.sql
+          psql -h localhost -U postgres -d univia_finance_rbac_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261225000000_fix_finance_rbac_policies.sql
 
       - name: Verify finance RBAC by role and tenant
         env:
