@@ -24,8 +24,6 @@ export type RequireModuleAccessOptions = {
   expectedSchoolId?: string;
   allowGracePeriod?: boolean;
   allowSuspendedForCoreOperations?: boolean;
-  /** Explicit opt-in for active platform developers using demo datasets. */
-  allowPlatformDev?: boolean;
 };
 
 export type EntitlementsResult = {
@@ -92,23 +90,6 @@ export async function requireModuleAccess(
     throw new EntitlementError("session_invalide", 401);
   }
 
-  let isPlatformDev = false;
-  if (options.allowPlatformDev === true) {
-    const { data: platformRole, error: platformRoleError } = await userClient
-      .from("app_user_roles")
-      .select("role,is_active")
-      .eq("user_id", user.id)
-      .maybeSingle();
-    if (platformRoleError) {
-      throw new EntitlementError("role_plateforme_indisponible", 503, {
-        code: platformRoleError.code ?? null,
-      });
-    }
-    isPlatformDev =
-      platformRole?.role === "dev" &&
-      platformRole?.is_active === true;
-  }
-
   const { data: membership, error: membershipError } = await userClient
     .from("school_memberships")
     .select("school_id,role,status")
@@ -129,7 +110,6 @@ export async function requireModuleAccess(
     throw new EntitlementError("acces_etablissement_refuse", 403);
   }
   if (
-    !isPlatformDev &&
     options.requiredCapability &&
     !roleCanAccess(membership.role, options.requiredCapability)
   ) {
@@ -158,53 +138,6 @@ export async function requireModuleAccess(
   }
   if (!school || school.status !== "active") {
     throw new EntitlementError("etablissement_inactif", 403);
-  }
-
-  // Platform DEV may bypass plan/module/capability checks only when explicitly
-  // opted in by a demo-capable route. Identity, active membership and tenant
-  // are still verified server-side; no cross-tenant/global bypass is granted.
-  if (isPlatformDev) {
-    const modules: ModuleCode[] = [
-      "core",
-      "academic",
-      "finance",
-      "admin",
-      "communication",
-      "admissions",
-    ];
-    const devEntitlements: SchoolEntitlements = {
-      school_id: schoolId,
-      plan_id: null,
-      subscription_status: "active",
-      active_modules: modules,
-      max_users: 0,
-      max_students: 0,
-      max_storage_gb: 0,
-      can_use_module_academic: true,
-      can_use_module_finance: true,
-      can_use_module_admin: true,
-      can_use_module_communication: true,
-      can_use_module_admissions: true,
-    };
-    return {
-      ok: true,
-      hasAccess: true,
-      userId: user.id,
-      schoolId,
-      schoolSlug: String(school.slug),
-      userRole: "dev",
-      entitlements: devEntitlements,
-      activeModules: modules,
-      subscription: {
-        status: "active",
-        isActive: true,
-        isInGracePeriod: false,
-        periodEndsAt: null,
-        gracePeriodEndsAt: null,
-        planCode: "enterprise",
-        planName: "Platform DEV",
-      },
-    };
   }
 
   const { data: subscription, error: subscriptionError } = await admin
