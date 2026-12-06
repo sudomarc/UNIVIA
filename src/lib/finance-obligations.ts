@@ -142,7 +142,7 @@ export type ComputeObligationsOptions = {
   includeCancelled?: boolean;
 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_GNF = 2_147_483_647;
+const MAX_GNF = Number.MAX_SAFE_INTEGER;
 
 function clampAmount(value: unknown): number {
   const amount = typeof value === "string" ? Number(value) : value;
@@ -223,32 +223,27 @@ function scholarshipDiscount(
   scholarships: ScholarshipRef[],
   pool: Map<string, number>
 ): number {
-  let discount = 0;
+  let targetedDiscount = 0;
   for (const scholarship of scholarships) {
-    if (scholarship.status !== "active") continue;
-    if (scholarship.student_id !== studentId) continue;
+    if (scholarship.status !== "active" || scholarship.student_id !== studentId) continue;
     if (scholarship.fee_id && scholarship.fee_id !== fee.id) continue;
-
     if (scholarship.type === "full") {
-      discount += gross;
+      targetedDiscount += gross;
     } else if (scholarship.type === "partial") {
-      const percentage = clampAmount(scholarship.percentage ?? 0);
-      discount += Math.floor((gross * percentage) / 100);
-    } else if (scholarship.type === "fee_specific") {
-      if (scholarship.fee_id) {
-        discount += Math.min(clampAmount(scholarship.amount_gnf ?? 0), gross);
-      } else {
-        const available = pool.get(studentId) ?? 0;
-        if (available <= 0) continue;
-        const applied = Math.min(available, gross);
-        discount += applied;
-        pool.set(studentId, available - applied);
-      }
+      const percentage = Math.min(100, clampAmount(scholarship.percentage ?? 0));
+      targetedDiscount += Number((BigInt(gross) * BigInt(percentage)) / 100n);
+    } else if (scholarship.type === "fee_specific" && scholarship.fee_id) {
+      targetedDiscount += Math.min(clampAmount(scholarship.amount_gnf ?? 0), gross);
     }
   }
-  return Math.min(gross, discount);
+  // Targeted awards take precedence. A shared pool is debited only for the
+  // remaining charge, so a fully waived/cancelled fee consumes none of it.
+  const targetedApplied = Math.min(gross, targetedDiscount);
+  const available = pool.get(studentId) ?? 0;
+  const sharedApplied = Math.min(available, Math.max(0, gross - targetedApplied));
+  if (sharedApplied > 0) pool.set(studentId, available - sharedApplied);
+  return targetedApplied + sharedApplied;
 }
-
 function classify(input: {
   active: boolean;
   due: string | null;
@@ -298,8 +293,9 @@ export function computeObligations(
     );
   }
 
+  // Allocate school-wide credits across the complete fee history before applying
+  // a display filter. A year filter must never change an individual fee's balance.
   const fees = input.fees
-    .filter((fee) => !options.annee_scolaire || fee.annee_scolaire === options.annee_scolaire)
     .slice()
     .sort((a, b) => a.classe_id.localeCompare(b.classe_id) || a.id.localeCompare(b.id));
 
@@ -332,13 +328,9 @@ export function computeObligations(
     const active = (fee.status ?? "active") === "active";
     const gross = clampAmount(fee.montant_gnf);
     for (const student of studentsByClass.get(fee.classe_id) ?? []) {
-      const discount = scholarshipDiscount(
-        student.id,
-        fee,
-        gross,
-        scholarships,
-        feeSpecificPools
-      );
+      const discount = active
+        ? scholarshipDiscount(student.id, fee, gross, scholarships, feeSpecificPools)
+        : 0;
       // Une obligation annulée n'est ni exigible ni relancée.
       const exigible = active ? Math.max(0, gross - discount) : 0;
       const paid = paidByKey.get(`${student.id}:${fee.id}`) ?? 0;
@@ -405,9 +397,10 @@ export function computeObligations(
     obligation.jours_retard = classified.jours_retard;
   }
 
-  const visible = options.includeCancelled
-    ? obligations
-    : obligations.filter((obligation) => obligation.statut !== "annule");
+  const visible = obligations.filter((obligation) => {
+    if (options.annee_scolaire && obligation.annee_scolaire !== options.annee_scolaire) return false;
+    return options.includeCancelled || obligation.statut !== "annule";
+  });
 
   visible.sort(
     (a, b) =>
