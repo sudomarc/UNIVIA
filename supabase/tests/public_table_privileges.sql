@@ -210,13 +210,17 @@ BEGIN
   END IF;
 
   -- ========================================================================
-  -- 9. SCHEMAS: authenticated must NOT have CREATE on public or private
-  --    USAGE on public is required for object access; USAGE on private for
-  --    calling granted SECURITY DEFINER functions.
+  -- 9. SCHEMAS: authenticated must NOT have CREATE but must retain USAGE
   -- ========================================================================
   IF has_schema_privilege('authenticated', 'public', 'CREATE')
      OR has_schema_privilege('authenticated', 'private', 'CREATE') THEN
     RAISE EXCEPTION 'authenticated_must_not_have_schema_create';
+  END IF;
+  IF NOT has_schema_privilege('authenticated', 'public', 'USAGE') THEN
+    RAISE EXCEPTION 'authenticated_must_retain_public_schema_usage';
+  END IF;
+  IF NOT has_schema_privilege('authenticated', 'private', 'USAGE') THEN
+    RAISE EXCEPTION 'authenticated_must_retain_private_schema_usage';
   END IF;
 
   -- ========================================================================
@@ -290,8 +294,9 @@ BEGIN
   END IF;
 
   -- ========================================================================
-  -- 11. PUBLIC ROLE: No implicit grants to PUBLIC on any object
-  -- Check by examining ACL directly since PUBLIC is a pseudo-role (grantee = 0)
+  -- 11. PUBLIC ROLE: No implicit grants to PUBLIC on any object.
+  -- 'PUBLIC' is the pseudo-role represented by ACL grantee = 0.
+  -- Check by examining ACL directly.
   -- ========================================================================
   -- Tables
   IF EXISTS (
