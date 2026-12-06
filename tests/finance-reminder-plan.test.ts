@@ -50,7 +50,7 @@ test("la clé d'idempotence est stable et change avec l'échéance ou le destina
   assert.equal(reminderIdempotencyKey(base), reminderIdempotencyKey({ ...base }));
   assert.notEqual(reminderIdempotencyKey(base), reminderIdempotencyKey({ ...base, dueDate: "2026-12-15" }));
   assert.notEqual(reminderIdempotencyKey(base), reminderIdempotencyKey({ ...base, recipientRef: "st-2" }));
-  assert.match(reminderIdempotencyKey(base), /^[0-9a-f]{8}$/);
+  assert.match(reminderIdempotencyKey(base), /^[0-9a-f]{64}$/);
 });
 
 test("une sélection explicite de canaux vide ou non prise en charge ne retombe pas sur email", () => {
