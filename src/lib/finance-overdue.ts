@@ -310,7 +310,6 @@ async function retryReminderRow(
     return { result: "failed", errorCode: "tentatives_epuisees", notificationId: null };
   }
   if (row.recipient_type === "accountant" && row.recipient_user_id) {
-    const metadata = row.metadata ?? {};
     const sent = await sendAccountantNotification(
       access,
       {
@@ -504,6 +503,60 @@ export async function retryFinanceReminders(
   if (options.ids !== undefined && options.ids.length === 0) {
     return { retried: 0, sent: 0, failed: 0 };
   }
+
+  const context = await loadFinanceContext(access);
+  const baseOptions = {
+    schoolId,
+    today: context.today,
+    businessDaysOnly: false,
+    nonWorkingWeekdays: context.settings.non_working_weekdays,
+    minDaysOverdue: context.settings.min_days_overdue,
+  };
+  const studentPlan = context.settings.student_alerts_enabled
+    ? planStudentReminders(context.report.obligations, {
+        ...baseOptions,
+        studentContacts: recipientContact(context.students),
+        studentChannels: context.settings.student_channels,
+      })
+    : { reminders: [], skipped: [], blockedByBusinessDay: false };
+  const accountantResult = context.settings.accountant_alerts_enabled
+    ? await admin
+        .from("school_memberships")
+        .select("user_id")
+        .eq("school_id", schoolId)
+        .eq("status", "active")
+        .eq("role", "accountant")
+    : { data: [], error: null };
+  if (accountantResult.error) throw new Error(accountantResult.error.message ?? "finance_accountants_failed");
+  const accountantPlan = context.settings.accountant_alerts_enabled
+    ? planAccountantReminders(context.report.obligations, {
+        ...baseOptions,
+        accountantUserIds: (accountantResult.data ?? [])
+          .map((row: { user_id?: string | null }) => row.user_id)
+          .filter((id): id is string => typeof id === "string"),
+      })
+    : { reminders: [], skipped: [], blockedByBusinessDay: false };
+  const businessDayOptions = { ...baseOptions, businessDaysOnly: context.settings.business_days_only };
+  const isBusinessDayBlocked =
+    (context.settings.student_alerts_enabled &&
+      planStudentReminders(context.report.obligations, {
+        ...businessDayOptions,
+        studentContacts: recipientContact(context.students),
+        studentChannels: context.settings.student_channels,
+      }).blockedByBusinessDay) ||
+    (context.settings.accountant_alerts_enabled &&
+      planAccountantReminders(context.report.obligations, {
+        ...businessDayOptions,
+        accountantUserIds: (accountantResult.data ?? [])
+          .map((row: { user_id?: string | null }) => row.user_id)
+          .filter((id): id is string => typeof id === "string"),
+      }).blockedByBusinessDay);
+
+  const studentKeys = new Set(studentPlan.reminders.map((plan) => plan.idempotency_key));
+  const accountantIds = new Set(
+    accountantPlan.reminders.map((plan) => plan.recipient_user_id).filter((id): id is string => Boolean(id))
+  );
+
   let query = admin
     .from("finance_reminders")
     .select("id,recipient_type,student_id,fee_id,due_date,result,idempotency_key,attempts,next_attempt_at,recipient_user_id,recipient_label,channel,reason,metadata")
@@ -528,6 +581,57 @@ export async function retryFinanceReminders(
   let retried = 0;
   const rows = (data ?? []) as ReminderRow[];
   for (const row of rows) {
+    const eligible =
+      row.recipient_type === "student"
+        ? context.settings.student_alerts_enabled && studentKeys.has(row.idempotency_key)
+        : context.settings.accountant_alerts_enabled &&
+          Boolean(row.recipient_user_id && accountantIds.has(row.recipient_user_id));
+
+    const wouldBeEligible =
+      row.recipient_type === "student"
+        ? context.settings.student_alerts_enabled &&
+          planStudentReminders(context.report.obligations, {
+            ...businessDayOptions,
+            studentContacts: recipientContact(context.students),
+            studentChannels: context.settings.student_channels,
+          }).reminders.some((plan) => plan.idempotency_key === row.idempotency_key)
+        : context.settings.accountant_alerts_enabled &&
+          Boolean(row.recipient_user_id && (accountantResult.data ?? []).some(
+            (member: { user_id?: string | null }) => member.user_id === row.recipient_user_id
+          )) &&
+          context.report.obligations.some((obligation) => obligation.en_retard && obligation.solde_gnf > 0);
+
+    if (isBusinessDayBlocked && wouldBeEligible) {
+      const { error: deferError } = await admin
+        .from("finance_reminders")
+        .update({
+          next_attempt_at: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+          error_code: "jour_non_ouvrable",
+          updated_at: now.toISOString(),
+        })
+        .eq("school_id", schoolId)
+        .eq("id", row.id)
+        .in("result", ["pending", "failed"]);
+      if (deferError) throw new Error(deferError.message ?? "finance_retry_defer_failed");
+      continue;
+    }
+
+    if (!eligible) {
+      const { error: cancelError } = await admin
+        .from("finance_reminders")
+        .update({
+          result: "cancelled",
+          next_attempt_at: null,
+          error_code: "relance_non_eligible",
+          updated_at: now.toISOString(),
+        })
+        .eq("school_id", schoolId)
+        .eq("id", row.id)
+        .in("result", ["pending", "failed"]);
+      if (cancelError) throw new Error(cancelError.message ?? "finance_retry_cancel_failed");
+      continue;
+    }
+
     const outcome = await retryReminderRow(access, row, now);
     retried += 1;
     if (!outcome.persisted) {
