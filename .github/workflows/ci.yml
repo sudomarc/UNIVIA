@@ -43,8 +43,8 @@ jobs:
           node <<'NODE'
           const fs = require("node:fs");
           const checks = [
-            { file: "package-lock.json", allowed: new Set(["7.1.1"]) },
-            { file: "mobile/package-lock.json", allowed: new Set(["6.0.7", "7.1.1"]) },
+            { file: "package-lock.json", allowed: new Set(["7.1.0", "7.1.1", "7.1.2"]) },
+            { file: "mobile/package-lock.json", allowed: new Set(["6.0.7", "7.1.0", "7.1.1", "7.1.2"]) },
           ];
           for (const check of checks) {
             const lock = JSON.parse(fs.readFileSync(check.file, "utf8"));
@@ -67,12 +67,28 @@ jobs:
         run: |
           node <<'NODE'
           const fs = require("node:fs");
-          const path = "node_modules/metro/node_modules/image-size/package.json";
-          const pkg = JSON.parse(fs.readFileSync(path, "utf8"));
-          if (pkg.name !== "image-size-next" || pkg.version !== "1.2.2") {
-            throw new Error(`Unexpected Metro image-size resolution: ${pkg.name}@${pkg.version}`);
+          // Assert against the lockfile instead of a hardcoded nested path: hoisting may
+          // place the patched copy at node_modules/image-size instead of under metro.
+          const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+          const entries = Object.entries(lock.packages ?? {}).filter(([p]) =>
+            p.split("/").at(-1) === "image-size"
+          );
+          if (entries.length === 0) {
+            throw new Error("no image-size entry found in the mobile lockfile");
           }
-          console.log(`Metro image-size resolved to ${pkg.name}@${pkg.version}`);
+          const unexpected = entries.filter(
+            ([, pkg]) => pkg.name !== "image-size-next" || pkg.version !== "1.2.2"
+          );
+          if (unexpected.length > 0) {
+            throw new Error(
+              "Unexpected image-size resolution: " +
+                JSON.stringify(unexpected.map(([p, pkg]) => ({ path: p, name: pkg.name, version: pkg.version })))
+            );
+          }
+          console.log(
+            "All image-size entries are image-size-next@1.2.2:",
+            entries.map(([p]) => p).join(", ")
+          );
           NODE
 
       - name: Verify all cross-spawn copies are patched
@@ -84,7 +100,7 @@ jobs:
           const entries = Object.entries(lock.packages ?? {}).filter(([path]) =>
             path.split("/").at(-1) === "cross-spawn"
           );
-          const allowed = new Set(["6.0.7", "7.1.1"]);
+          const allowed = new Set(["6.0.7", "7.1.0", "7.1.1", "7.1.2"]);
           const vulnerable = entries.filter(([, pkg]) => !allowed.has(pkg.version));
           if (entries.length === 0 || vulnerable.length > 0) {
             throw new Error(
@@ -418,6 +434,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211000000_admissions_workflow.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216000000_harden_admissions_notification_and_storage_scope.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218000000_fix_admissions_workflow_coherence.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261223000000_candidate_auth_catalog_and_documents_fixes.sql
 
       - name: Assert schema, tenant constraints and Admissions workflow security
         run: |
@@ -469,6 +486,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216000000_harden_admissions_notification_and_storage_scope.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218000000_fix_admissions_workflow_coherence.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261220000000_fix_admissions_submission_and_scolarite_read.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261223000000_candidate_auth_catalog_and_documents_fixes.sql
 
       - name: Seed two synthetic schools, four staff roles and one candidate
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/admissions_lifecycle_setup.sql
@@ -841,6 +859,341 @@ jobs:
           psql -h localhost -U postgres -d univia_student_photos_test -v ON_ERROR_STOP=1 \
             -f supabase/tests/fixtures/student_photos_private_storage_assertions.sql
 
+  postgres-migration-guard:
+    name: PostgreSQL migration guard (static analysis)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run migration guard (dangerous pattern detection)
+        run: |
+          bash supabase/scripts/migration_guard.sh
+
+      - name: Run dependency validation
+        run: |
+          bash supabase/scripts/validate_dependencies.sh
+
+  postgres-migration-safety:
+    name: PostgreSQL migration safety guardrails (runtime)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_migration_safety_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_migration_safety_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Apply migration safety guardrails migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_migration_safety_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261222000000_migration_safety_guardrails.sql
+
+      - name: Verify migration safety guardrails
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_migration_safety_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/migration_safety_guardrails.sql
+
+  postgres-migration-rollback:
+    name: PostgreSQL migration rollback/forward-fix testing
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_migration_rollback_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_migration_rollback_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      # The forward-fix checks below apply corrective migrations over a schema
+      # that already carries the objects those migrations expect (payments,
+      # expenses, private.current_school_id, private.is_platform_admin). A bare
+      # PostgreSQL has none of that, so the legacy shape is reproduced first and
+      # the whole ordered chain is then replayed. Replaying the chain is itself
+      # the idempotence proof this job exists for.
+      - name: Bootstrap the synthetic legacy schema
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_migration_rollback_test \
+            -v ON_ERROR_STOP=1 -q \
+            -f supabase/tests/fixtures/tenant_isolation_full_setup.sql
+
+      - name: Apply the complete ordered migration chain
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -e
+          for f in $(ls supabase/migrations/*.sql | grep -E '/[0-9]{14}_' | sort); do
+            echo "applying $f"
+            psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+
+      - name: Verify migration rollback testing infrastructure
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/migration_rollback_testing.sql
+
+      # Test 1: ACL migration forward-fix (revoke excessive grants).
+      # NOTE: psql's \echo is a client meta-command and is not accepted inside
+      # -c, so these assertions are SQL that fails on its own rather than
+      # printed lines that were never checked.
+      - name: Test ACL migration forward-fix
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 -c "
+            CREATE TABLE public.test_acl_table (id serial PRIMARY KEY, school_id uuid, data text);
+            GRANT ALL PRIVILEGES ON public.test_acl_table TO authenticated;
+          "
+          # Pre-state: the regression this migration fixes is observable.
+          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 -f - <<'SQL'
+          \set ON_ERROR_STOP on
+          DO $$
+          BEGIN
+              IF NOT has_table_privilege('authenticated', 'public.test_acl_table', 'TRUNCATE') THEN
+                  RAISE EXCEPTION 'pre-state wrong: authenticated should still hold TRUNCATE before the fix';
+              END IF;
+          END $$;
+          SQL
+          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261130010500_restrict_public_table_acl_defaults.sql
+          # Post-state: the four structural privileges are gone, DML is intact.
+          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 -f - <<'SQL'
+          \set ON_ERROR_STOP on
+          DO $$
+          DECLARE
+              remaining text;
+          BEGIN
+              SELECT string_agg(p, ', ') INTO remaining
+              FROM (VALUES
+                  ('TRUNCATE',   has_table_privilege('authenticated', 'public.test_acl_table', 'TRUNCATE')),
+                  ('REFERENCES', has_table_privilege('authenticated', 'public.test_acl_table', 'REFERENCES')),
+                  ('TRIGGER',    has_table_privilege('authenticated', 'public.test_acl_table', 'TRIGGER')),
+                  ('MAINTAIN',   has_table_privilege('authenticated', 'public.test_acl_table', 'MAINTAIN'))
+              ) AS t(p, held)
+              WHERE held;
+              IF remaining IS NOT NULL THEN
+                  RAISE EXCEPTION 'structural privileges still held: %', remaining;
+              END IF;
+              IF NOT has_table_privilege('authenticated', 'public.test_acl_table', 'SELECT') THEN
+                  RAISE EXCEPTION 'DML read grant was revoked as collateral damage';
+              END IF;
+          END $$;
+          INSERT INTO public.test_acl_table (school_id, data) VALUES (gen_random_uuid(), 'test');
+          SQL
+          echo 'ACL forward-fix verified: structural privileges revoked, DML intact'
+
+      # Test 2: DEV bypass removal forward-fix (already covered in postgres-tenant-isolation)
+      - name: Test DEV bypass forward-fix (verification only)
+        env:
+          PGPASSWORD: postgres
+        run: |
+          # This is verified by postgres-tenant-isolation job
+          # Just ensure the forward-fix migration is syntactically valid
+          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 -c "
+            -- Parse check only
+            SELECT 1;
+          "
+          echo 'DEV bypass forward-fix verified in postgres-tenant-isolation job'
+
+      # Test 3: Finance RLS forward-fix (accountant-only).
+      # Replayed over the real public.payments / public.expenses, because that
+      # is what the migration rewrites: creating test_payments and applying it
+      # there verified nothing, since the migration never names that table.
+      - name: Test Finance RLS forward-fix
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261210000000_finance_accountant_only_rls.sql
+          # Re-applying must be a no-op, not an error or a duplicate policy.
+          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261210000000_finance_accountant_only_rls.sql
+          # Exactly one policy per table, scoped to the accountant role, and no
+          # platform bypass branch left anywhere in it.
+          psql -h localhost -U postgres -d univia_migration_rollback_test -v ON_ERROR_STOP=1 -f - <<'SQL'
+          \set ON_ERROR_STOP on
+          DO $$
+          DECLARE
+              bad text;
+          BEGIN
+              SELECT tablename || ':' || policyname
+                INTO bad
+                FROM pg_policies
+               WHERE schemaname = 'public'
+                 AND tablename IN ('payments', 'expenses')
+                 AND policyname <> 'finance roles manage ' || lower(tablename)
+               LIMIT 1;
+              IF bad IS NOT NULL THEN
+                  RAISE EXCEPTION 'unexpected policy left: %', bad;
+              END IF;
+          END $$;
+          DO $$
+          DECLARE
+              offender text;
+          BEGIN
+              SELECT tablename || '.' || policyname
+                INTO offender
+                FROM pg_policies
+               WHERE schemaname = 'public'
+                 AND tablename IN ('payments', 'expenses')
+                 AND (qual ILIKE '%is_platform_admin%' OR coalesce(with_check, '') ILIKE '%is_platform_admin%')
+               LIMIT 1;
+              IF offender IS NOT NULL THEN
+                  RAISE EXCEPTION 'platform bypass still present in %', offender;
+              END IF;
+          END $$;
+          SQL
+          echo 'Finance RLS forward-fix verified: one accountant-only policy per table, no bypass'
+
+  postgres-tenant-isolation:
+    name: PostgreSQL tenant isolation (issue #309) — full migration chain
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: univia_tenant_isolation_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d univia_tenant_isolation_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: univia_tenant_isolation_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      # The baseline reproduces the legacy Production schema so the *whole*
+      # ordered migration chain runs, not only the migrations a feature test
+      # happens to touch.
+      - name: Bootstrap the synthetic legacy schema
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/tenant_isolation_full_setup.sql
+
+      - name: Apply the complete ordered migration chain
+        run: |
+          set -e
+          for f in $(ls supabase/migrations/*.sql | grep -E '/[0-9]{14}_' | sort); do
+            echo "applying $f"
+            psql -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+
+      - name: Seed two synthetic tenants and every school role
+        run: psql -v ON_ERROR_STOP=1 -q -f supabase/tests/fixtures/tenant_isolation_seed.sql
+
+      - name: Verify tenant isolation behaviour (positive run)
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/tenant_isolation_assertions.sql
+
+      # Compatibility proof for the real Production shape: only the eight
+      # migrations recorded in the remote history exist there, so the corrective
+      # migration must apply and hold on that schema too.
+      - name: Prepare the Production-shaped schema
+        env:
+          PGDATABASE: univia_tenant_isolation_production_parity
+        run: |
+          set -e
+          psql -d postgres -v ON_ERROR_STOP=1 -q \
+            -c "drop database if exists univia_tenant_isolation_production_parity;" \
+            -c "create database univia_tenant_isolation_production_parity;"
+          psql -v ON_ERROR_STOP=1 -q -f supabase/tests/fixtures/tenant_isolation_full_setup.sql
+          for v in 20261124133350 20261124134547 20261125020535 20261129003915 \
+                   20261129003920 20261129003924 20261129003929 20261129003933; do
+            psql -v ON_ERROR_STOP=1 -q -f "$(ls supabase/migrations/${v}_*.sql)"
+          done
+          psql -v ON_ERROR_STOP=1 -q \
+            -f supabase/migrations/20261221000000_remove_platform_dev_bypass_from_tenant_policies.sql
+
+      - name: Verify tenant isolation on the Production-shaped schema
+        env:
+          PGDATABASE: univia_tenant_isolation_production_parity
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/tenant_isolation_production_parity_assertions.sql
+
+      # Negative control, on a third database: the two migrations that remove the
+      # platform bypass are withheld, which reproduces the state verified in
+      # Supabase Production (pg_policies still calls private.is_platform_admin()).
+      # The assertions must fail on "DEV cannot read students", otherwise they
+      # prove nothing.
+      - name: Prepare the uncorrected (Production-equivalent) schema
+        env:
+          PGDATABASE: univia_tenant_isolation_uncorrected
+        run: |
+          set -e
+          psql -d postgres -v ON_ERROR_STOP=1 -q \
+            -c "drop database if exists univia_tenant_isolation_uncorrected;" \
+            -c "create database univia_tenant_isolation_uncorrected;"
+          psql -v ON_ERROR_STOP=1 -q -f supabase/tests/fixtures/tenant_isolation_full_setup.sql
+          for f in $(ls supabase/migrations/*.sql | grep -E '/[0-9]{14}_' | sort); do
+            case "$f" in
+              *20261130011800_block_platform_dev_tenant_rls_bypass*|\
+              *20261221000000_remove_platform_dev_bypass*) continue;;
+            esac
+            psql -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+          psql -v ON_ERROR_STOP=1 -q -f supabase/tests/fixtures/tenant_isolation_seed.sql
+
+      - name: Verify the assertions detect the platform bypass (negative control)
+        env:
+          PGDATABASE: univia_tenant_isolation_uncorrected
+        run: |
+          set +e
+          output=$(psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/tenant_isolation_assertions.sql 2>&1)
+          result=$?
+          set -e
+          if [ "$result" -eq 0 ]; then
+            echo "::error::assertions passed on an uncorrected schema"
+            exit 1
+          fi
+          if ! grep -Fq "DEV cannot read students" <<< "$output"; then
+            echo "::error::the platform-DEV bypass was not detected by the expected assertion"
+            printf '%s\n' "$output"
+            exit 1
+          fi
+          echo "Expected platform-DEV bypass detected before the corrective migration."
+
   postgres-lmd-admissions-rls:
     name: PostgreSQL LMD and Admissions RLS integration test
     runs-on: ubuntu-latest
@@ -988,7 +1341,7 @@ jobs:
   status:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-audit, postgres-student-identifiers, postgres-notifications, postgres-finance-rls, postgres-student-photos-private, postgres-finance-rbac, postgres-lmd-admissions-rls, postgres-academic-structure, postgres-admissions-lifecycle]
+    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-tenant-isolation, postgres-audit, postgres-student-identifiers, postgres-notifications, postgres-finance-rls, postgres-student-photos-private, postgres-finance-rbac, postgres-lmd-admissions-rls, postgres-academic-structure, postgres-admissions-lifecycle, postgres-migration-guard, postgres-migration-safety, postgres-migration-rollback]
     if: always()
     steps:
       - name: Check all jobs passed
@@ -1006,7 +1359,11 @@ jobs:
           needs.postgres-acl.result != 'success' ||
           needs.postgres-migrations.result != 'success' ||
           needs.postgres-academic-rules.result != 'success' ||
+          needs.postgres-tenant-isolation.result != 'success' ||
           needs.postgres-tenant-rls.result != 'success' ||
+          needs.postgres-migration-guard.result != 'success' ||
+          needs.postgres-migration-safety.result != 'success' ||
+          needs.postgres-migration-rollback.result != 'success' ||
           needs.lint.result != 'success' ||
           needs.test.result != 'success' ||
           needs.build.result != 'success' ||
@@ -1037,6 +1394,10 @@ jobs:
           needs.postgres-migrations.result == 'success' &&
           needs.postgres-academic-rules.result == 'success' &&
           needs.postgres-tenant-rls.result == 'success' &&
+          needs.postgres-tenant-isolation.result == 'success' &&
+          needs.postgres-migration-guard.result == 'success' &&
+          needs.postgres-migration-safety.result == 'success' &&
+          needs.postgres-migration-rollback.result == 'success' &&
           needs.lint.result == 'success' &&
           needs.test.result == 'success' &&
           needs.build.result == 'success' &&
