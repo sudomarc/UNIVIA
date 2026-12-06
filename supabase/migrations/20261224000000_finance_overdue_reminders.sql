@@ -127,7 +127,7 @@ create table if not exists public.finance_reminders (
   result text not null default 'pending'
     check (result in ('pending', 'sent', 'failed', 'skipped', 'cancelled')),
   attempts integer not null default 0 check (attempts >= 0),
-  amount_gnf integer not null default 0 check (amount_gnf >= 0),
+  amount_gnf bigint not null default 0 check (amount_gnf >= 0),
   due_date date,
   last_attempt_at timestamptz,
   next_attempt_at timestamptz,
@@ -152,7 +152,7 @@ create index if not exists finance_reminders_student_idx
 alter table public.finance_reminders enable row level security;
 
 revoke all on public.finance_reminders from anon, authenticated;
-grant select, insert, update, delete on public.finance_reminders to authenticated;
+grant select on public.finance_reminders to authenticated;
 grant all on public.finance_reminders to service_role;
 
 -- Les détails de relance contiennent des informations financières :
@@ -166,16 +166,9 @@ create policy "accountants read finance reminders" on public.finance_reminders
   );
 
 drop policy if exists "accountants manage finance reminders" on public.finance_reminders;
-create policy "accountants manage finance reminders" on public.finance_reminders
-  for all to authenticated
-  using (
-    school_id = (select private.current_school_id())
-    and (select private.current_school_role()) = 'accountant'
-  )
-  with check (
-    school_id = (select private.current_school_id())
-    and (select private.current_school_role()) = 'accountant'
-  );
+
+-- Reminder history is read-only to browser sessions. Server service_role code
+-- owns state transitions and delivery attempts after explicit API authorization.
 
 -- Trigger updated_at commun (fonction créée par la migration finance 20261215).
 create or replace function private.set_updated_at_finance_alerts()
