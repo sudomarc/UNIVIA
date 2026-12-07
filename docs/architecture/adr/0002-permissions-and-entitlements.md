@@ -73,7 +73,7 @@ Le serveur résout d'abord identité et tenant selon [ADR-0001](0001-single-scho
 - accountant possède finance_read et finance_write ; registrar possède school_read et academic_write.
 - La PR #261 retire `dev` de `SchoolRole` ; l'identité plateforme est résolue par un garde distinct.
 - Le dépôt contient des vues/menus et des groupes de routes historiques et tenant-scoped. La matrice TypeScript ne prouve pas que toutes les API et policies RLS l'appliquent.
-- Les issues #208 et #209 suivent le catalogue commercial et le contrôle des entitlements ; aucun contrat de catalogue/entitlement n'est considéré comme validé par cette ADR.
+- Le contrôle d'entitlements et son application aux handlers métier sont suivis dans #307. La PR #382 est ouverte en draft avec CI verte sur le HEAD courant, mais l'audit des RPC `SECURITY DEFINER` appelables directement par `authenticated` reste bloquant avant merge.
 
 **Point de réconciliation concret — état du code sur `main` au 6 décembre 2026 :** `POST /api/scolarite/reglement` appelle `resolveLegacySchoolCapability(request, "finance_write")`. Le helper résout la session, exige un membership actif avec établissement et vérifie `roleCanAccess` pour la capability demandée. La route tenant `POST /api/schools/{slug}/accounting/payments` suit son propre garde tenant et sa capability. Le helper legacy ne vérifie pas encore à lui seul l'entitlement du module ; cette couverture est suivie dans #307 et la PR #382 reste non fusionnée. Les policies RLS Production et les privilèges réels restent distincts de l'état du code et ne sont pas réputés corrigés par ces handlers.
 
