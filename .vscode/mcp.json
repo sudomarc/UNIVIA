@@ -1,0 +1,28 @@
+{
+  "servers": {
+    "supabase": {
+      "type": "http",
+      "url": "https://mcp.supabase.com/mcp",
+      "auth": {
+        "type": "oauth"
+      },
+      "project": "hdfefhltqyxiqnuruhlp",
+      "read_only": true,
+      "features": ["docs", "database", "debugging", "development"]
+    },
+    "notion": {
+      "type": "http",
+      "url": "https://mcp.notion.com/mcp",
+      "auth": {
+        "type": "oauth"
+      }
+    },
+    "vercel": {
+      "type": "http",
+      "url": "https://mcp.vercel.com",
+      "auth": {
+        "type": "oauth"
+      }
+    }
+  }
+}
