@@ -150,3 +150,5 @@ create or replace function supabase_test.expected_school_a_students()
 returns bigint language sql immutable as $$ select 3::bigint $$;
 create or replace function supabase_test.expected_school_b_students()
 returns bigint language sql immutable as $$ select 1::bigint $$;
+grant execute on function supabase_test.expected_school_a_students() to authenticated;
+grant execute on function supabase_test.expected_school_b_students() to authenticated;
