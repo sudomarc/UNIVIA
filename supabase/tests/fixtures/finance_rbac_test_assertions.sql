@@ -43,7 +43,7 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO public.scholarships (school_id, student_id, type, percentage, status, issued_by) VALUES
   ('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'partial', 50.00, 'active',
-   '00000000-0000-0000-000000000007')
+   '00000000-0000-0000-0000-000000000007')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO public.overdue_alerts (payment_id, student_id, school_id, fee_id, days_overdue, amount_overdue_gnf, status) VALUES
