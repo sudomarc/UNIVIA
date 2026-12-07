@@ -69,8 +69,8 @@ Après déploiement et validation :
 6. Ne considérer le scan confirmé qu'après réponse de confirmation serveur.
 
 Limites restantes :
-- Les files hors ligne ne sont pas encore liées de manière persistante au tenant/compte d'origine.
-- La gestion des files lors d'une déconnexion ou d'un changement de compte reste à terminer (#216, #219).
+- Chaque élément de file conserve l'origine `{userId, schoolSlug}` ; les éléments sans origine ou issus d'un autre compte/établissement sont mis en quarantaine et ne sont pas synchronisés.
+- Le chiffrement au repos et la persistance sécurisée de la clé restent à livrer (#311). Ne pas considérer le stockage actuel comme chiffré.
 - Aucun test physique d'acceptation sur appareil n'est attesté par ce guide.
 
 ## 5. Enseignants, évaluations et LMD
@@ -81,9 +81,9 @@ Les issues #182–#189 et #265 suivent ces chantiers. Les règles de notation, c
 
 ## 6. Admissions, étudiants et parents
 
-**Règle produit actuelle du MVP pilote :** les admissions sont traitées manuellement hors UNIVIA ; le workflow candidat complet est post-MVP. Les issues #174–#181 ne constituent pas la preuve qu'un portail candidat ou une conversion admission→étudiant est livré.
+**État du dépôt au 6 décembre 2026 :** le workflow candidat/admissions est présent dans le code (authentification, candidatures, pièces, audit, notifications, conversion contrôlée). Les tests PostgreSQL synthétiques ne prouvent pas que les migrations, le bucket privé et la configuration Auth/SMTP sont déployés en Production. L'autorité de décision officielle (Direction seule ou jury) reste à valider par l'établissement.
 
-Aucun portail Étudiant ou Parent/Tuteur complet n'est attesté par ce guide. Ne pas annoncer de consultation personnelle, consentement parental ou publication de résultats via ces portails tant que #203 et #204 ne sont pas livrées et testées.
+Aucun portail Étudiant ou Parent/Tuteur complet n'est attesté sur `main`. Ces portails restent à spécifier et à tester dans l'épic #144. Le portail Parent dépend notamment de OPEN-006 (identité parent entre établissements) et d'une association vérifiée, d'un consentement révocable et d'un historique. Ne pas annoncer de consultation personnelle ou de publication de résultats via ces portails.
 
 ## 7. Console plateforme (DEV)
 

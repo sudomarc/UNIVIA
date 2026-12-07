@@ -4,7 +4,7 @@
 
 Le glossaire versionné est maintenu dans [`docs/GLOSSAIRE_METIER.md`](./GLOSSAIRE_METIER.md). Il distingue notamment la candidature, la décision d'admission, l'inscription administrative et l'inscription pédagogique, et sépare les responsabilités d'Admissions, de Scolarité, de la Direction et de la Comptabilité.
 
-**Règle produit validée pour le MVP pilote :** les admissions sont traitées manuellement hors UNIVIA ; le workflow candidat complet est post-MVP. Une fiche `students` ne prouve pas, à elle seule, une admission ou une inscription. Les transitions proposées pour le futur workflow restent à valider par l'établissement avant de devenir des statuts ou des règles applicatives.
+**État du dépôt au 6 décembre 2026 :** le workflow candidat/admissions existe dans le code : authentification candidat, API de candidature et pièces, audit des transitions, vérification documentaire, notifications idempotentes et conversion contrôlée vers un dossier étudiant/inscription. Les tests PostgreSQL synthétiques couvrent une partie de ces parcours. Cela ne prouve pas le déploiement des migrations et du bucket privé en Production ; aucun de ces changements n'a été appliqué à Production dans cette mission. L'autorité officielle de décision (Direction seule ou jury) reste une décision institutionnelle à confirmer.
 
 ## Décisions d'architecture
 
@@ -187,10 +187,10 @@ La migration `supabase/migrations/20261124190000_academic_management_dev_roles.s
 
 ### Autorisations
 
-- `app_user_roles` est le registre d'autorisation actif. Les rôles admis sont `admin` et `dev`.
-- `app_metadata.role` reste synchronisé pour le contrôle de connexion ; `user_metadata` n'est jamais une source d'autorité.
-- `requireAdmin` et le middleware vérifient Auth puis le registre actif. Les routes DEV refusent ADMIN côté serveur.
-- Les politiques RLS limitent ADMIN aux données non-démo ; DEV peut également accéder au jeu de test.
+- Les rôles scolaires sont `director`, `admin`, `accountant`, `registrar`, `teacher` et `admissions`, portés par `school_memberships` actifs et résolus pour un établissement unique.
+- Le rôle plateforme `dev` est résolu séparément via le registre de rôles plateforme ; il n'est pas un `SchoolRole` et ne donne aucun accès implicite aux données d'un établissement.
+- Les routes scolaires vérifient la session, le membership, le tenant, la capability de rôle et, après finalisation de #307, l'entitlement du module. `user_metadata` n'est jamais une source d'autorité.
+- Les politiques RLS et les privilèges PostgreSQL sont des contrôles distincts ; le rôle DEV ne doit pas contourner les policies tenant.
 - Le dernier DEV actif est protégé par un trigger transactionnel.
 - `audit_logs` est append-only côté utilisateur. Les triggers conservent les changements académiques ; les ADMIN ne disposent que des colonnes du flux récent, le journal détaillé est DEV uniquement.
 

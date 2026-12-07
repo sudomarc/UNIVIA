@@ -62,7 +62,7 @@ Les routes historiques protègent l'accès avec la session d'application puis RL
 
 - Pas de modification, archivage ou suppression des frais dans l'interface.
 - Pas de remboursement ni d'annulation de paiement ; toute correction nécessite un processus d'audit explicite.
-- Pas de gestion individuelle des bourses/remises dans la V1.
+- Les bourses, réductions et exonérations individuelles sont prévues par DEC-019 : attribution par la Direction uniquement, enregistrement et application par la Comptabilité, justification et historique obligatoires. Aucun modèle/table/API n'est encore livré ; suivre #314. La phrase historique excluant les remises de la V1 est donc obsolète.
 - Pas de rattachement multi-écoles dans les routes legacy ; les workflows tenant utilisent les endpoints propres à chaque école.
 - La présence de tables en base ne prouve pas qu'elles proviennent des migrations versionnées du dépôt. Avant de reconstruire un environnement, il faut réconcilier le schéma réel avec les migrations suivies dans Git.
 

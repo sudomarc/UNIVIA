@@ -126,6 +126,7 @@ Les dossiers universitaires contiennent des données personnelles et financière
 - isoler strictement les établissements ;
 - ne pas exposer les détails financiers individuels aux rôles non autorisés ;
 - ne jamais téléverser de documents ou photos confidentiels dans un bucket public ;
+- **Exception Production connue à traiter avant tout nouvel upload étudiant :** le dernier inventaire Storage en lecture seule (2 décembre 2026) signalait le bucket `students` comme public. Ce constat ne doit pas être interprété comme une autorisation d'y déposer des photos réelles. Le statut doit être revalidé et corrigé dans le chantier dédié #162 avant toute utilisation confidentielle ;
 - ne pas commiter de données réelles, secrets, tokens ou fichiers d'environnement ;
 - utiliser uniquement des données synthétiques dans les tests ;
 - conserver la traçabilité des opérations sensibles.

@@ -22,8 +22,8 @@ Les règles propres à un établissement (pièces obligatoires, calendrier, frai
 | Terme | Définition fonctionnelle | Frontière à respecter |
 | --- | --- | --- |
 | **Établissement** | Université ou institut qui utilise UNIVIA et possède son propre contexte de données, ses membres et ses paramètres. | Chaque compte scolaire appartient à un seul établissement selon la décision produit « single ». |
-| **Candidat** | Personne qui souhaite intégrer une formation et n'a pas encore achevé le processus d'admission et d'inscription de l'établissement. | Un candidat n'est pas automatiquement un étudiant ; le rôle et le portail candidat ne sont pas présents dans le code actuel. |
-| **Dossier de candidature** | Ensemble des informations, choix de formation et pièces soumis pour examen par l'établissement. | Il est distinct du dossier administratif étudiant. Le portail complet est post-MVP. |
+| **Candidat** | Personne qui souhaite intégrer une formation et n'a pas encore achevé le processus d'admission et d'inscription de l'établissement. | Un candidat n'est pas automatiquement un étudiant. Les identités et API candidat existent dans le code ; le candidat n'est pas un `SchoolRole` et l'existence des endpoints ne prouve pas un portail web complet ni leur déploiement Production. |
+| **Dossier de candidature** | Ensemble des informations, choix de formation et pièces soumis pour examen par l'établissement. | Il est distinct du dossier administratif étudiant. Les API candidat, pièces et notifications sont présentes dans le dépôt ; l'exploitation Production dépend des migrations, du bucket privé et de la configuration Auth/SMTP. |
 | **Candidature** | Demande formelle d'admission à une formation pour une campagne ou période donnée. | Une candidature est un objet de processus ; elle ne doit pas être représentée par une simple ligne `students`. |
 | **Instruction** | Examen de la candidature et de ses pièces par le service habilité, selon les règles de l'établissement. | L'instruction prépare une décision ; elle ne vaut pas décision d'admission. |
 | **Décision d'admission** | Décision institutionnelle formelle sur une candidature (par exemple admission ou refus), prise par l'autorité compétente. | L'autorité finale et les éventuelles décisions conditionnelles ou listes d'attente doivent être définies par chaque établissement. |
@@ -41,7 +41,7 @@ Les règles propres à un établissement (pièces obligatoires, calendrier, frai
 | **Frais de scolarité** | Montant dû au titre d'un tarif ou d'une période défini par l'établissement. | La création d'un frais n'est pas une admission et ne prouve pas une inscription. |
 | **Règlement** | Opération financière qui constate la réception d'un montant imputé à un frais. | Un règlement et son statut sont financiers ; ils ne changent pas automatiquement un statut d'admission ou d'inscription. |
 | **Scolarité** | Service qui gère les dossiers étudiants, les inscriptions administratives et pédagogiques et le suivi du parcours académique. | Dans le code actuel, le rôle correspondant est `registrar`, sans que cela signifie que tous les processus universitaires soient déjà implémentés. |
-| **Admissions** | Service qui organise la réception, l'instruction et la préparation des décisions sur les candidatures. | Le rôle scolaire `admissions` et l'espace de traitement des candidatures existent dans le code. L'acceptation et le refus sont réservés au `director` ; la conversion en étudiant et l'inscription restent des workflows distincts et incomplets. |
+| **Admissions** | Service qui organise la réception, l'instruction et la préparation des décisions sur les candidatures. | Le rôle scolaire `admissions` et l'espace de traitement des candidatures existent dans le code. L'instruction est séparée de la décision ; le code actuel réserve techniquement l'acceptation/refus au `director`, règle provisoire en attente de validation institutionnelle. La conversion contrôlée vers `students` et l'inscription administrative sont présentes dans les migrations/RPC et les tests synthétiques, mais leur déploiement Production n'est pas démontré. |
 
 ## 3. Frontière des responsabilités
 
@@ -49,7 +49,7 @@ Les règles propres à un établissement (pièces obligatoires, calendrier, frai
 
 **Responsabilité métier cible :** gérer le processus avant l'inscription comme étudiant : information sur les conditions, réception des candidatures, contrôle de complétude des pièces, instruction, préparation de la décision et transmission du dossier admis à la Scolarité.
 
-**État du code :** un rôle scolaire fixe `admissions` accède aux candidatures, aux pièces et à l'historique de son tenant. Il peut consigner des notes et appliquer les transitions d'instruction. L'acceptation et le refus sont techniquement réservés au `director`, règle provisoire en attente de validation institutionnelle. Le portail candidat, la conversion du dossier admis en étudiant et les inscriptions ne sont pas réputés livrés par cette séparation de rôles.
+**État du code :** un rôle scolaire fixe `admissions` accède aux candidatures, aux pièces et à l'historique de son tenant. Il peut consigner des notes et appliquer les transitions d'instruction. L'acceptation et le refus sont techniquement réservés au `director`, règle provisoire en attente de validation institutionnelle. Les API et le workflow candidat sont présents dans le dépôt ; le portail web candidat complet et la disponibilité Production ne sont pas réputés livrés.
 
 **Ne doit pas faire :** créer directement une inscription pédagogique, modifier les résultats académiques, enregistrer des paiements ou convertir un dossier sans décision institutionnelle.
 
@@ -100,8 +100,8 @@ Il faut distinguer les transitions actuellement présentes dans le code des éta
 | Réception d'une candidature | Candidat / Admissions | Candidatures présentes selon le workflow existant | La portée de cette tâche ne valide pas le parcours candidat complet ni le déploiement Production. |
 | Instruction du dossier | Admissions | Transitions d'instruction et notes internes | Accès tenant-scoped ; Admissions ne possède pas de permission académique générale. |
 | Décision d'admission | Direction | Acceptation/refus réservés au `director` | Règle technique provisoire, à confirmer par l'établissement. |
-| Transmission d'un dossier admis | Admissions vers Scolarité | Aucune transition automatisée | Le canal, le contenu minimal et l'accusé de réception restent à spécifier. |
-| Création / mise à jour du dossier étudiant | Scolarité ou rôle disposant de la capacité académique | Gestion d'une fiche `students` selon les API existantes, sans conversion automatique | Une décision d'admission ne crée pas automatiquement un étudiant ni ne prouve l'inscription administrative. |
+| Transmission d'un dossier admis | Admissions vers Scolarité | Conversion transactionnelle via `convert_application_to_student` (dossier étudiant, inscription administrative et matricule) | Le workflow est couvert par des tests PostgreSQL synthétiques ; déploiement Production non effectué. |
+| Création / mise à jour du dossier étudiant | Scolarité ou rôle disposant de la capacité académique | Création contrôlée via conversion d'une candidature acceptée par la Scolarité | La conversion crée le dossier étudiant et l'inscription administrative ; elle exige les pièces vérifiées et un matricule permanent. Ne pas confondre décision et inscription pédagogique. |
 | Inscription administrative | Scolarité | Aucun statut d'inscription dédié constaté | À formaliser dans le modèle académique ; ne pas utiliser `students.archived_at` comme statut d'inscription. |
 | Inscription pédagogique | Scolarité | Aucun objet d'inscription pédagogique LMD constaté | À formaliser avec année académique, semestre, programme, UE/EC et groupes validés. |
 
@@ -109,7 +109,7 @@ Il faut distinguer les transitions actuellement présentes dans le code des éta
 
 ### 4.2 Workflow technique actuel et suites à valider
 
-Les statuts et transitions d'instruction sont implémentés dans le code et dans les handlers Admissions. Le rôle `admissions` peut instruire les dossiers ; le statut final `accepted` ou `rejected` est réservé au `director`. Cette autorité technique reste provisoire jusqu'à validation institutionnelle. Le workflow ne couvre pas encore la transmission à Scolarité ni les inscriptions.
+Les statuts et transitions d'instruction sont implémentés dans les migrations et handlers Admissions. Les événements sont immuables, les vérifications de pièces et notifications sont auditées/idempotentes, et la conversion vers Scolarité est transactionnelle. Le statut final `accepted` ou `rejected` est techniquement réservé au `director`, mais l'autorité officielle (Direction seule ou jury) reste à valider. Le workflow est préparé dans le dépôt ; les migrations et le bucket restent à déployer en Production.
 
 | Étape | Acteur | Capacités présentes dans le code | Limite restante |
 | --- | --- | --- | --- |

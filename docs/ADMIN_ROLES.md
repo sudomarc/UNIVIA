@@ -9,7 +9,7 @@ UNIVIA sépare strictement l'identité plateforme et l'appartenance à un établ
 - **Admissions / Scolarité** : `admissions` traite les candidatures et leurs pièces dans son établissement, sans accès académique ou financier général. `registrar` conserve les opérations académiques, sans accès aux candidatures. Les transitions d'instruction sont distinctes de la décision finale, réservée au `director` dans le code actuel ; cette délégation reste à valider avec chaque institution.
 - **API historiques** : `requireAdmin` admet les memberships actifs `director` et `admin` uniquement. Le mécanisme de compatibilité ancien n'est conservé que lorsque la table `school_memberships` est réellement absente ; une table présente sans membership entraîne un refus.
 - **Comptes suspendus ou sans membership** : aucun accès scolaire. Un compte plateforme DEV ne devient jamais implicitement un membre d'un établissement.
-- **Abonnement et permissions** : l'abonnement active un module ; il ne donne pas de permission individuelle. Le contrôle des entitlements reste distinct et est suivi dans #208 et #209.
+- **Abonnement et permissions** : l'abonnement active un module ; il ne donne pas de permission individuelle. Le contrôle des entitlements reste distinct des permissions individuelles ; son application exhaustive aux handlers et aux RPC est suivie dans #307. La présence du garde dans le dépôt ne prouve pas son activation en Production.
 
 Les routes plateforme sensibles utilisent `requirePlatformDev`. Les routes scolaires utilisent `resolveSchoolAccess`, un rôle de `SchoolRole`, une permission adaptée à l'action et la policy RLS. Aucun rôle n'est dérivé de `user_metadata`.
 
@@ -65,11 +65,11 @@ Les endpoints `/api/admin/users`, `/api/admin/users/[id]`, `/api/admin/users/[id
 
 ## Limites métier qui restent à valider
 
-- Les capacités actuelles (`school_read`, `academic_write`, `finance_read`, `finance_write`, `teacher_workspace`, `admissions_read`, `admissions_write`) sont des regroupements et non des autorisations CRUD universelles.
+- Les neuf capacités exposées par `SchoolCapability` dans `src/lib/school-permissions.ts` sont `school_read`, `academic_read`, `academic_write`, `finance_read`, `finance_write`, `student_finance_read`, `teacher_workspace`, `admissions_read` et `admissions_write`. Ce sont des regroupements coarse-grained, pas des autorisations CRUD universelles.
 - Les différences précises entre `director` et `admin` doivent être décidées par action.
 - Les droits financiers doivent distinguer consultation, saisie, approbation, annulation, remboursement, rapprochement et export.
 - Le périmètre financier minimal visible par Scolarité n'est pas encore spécifié.
-- L'incohérence entre l'ancienne route `POST /api/scolarite/reglement` et la route tenant `POST /api/schools/{slug}/accounting/payments` reste à arbitrer ; la présente correction ne l'élargit pas.
+- `POST /api/scolarite/reglement` utilise désormais `resolveLegacySchoolCapability(request, "finance_write")` : le helper résout la session, le membership/tenant et la capability. Il n'applique pas encore à lui seul le contrôle de module `requireModuleAccess` de #307 ; ne pas le présenter comme une route entièrement entitlements-gated avant validation et merge de cette PR.
 - Le périmètre des exports, du mobile, du scanner et des entitlements doit faire l'objet de contrôles complémentaires.
 
 ## Suppression et données sensibles

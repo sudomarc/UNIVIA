@@ -21,10 +21,10 @@ Cette section supersède les statuts historiques plus bas lorsque les deux diver
 | P1 — Matricule / QR | PR #330 fusionnée et tests PostgreSQL CI présents ; `students.matricule` absent de Production, anciens dossiers sans backfill, journalisation des scans invalides à compléter. Issue #305 **OPEN**. | `PARTIALLY_IMPLEMENTED` |
 | P2 — Modèle académique | PR #331 et #333 fusionnées ; migrations fondatrices passées en CI PostgreSQL 17. Structures génériques non-LMD et validation institutionnelle restent incomplètes ; migrations absentes de Production. Issue #306 **OPEN**. | `PARTIALLY_IMPLEMENTED` |
 | P3 — Finance | Tests RLS comptable-only verts sur fixtures PostgreSQL ; la configuration Production actuelle contredit la règle. Crédits, échéanciers, bourses et workflows restent à compléter. | `PARTIALLY_IMPLEMENTED` |
-| P4 — Admissions | PR #332 fusionnée ; PR #335 centralise JWT, cookies HTTP-only, suppression compensable ; tests unitaires/TypeScript/build verts. Bucket `admission-documents` **absent de Production**, aucune migration locale pour ce bucket. Smack/versa récupération à vérifier. Issues #317, #318, #319, #320 **OPEN**. | `PARTIALLY_IMPLEMENTED` |
+| P4 — Admissions | #317/#318/#319 sont fermées après fusion de #367 et des travaux de séparation ; #320 reste OPEN. Le code contient audit immuable des transitions, vérification des pièces, notifications idempotentes et conversion candidat→étudiant avec unicité par établissement (PR #371, CI PostgreSQL 17 #47595408594 SUCCESS). Les migrations et le bucket privé `admission-documents` ne sont pas déployés en Production selon le dernier inventaire Notion ; l'autorité officielle (Direction seule ou jury) reste à valider. | `PARTIALLY_IMPLEMENTED` / `BLOCKED_EXTERNAL` |
 | P5 — Entitlements SaaS | Modèles/migrations dans Git (`20261206000000_plans_entitlements.sql`) ; migration non réconciliée sur Production, contrôles de suspension, grâce et renouvellement à prouver. | `BLOCKED_EXTERNAL` / partiel |
-| P6 — Portails | Des dashboards et API existent ; cela ne prouve pas la complétude des parcours ou de leurs droits. Vérification E2E multi-rôles encore requise. | `PARTIALLY_IMPLEMENTED` |
-| P7 — Documents / notifications | RPC de notifications durcies (PR #329) et tests CI ; migration fondatrice non présente sur Production. Le bucket privé des admissions et la génération documentaire restent à réaliser. | `PARTIALLY_IMPLEMENTED` |
+| P6 — Portails | Les espaces internes Direction/Administration/Comptabilité/Scolarité/Enseignants sont partiellement présents. Le portail candidat dispose d'API, sans preuve d'un parcours web complet en Production. Aucun portail Étudiant ou Parent complet (routes/pages dédiées) n'est présent sur `main`. #144 reste à spécifier. | `PARTIALLY_IMPLEMENTED` pour les espaces internes ; `NOT_IMPLEMENTED` pour Étudiant/Parent |
+| P7 — Documents / notifications | Les pièces de candidature, leur vérification et les notifications idempotentes sont présentes dans les migrations Admissions et tests PostgreSQL synthétiques ; le bucket privé et les migrations ne sont pas confirmés en Production. La génération des documents officiels (attestations, relevés, PV) avec référence unique et QR vérifiable n'est pas implémentée. | `PARTIALLY_IMPLEMENTED` |
 | P8 — Infrastructure | Déploiement Vercel Production `READY` sur le commit **`fe8ef0d` (main actuel)**. Infrastructure privée décrite, mais provisionnement, sauvegarde restaurable, observabilité et capacité multi-écoles non démontrés en Production. | `PARTIALLY_IMPLEMENTED` |
 | P9 — Qualité globale | Run main #47026090130 **SUCCESS** : 8 suites PostgreSQL, installation, 312+ tests unitaires, TypeScript, lint, build web, E2E Config Validation et CI Status. Aucun test local (clone bloqué par DNS). | `DONE_VERIFIED` (CI synthétique) |
 
@@ -75,7 +75,7 @@ Cette section supersède les statuts historiques plus bas lorsque les deux diver
 |---|---|---|---|---|---|---|
 | Accountant-only financial detail | Only accountant role can access detailed student financial accounts | Mandate §4.2 | Migration (`20261210000000_finance_accountant_only_rls.sql`) et tests CI synthétiques prêts ; policies Production autorisent encore direction et administration. | `supabase/migrations/20261210000000_finance_accountant_only_rls.sql`; issue #304 | `BLOCKED_EXTERNAL` |
 | Direction gets aggregates only | Direction sees authorized aggregate indicators, not individual accounts | Mandate §4.2 | `aggregate financial indicators` test; `school_entitlements` vue | `supabase/migrations/20261206000000_plans_entitlements.sql`; `tests/aggregate-financial-indicators.test.ts` | `IMPLEMENTED_UNVERIFIED` |
-| Admissions must not access accounting | Admissions role cannot access accounting data | Mandate §4.2 | `roleCanAccess("admissions", "finance_read")` returns false | `src/lib/school-permissions.ts`; tests validate | `DONE_VERIFIED` |
+| Admissions must not access accounting | Admissions role cannot access accounting data | Mandate §4.2 | `SchoolRole` inclut explicitement `admissions`; `ROLE_CAPABILITIES` ne lui accorde ni `finance_read`, ni `finance_write`, ni `student_finance_read`. `tests/admissions-workflow.test.ts` vérifie aussi l'absence de `academic_write` pour Admissions et l'absence de `admissions_write` pour Scolarité. | `src/lib/school-permissions.ts`; `tests/admissions-workflow.test.ts` | `DONE_VERIFIED` (matrice TypeScript uniquement ; RPC et RLS restent à vérifier) |
 
 ### 1.3 PostgreSQL Privileges
 
@@ -114,7 +114,7 @@ Cette section supersède les statuts historiques plus bas lorsque les deux diver
 
 ## 4. ADMISSIONS (P4) — Partially Implemented
 
-**Candidate authentication flow fixed** (login/setSessionCookies, session resolution in PR #335). Core admission API routes present but conversion workflow (`supabase/migrations/20261203000001_admissions_system.sql`) `BLOCKED_EXTERNAL`. Student matricule/QR system partially implemented (PR #330). Bucket `admission-documents` **absent de Production, aucune migration locale créée pour ce bucket** (Issue #318).
+**Authentification candidat** : #317/#318 fermées après PR #367 ; JWT candidat, cookies HTTP-only et API propriétaire sont dans le code. Les migrations ajoutant/corrigeant le bucket privé `admission-documents` existent dans Git, mais leur application et leur vérification Production restent une intervention autorisée distincte. Le workflow audit/notification/conversion est dans les migrations Admissions et PR #371 ; CI synthétique verte ne prouve pas le déploiement Production.
 
 ---
 
@@ -126,7 +126,7 @@ Cette section supersède les statuts historiques plus bas lorsque les deux diver
 
 ## 6. USER Portals (P6) — Partially Implemented
 
-**Core API routes and LMD tables present but not in Production**. Portals (Super Admin, Direction, Accounting, Scolarité, Teachers, Students, Parents, Candidates) are `IMPLEMENTED_UNVERIFIED` with significant gaps, especially financial visibility per authorization model and cross-role access.
+**Core API routes and LMD tables are present in Git but not all deployed in Production.** Les espaces internes (Super Admin, Direction, Comptabilité, Scolarité, Enseignants) sont partiellement implémentés. Les API candidat existent mais ne prouvent pas un portail web complet. Les portails Étudiant et Parent n'ont pas de routes/pages dédiées sur `main` et sont `NOT_IMPLEMENTED`; ne pas les classer `IMPLEMENTED_UNVERIFIED`.
 
 ---
 
