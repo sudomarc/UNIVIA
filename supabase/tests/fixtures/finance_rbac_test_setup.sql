@@ -222,3 +222,4 @@ REVOKE ALL ON public.payments, public.expenses FROM authenticated;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.payments TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.expenses TO authenticated;
+GRANT SELECT ON public.fees TO authenticated;
