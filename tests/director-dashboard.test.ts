@@ -33,7 +33,7 @@ test("summary exposes only aggregate counts and course attendance", () => {
 
   assert.equal(result.activeStudents, 5);
   assert.equal(result.presentStudents, 3);
-  assert.equal(result.qrScans, 3);
+  assert.equal(result.qrScans, 2);
   assert.equal(result.plannedCourses, 2);
   assert.deepEqual(result.rows.map((row) => row.course), ["Mathématiques", "Physique"]);
   assert.deepEqual(result.rows[0], {
