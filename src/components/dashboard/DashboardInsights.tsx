@@ -250,7 +250,7 @@ function LineChart({ points, primaryLabel, secondaryLabel, suffix }: {
           return <line key={tick} x1={left} x2={width - 12} y1={y} y2={y} className={styles.chartGridLine} />;
         })}
         <path d={areaPath} className={styles.chartArea} />
-        <path d={pathFor(primaryPoints)} pathLength="1000" className={styles.chartLine} />
+        <path d={pathFor(primaryPoints)} pathLength={1000} className={styles.chartLine} />
         {secondaryLabel && <path d={pathFor(secondaryPoints)} pathLength="1000" className={styles.chartCompareLine} />}
         {primaryPoints.map((point, index) => (
           <circle key={'primary-' + index} cx={point.x} cy={point.y} r="4" className={styles.chartPoint} />
