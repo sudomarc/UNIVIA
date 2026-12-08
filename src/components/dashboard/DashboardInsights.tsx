@@ -268,10 +268,10 @@ function LineChart({ points, primaryLabel, secondaryLabel, suffix }: {
         role="group"
         aria-label={'Graphique interactif : ' + primaryLabel + (secondaryLabel ? ' et ' + secondaryLabel : '')}
       >
-        {[0, 1, 2, 3].map((tick) => {
-          const ratio = tick / 3;
+        {[0, 1, 2, 3, 4].map((tick) => {
+          const ratio = tick / 4;
           const y = top + graphHeight * ratio;
-          const value = Math.round(max * (1 - ratio));
+          const value = Math.round(max * (1 - ratio) * 10) / 10;
           return (
             <g key={tick}>
               <line x1={left} x2={width - 12} y1={y} y2={y} className={styles.chartGridLine} />
