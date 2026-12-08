@@ -1,7 +1,7 @@
 # UNIVIA — Inventaire technique de confidentialité et validations requises
 
 **Issue de suivi :** #227  
-**Version :** 1.1 — 1 décembre 2026  
+**Version :** 1.2 — 8 décembre 2026  
 **Statut :** inventaire technique préliminaire ; aucune certification de conformité juridique n'est revendiquée.
 
 > Ce document n'est pas un avis juridique et ne détermine pas à lui seul les bases légales, durées de conservation, âges de consentement ou obligations de notification. Ces points doivent être validés par un conseil compétent et les responsables concernés pour chaque juridiction et chaque établissement.
@@ -31,6 +31,20 @@ La version précédente contenait des bases légales, durées, seuils d'âge et 
 | Audit | Acteur, action, ressource, contexte | Intégrité, accès par rôle, minimisation des données contextuelles |
 
 Cette liste doit être confrontée aux schémas réellement déployés et aux données collectées par les clients. Elle ne prouve pas que tous les champs ou contrôles correspondants existent en Production.
+
+## 2.1 État Storage Production vérifié — 8 décembre 2026 (lecture seule)
+
+Les métadonnées Supabase Production et des comptages agrégés ont été vérifiés sans ouvrir ni télécharger de fichier :
+
+- Bucket `students` : `public = true`, mais 0 objet.
+- Bucket `student-photos` : absent de Production.
+- Bucket `school-documents` : `public = false`.
+- Bucket `admission-documents` : absent de Production, alors que le code Admissions l'utilise.
+- `students.photo_url` : 1 404 valeurs non nulles ; 1 404 chemins root-relative `/students/...`, 0 URL absolue. Aucun de ces chemins ne correspond à un objet actuellement présent dans le bucket `students`.
+
+Ces constats ne permettent pas d'établir où les fichiers référencés sont servis ni de certifier leur confidentialité. Le champ `photo_url`, les helpers d'URL signée et les migrations privées présentes dans Git ne prouvent pas que les buckets et policies correspondants sont installés en Production. Les photos réelles restent bloquées par #162 / #142 ; les documents Admissions par la migration et le bucket privé à vérifier dans #320.
+
+**Règle d'exploitation :** ne pas téléverser de photos ou documents confidentiels dans le bucket public `students`. Ne pas changer la visibilité, supprimer le bucket, déplacer des fichiers ou réécrire des références sans inventaire, contrôle d'intégrité, sauvegarde, rollback, revue humaine et autorisation Production explicite. Aucun fichier réel d'élève n'a été consulté pendant ce contrôle.
 
 ## 3. Rôles et accès
 
@@ -120,8 +134,8 @@ Cette matrice distingue l'existence du mécanisme technique de sa validation jur
 | Identité | nom, prénom, email, matricule interne | membership et RLS tenant | Non validé | finalité, base, durée, rectification |
 | Élèves mineurs | identité, classe, photo, téléphone | rôles scolaires autorisés | Non validé | tuteur/représentation et consentement |
 | Présences | séance, heure, statut, source | tenant/rôle académique | Non validé | durée, correction et export |
-| Documents candidats | fichiers dans bucket privé | candidat/membership selon route | Non validé | stockage, rétention, effacement |
-| Photos | `photo_url` et bucket privé | rôles autorisés | Non validé | consentement, retrait et durée |
+| Documents candidats | code utilisant `admission-documents` ; bucket absent de Production au contrôle du 8 décembre 2026 | Non démontré en Production | Non validé | bucket privé, ownership, migration, rétention, effacement |
+| Photos | `photo_url` : 1 404 chemins `/students/...` ; bucket `students` public mais vide ; bucket privé `student-photos` absent de Production | Aucune confidentialité Storage démontrée en Production | Non validé | localisation physique, bucket privé, accès tenant, consentement, retrait et durée |
 | Finances | frais, paiements, dépenses | rôles finance | Non validé | durée, base, transfert et export |
 | Authentification | email, sessions, événements | utilisateur et rôles système | Non validé | durée de session/journal |
 | Audit | acteur, action, ressource, tenant | directeur/admin/DEV selon portée | Préliminaire | rétention et minimisation |
