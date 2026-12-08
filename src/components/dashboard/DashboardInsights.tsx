@@ -232,7 +232,11 @@ function LineChart({ points, primaryLabel, secondaryLabel, suffix }: {
       : [point.primary],
   );
   const rawMax = Math.max(1, ...allValues);
-  const max = Math.ceil((rawMax * 1.12) / 5) * 5;
+  const roughStep = rawMax / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const normalizedStep = roughStep / magnitude;
+  const stepFactor = normalizedStep <= 1 ? 1 : normalizedStep <= 2 ? 2 : normalizedStep <= 2.5 ? 2.5 : normalizedStep <= 5 ? 5 : 10;
+  const max = stepFactor * magnitude * 4;
   const selectedPoint = points[Math.min(selectedIndex, points.length - 1)] ?? points[0];
   const coordinates = (key: 'primary' | 'secondary') => points.map((point, index) => ({
     x: left + (graphWidth * index) / Math.max(points.length - 1, 1),
@@ -271,11 +275,11 @@ function LineChart({ points, primaryLabel, secondaryLabel, suffix }: {
         {[0, 1, 2, 3, 4].map((tick) => {
           const ratio = tick / 4;
           const y = top + graphHeight * ratio;
-          const value = Math.round(max * (1 - ratio) * 10) / 10;
+          const value = max * (1 - ratio);
           return (
             <g key={tick}>
               <line x1={left} x2={width - 12} y1={y} y2={y} className={styles.chartGridLine} />
-              <text x={left - 8} y={y + 3} textAnchor="end" className={styles.chartAxisValue}>{value}{suffix}</text>
+              <text x={left - 8} y={y + 3} textAnchor="end" className={styles.chartAxisValue}>{value.toLocaleString('fr-FR', { maximumFractionDigits: 2 })}{suffix}</text>
             </g>
           );
         })}
