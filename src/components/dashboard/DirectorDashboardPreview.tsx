@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import styles from './DirectorDashboardPreview.module.css';
+import { DashboardInsights } from './DashboardInsights';
 
 type AttendanceRow = {
   id: string;
@@ -896,6 +897,7 @@ export default function DirectorDashboardPreview() {
               {activeRole === 'accountant' && <ContentTable title="Règlements à traiter" description="Échantillon comptable fictif, visible uniquement dans ce profil de démonstration." headers={['Référence', 'Dossier', 'Montant déclaré', 'État']} rows={[
                 ['PAY-DEMO-041', 'Dossier étudiant 041', '850 000 GNF', 'À valider'], ['PAY-DEMO-042', 'Dossier étudiant 042', '400 000 GNF', 'À valider'], ['PAY-DEMO-043', 'Dossier étudiant 043', '1 200 000 GNF', 'Confirmé'],
               ]} />}
+              <DashboardInsights role={activeRole} />
             </>
           ) : (
             <>
