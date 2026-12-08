@@ -34,26 +34,26 @@ test("every school navigation destination is a real App Router page for each rol
 
 test("school navigation respects role capabilities", () => {
   const accountant = getSchoolNavigation(slug, "accountant");
-  assert.deepEqual(accountant.map((item) => item.label), ["Vue générale", "Comptabilité", "Abonnement", "Notifications", "Support", "Rapports"]);
+  assert.deepEqual(accountant.map((item) => item.label), ["Vue générale", "Comptabilité", "Rapports", "Support"]);
 
   for (const role of ["director", "admin"] as const) {
     const labels = getSchoolNavigation(slug, role).map((item) => item.label);
     assert.ok(!labels.includes("Comptabilité"), role + " must not see individual accounting records");
-    assert.ok(labels.includes("Abonnement"), role + " keeps access to the school's SaaS subscription");
+    assert.ok(!labels.includes("Abonnement") && !labels.includes("Paramètres"), role + " keeps account utilities out of feature navigation");
   }
 
   const registrar = getSchoolNavigation(slug, "registrar");
   assert.ok(registrar.some((item) => item.label === "Cartes QR"));
   assert.ok(registrar.some((item) => item.label === "Élèves"));
-  assert.ok(registrar.some((item) => item.label === "Admissions"));
+  assert.ok(!registrar.some((item) => item.label === "Admissions"));
   assert.ok(!registrar.some((item) => item.label === "Structure LMD"));
   assert.ok(!registrar.some((item) => item.label === "Personnel"));
 
   const teacher = getSchoolNavigation(slug, "teacher");
-  assert.deepEqual(teacher.map((item) => item.label), ["Vue générale", "Mon espace pédagogique", "Notifications", "Support"]);
+  assert.deepEqual(teacher.map((item) => item.label), ["Vue générale", "Mon espace pédagogique", "Support"]);
 
   const admissions = getSchoolNavigation(slug, "admissions");
-  assert.deepEqual(admissions.map((item) => item.label), ["Admissions", "Notifications", "Support"]);
+  assert.deepEqual(admissions.map((item) => item.label), ["Vue générale", "Support"]);
 });
 
 test("every school page resolves the requested membership and enforces server-side role rules", () => {
@@ -90,7 +90,7 @@ test("every school page resolves the requested membership and enforces server-si
 test("school shell exposes accessible route navigation and current page state", () => {
   const shell = readFileSync("src/components/schools/SchoolShell.tsx", "utf8");
   assert.match(shell, /aria-label="Navigation de l’établissement"/);
-  assert.match(shell, /aria-current=\{item\.href === current\.href \? "page" : undefined\}/);
+  assert.match(shell, /aria-current=\{active \? "page" : undefined\}/);
   assert.match(shell, /getSchoolNavigation\(slug, role\)/);
 });
 
@@ -106,7 +106,7 @@ test("school navigation sections group existing routes without changing role acc
   const directorSections = getSchoolNavigationSections(slug, "director");
   assert.deepEqual(
     directorSections.map((section) => section.label),
-    ["Pilotage", "Académique", "Vie universitaire", "Finances", "Administration", "Analyses", "Assistance"]
+    ["Pilotage", "Gestion académique", "Présences", "Administration", "Rapports", "Assistance"]
   );
   assert.deepEqual(
     directorSections.flatMap((section) => section.items.map((item) => item.href)).sort(),
@@ -116,17 +116,26 @@ test("school navigation sections group existing routes without changing role acc
   const accountantSections = getSchoolNavigationSections(slug, "accountant");
   assert.deepEqual(
     accountantSections.map((section) => section.label),
-    ["Pilotage", "Finances", "Analyses", "Assistance"]
+    ["Pilotage", "Rapports", "Assistance"]
   );
   assert.ok(!accountantSections.some((section) =>
     section.items.some((item) => item.href.endsWith("/students") || item.href.endsWith("/admissions"))
   ));
-  const academicSection = directorSections.find((section) => section.label === "Académique");
-  assert.ok(academicSection?.items.some((item) => item.href.endsWith("/admissions")));
-  assert.ok(academicSection?.items.some((item) => item.href.endsWith("/academic-structure")));
+  const academicSection = directorSections.find((section) => section.label === "Gestion académique");
+  assert.ok(academicSection?.items.some((item) => item.label === "Admissions" && item.disabled));
+  assert.ok(academicSection?.items.some((item) => item.label === "Scolarité" && item.disabled));
 
   assert.deepEqual(
     getSchoolNavigationSections(slug, "admissions").flatMap((section) => section.items.map((item) => item.href)),
     getSchoolNavigation(slug, "admissions").map((item) => item.href)
   );
+});
+
+test("sidebar keeps future modules disabled and account utilities out of feature navigation", () => {
+ const all = getSchoolNavigationSections(slug, "director").flatMap((section) => section.items);
+ assert.ok(all.some((item) => item.label === "Admissions" && item.disabled === true));
+ assert.ok(all.some((item) => item.label === "Scolarité" && item.disabled === true));
+ assert.ok(!all.some((item) => item.label.includes("LMD")));
+ assert.ok(!all.some((item) => ["Notifications", "Abonnement", "Paramètres"].includes(item.label)));
+ assert.ok(all.some((item) => item.label === "Administration personnelle"));
 });
