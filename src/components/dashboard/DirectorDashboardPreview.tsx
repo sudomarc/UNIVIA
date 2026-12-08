@@ -70,7 +70,7 @@ const DEMO_ROWS: AttendanceRow[] = [
   },
 ];
 
-const NAV_GROUPS = [
+const NAV_GROUPS: { label: string; items: { label: string; active?: boolean }[] }[] = [
   {
     label: 'Pilotage',
     items: [{ label: 'Vue générale', active: true }],
