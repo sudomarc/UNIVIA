@@ -114,7 +114,8 @@ Vérifier les scripts réels dans les manifests avant de les exécuter. La CI de
 
 ## Déploiement
 
-- Le dashboard web est déployé sur Vercel.
+- État vérifié le 8 décembre 2026 : le dashboard Direction est déployé sur Vercel avec un déploiement `READY` lié au commit `d76c92f`.
+- Les dashboards Scolarité, Enseignant et Comptabilité sont fusionnés dans `main` via PR #399, mais ne sont pas encore présents dans le déploiement Production vérifié. Consulter `implementation-inventory.md` pour l'état détaillé et daté.
 - La production doit provenir de `main` après revue et CI verte.
 - Le workflow Android est défini dans `.github/workflows/build-apk.yml`; consulter ses exécutions pour récupérer l'artefact ou la release correspondante.
 - Ne pas annoncer une fonctionnalité comme disponible en Production sans preuve de déploiement et de vérification.
