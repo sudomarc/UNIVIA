@@ -48,7 +48,7 @@ type UnitRow = {
 
 export async function GET(request: NextRequest, context: Context) {
   const { slug } = await context.params;
-  const auth = await authorizeAcademicRequest(request, slug, "academic_read");
+  const auth = await authorizeAcademicRequest(request, slug, "academic_read", "academic_advanced");
   if (!auth.ok) return auth.response;
   const { access } = auth;
 
@@ -81,7 +81,7 @@ export async function GET(request: NextRequest, context: Context) {
 
 export async function POST(request: NextRequest, context: Context) {
   const { slug } = await context.params;
-  const auth = await authorizeAcademicRequest(request, slug, "academic_write");
+  const auth = await authorizeAcademicRequest(request, slug, "academic_write", "academic_advanced");
   if (!auth.ok) return auth.response;
   const { access } = auth;
 
