@@ -3,8 +3,28 @@
 **Snapshot initial:** Main branch — 2026-12-02 (premier état d'inventaire, conservé ci-dessous à titre historique)  
 **Purpose:** Track every feature's implementation status per the mandate's status framework.
 
-**Last updated:** 2026-12-03 — Mission Master completed: full documentation sync + Supabase Production read-only audit
+**Last updated:** 2026-12-08 — état synchronisé avec `main`, la checklist pilote Notion, les issues et les déploiements Vercel vérifiés.
 
+
+## Dernier état vérifié — 8 décembre 2026 (état courant)
+
+Cette section **remplace les statuts de l'instantané du 3 décembre ci-dessous** lorsqu'ils divergent. Vérifications effectuées sur le commit `902e3b213651c78a6ee10ea4ccb5c873627f1ff8` de `main`, les PR/CI GitHub et les déploiements Vercel visibles. Les migrations, RLS, Auth, Storage et données Supabase Production n'ont pas été modifiés pendant cette vérification.
+
+| Lot | État vérifié au 8 décembre 2026 | Statut |
+|---|---|---|
+| Dashboards Direction | PR #395 fusionnée ; déploiement Vercel Production `READY` sur le merge commit `d76c92fe6b6106cbbafce95882ec8151272787bd`. Cela prouve l'existence du déploiement, pas une recette fonctionnelle exhaustive. | `DEPLOYED_UNVERIFIED` |
+| Dashboards Scolarité, Enseignant et Comptabilité | PR #399 fusionnée dans `main` au commit `902e3b213651c78a6ee10ea4ccb5c873627f1ff8` ; CI PR et CI push main vertes. Aucun déploiement Vercel associé à ce SHA ; le déploiement Production le plus récent vérifié reste celui de #395. | `MERGED_NOT_DEPLOYED` |
+| Forfaits SaaS | PR #400 en Draft, HEAD `e5b13b5d4344fc957c2ce2bab0fee82fce319adb`. CI PostgreSQL, unit tests, lint, TypeScript et build verts ; E2E Config Validation ignoré par condition. Les plans/quotas restent une proposition de catalogue, les prix sont à définir et les quotas ne sont pas des capacités serveur validées. | `DRAFT_BLOCKED_BY_307` |
+| Entitlements | #307 ouverte. Les guards HTTP ne prouvent pas la protection des RPC `SECURITY DEFINER` directement exécutables, des jobs, exports et clients. Les tables `plans`, `school_subscriptions` et `school_entitlements` sont absentes du schéma Production consulté en lecture seule. | `PARTIALLY_IMPLEMENTED` |
+| RLS financière | Correctif Git livré par PR #391 fusionnée et tests PostgreSQL RBAC verts. L'application et la vérification de la migration sur Production restent à faire après sauvegarde, rollback et autorisation. | `MERGED_NOT_DEPLOYED` |
+| Privilèges PostgreSQL | Migration ACL présente dans Git et CI synthétique verte ; aucun changement de privilèges Production effectué. | `MERGED_NOT_DEPLOYED` |
+| Agent de pointage | #398 ouverte. Le rôle cible est défini dans le cadrage mais absent de `SchoolRole` et des routes scanner autorisées. L'affectation séance/cours et la RLS à accès minimal ne sont pas livrées. | `NOT_IMPLEMENTED` |
+| Stockage mobile chiffré | #311 ouverte ; compatibilité crypto Expo SDK 51/Hermes et build natif non validés. | `NOT_IMPLEMENTED` |
+| Réconciliation et release Production | #130 ouverte : inventaire Git/distants, sauvegarde vérifiée, restore et rollback doivent être traités avant le lot de migrations. Plusieurs noms de migrations datés du 21/25 décembre 2026 sont futurs au regard de la date de ce snapshot et doivent être réconciliés avant toute exécution. | `BLOCKED` |
+
+**Vercel :** au contrôle du 8 décembre, le compte d'équipe est sur le plan Hobby ; la création API d'un nouveau déploiement a été refusée par la limite journalière. Aucun déploiement ne correspond au commit #399. Ne pas promouvoir l'ancien déploiement #395 pour prétendre que #399 est en Production.
+
+**Supabase Production :** la lecture seule a confirmé l'absence des trois tables SaaS citées plus haut. Les migrations ACL, Admissions et Finance présentes dans Git ne sont pas réputées installées en Production. Les prochaines actions Production restent soumises aux cases B1–B5 de la checklist pilote et à la règle de sauvegarde/rollback/autorisation.
 
 ## Dernier état vérifié — 2026-12-03 (audit Production lecture seule + synchronisation docs)
 
