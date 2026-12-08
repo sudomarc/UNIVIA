@@ -6,6 +6,18 @@
 
 ---
 
+## Supplément Storage Production — 8 décembre 2026 (lecture seule)
+
+Vérification ciblée des métadonnées Storage et de références agrégées sur le projet Production existant :
+
+- `storage.buckets` : `students` existe avec `public = true` ; `school-documents` est privé ; `student-photos` et `admission-documents` sont absents.
+- `storage.objects` : 0 objet dans le bucket `students`.
+- `public.students.photo_url` : 1 404 valeurs non nulles ; 1 404 commencent par `/students/`, 0 URL absolue. Aucun objet/photo n'a été téléchargé, ouvert ou inspecté.
+- Ce comptage ne prouve pas où les chemins root-relative sont effectivement servis. Il ne faut pas les assimiler à des objets du bucket public `students`, ni annoncer le stockage privé comme opérationnel.
+- Les migrations Git de provisionnement privé ne sont pas appliquées dans le projet Production observé. Aucune modification Storage, de référence photo ou de données n'a été effectuée.
+
+**Conséquence :** interdire tout nouvel upload confidentiel vers le bucket public historique ; ne pas le rendre privé, supprimer ou déplacer des objets/références avant inventaire, validation des chemins, intégrité, sauvegarde, rollback et autorisation explicite. Suivi #162 / #142.
+
 ## 0. ÉTAT AUTORITATIF — AUDIT READ-ONLY DU 2 DÉCEMBRE 2026
 
 > **IMPORTANT — Ce snapshot remplace les tableaux et recommandations des sections historiques ci-dessous.** Le contenu original du 1er décembre est conservé à titre d'archive, mais ses nombres, son état des tables et ses recommandations de réconciliation ne sont plus fiables. Ne pas exécuter les blocs SQL/destructifs ni les commandes de déploiement de l'archive. Aucune migration Production n'est autorisée par ce document.
