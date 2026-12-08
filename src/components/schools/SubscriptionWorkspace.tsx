@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import styles from "@/components/dashboard/Management.module.css";
+import SubscriptionPlanCatalog from "@/components/schools/SubscriptionPlanCatalog";
 
 type Plan = {
   code: string; name: string; description: string | null;
@@ -145,6 +146,7 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
 
   return (
     <section className={styles.manager} aria-label="Abonnement de l'établissement">
+      <SubscriptionPlanCatalog />
       <div className={styles.pagination}>
         <div>
           <h2 className={styles.panelTitle}>Abonnement et consommation</h2>
