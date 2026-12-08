@@ -637,7 +637,7 @@ export default function DirectorDashboardPreview() {
               <button
                 className={styles.profile}
                 type="button"
-                onClick={() => { setAccountMenuOpen((open) => !open); setNotificationOpen(false); }}
+                onClick={() => { setAccountMenuOpen((open) => !open); setRoleSwitcherOpen(false); setNotificationOpen(false); }}
                 aria-label="Ouvrir le menu du compte"
                 aria-expanded={accountMenuOpen}
                 aria-controls="director-demo-account-menu"
