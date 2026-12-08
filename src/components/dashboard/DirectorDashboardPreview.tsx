@@ -17,6 +17,15 @@ type AttendanceRow = {
   absent: number | null;
 };
 
+type SectionId =
+  | 'overview'
+  | 'absences'
+  | 'academic'
+  | 'students'
+  | 'qr'
+  | 'school-life'
+  | 'accounting';
+
 type IconName =
   | 'home'
   | 'absence'
@@ -87,31 +96,86 @@ const DEMO_ROWS: AttendanceRow[] = [
   },
 ];
 
+const DEMO_ABSENCES = [
+  { student: 'Mamadou Diallo', className: 'Licence 1 Gestion', course: 'Comptabilité générale', time: '08:00 – 10:00', status: 'À justifier' },
+  { student: 'Aïssatou Bah', className: 'Licence 2 Gestion', course: 'Marketing fondamental', time: '09:00 – 11:00', status: 'Justifiée' },
+  { student: 'Ibrahima Camara', className: 'Licence 1 Gestion', course: 'Comptabilité générale', time: '08:00 – 10:00', status: 'À justifier' },
+  { student: 'Fatoumata Barry', className: 'Licence 1 Droit', course: 'Introduction au droit', time: '10:00 – 12:00', status: 'En attente' },
+];
+
+const DEMO_CLASSES = [
+  { name: 'Licence 1 Gestion', level: 'Licence 1', field: 'Gestion', students: 47, courses: 6 },
+  { name: 'Licence 2 Gestion', level: 'Licence 2', field: 'Gestion', students: 52, courses: 7 },
+  { name: 'Licence 1 Droit', level: 'Licence 1', field: 'Droit', students: 64, courses: 8 },
+  { name: 'Master 1 Finance', level: 'Master 1', field: 'Finance', students: 35, courses: 5 },
+];
+
+const DEMO_COURSES = [
+  { name: 'Comptabilité générale', className: 'Licence 1 Gestion', teacher: 'M. Camara', room: 'A-201', time: 'Lun. · 08:00 – 10:00' },
+  { name: 'Marketing fondamental', className: 'Licence 2 Gestion', teacher: 'Mme Bah', room: 'B-104', time: 'Lun. · 09:00 – 11:00' },
+  { name: 'Introduction au droit', className: 'Licence 1 Droit', teacher: 'M. Diallo', room: 'A-105', time: 'Lun. · 10:00 – 12:00' },
+  { name: 'Analyse financière', className: 'Master 1 Finance', teacher: 'Mme Barry', room: 'C-302', time: 'Lun. · 13:00 – 15:00' },
+];
+
+const DEMO_STUDENTS = [
+  { id: 'ETU-2026-001', name: 'Mamadou Diallo', className: 'Licence 1 Gestion', status: 'Inscrit' },
+  { id: 'ETU-2026-002', name: 'Aïssatou Bah', className: 'Licence 2 Gestion', status: 'Inscrit' },
+  { id: 'ETU-2026-003', name: 'Ibrahima Camara', className: 'Licence 1 Gestion', status: 'Dossier à compléter' },
+  { id: 'ETU-2026-004', name: 'Fatoumata Barry', className: 'Licence 1 Droit', status: 'Inscrit' },
+  { id: 'ETU-2026-005', name: 'Alpha Condé', className: 'Master 1 Finance', status: 'Inscrit' },
+  { id: 'ETU-2026-006', name: 'Mariama Sow', className: 'Licence 2 Gestion', status: 'Inscrit' },
+];
+
+const DEMO_QR_CARDS = [
+  { code: 'QR-26-001', name: 'Mamadou Diallo', className: 'Licence 1 Gestion', status: 'Émise' },
+  { code: 'QR-26-002', name: 'Aïssatou Bah', className: 'Licence 2 Gestion', status: 'Émise' },
+  { code: 'QR-26-003', name: 'Ibrahima Camara', className: 'Licence 1 Gestion', status: 'À imprimer' },
+  { code: 'QR-26-004', name: 'Fatoumata Barry', className: 'Licence 1 Droit', status: 'Émise' },
+];
+
+const DEMO_FEES = [
+  { name: 'Frais d’inscription', className: 'Toutes les classes', amount: '150 000 GNF', period: 'Annuel' },
+  { name: 'Droits de scolarité', className: 'Licence', amount: '1 200 000 GNF', period: 'Annuel' },
+  { name: 'Droits de scolarité', className: 'Master', amount: '1 800 000 GNF', period: 'Annuel' },
+];
+
 const NAV_GROUPS: {
   label?: string;
-  items: { label: string; icon: IconName; active?: boolean }[];
+  section?: SectionId;
+  items: { label: string; icon: IconName; section: SectionId }[];
 }[] = [
   {
     items: [
-      { label: 'Vue générale', icon: 'home', active: true },
-      { label: 'Absences', icon: 'absence' },
+      { label: 'Vue générale', icon: 'home', section: 'overview' },
+      { label: 'Absences', icon: 'absence', section: 'absences' },
     ],
   },
   {
     label: 'Gestion académique',
+    section: 'academic',
     items: [
-      { label: 'Classes & cours', icon: 'academic' },
-      { label: 'Élèves', icon: 'students' },
+      { label: 'Classes & cours', icon: 'academic', section: 'academic' },
+      { label: 'Élèves', icon: 'students', section: 'students' },
     ],
   },
   {
     items: [
-      { label: 'Cartes QR', icon: 'qr' },
-      { label: 'Scolarité', icon: 'school' },
-      { label: 'Comptabilité', icon: 'wallet' },
+      { label: 'Cartes QR', icon: 'qr', section: 'qr' },
+      { label: 'Scolarité', icon: 'school', section: 'school-life' },
+      { label: 'Comptabilité', icon: 'wallet', section: 'accounting' },
     ],
   },
 ];
+
+const SECTION_META: Record<SectionId, { title: string; description: string }> = {
+  overview: { title: 'Vue générale', description: 'Suivi des présences en temps réel.' },
+  absences: { title: 'Absences', description: 'Consultez les absences déclarées et leur état de justification.' },
+  academic: { title: 'Classes & cours', description: 'Consultez les classes, les effectifs et les cours organisés.' },
+  students: { title: 'Élèves', description: 'Consultez les dossiers élèves de l’établissement.' },
+  qr: { title: 'Cartes QR', description: 'Suivez la préparation et l’émission des cartes élèves.' },
+  'school-life': { title: 'Scolarité', description: 'Consultez les grilles de frais scolaires de démonstration.' },
+  accounting: { title: 'Comptabilité', description: 'Accès aux informations comptables selon les permissions du rôle.' },
+};
 
 function Icon({ name, className }: { name: IconName; className?: string }) {
   const shapes: Record<IconName, ReactNode> = {
@@ -178,11 +242,64 @@ function exportCsv(rows: AttendanceRow[]) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function ContentTable({
+  title,
+  description,
+  headers,
+  rows,
+}: {
+  title: string;
+  description: string;
+  headers: string[];
+  rows: ReactNode[][];
+}) {
+  return (
+    <section className={styles.registerPanel}>
+      <div className={styles.panelHeader}>
+        <div>
+          <h2>{title}</h2>
+          <p>{description}</p>
+        </div>
+      </div>
+      <div className={styles.tableScroll}>
+        <table className={styles.registerTable}>
+          <thead>
+            <tr>{headers.map((header) => <th key={header}>{header}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => (
+              <tr key={index}>
+                {row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function MetricStrip({ items }: { items: { label: string; value: string; hint: string }[] }) {
+  return (
+    <div className={styles.sectionMetrics}>
+      {items.map((item) => (
+        <article className={styles.sectionMetric} key={item.label}>
+          <span>{item.label}</span>
+          <strong>{item.value}</strong>
+          <small>{item.hint}</small>
+        </article>
+      ))}
+    </div>
+  );
+}
+
 export default function DirectorDashboardPreview() {
+  const [activeSection, setActiveSection] = useState<SectionId>('overview');
   const [selectedDate, setSelectedDate] = useState(DEMO_DATE);
   const [selectedClass, setSelectedClass] = useState('');
   const [selectedCourse, setSelectedCourse] = useState('');
   const [refreshMessage, setRefreshMessage] = useState('');
+  const [academicTab, setAcademicTab] = useState<'classes' | 'courses'>('classes');
 
   const classes = useMemo(
     () => Array.from(new Set(DEMO_ROWS.map((row) => row.className))),
@@ -232,6 +349,8 @@ export default function DirectorDashboardPreview() {
     ? Math.round((totals.present / totals.enrolled) * 100)
     : 0;
 
+  const activeMeta = SECTION_META[activeSection];
+
   return (
     <div className={styles.app}>
       <aside className={styles.sidebar}>
@@ -239,6 +358,7 @@ export default function DirectorDashboardPreview() {
           className={styles.brand}
           href="/demo/dashboard-directeur"
           aria-label="UNIVIA, vue générale"
+          onClick={() => setActiveSection('overview')}
         >
           <span className={styles.brandMark}>U</span>
           <span className={styles.brandText}>
@@ -250,19 +370,30 @@ export default function DirectorDashboardPreview() {
         <nav className={styles.navigation} aria-label="Navigation de la maquette">
           {NAV_GROUPS.map((group, index) => (
             <div className={styles.navGroup} key={group.label ?? index}>
-              {group.label && <p className={styles.navHeading}>{group.label}</p>}
+              {group.label && group.section && (
+                <button
+                  className={styles.navHeadingButton + (activeSection === group.section ? ' ' + styles.navHeadingActive : '')}
+                  type="button"
+                  onClick={() => setActiveSection(group.section!)}
+                  aria-current={activeSection === group.section ? 'page' : undefined}
+                >
+                  {group.label}
+                </button>
+              )}
               {group.items.map((item) => (
-                <div
+                <button
                   className={
-                    styles.navItem + (item.active ? ' ' + styles.navItemActive : '')
+                    styles.navItem + (activeSection === item.section ? ' ' + styles.navItemActive : '')
                   }
                   key={item.label}
-                  aria-current={item.active ? 'page' : undefined}
+                  type="button"
+                  onClick={() => setActiveSection(item.section)}
+                  aria-current={activeSection === item.section ? 'page' : undefined}
                 >
                   <Icon name={item.icon} className={styles.navIcon} />
                   <span>{item.label}</span>
-                  {item.active && <span className={styles.activeMarker} />}
-                </div>
+                  {activeSection === item.section && <span className={styles.activeMarker} />}
+                </button>
               ))}
             </div>
           ))}
@@ -282,7 +413,7 @@ export default function DirectorDashboardPreview() {
           <div className={styles.breadcrumb}>
             <span>Établissement</span>
             <span className={styles.breadcrumbDivider}>/</span>
-            <strong>Vue générale</strong>
+            <strong>{activeMeta.title}</strong>
           </div>
           <div className={styles.topbarRight}>
             <span className={styles.dateContext}>{dateLabel}</span>
@@ -303,175 +434,335 @@ export default function DirectorDashboardPreview() {
         </header>
 
         <main className={styles.main}>
-          <section className={styles.pageHeading}>
-            <div>
-              <h1>Vue générale</h1>
-              <p>Suivi des présences en temps réel.</p>
-            </div>
-          </section>
+          {activeSection === 'overview' ? (
+            <>
+              <section className={styles.pageHeading}>
+                <div>
+                  <h1>Vue générale</h1>
+                  <p>Suivi des présences en temps réel.</p>
+                </div>
+              </section>
 
-          <section className={styles.filters} aria-label="Filtres du registre">
-            <label className={styles.filterField}>
-              <span>Date</span>
-              <span className={styles.filterControl}>
-                <Icon name="calendar" />
-                <input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(event) => setSelectedDate(event.target.value)}
-                />
-              </span>
-            </label>
+              <section className={styles.filters} aria-label="Filtres du registre">
+                <label className={styles.filterField}>
+                  <span>Date</span>
+                  <span className={styles.filterControl}>
+                    <Icon name="calendar" />
+                    <input
+                      type="date"
+                      value={selectedDate}
+                      onChange={(event) => setSelectedDate(event.target.value)}
+                    />
+                  </span>
+                </label>
 
-            <label className={styles.filterField}>
-              <span>Classe</span>
-              <span className={styles.filterControl}>
-                <Icon name="academic" />
-                <select
-                  value={selectedClass}
-                  onChange={(event) => setSelectedClass(event.target.value)}
-                >
-                  <option value="">Toutes les classes</option>
-                  {classes.map((className) => (
-                    <option key={className} value={className}>
-                      {className}
-                    </option>
-                  ))}
-                </select>
-                <Icon name="chevron" className={styles.selectChevron} />
-              </span>
-            </label>
+                <label className={styles.filterField}>
+                  <span>Classe</span>
+                  <span className={styles.filterControl}>
+                    <Icon name="academic" />
+                    <select
+                      value={selectedClass}
+                      onChange={(event) => setSelectedClass(event.target.value)}
+                    >
+                      <option value="">Toutes les classes</option>
+                      {classes.map((className) => (
+                        <option key={className} value={className}>{className}</option>
+                      ))}
+                    </select>
+                    <Icon name="chevron" className={styles.selectChevron} />
+                  </span>
+                </label>
 
-            <label className={styles.filterField}>
-              <span>Cours</span>
-              <span className={styles.filterControl}>
-                <Icon name="academic" />
-                <select
-                  value={selectedCourse}
-                  onChange={(event) => setSelectedCourse(event.target.value)}
-                >
-                  <option value="">Tous les cours</option>
-                  {courses.map((course) => (
-                    <option key={course} value={course}>
-                      {course}
-                    </option>
-                  ))}
-                </select>
-                <Icon name="chevron" className={styles.selectChevron} />
-              </span>
-            </label>
+                <label className={styles.filterField}>
+                  <span>Cours</span>
+                  <span className={styles.filterControl}>
+                    <Icon name="academic" />
+                    <select
+                      value={selectedCourse}
+                      onChange={(event) => setSelectedCourse(event.target.value)}
+                    >
+                      <option value="">Tous les cours</option>
+                      {courses.map((course) => (
+                        <option key={course} value={course}>{course}</option>
+                      ))}
+                    </select>
+                    <Icon name="chevron" className={styles.selectChevron} />
+                  </span>
+                </label>
 
-            <button className={styles.refreshButton} type="button" onClick={refreshDemo}>
-              <Icon name="refresh" />
-              Actualiser
-            </button>
-          </section>
+                <button className={styles.refreshButton} type="button" onClick={refreshDemo}>
+                  <Icon name="refresh" />
+                  Actualiser
+                </button>
+              </section>
 
-          {refreshMessage && <p className={styles.refreshMessage} role="status">{refreshMessage}</p>}
+              {refreshMessage && <p className={styles.refreshMessage} role="status">{refreshMessage}</p>}
 
-          <section className={styles.kpiGrid} aria-label="Indicateurs de la journée">
-            <article className={styles.kpi}>
-              <span className={styles.kpiIcon + ' ' + styles.kpiIconNavy}><Icon name="users" /></span>
-              <div className={styles.kpiText}>
-                <span>Effectif</span>
-                <strong>{formatNumber(totals.enrolled)}</strong>
-                <small>élèves inscrits</small>
-              </div>
-            </article>
-            <article className={styles.kpi + ' ' + styles.kpiPresent}>
-              <span className={styles.kpiIcon + ' ' + styles.kpiIconGreen}><Icon name="check" /></span>
-              <div className={styles.kpiText}>
-                <span>Présents</span>
-                <strong>{formatNumber(totals.present)}</strong>
-                <small>{attendanceRate}% de l’effectif</small>
-              </div>
-            </article>
-            <article className={styles.kpi + ' ' + styles.kpiScans}>
-              <span className={styles.kpiIcon + ' ' + styles.kpiIconAmber}><Icon name="scan" /></span>
-              <div className={styles.kpiText}>
-                <span>Scans</span>
-                <strong>{formatNumber(totals.scans)}</strong>
-                <small>aujourd’hui</small>
-              </div>
-            </article>
-            <article className={styles.kpi + ' ' + styles.kpiCourses}>
-              <span className={styles.kpiIcon + ' ' + styles.kpiIconBlue}><Icon name="calendar" /></span>
-              <div className={styles.kpiText}>
-                <span>Cours prévus</span>
-                <strong>{formatNumber(totals.courses)}</strong>
-                <small>ce jour</small>
-              </div>
-            </article>
-          </section>
+              <section className={styles.kpiGrid} aria-label="Indicateurs de la journée">
+                <article className={styles.kpi}>
+                  <span className={styles.kpiIcon + ' ' + styles.kpiIconNavy}><Icon name="users" /></span>
+                  <div className={styles.kpiText}>
+                    <span>Effectif</span>
+                    <strong>{formatNumber(totals.enrolled)}</strong>
+                    <small>élèves inscrits</small>
+                  </div>
+                </article>
+                <article className={styles.kpi + ' ' + styles.kpiPresent}>
+                  <span className={styles.kpiIcon + ' ' + styles.kpiIconGreen}><Icon name="check" /></span>
+                  <div className={styles.kpiText}>
+                    <span>Présents</span>
+                    <strong>{formatNumber(totals.present)}</strong>
+                    <small>{attendanceRate}% de l’effectif</small>
+                  </div>
+                </article>
+                <article className={styles.kpi + ' ' + styles.kpiScans}>
+                  <span className={styles.kpiIcon + ' ' + styles.kpiIconAmber}><Icon name="scan" /></span>
+                  <div className={styles.kpiText}>
+                    <span>Scans</span>
+                    <strong>{formatNumber(totals.scans)}</strong>
+                    <small>aujourd’hui</small>
+                  </div>
+                </article>
+                <article className={styles.kpi + ' ' + styles.kpiCourses}>
+                  <span className={styles.kpiIcon + ' ' + styles.kpiIconBlue}><Icon name="calendar" /></span>
+                  <div className={styles.kpiText}>
+                    <span>Cours prévus</span>
+                    <strong>{formatNumber(totals.courses)}</strong>
+                    <small>ce jour</small>
+                  </div>
+                </article>
+              </section>
 
-          <section className={styles.registerPanel}>
-            <div className={styles.panelHeader}>
-              <div>
-                <h2>Registre de présence</h2>
-                <p>{rows.length} cours correspondant aux filtres</p>
-              </div>
-              <button
-                className={styles.exportButton}
-                type="button"
-                onClick={() => exportCsv(rows)}
-                disabled={rows.length === 0}
-              >
-                <Icon name="download" />
-                Exporter CSV
-              </button>
-            </div>
+              <section className={styles.registerPanel}>
+                <div className={styles.panelHeader}>
+                  <div>
+                    <h2>Registre de présence</h2>
+                    <p>{rows.length} cours correspondant aux filtres</p>
+                  </div>
+                  <button
+                    className={styles.exportButton}
+                    type="button"
+                    onClick={() => exportCsv(rows)}
+                    disabled={rows.length === 0}
+                  >
+                    <Icon name="download" />
+                    Exporter CSV
+                  </button>
+                </div>
 
-            {rows.length > 0 ? (
-              <div className={styles.tableScroll}>
-                <table className={styles.registerTable}>
-                  <thead>
-                    <tr>
-                      <th>Classe</th>
-                      <th>Cours</th>
-                      <th>Salle</th>
-                      <th>Horaire</th>
-                      <th className={styles.numeric}>Présents</th>
-                      <th className={styles.numeric}>Absents</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row) => (
-                      <tr key={row.id}>
-                        <td>{row.className}</td>
-                        <td className={styles.courseCell}>{row.course}</td>
-                        <td>{row.room}</td>
-                        <td className={styles.timeCell}>
-                          {row.start} – {row.end}
-                        </td>
-                        <td className={styles.numeric}>
-                          <span className={styles.statusPill + ' ' + styles.statusPresent}>
-                            <Icon name="check" />
-                            Présent ({formatNumber(row.present)})
-                          </span>
-                        </td>
-                        <td className={styles.numeric}>
-                          {row.absent === null ? (
-                            <span className={styles.statusPill + ' ' + styles.statusPending}>
-                              En attente
-                            </span>
-                          ) : (
-                            <span className={styles.statusPill + ' ' + styles.statusAbsent}>
-                              <span className={styles.crossMark}>×</span>
-                              Absent ({formatNumber(row.absent)})
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className={styles.emptyState}>
-                Aucun cours pour cette sélection.
-              </div>
-            )}
-          </section>
+                {rows.length > 0 ? (
+                  <div className={styles.tableScroll}>
+                    <table className={styles.registerTable}>
+                      <thead>
+                        <tr>
+                          <th>Classe</th>
+                          <th>Cours</th>
+                          <th>Salle</th>
+                          <th>Horaire</th>
+                          <th className={styles.numeric}>Présents</th>
+                          <th className={styles.numeric}>Absents</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((row) => (
+                          <tr key={row.id}>
+                            <td>{row.className}</td>
+                            <td className={styles.courseCell}>{row.course}</td>
+                            <td>{row.room}</td>
+                            <td className={styles.timeCell}>{row.start} – {row.end}</td>
+                            <td className={styles.numeric}>
+                              <span className={styles.statusPill + ' ' + styles.statusPresent}>
+                                <Icon name="check" />
+                                Présent ({formatNumber(row.present)})
+                              </span>
+                            </td>
+                            <td className={styles.numeric}>
+                              {row.absent === null ? (
+                                <span className={styles.statusPill + ' ' + styles.statusPending}>En attente</span>
+                              ) : (
+                                <span className={styles.statusPill + ' ' + styles.statusAbsent}>
+                                  <span className={styles.crossMark}>×</span>
+                                  Absent ({formatNumber(row.absent)})
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className={styles.emptyState}>Aucun cours pour cette sélection.</div>
+                )}
+              </section>
+            </>
+          ) : (
+            <>
+              <section className={styles.pageHeading}>
+                <div>
+                  <p className={styles.sectionEyebrow}>ESPACE DE DÉMONSTRATION</p>
+                  <h1>{activeMeta.title}</h1>
+                  <p>{activeMeta.description}</p>
+                </div>
+              </section>
+
+              {activeSection === 'absences' && (
+                <>
+                  <MetricStrip items={[
+                    { label: 'Absences listées', value: String(DEMO_ABSENCES.length), hint: 'Sur les cours affichés' },
+                    { label: 'À justifier', value: '2', hint: 'Dossiers à examiner' },
+                    { label: 'Justifiées', value: '1', hint: 'Statut enregistré' },
+                  ]} />
+                  <ContentTable
+                    title="Suivi des absences"
+                    description="Liste fictive — journée du 8 décembre 2026."
+                    headers={['Élève', 'Classe', 'Cours', 'Horaire', 'Statut']}
+                    rows={DEMO_ABSENCES.map((item) => [
+                      item.student,
+                      item.className,
+                      item.course,
+                      item.time,
+                      <span className={
+                        styles.statusPill + ' ' +
+                        (item.status === 'Justifiée' ? styles.statusPresent : item.status === 'En attente' ? styles.statusPending : styles.statusAbsent)
+                      }>{item.status}</span>,
+                    ])}
+                  />
+                </>
+              )}
+
+              {activeSection === 'academic' && (
+                <>
+                  <div className={styles.tabBar} role="tablist" aria-label="Gestion académique">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={academicTab === 'classes'}
+                      className={styles.tabButton + (academicTab === 'classes' ? ' ' + styles.tabButtonActive : '')}
+                      onClick={() => setAcademicTab('classes')}
+                    >
+                      Classes
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={academicTab === 'courses'}
+                      className={styles.tabButton + (academicTab === 'courses' ? ' ' + styles.tabButtonActive : '')}
+                      onClick={() => setAcademicTab('courses')}
+                    >
+                      Cours
+                    </button>
+                  </div>
+                  {academicTab === 'classes' ? (
+                    <ContentTable
+                      title="Classes enregistrées"
+                      description="Effectifs et organisation par formation."
+                      headers={['Classe', 'Niveau', 'Formation', 'Élèves', 'Cours']}
+                      rows={DEMO_CLASSES.map((item) => [
+                        item.name,
+                        item.level,
+                        item.field,
+                        formatNumber(item.students),
+                        formatNumber(item.courses),
+                      ])}
+                    />
+                  ) : (
+                    <ContentTable
+                      title="Cours programmés"
+                      description="Exemples de cours associés aux classes."
+                      headers={['Cours', 'Classe', 'Enseignant', 'Salle', 'Horaire']}
+                      rows={DEMO_COURSES.map((item) => [
+                        item.name,
+                        item.className,
+                        item.teacher,
+                        item.room,
+                        item.time,
+                      ])}
+                    />
+                  )}
+                </>
+              )}
+
+              {activeSection === 'students' && (
+                <>
+                  <MetricStrip items={[
+                    { label: 'Élèves listés', value: String(DEMO_STUDENTS.length), hint: 'Échantillon fictif' },
+                    { label: 'Classes', value: String(DEMO_CLASSES.length), hint: 'Dans cette maquette' },
+                    { label: 'Dossiers à compléter', value: '1', hint: 'Exemple de statut' },
+                  ]} />
+                  <ContentTable
+                    title="Dossiers élèves"
+                    description="Échantillon fictif — aucune donnée personnelle réelle."
+                    headers={['Matricule', 'Élève', 'Classe', 'Dossier']}
+                    rows={DEMO_STUDENTS.map((item) => [
+                      <span className={styles.codeCell}>{item.id}</span>,
+                      item.name,
+                      item.className,
+                      <span className={styles.statusPill + ' ' + (item.status === 'Inscrit' ? styles.statusPresent : styles.statusPending)}>{item.status}</span>,
+                    ])}
+                  />
+                </>
+              )}
+
+              {activeSection === 'qr' && (
+                <>
+                  <MetricStrip items={[
+                    { label: 'Cartes listées', value: String(DEMO_QR_CARDS.length), hint: 'Échantillon fictif' },
+                    { label: 'Émises', value: '3', hint: 'Statut de démonstration' },
+                    { label: 'À imprimer', value: '1', hint: 'Statut de démonstration' },
+                  ]} />
+                  <ContentTable
+                    title="Cartes élèves"
+                    description="Référence et état de préparation — les QR réels ne sont pas générés dans cette maquette."
+                    headers={['Référence QR', 'Élève', 'Classe', 'Statut']}
+                    rows={DEMO_QR_CARDS.map((item) => [
+                      <span className={styles.codeCell}>{item.code}</span>,
+                      item.name,
+                      item.className,
+                      <span className={styles.statusPill + ' ' + (item.status === 'Émise' ? styles.statusPresent : styles.statusPending)}>{item.status}</span>,
+                    ])}
+                  />
+                </>
+              )}
+
+              {activeSection === 'school-life' && (
+                <>
+                  <div className={styles.sectionNotice}>
+                    <strong>Aperçu de démonstration.</strong>
+                    <span>Les règles et grilles de frais ci-dessous sont fictives. La définition complète du module Scolarité reste à cadrer.</span>
+                  </div>
+                  <ContentTable
+                    title="Grilles de frais scolaires"
+                    description="Exemples de tarifs par niveau et période."
+                    headers={['Libellé', 'Périmètre', 'Montant indicatif', 'Période']}
+                    rows={DEMO_FEES.map((item) => [
+                      item.name,
+                      item.className,
+                      <span className={styles.moneyCell}>{item.amount}</span>,
+                      item.period,
+                    ])}
+                  />
+                </>
+              )}
+
+              {activeSection === 'accounting' && (
+                <section className={styles.accessNotice}>
+                  <div className={styles.accessIcon}><Icon name="wallet" /></div>
+                  <div>
+                    <h2>Données comptables détaillées non affichées</h2>
+                    <p>
+                      Cette maquette du Directeur ne présente ni paiements individuels, ni reçus, ni dépenses détaillées.
+                      Leur consultation dépend des permissions du rôle Comptabilité.
+                    </p>
+                    <p>
+                      Les grilles de frais scolaires sont consultables séparément dans la rubrique Scolarité.
+                    </p>
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+
           <p className={styles.demoNote}>Maquette de présentation · Données synthétiques · Aucune donnée de production</p>
         </main>
       </div>
