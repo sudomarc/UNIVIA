@@ -470,8 +470,8 @@ export default function DirectorDashboardPreview() {
   const currentPlan = PLAN_PROFILES[activePlan];
   const planAllows = (section: SectionId) => {
     if (activeRole === 'platform_admin') return true;
-    if (['overview', 'profile', 'settings', 'subscription', 'notifications', 'absences', 'students-qr'].includes(section)) return true;
-    const moduleBySection: Partial<Record<SectionId, string>> = { academic: 'academic', 'school-life': 'school-life', accounting: 'accounting', team: 'team', reports: 'reports', exams: 'exams', scanner: 'attendance' };
+    if (['overview', 'profile', 'settings', 'subscription', 'notifications'].includes(section)) return true;
+    const moduleBySection: Partial<Record<SectionId, string>> = { academic: 'academic', 'students-qr': 'academic', absences: 'attendance', 'school-life': 'school-life', accounting: 'accounting', team: 'team', reports: 'reports', exams: 'exams', scanner: 'attendance' };
     const module = moduleBySection[section];
     return !module || currentPlan.modules.includes(module);
   };
@@ -486,7 +486,7 @@ export default function DirectorDashboardPreview() {
   };
   const selectDemoPlan = (plan: PlanId) => {
     setActivePlan(plan);
-    const moduleBySection: Partial<Record<SectionId, string>> = { academic: 'academic', 'school-life': 'school-life', accounting: 'accounting', team: 'team', reports: 'reports', exams: 'exams', scanner: 'attendance' };
+    const moduleBySection: Partial<Record<SectionId, string>> = { academic: 'academic', 'students-qr': 'academic', absences: 'attendance', 'school-life': 'school-life', accounting: 'accounting', team: 'team', reports: 'reports', exams: 'exams', scanner: 'attendance' };
     const requiredModule = moduleBySection[activeSection];
     if (requiredModule && !PLAN_PROFILES[plan].modules.includes(requiredModule)) setActiveSection('overview');
   };
