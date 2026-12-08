@@ -73,7 +73,7 @@ Aucune route métier, permission, API, schéma, migration, Auth, RLS, Storage ou
 ## Analyse visuelle et animations de démonstration
 
 La vue d'accueil de chaque profil inclut désormais un bloc d'analyse distinct :
-- graphique SVG de tendance, avec sélecteur de période « 7 jours / 30 jours » ;
+- graphique SVG de tendance, avec sélecteur de période « 7 jours / 6 mois » ;
 - répartition synthétique des données correspondant au rôle ;
 - file de priorités avec marquage local « traité / à retraiter » ;
 - historique d'activité du profil actif.
