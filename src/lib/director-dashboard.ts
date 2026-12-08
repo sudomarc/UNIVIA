@@ -59,7 +59,8 @@ export function buildDirectorDashboardSummary(input: {
   const classNames = new Map(input.classes.map((item) => [item.id, item.nom]));
   const classCounts = new Map<string, number>();
   const studentClassById = new Map(input.students.map((student) => [student.id, student.classe_id]));
-  const courseById = new Map(input.courses.map((course) => [course.id, course]));
+  const validCourses = input.courses.filter((course) => classNames.has(course.classe_id));
+  const courseById = new Map(validCourses.map((course) => [course.id, course]));
 
   for (const student of input.students) {
     if (student.classe_id) {
@@ -95,7 +96,7 @@ export function buildDirectorDashboardSummary(input: {
     if (event.source === "scan") scannedStudentCourses.add(`${event.course_id}:${event.student_id}`);
   }
 
-  const rows = [...input.courses]
+  const rows = [...validCourses]
     .sort((a, b) => a.heure_debut.localeCompare(b.heure_debut) || a.nom.localeCompare(b.nom))
     .map((course) => {
       const attendance = attendanceByCourse.get(course.id);
