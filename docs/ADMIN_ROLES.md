@@ -6,10 +6,11 @@ UNIVIA sépare strictement l'identité plateforme et l'appartenance à un établ
 
 - **DEV / Super Admin plateforme** : rôle dans `app_user_roles` (`role = 'dev'`, actif). Il administre les métadonnées plateforme via les routes dédiées. Il n'est ni membre scolaire ni autorisé par défaut à lire ou modifier les dossiers, paiements, présences, fichiers ou autres données métier des établissements.
 - **Rôles scolaires** : `director`, `admin`, `accountant`, `registrar`, `teacher` et `admissions`, portés par un enregistrement `school_memberships` actif et unique. Le tenant est dérivé de ce membership, jamais d'un slug fourni par le client.
+- **Agent de pointage (cible produit)** : rôle d'établissement distinct et minimal confirmé dans le cadrage fonctionnel, mais non implémenté dans le `SchoolRole` courant ni autorisé par les routes scanner tenant. L'issue #398 exige une affectation explicite aux cours/séances, un parcours API restreint et une RLS qui n'ouvre pas l'accès général aux dossiers étudiants. Ne pas l'assimiler à `teacher`, `registrar` ou `admin`.
 - **Admissions / Scolarité** : `admissions` traite les candidatures et leurs pièces dans son établissement, sans accès académique ou financier général. `registrar` conserve les opérations académiques, sans accès aux candidatures. Les transitions d'instruction sont distinctes de la décision finale, réservée au `director` dans le code actuel ; cette délégation reste à valider avec chaque institution.
 - **API historiques** : `requireAdmin` admet les memberships actifs `director` et `admin` uniquement. Le mécanisme de compatibilité ancien n'est conservé que lorsque la table `school_memberships` est réellement absente ; une table présente sans membership entraîne un refus.
 - **Comptes suspendus ou sans membership** : aucun accès scolaire. Un compte plateforme DEV ne devient jamais implicitement un membre d'un établissement.
-- **Abonnement et permissions** : l'abonnement active un module ; il ne donne pas de permission individuelle. Le contrôle des entitlements reste distinct et est suivi dans #208 et #209.
+- **Abonnement et permissions** : l'abonnement active un module ; il ne donne pas de permission individuelle. L'application serveur complète du statut d'abonnement et des entitlements à chaque route, RPC, job et client est suivie dans #307 et reste incomplète. La présence d'un helper ou d'un catalogue de plans ne vaut pas enforcement.
 
 Les routes plateforme sensibles utilisent `requirePlatformDev`. Les routes scolaires utilisent `resolveSchoolAccess`, un rôle de `SchoolRole`, une permission adaptée à l'action et la policy RLS. Aucun rôle n'est dérivé de `user_metadata`.
 
@@ -70,6 +71,8 @@ Les endpoints `/api/admin/users`, `/api/admin/users/[id]`, `/api/admin/users/[id
 - Les droits financiers doivent distinguer consultation, saisie, approbation, annulation, remboursement, rapprochement et export.
 - Le périmètre financier minimal visible par Scolarité n'est pas encore spécifié.
 - L'incohérence entre l'ancienne route `POST /api/scolarite/reglement` et la route tenant `POST /api/schools/{slug}/accounting/payments` reste à arbitrer ; la présente correction ne l'élargit pas.
+- Le scanner PWA et l'application mobile utilisent les routes tenant `/api/schools/{slug}/scan/*` ; les rôles autorisés ne comprennent pas encore l'Agent de pointage (#398). L'ancien endpoint `/api/scan` reste historique et protégé par `requireAdmin`.
+- Les RPC `SECURITY DEFINER` directement exécutables, les exports, les jobs et les clients mobiles doivent être inclus dans l'audit d'entitlements #307 ; les guards HTTP seuls ne suffisent pas.
 - Le périmètre des exports, du mobile, du scanner et des entitlements doit faire l'objet de contrôles complémentaires.
 
 ## Suppression et données sensibles
