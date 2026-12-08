@@ -902,7 +902,7 @@ export default function DirectorDashboardPreview() {
             </>
           ) : (
             <>
-              <section className={styles.pageHeading}>
+              <section key={activeSection + '-' + activeRole} className={styles.pageHeading}>
                 <div>
                   <p className={styles.sectionEyebrow}>ESPACE DE DÉMONSTRATION</p>
                   <h1>{activeMeta.title}</h1>
