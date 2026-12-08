@@ -4,7 +4,7 @@ import { checkSchoolModuleAccess } from "@/lib/entitlements";
 import { ModuleCode } from "@/lib/entitlements-catalog";
 
 const VALID_MODULES = new Set<ModuleCode>([
-  "core", "academic", "finance", "admin", "communication", "admissions"
+  "core", "academic", "academic_advanced", "finance", "admin", "communication", "admissions"
 ]);
 
 /**
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
 
   const response = NextResponse.json({
     has_access: result.hasAccess,
-    module,
+    module: moduleParam,
     entitlements: result.entitlements ? {
       plan_id: result.entitlements.plan_id,
       subscription_status: result.entitlements.subscription_status,
