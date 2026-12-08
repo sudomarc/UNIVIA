@@ -218,49 +218,117 @@ function LineChart({ points, primaryLabel, secondaryLabel, suffix }: {
   secondaryLabel?: string;
   suffix: string;
 }) {
-  const values = points.flatMap((point) => secondaryLabel && point.secondary !== undefined
-    ? [point.primary, point.secondary]
-    : [point.primary]);
-  const max = Math.max(1, ...values) * 1.15;
-  const left = 38;
+  const [selectedIndex, setSelectedIndex] = useState(Math.max(0, points.length - 1));
+  const left = 48;
   const top = 18;
   const width = 620;
   const height = 224;
   const bottom = 30;
   const graphHeight = height - top - bottom;
   const graphWidth = width - left - 12;
+  const allValues = points.flatMap((point) =>
+    secondaryLabel && point.secondary !== undefined
+      ? [point.primary, point.secondary]
+      : [point.primary],
+  );
+  const rawMax = Math.max(1, ...allValues);
+  const max = Math.ceil((rawMax * 1.12) / 5) * 5;
+  const selectedPoint = points[Math.min(selectedIndex, points.length - 1)] ?? points[0];
   const coordinates = (key: 'primary' | 'secondary') => points.map((point, index) => ({
     x: left + (graphWidth * index) / Math.max(points.length - 1, 1),
     y: top + graphHeight - ((point[key] ?? 0) / max) * graphHeight,
   }));
   const primaryPoints = coordinates('primary');
   const secondaryPoints = secondaryLabel ? coordinates('secondary') : [];
+  const selectedCoordinate = primaryPoints[Math.min(selectedIndex, primaryPoints.length - 1)];
   const pathFor = (valuesToDraw: { x: number; y: number }[]) => valuesToDraw
     .map((point, index) => (index === 0 ? 'M ' : 'L ') + point.x.toFixed(1) + ' ' + point.y.toFixed(1))
     .join(' ');
   const areaPath = pathFor(primaryPoints) + ' L ' +
     primaryPoints[primaryPoints.length - 1].x.toFixed(1) + ' ' + (top + graphHeight) +
     ' L ' + primaryPoints[0].x.toFixed(1) + ' ' + (top + graphHeight) + ' Z';
+  const selectByKeyboard = (event: React.KeyboardEvent<SVGCircleElement>, index: number) => {
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft' || event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      const next = event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? points.length - 1
+          : Math.max(0, Math.min(points.length - 1, index + (event.key === 'ArrowRight' ? 1 : -1)));
+      setSelectedIndex(next);
+      document.getElementById('dashboard-chart-point-' + next)?.focus();
+    }
+  };
 
   return (
     <div className={styles.chartWrap}>
-      <svg className={styles.lineChart} viewBox="0 0 620 224" role="img" aria-label={'Graphique : ' + primaryLabel + (secondaryLabel ? ' et ' + secondaryLabel : '')}>
+      <svg
+        className={styles.lineChart}
+        viewBox="0 0 620 224"
+        role="group"
+        aria-label={'Graphique interactif : ' + primaryLabel + (secondaryLabel ? ' et ' + secondaryLabel : '')}
+      >
         {[0, 1, 2, 3].map((tick) => {
-          const y = top + (graphHeight * tick) / 3;
-          return <line key={tick} x1={left} x2={width - 12} y1={y} y2={y} className={styles.chartGridLine} />;
+          const ratio = tick / 3;
+          const y = top + graphHeight * ratio;
+          const value = Math.round(max * (1 - ratio));
+          return (
+            <g key={tick}>
+              <line x1={left} x2={width - 12} y1={y} y2={y} className={styles.chartGridLine} />
+              <text x={left - 8} y={y + 3} textAnchor="end" className={styles.chartAxisValue}>{value}{suffix}</text>
+            </g>
+          );
         })}
         <path d={areaPath} className={styles.chartArea} />
+        <line
+          x1={selectedCoordinate.x}
+          x2={selectedCoordinate.x}
+          y1={top}
+          y2={top + graphHeight}
+          className={styles.chartGuide}
+        />
         <path d={pathFor(primaryPoints)} pathLength={1000} className={styles.chartLine} />
         {secondaryLabel && <path d={pathFor(secondaryPoints)} pathLength={1000} className={styles.chartCompareLine} />}
         {primaryPoints.map((point, index) => (
-          <circle key={'primary-' + index} cx={point.x} cy={point.y} r="4" className={styles.chartPoint} />
+          <g key={'primary-' + index}>
+            <circle
+              cx={point.x}
+              cy={point.y}
+              r={selectedIndex === index ? 8 : 5}
+              className={selectedIndex === index ? styles.chartPointSelected : styles.chartPoint}
+              style={{ animationDelay: (index * 55) + 'ms' }}
+              tabIndex={0}
+              role="button"
+              id={'dashboard-chart-point-' + index}
+              aria-pressed={selectedIndex === index}
+              aria-label={points[index].label + ' : ' + primaryLabel + ' ' + points[index].primary + suffix}
+              onFocus={() => setSelectedIndex(index)}
+              onClick={() => setSelectedIndex(index)}
+              onKeyDown={(event) => selectByKeyboard(event, index)}
+            />
+            <circle cx={point.x} cy={point.y} r="14" className={styles.chartHitArea} onClick={() => setSelectedIndex(index)} />
+          </g>
         ))}
         {secondaryLabel && secondaryPoints.map((point, index) => (
-          <circle key={'secondary-' + index} cx={point.x} cy={point.y} r="3" className={styles.chartComparePoint} />
+          <circle
+            key={'secondary-' + index}
+            cx={point.x}
+            cy={point.y}
+            r="3.5"
+            className={styles.chartComparePoint}
+            style={{ animationDelay: (index * 55 + 120) + 'ms' }}
+          />
         ))}
       </svg>
       <div className={styles.chartAxisLabels}>
         {points.map((point) => <span key={point.label}>{point.label}</span>)}
+      </div>
+      <div className={styles.selectedMetric} aria-live="polite">
+        <strong>{selectedPoint.label}</strong>
+        <span>{primaryLabel} : {selectedPoint.primary.toLocaleString('fr-FR')}{suffix}</span>
+        {secondaryLabel && selectedPoint.secondary !== undefined && (
+          <span>{secondaryLabel} : {selectedPoint.secondary.toLocaleString('fr-FR')}{suffix}</span>
+        )}
       </div>
       <div className={styles.chartLegend}>
         <span><i className={styles.legendPrimary} />{primaryLabel}</span>
