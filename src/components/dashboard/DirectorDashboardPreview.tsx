@@ -712,7 +712,7 @@ export default function DirectorDashboardPreview() {
                   { label: 'Encaissements du mois', value: '48,5 M GNF', hint: 'Montant fictif' }, { label: 'Règlements à valider', value: '12', hint: 'Démonstration' }, { label: 'Soldes à suivre', value: '36', hint: 'Dossiers fictifs' }, { label: 'Reçus émis', value: '184', hint: 'Démonstration' },
                 ]} />
               ) : null}
-              {activeRole !== 'platform_admin' && activeRole !== 'accountant' && <section className={styles.filters} aria-label="Filtres du registre">
+              {activeRole === 'school_admin' && <section className={styles.filters} aria-label="Filtres du registre">
                 <label className={styles.filterField}>
                   <span>Date</span>
                   <span className={styles.filterControl}>
@@ -767,7 +767,7 @@ export default function DirectorDashboardPreview() {
 
               {refreshMessage && <p className={styles.refreshMessage} role="status">{refreshMessage}</p>}
 
-              {activeRole !== 'platform_admin' && activeRole !== 'accountant' && <section className={styles.kpiGrid} aria-label="Indicateurs de la journée">
+              {activeRole === 'school_admin' && <section className={styles.kpiGrid} aria-label="Indicateurs de la journée">
                 <article className={styles.kpi}>
                   <span className={styles.kpiIcon + ' ' + styles.kpiIconNavy}><Icon name="users" /></span>
                   <div className={styles.kpiText}>
@@ -802,7 +802,7 @@ export default function DirectorDashboardPreview() {
                 </article>
               </section>}
 
-              {activeRole !== 'platform_admin' && activeRole !== 'accountant' && <section className={styles.registerPanel}>
+              {activeRole === 'school_admin' && <section className={styles.registerPanel}>
                 <div className={styles.panelHeader}>
                   <div>
                     <h2>Registre de présence</h2>
@@ -864,6 +864,32 @@ export default function DirectorDashboardPreview() {
                   <div className={styles.emptyState}>Aucun cours pour cette sélection.</div>
                 )}
               </section>}
+              {activeRole === 'registrar' && <>
+                <MetricStrip items={[
+                  { label: 'Dossiers étudiants', value: '198', hint: 'Échantillon fictif' },
+                  { label: 'Inscriptions à finaliser', value: '14', hint: 'À examiner' },
+                  { label: 'Groupes pédagogiques', value: '12', hint: 'Organisation démo' },
+                  { label: 'Évaluations en cours', value: '6', hint: 'Période fictive' },
+                ]} />
+                <ContentTable title="Dossiers à traiter" description="Vue Responsable scolarité — les décisions et transitions ne sont pas enregistrées." headers={['Dossier', 'Formation', 'Étape', 'État']} rows={[
+                  ['ETU-DEMO-031', 'Licence 1 Gestion', 'Inscription administrative', 'À compléter'],
+                  ['ETU-DEMO-044', 'Licence 2 Droit', 'Inscription pédagogique', 'À vérifier'],
+                  ['ETU-DEMO-052', 'Master 1 Finance', 'Pièces du dossier', 'En attente'],
+                ]} />
+              </>}
+              {activeRole === 'attendance_agent' && <>
+                <MetricStrip items={[
+                  { label: 'Scans du jour', value: '86', hint: 'Simulation' },
+                  { label: 'Pointages confirmés', value: '82', hint: 'Réponse serveur fictive' },
+                  { label: 'En attente', value: '4', hint: 'File locale fictive' },
+                  { label: 'Séance active', value: '1', hint: 'Contexte de démonstration' },
+                ]} />
+                <ContentTable title="Derniers pointages" description="Historique synthétique de l'agent ; aucun événement n'est envoyé au serveur." headers={['Élève', 'Cours', 'Heure', 'Résultat']} rows={[
+                  ['Mamadou Diallo', 'Comptabilité générale', '08:12', 'Confirmé'],
+                  ['Aïssatou Bah', 'Comptabilité générale', '08:14', 'Confirmé'],
+                  ['Ibrahima Camara', 'Comptabilité générale', '08:18', 'En attente'],
+                ]} />
+              </>}
               {activeRole === 'platform_admin' && <ContentTable title="Établissements supervisés" description="Données synthétiques — le Super Admin gère le service, pas les dossiers métier des écoles." headers={['Établissement', 'Forfait', 'État', 'Comptes']} rows={[
                 ['Université de démonstration', 'Établissement+', 'Actif', '42'], ['Institut supérieur Alpha', 'Professionnel', 'Actif', '18'], ['Campus Beta', 'Essentiel', 'Période de grâce', '7'],
               ]} />}
@@ -1066,7 +1092,7 @@ export default function DirectorDashboardPreview() {
                 <>
                   <section className={styles.accountProfilePanel}>
                     <div className={styles.accountIdentity}>
-                      <span className={styles.accountAvatar}>{DEMO_ACCOUNT.initials}</span>
+                      <span className={styles.accountAvatar}>{currentRole.initials}</span>
                       <div>
                         <p className={styles.sectionEyebrow}>COMPTE DE DÉMONSTRATION</p>
                         <h2>{activeRole === 'platform_admin' ? 'Super Admin de démonstration' : currentRole.label}</h2>
