@@ -19,6 +19,16 @@ type Props = {
   email: string | null;
 };
 
+type NotificationPreviewRow = {
+  id: string;
+  title: string;
+  body: string;
+  priority: "low" | "normal" | "high" | "urgent";
+  status: string;
+  action_url: string | null;
+  created_at: string;
+};
+
 type NavigationIconName =
   | "dashboard"
   | "students"
@@ -117,6 +127,12 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationRows, setNotificationRows] = useState<NotificationPreviewRow[] | null>(null);
+  const [notificationLoading, setNotificationLoading] = useState(false);
+  const [notificationError, setNotificationError] = useState("");
+  const [notificationBusyId, setNotificationBusyId] = useState<string | null>(null);
 
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
@@ -127,6 +143,8 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
       }
       if (event.key === "Escape") {
         setSearchOpen(false);
+        setAccountMenuOpen(false);
+        setNotificationsOpen(false);
       }
     }
     window.addEventListener("keydown", handleShortcut);
@@ -140,6 +158,70 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
   const searchResults = navigation.filter((item) =>
     item.label.toLocaleLowerCase("fr").includes(searchQuery.trim().toLocaleLowerCase("fr"))
   );
+  const canManageAccounts = role === "director" || role === "admin";
+  const canManageSettings = role === "director" || role === "admin";
+  const canViewSubscription = role === "director" || role === "admin" || role === "accountant";
+  const unreadPreviewCount = notificationRows?.filter((item) => item.status !== "read" && item.status !== "archived").length ?? 0;
+
+  async function loadNotificationPreview() {
+    setNotificationLoading(true);
+    setNotificationError("");
+    try {
+      const response = await fetch("/api/notifications?limit=6&offset=0", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const payload = await response.json().catch(() => ({})) as { notifications?: NotificationPreviewRow[]; error?: string };
+      if (!response.ok || !Array.isArray(payload.notifications)) {
+        throw new Error(payload.error ?? "notifications_indisponibles");
+      }
+      setNotificationRows(payload.notifications);
+    } catch {
+      setNotificationError("Les notifications ne sont pas disponibles pour le moment.");
+    } finally {
+      setNotificationLoading(false);
+    }
+  }
+
+  function toggleNotifications() {
+    const willOpen = !notificationsOpen;
+    setNotificationsOpen(willOpen);
+    setAccountMenuOpen(false);
+    if (willOpen && notificationRows === null && !notificationLoading) {
+      void loadNotificationPreview();
+    }
+  }
+
+  async function markPreviewNotificationRead(id: string) {
+    if (notificationBusyId) return;
+    setNotificationBusyId(id);
+    setNotificationError("");
+    try {
+      const response = await fetch("/api/notifications", {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "read", ids: [id] }),
+      });
+      if (!response.ok) throw new Error("action_impossible");
+      setNotificationRows((items) => items?.map((item) => item.id === id ? { ...item, status: "read" } : item) ?? null);
+    } catch {
+      setNotificationError("Impossible de marquer cette notification comme lue.");
+    } finally {
+      setNotificationBusyId(null);
+    }
+  }
+
+  function notificationDestination(value: string | null) {
+    if (!value) return `/${slug}/notifications`;
+    if (value.startsWith("/") && !value.startsWith("//")) return value;
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" ? url.toString() : `/${slug}/notifications`;
+    } catch {
+      return `/${slug}/notifications`;
+    }
+  }
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -222,7 +304,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
       </aside>
 
       <div className={styles.main}>
-        <header className={styles.topbar}>
+        <header className={accountMenuOpen || notificationsOpen ? `${styles.topbar} ${styles.topbarOverlayOpen}` : styles.topbar}>
           <div className={styles.topbarLeft}>
             <button
               type="button"
@@ -245,7 +327,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
             <button
               type="button"
               className={styles.searchButton}
-              onClick={() => { setSearchQuery(""); setSearchOpen(true); }}
+              onClick={() => { setSearchQuery(""); setSearchOpen(true); setAccountMenuOpen(false); setNotificationsOpen(false); }}
               aria-label="Rechercher une page"
               title="Rechercher une page (Ctrl+K)"
             >
@@ -255,28 +337,114 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
               <span>Rechercher</span>
               <kbd>Ctrl K</kbd>
             </button>
-            <Link
-              href={`/${slug}/notifications`}
-              className={styles.notificationButton}
-              aria-label="Ouvrir les notifications"
-              title="Notifications"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
-              </svg>
-            </Link>
-            <div className={styles.sessionIdentity}>
-              <span className={styles.avatar} aria-hidden="true">{ROLE_LABEL[role].slice(0, 1)}</span>
-              <span>
-                <strong>{ROLE_LABEL[role]}</strong>
-                <small>{email ?? "Compte connecté"}</small>
-              </span>
+
+            <div className={styles.popoverAnchor}>
+              <button
+                type="button"
+                className={styles.notificationButton}
+                aria-label={unreadPreviewCount ? `Notifications, ${unreadPreviewCount} non lues parmi les plus récentes` : "Ouvrir les notifications"}
+                aria-expanded={notificationsOpen}
+                aria-haspopup="dialog"
+                title="Notifications"
+                onClick={toggleNotifications}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+                </svg>
+                {unreadPreviewCount > 0 ? <span className={styles.notificationDot} aria-hidden="true" /> : null}
+              </button>
+              {notificationsOpen ? (
+                <section className={styles.notificationPopover} role="dialog" aria-label="Notifications récentes">
+                  <header className={styles.popoverHeader}>
+                    <div>
+                      <strong>Notifications</strong>
+                      <span>{unreadPreviewCount} non lue{unreadPreviewCount > 1 ? "s" : ""} parmi les plus récentes</span>
+                    </div>
+                    <button type="button" className={styles.popoverClose} onClick={() => setNotificationsOpen(false)} aria-label="Fermer les notifications">×</button>
+                  </header>
+                  {notificationLoading ? <p className={styles.popoverMessage}>Chargement des notifications…</p> : null}
+                  {notificationError ? <p className={styles.popoverError} role="alert">{notificationError}</p> : null}
+                  {!notificationLoading && !notificationError && notificationRows?.length === 0 ? (
+                    <p className={styles.popoverMessage}>Aucune notification pour le moment.</p>
+                  ) : null}
+                  <div className={styles.notificationPreviewList}>
+                    {notificationRows?.slice(0, 5).map((notification) => (
+                      <article className={notification.status === "read" || notification.status === "archived" ? styles.notificationPreviewItem : `${styles.notificationPreviewItem} ${styles.notificationPreviewUnread}`} key={notification.id}>
+                        <Link
+                          className={styles.notificationPreviewLink}
+                          href={notificationDestination(notification.action_url)}
+                          onClick={() => setNotificationsOpen(false)}
+                        >
+                          <strong>{notification.title}</strong>
+                          <span>{notification.body}</span>
+                          <time dateTime={notification.created_at}>{new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Conakry" }).format(new Date(notification.created_at))}</time>
+                        </Link>
+                        {notification.status !== "read" && notification.status !== "archived" ? (
+                          <button
+                            type="button"
+                            className={styles.markReadButton}
+                            onClick={() => void markPreviewNotificationRead(notification.id)}
+                            disabled={notificationBusyId !== null}
+                          >
+                            {notificationBusyId === notification.id ? "…" : "Marquer lue"}
+                          </button>
+                        ) : null}
+                      </article>
+                    ))}
+                  </div>
+                  <footer className={styles.popoverFooter}>
+                    <Link href={`/${slug}/notifications`} onClick={() => setNotificationsOpen(false)}>Voir toutes les notifications</Link>
+                  </footer>
+                </section>
+              ) : null}
             </div>
-            <button type="button" className={styles.logoutButton} onClick={() => void handleLogout()} disabled={loggingOut}>
-              {loggingOut ? "Déconnexion…" : "Se déconnecter"}
-            </button>
+
+            <div className={styles.popoverAnchor}>
+              <button
+                type="button"
+                className={styles.accountButton}
+                aria-expanded={accountMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => { setAccountMenuOpen((open) => !open); setNotificationsOpen(false); }}
+              >
+                <span className={styles.avatar} aria-hidden="true">{ROLE_LABEL[role].slice(0, 1)}</span>
+                <span className={styles.accountIdentity}>
+                  <strong>{ROLE_LABEL[role]}</strong>
+                  <small>{email ?? "Compte connecté"}</small>
+                </span>
+                <svg className={styles.accountChevron} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m7 10 5 5 5-5" />
+                </svg>
+              </button>
+              {accountMenuOpen ? (
+                <section className={styles.accountPopover} role="menu" aria-label="Menu du compte">
+                  <div className={styles.accountPopoverHeader}>
+                    <span className={styles.avatar} aria-hidden="true">{ROLE_LABEL[role].slice(0, 1)}</span>
+                    <span><strong>{ROLE_LABEL[role]}</strong><small>{email ?? "Compte connecté"}</small></span>
+                  </div>
+                  <div className={styles.accountPopoverLinks}>
+                    {canManageAccounts ? <Link role="menuitem" href={`/${slug}/team`} onClick={() => setAccountMenuOpen(false)}>Comptes</Link> : null}
+                    {canManageSettings ? <Link role="menuitem" href={`/${slug}/settings`} onClick={() => setAccountMenuOpen(false)}>Paramètres</Link> : null}
+                    {canViewSubscription ? <Link role="menuitem" href={`/${slug}/subscription`} onClick={() => setAccountMenuOpen(false)}>Abonnement</Link> : null}
+                  </div>
+                  <div className={styles.accountPopoverFooter}>
+                    <button type="button" role="menuitem" onClick={() => void handleLogout()} disabled={loggingOut}>
+                      {loggingOut ? "Déconnexion…" : "Se déconnecter"}
+                    </button>
+                  </div>
+                </section>
+              ) : null}
+            </div>
           </div>
         </header>
+        {accountMenuOpen || notificationsOpen ? (
+          <button
+            type="button"
+            className={styles.popoverBackdrop}
+            aria-label="Fermer le menu ouvert"
+            onClick={() => { setAccountMenuOpen(false); setNotificationsOpen(false); }}
+          />
+        ) : null}
         {searchOpen ? (
           <>
             <button

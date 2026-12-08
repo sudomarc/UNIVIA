@@ -1,4 +1,4 @@
-.page { display: grid; gap: 22px; min-width: 0; }
+.page { display: grid; gap: 20px; min-width: 0; }
 .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .eyebrow { margin: 0 0 7px; color: var(--univia-blue); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .title { margin: 0; color: #172D48; font-size: clamp(25px, 3vw, 32px); line-height: 1.15; letter-spacing: -.035em; font-weight: 760; }
@@ -7,7 +7,7 @@
   max-width: 260px;
   padding: 9px 12px;
   border: 1px solid var(--univia-border);
-  border-radius: 9px;
+  border-radius: 6px;
   background: #fff;
   color: var(--univia-ink-soft);
   font-size: 11px;
@@ -21,9 +21,9 @@
   gap: 16px;
   padding: 15px;
   border: 1px solid var(--univia-border);
-  border-radius: 12px;
+  border-radius: 6px;
   background: #fff;
-  box-shadow: var(--univia-shadow-sm);
+  box-shadow: none;
 }
 .filter { display: grid; gap: 6px; min-width: min(100%, 280px); color: var(--univia-ink-soft); font-size: 11px; font-weight: 650; }
 .filter select {
@@ -61,7 +61,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--univia-border-strong);
-  border-radius: 12px;
+  border-radius: 8px;
   background: #fff;
   box-shadow: var(--univia-shadow-sm);
   break-inside: avoid;
@@ -80,7 +80,7 @@
 .qr { display: grid; place-items: center; width: 116px; height: 116px; }
 .qr img { display: block; width: 110px; height: 110px; object-fit: contain; }
 .cardFooter { padding: 7px 12px; border-top: 1px solid #EDF1F5; color: var(--univia-ink-muted); font-size: 9px; text-align: center; }
-.empty { grid-column: 1 / -1; padding: 28px; border: 1px dashed var(--univia-border-strong); border-radius: 10px; color: var(--univia-ink-soft); text-align: center; }
+.empty { grid-column: 1 / -1; padding: 28px; border: 1px dashed var(--univia-border-strong); border-radius: 6px; color: var(--univia-ink-soft); text-align: center; }
 
 @media (max-width: 620px) {
   .header { display: grid; }
@@ -110,4 +110,15 @@
   .studentName { font-size: 9pt; }
   .studentCode { font-size: 7pt; }
   .cardFooter { padding: 3px 6px; font-size: 6pt; }
+}
+
+
+.filter select:focus-visible,
+.printButton:focus-visible {
+  outline: 2px solid #315F91;
+  outline-offset: 2px;
+}
+.card { box-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  .printButton { transition: none; }
 }

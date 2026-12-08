@@ -1,7 +1,7 @@
 .shell {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 256px minmax(0, 1fr);
+  grid-template-columns: 228px minmax(0, 1fr);
   color: var(--univia-ink);
   background: var(--univia-canvas);
 }
@@ -402,4 +402,178 @@
   .searchButton { width: 36px; justify-content: center; padding: 0; }
   .searchButton span, .searchButton kbd { display: none; }
   .searchDialog { top: 8vh; }
+}
+
+
+/* Live application header controls — visual system aligned with the approved dashboard reference. */
+.topbarOverlayOpen { z-index: 60; }
+.popoverBackdrop {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: rgba(16, 35, 58, .08);
+}
+.popoverAnchor {
+  position: relative;
+  z-index: 61;
+  display: flex;
+  align-items: center;
+}
+.accountButton {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 9px 3px 5px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.accountButton:hover,
+.accountButton[aria-expanded="true"] {
+  border-color: var(--univia-border);
+  background: #F7F9FC;
+}
+.accountIdentity { display: grid; min-width: 0; gap: 2px; }
+.accountIdentity strong { color: #35485D; font-size: 11px; font-weight: 750; }
+.accountIdentity small {
+  max-width: 170px;
+  overflow: hidden;
+  color: var(--univia-ink-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.accountChevron { flex: 0 0 auto; color: #718096; }
+.accountPopover,
+.notificationPopover {
+  position: absolute;
+  z-index: 62;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(320px, calc(100vw - 28px));
+  overflow: hidden;
+  border: 1px solid #DCE4ED;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 16px 44px rgba(16, 35, 58, .18);
+}
+.accountPopoverHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 16px;
+  border-bottom: 1px solid #E7ECF2;
+}
+.accountPopoverHeader > span:last-child { display: grid; min-width: 0; gap: 3px; }
+.accountPopoverHeader strong { color: #203A59; font-size: 12px; }
+.accountPopoverHeader small { overflow: hidden; color: #75869A; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.accountPopoverLinks { display: grid; padding: 6px; }
+.accountPopoverLinks a,
+.accountPopoverFooter button {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #354B64;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.accountPopoverLinks a:hover,
+.accountPopoverFooter button:hover:not(:disabled) { background: #F2F6FA; color: var(--univia-navy); text-decoration: none; }
+.accountPopoverFooter { padding: 6px; border-top: 1px solid #E7ECF2; }
+.accountPopoverFooter button { width: 100%; color: #9A3838; }
+.accountPopoverFooter button:disabled { cursor: wait; opacity: .6; }
+.notificationButton { position: relative; }
+.notificationDot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: #C84D4D;
+}
+.notificationPopover { width: min(390px, calc(100vw - 28px)); }
+.popoverHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 16px 13px;
+  border-bottom: 1px solid #E7ECF2;
+}
+.popoverHeader > div { display: grid; gap: 4px; }
+.popoverHeader strong { color: #203A59; font-size: 13px; }
+.popoverHeader span { color: #77879A; font-size: 10px; }
+.popoverClose {
+  width: 27px;
+  height: 27px;
+  border: 0;
+  border-radius: 6px;
+  background: #F3F6F9;
+  color: #5C6C80;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.popoverClose:hover { background: #E9EEF4; }
+.notificationPreviewList { max-height: min(420px, 58vh); overflow-y: auto; }
+.notificationPreviewItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 15px;
+  border-bottom: 1px solid #EEF1F5;
+}
+.notificationPreviewUnread { background: #F8FAFD; }
+.notificationPreviewLink { display: grid; min-width: 0; flex: 1; gap: 5px; color: inherit; text-decoration: none; }
+.notificationPreviewLink:hover { text-decoration: none; }
+.notificationPreviewLink strong { color: #2B405A; font-size: 11px; line-height: 1.4; }
+.notificationPreviewLink span { color: #6F8094; font-size: 10px; line-height: 1.5; }
+.notificationPreviewLink time { color: #9AA6B4; font-size: 9px; font-variant-numeric: tabular-nums; }
+.markReadButton {
+  flex: 0 0 auto;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #315F91;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.markReadButton:hover:not(:disabled) { background: #EAF1F8; }
+.markReadButton:disabled { cursor: wait; opacity: .55; }
+.popoverMessage,
+.popoverError { margin: 0; padding: 17px; color: #75869A; font-size: 11px; line-height: 1.5; }
+.popoverError { color: #A13C3C; }
+.popoverFooter { padding: 11px 15px; border-top: 1px solid #E7ECF2; text-align: center; }
+.popoverFooter a { color: #244F7D; font-size: 11px; font-weight: 750; text-decoration: none; }
+.popoverFooter a:hover { text-decoration: underline; }
+
+@media (max-width: 960px) {
+  .accountIdentity small { max-width: 145px; }
+}
+@media (max-width: 600px) {
+  .accountButton { min-height: 34px; padding-inline: 2px 4px; }
+  .accountIdentity small { max-width: 135px; }
+  .accountPopover,
+  .notificationPopover { right: -4px; }
 }

@@ -115,7 +115,7 @@
   font-weight: 700;
 }
 .tableScroll { width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; -webkit-overflow-scrolling: touch; }
-.table { width: 100%; min-width: 850px; border-collapse: collapse; font-size: 11px; }
+.table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 11px; }
 .table th {
   padding: 12px 14px;
   background: #F7F9FC;
@@ -159,4 +159,79 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .progressFill { transition: none; }
+}
+
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(180px, .85fr) minmax(210px, 1fr) minmax(230px, 1.1fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #DCE4ED;
+  border-radius: 8px;
+  background: #fff;
+}
+.filterField { display: grid; min-width: 0; gap: 6px; }
+.filterField > span {
+  color: #61748A;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .04em;
+}
+.filterControl {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 11px;
+  border: 1px solid #CBD6E3;
+  border-radius: 6px;
+  outline: none;
+  background: #fff;
+  color: #263D58;
+  font: inherit;
+  font-size: 11px;
+}
+.filterControl:focus-visible {
+  border-color: #315F91;
+  outline: 2px solid rgba(49, 95, 145, .18);
+  outline-offset: 1px;
+}
+.filterActions { display: flex; align-items: center; gap: 12px; }
+.applyFilters {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid #17365D;
+  border-radius: 6px;
+  background: #17365D;
+  color: #fff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.applyFilters:hover { background: #214B7C; }
+.resetFilters { color: #536B85; font-size: 10px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.resetFilters:hover { color: #17365D; text-decoration: underline; }
+.demoLabel {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border: 1px solid #E9D9B4;
+  border-radius: 6px;
+  background: #FFF8E9;
+  color: #835B18;
+  font-size: 10px;
+  font-weight: 700;
+}
+.metric { border-radius: 8px; box-shadow: none; }
+.panel { border-radius: 8px; box-shadow: none; }
+@media (max-width: 1120px) {
+  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filterActions { justify-content: flex-start; min-height: 40px; }
+}
+@media (max-width: 640px) {
+  .filters { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; }
+  .filterActions { justify-content: space-between; }
+  .panelHeader { align-items: flex-start; }
 }

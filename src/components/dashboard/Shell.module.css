@@ -19,7 +19,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 100vh;
-  margin-left: 256px;
+  margin-left: 228px;
 }
 
 .sidebar {
@@ -27,7 +27,7 @@
   top: 0;
   left: 0;
   bottom: 0;
-  width: 256px;
+  width: 228px;
   background: var(--vc-surface);
   border-right: 1px solid var(--vc-line);
   z-index: 100;
@@ -41,9 +41,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 18px 20px;
+  padding: 16px 16px;
   border-bottom: 1px solid var(--vc-line);
-  min-height: 72px;
+  min-height: 66px;
 }
 
 .logoMark {
@@ -76,16 +76,16 @@
 
 .nav {
   flex: 1;
-  padding: 14px 11px;
+  padding: 13px 10px;
   overflow-y: auto;
 }
 
 .navSection {
-  margin: 0 0 16px;
+  margin: 0 0 14px;
 }
 
 .navHeading {
-  padding: 8px 12px 6px;
+  padding: 7px 10px 5px;
   color: var(--vc-ink-faint);
   font-size: 10px;
   font-weight: 750;
@@ -221,8 +221,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 60px;
-  padding: 10px 24px;
+  min-height: 64px;
+  padding: 10px 28px;
   gap: 12px;
 }
 
@@ -560,4 +560,28 @@
   .main {
     padding-inline: 10px;
   }
+}
+
+
+/* Desktop administration shell aligned to the live workspace visual system. */
+@media (min-width: 901px) {
+  .body { margin-left: 228px; }
+  .sidebar { width: 228px; }
+}
+.logoMark { border-radius: 8px; }
+.navItem { border-radius: 7px; }
+.accountDropdown { border-radius: 8px; }
+.accountMenuItem { border-radius: 6px; }
+.menuItemIcon { border-radius: 6px; }
+.buttonOutline { border-radius: 6px; }
+.topbarInner { min-height: 64px; }
+.main { padding-top: 28px; }
+@media (max-width: 560px) {
+  .topbarInner { min-height: 56px; }
+  .main { padding-top: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .account,
+  .accountMenuItem,
+  .buttonOutline { transition: none; }
 }
