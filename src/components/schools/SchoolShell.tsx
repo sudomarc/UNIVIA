@@ -430,6 +430,14 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
             </div>
           </div>
         </header>
+        {accountMenuOpen || notificationsOpen ? (
+          <button
+            type="button"
+            className={styles.popoverBackdrop}
+            aria-label="Fermer le menu ouvert"
+            onClick={() => { setAccountMenuOpen(false); setNotificationsOpen(false); }}
+          />
+        ) : null}
         {searchOpen ? (
           <>
             <button
