@@ -408,6 +408,7 @@ export default function DirectorDashboardPreview() {
   const [studentQrTab, setStudentQrTab] = useState<'students' | 'qr'>('students');
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [roleSwitcherOpen, setRoleSwitcherOpen] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
   const [demoLanguage, setDemoLanguage] = useState('Français');
   const [demoTimezone, setDemoTimezone] = useState('Africa/Conakry');
@@ -480,6 +481,7 @@ export default function DirectorDashboardPreview() {
     setActiveRole(role);
     setActiveSection('overview');
     setAccountMenuOpen(false);
+    setRoleSwitcherOpen(false);
     setNotificationOpen(false);
   };
   const selectDemoPlan = (plan: PlanId) => {
@@ -655,19 +657,22 @@ export default function DirectorDashboardPreview() {
                       <p>{currentRole.label}</p>
                     </div>
                   </div>
-                  <div className={styles.demoRoleSwitcher}>
+                  <button className={styles.demoRoleToggle} type="button" aria-expanded={roleSwitcherOpen} aria-controls="demo-role-switcher" onClick={() => setRoleSwitcherOpen((open) => !open)}>
+                    <Icon name="users" /><span>Changer de profil</span><small>{currentRole.short}</small><Icon name="chevron" className={roleSwitcherOpen ? styles.demoRoleToggleExpanded : ''} />
+                  </button>
+                  {roleSwitcherOpen && <div className={styles.demoRoleSwitcher} id="demo-role-switcher">
                     <div className={styles.demoRoleSwitcherHeading}>
                       <strong>Changer de profil</strong>
                       <small>Accès direct à la maquette, sans mot de passe</small>
                     </div>
                     {Object.entries(ROLE_PROFILES).map(([role, profile]) => (
-                      <button key={role} type="button" className={activeRole === role ? styles.demoRoleActive : ''} onClick={() => selectDemoRole(role as RoleId)}>
+                      <button key={role} type="button" role="menuitemradio" aria-checked={activeRole === role} className={activeRole === role ? styles.demoRoleActive : ''} onClick={() => selectDemoRole(role as RoleId)}>
                         <span className={styles.demoRoleAvatar}>{profile.initials}</span>
                         <span><strong>{profile.label}</strong><small>{profile.description}</small></span>
                         {activeRole === role ? <span className={styles.demoRoleCheck}>Actif</span> : null}
                       </button>
                     ))}
-                  </div>
+                  </div>}
                   <div className={styles.accountMenuList}>
                     <button type="button" role="menuitem" onClick={() => { setActiveSection('profile'); setAccountMenuOpen(false); }}>
                       <Icon name="account" />
@@ -1158,7 +1163,7 @@ export default function DirectorDashboardPreview() {
                     </div>
                   </section>
                   <section className={styles.planChooser} aria-label="Changer le forfait de démonstration">
-                    <div><strong>Simuler un autre abonnement</strong><p>Le forfait change les modules disponibles, sans modifier les permissions du rôle.</p></div>
+                    <div><strong>Simuler un autre abonnement</strong><p>Offres fictives de démonstration : le forfait filtre les modules, sans modifier les permissions du rôle ni représenter une tarification commerciale validée.</p></div>
                     <div className={styles.planChooserButtons}>{Object.entries(PLAN_PROFILES).map(([plan, profile]) => <button type="button" key={plan} className={activePlan === plan ? styles.planChoiceActive : ''} onClick={() => selectDemoPlan(plan as PlanId)}><strong>{profile.label}</strong><small>{profile.modules.length} modules</small></button>)}</div>
                   </section>
                   <MetricStrip items={[
