@@ -134,17 +134,8 @@ export async function checkModuleAccessFromSchoolAccess(
     };
   }
 
-  // Mapper moduleCode vers flag entitlements
-  const moduleFlags: Record<ModuleCode, keyof SchoolEntitlements> = {
-    core: "can_use_module_admin", // core always accessible if has membership
-    academic: "can_use_module_academic",
-    finance: "can_use_module_finance",
-    admin: "can_use_module_admin",
-    communication: "can_use_module_communication",
-    admissions: "can_use_module_admissions",
-  };
-
-  // Core est toujours accessible si membership valide
+  // La matrice active_modules est la source de vérité par module.
+  // Les flags booléens historiques ne distinguent pas les sous-modules académiques.
   if (moduleCode === "core") {
     return {
       hasAccess: true,
@@ -152,8 +143,7 @@ export async function checkModuleAccessFromSchoolAccess(
     };
   }
 
-  const flag = moduleFlags[moduleCode];
-  const hasAccess = entitlements[flag] === true;
+  const hasAccess = ((entitlements.active_modules as string[] | null) ?? []).includes(moduleCode);
 
   return {
     hasAccess,
