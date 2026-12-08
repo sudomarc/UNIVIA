@@ -12,7 +12,7 @@ type Context = { params: Promise<{ slug: string }> };
 
 export async function GET(request: NextRequest, context: Context) {
   const { slug } = await context.params;
-  const auth = await authorizeAcademicRequest(request, slug, "academic_read");
+  const auth = await authorizeAcademicRequest(request, slug, "academic_read", "academic_advanced");
   if (!auth.ok) return auth.response;
   const { access } = auth;
 
@@ -45,7 +45,7 @@ export async function POST(request: NextRequest, context: Context) {
   const { slug } = await context.params;
   // Grade entry belongs to academic staff and to teachers through their own
   // workspace capability; validation and publication stay restricted below.
-  const auth = await authorizeAcademicRequestAny(request, slug, ["academic_read", "teacher_workspace"]);
+  const auth = await authorizeAcademicRequestAny(request, slug, ["academic_read", "teacher_workspace"], "academic_advanced");
   if (!auth.ok) return auth.response;
   const { access } = auth;
   if (access.role !== "teacher" && access.role !== "director" && access.role !== "admin" && access.role !== "registrar") {
