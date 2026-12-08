@@ -513,7 +513,9 @@ export default function DirectorDashboardPreview() {
   };
   const selectDemoPlan = (plan: PlanId) => {
     setActivePlan(plan);
-    if (!planAllows(activeSection)) setActiveSection('overview');
+    const moduleBySection: Partial<Record<SectionId, string>> = { academic: 'academic', 'school-life': 'school-life', accounting: 'accounting', team: 'team', reports: 'reports', exams: 'exams', scanner: 'attendance' };
+    const requiredModule = moduleBySection[activeSection];
+    if (requiredModule && !PLAN_PROFILES[plan].modules.includes(requiredModule)) setActiveSection('overview');
   };
   const unreadNotifications = DEMO_NOTIFICATIONS.filter(
     (notification) => !readNotificationIds.includes(notification.id),
@@ -574,40 +576,6 @@ export default function DirectorDashboardPreview() {
             <button key={item.section} className={styles.navItem + (activeSection === item.section ? ' ' + styles.navItemActive : '')} type="button" aria-label={item.label} aria-current={activeSection === item.section ? 'page' : undefined} onClick={() => setActiveSection(item.section)}>
               <Icon name={item.icon} className={styles.navIcon} /><span>{item.label}</span>{activeSection === item.section && <span className={styles.activeMarker} />}
             </button>
-          ))}
-          {false && NAV_GROUPS.map((group, index) => (
-            <div className={styles.navGroup} key={group.label ?? index}>
-              {group.label && (
-                group.section ? (
-                  <button
-                    className={styles.navHeadingButton + (group.items.some((item) => item.section === activeSection) ? ' ' + styles.navHeadingActive : '')}
-                    type="button"
-                    onClick={() => setActiveSection(group.section!)}
-                    aria-current={activeSection === group.section ? 'page' : undefined}
-                  >
-                    {group.label}
-                  </button>
-                ) : (
-                  <p className={styles.navHeading}>{group.label}</p>
-                )
-              )}
-              {group.items.map((item) => (
-                <button
-                  className={
-                    styles.navItem + (activeSection === item.section ? ' ' + styles.navItemActive : '')
-                  }
-                  key={item.label}
-                  type="button"
-                  aria-label={item.label}
-                  onClick={() => setActiveSection(item.section)}
-                  aria-current={activeSection === item.section ? 'page' : undefined}
-                >
-                  <Icon name={item.icon} className={styles.navIcon} />
-                  <span>{item.label}</span>
-                  {activeSection === item.section && <span className={styles.activeMarker} />}
-                </button>
-              ))}
-            </div>
           ))}
         </nav>
 
@@ -856,9 +824,9 @@ export default function DirectorDashboardPreview() {
                     <small>ce jour</small>
                   </div>
                 </article>
-              </section>
+              </section>}
 
-              <section className={styles.registerPanel}>
+              {activeRole !== 'platform_admin' && activeRole !== 'accountant' && <section className={styles.registerPanel}>
                 <div className={styles.panelHeader}>
                   <div>
                     <h2>Registre de présence</h2>
