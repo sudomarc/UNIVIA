@@ -106,7 +106,7 @@ export default function DirectorDashboardLive({ schoolName, date, summary }: Pro
                   <th scope="col">Horaire</th>
                   <th scope="col">Présents</th>
                   <th scope="col">Absents</th>
-                  <th scope="col">Taux de présence</th>
+                  <th scope="col">Taux enregistré</th>
                 </tr>
               </thead>
               <tbody>
@@ -125,7 +125,7 @@ export default function DirectorDashboardLive({ schoolName, date, summary }: Pro
                       <td>
                         {row.expected > 0 ? (
                           <div className={styles.progressCell}>
-                            <span className={styles.progressTrack} role="progressbar" aria-label={`Taux de présence ${row.course}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}>
+                            <span className={styles.progressTrack} role="progressbar" aria-label={`Présences enregistrées sur l’effectif actif pour ${row.course}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}>
                               <span className={styles.progressFill} style={{ width: `${percentage}%` }} />
                             </span>
                             <span className={styles.progressValue}>{percentage} %</span>
@@ -142,7 +142,7 @@ export default function DirectorDashboardLive({ schoolName, date, summary }: Pro
           </div>
         )}
         <p className={styles.footnote}>
-          Une présence correspond à un étudiant avec un statut « présent » ou « retard ». Les scans QR sont distingués des saisies manuelles.
+          Une présence correspond à un statut « présent » ou « retard ». Les absences sont celles explicitement saisies ; aucun étudiant n’est déclaré absent uniquement faute de scan. Les scans QR sont distingués des saisies manuelles.
         </p>
       </section>
     </div>
