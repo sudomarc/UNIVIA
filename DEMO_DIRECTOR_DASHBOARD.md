@@ -22,7 +22,7 @@ La page suit l'image utilisateur `VerifyCheck Attendance Dashboard and Mobile Sc
 
 ## Profils et abonnements simulés
 
-Le menu du compte contient un sélecteur **Changer de profil**. Il permet d'ouvrir immédiatement l'espace de démonstration de chacun des cinq rôles applicatifs cadrés, sans identifiant ni mot de passe :
+Le menu du compte contient un bouton compact **Changer de profil** qui déplie le sélecteur de rôles sans quitter la maquette. Il permet d'ouvrir immédiatement l'espace de démonstration de chacun des cinq rôles applicatifs cadrés, sans identifiant ni mot de passe :
 
 - **Super Admin plateforme** : établissements, comptes plateforme, plans/abonnements et activité/audit. Vue SaaS agrégée ; aucun accès métier implicite aux dossiers des écoles.
 - **Administrateur d'établissement** : pilotage, organisation académique, élèves/cartes QR, scolarité, absences, équipe et rapports.
@@ -30,7 +30,7 @@ Le menu du compte contient un sélecteur **Changer de profil**. Il permet d'ouvr
 - **Comptable / responsable financier** : frais, journal des règlements, validation comptable simulée et rapports financiers.
 - **Agent de pointage** : écran de scan QR simulé et historique/absences.
 
-Le sélecteur **Simuler un autre abonnement** se trouve dans l'écran Abonnement. Les forfaits Essentiel, Professionnel et Établissement+ modifient les modules de navigation disponibles. Les permissions du rôle restent indépendantes des entitlements : le forfait n'accorde jamais à lui seul un droit utilisateur. Les profils et forfaits Enseignant, Étudiant, Candidat et Parent ne sont pas présentés comme des rôles déjà livrés ; ils restent des espaces futurs selon le cadrage produit.
+Le sélecteur **Simuler un autre abonnement** se trouve dans l'écran Abonnement. Les forfaits de démonstration Essentiel, Professionnel et Établissement+ (noms et quotas fictifs, non validés commercialement) modifient les modules de navigation disponibles. Les permissions du rôle restent indépendantes des entitlements : le forfait n'accorde jamais à lui seul un droit utilisateur. Les profils et forfaits Enseignant, Étudiant, Candidat et Parent ne sont pas présentés comme des rôles déjà livrés ; ils restent des espaces futurs selon le cadrage produit.
 
 ## Navigation interactive
 
