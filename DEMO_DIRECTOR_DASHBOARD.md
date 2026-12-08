@@ -20,6 +20,18 @@ La page suit l'image utilisateur `VerifyCheck Attendance Dashboard and Mobile Sc
 - Quatre indicateurs avec pictogrammes, valeurs, sous-textes et accents latéraux.
 - Registre à six colonnes avec statuts textuels en pastilles.
 
+## Profils et abonnements simulés
+
+Le menu du compte contient un sélecteur **Changer de profil**. Il permet d'ouvrir immédiatement l'espace de démonstration de chacun des cinq rôles applicatifs cadrés, sans identifiant ni mot de passe :
+
+- **Super Admin plateforme** : établissements, comptes plateforme, plans/abonnements et activité/audit. Vue SaaS agrégée ; aucun accès métier implicite aux dossiers des écoles.
+- **Administrateur d'établissement** : pilotage, organisation académique, élèves/cartes QR, scolarité, absences, équipe et rapports.
+- **Responsable scolarité** : dossiers élèves, organisation académique, inscriptions/scolarité, absences, examens/résultats et rapports.
+- **Comptable / responsable financier** : frais, journal des règlements, validation comptable simulée et rapports financiers.
+- **Agent de pointage** : écran de scan QR simulé et historique/absences.
+
+Le sélecteur **Simuler un autre abonnement** se trouve dans l'écran Abonnement. Les forfaits Essentiel, Professionnel et Établissement+ modifient les modules de navigation disponibles. Les permissions du rôle restent indépendantes des entitlements : le forfait n'accorde jamais à lui seul un droit utilisateur. Les profils et forfaits Enseignant, Étudiant, Candidat et Parent ne sont pas présentés comme des rôles déjà livrés ; ils restent des espaces futurs selon le cadrage produit.
+
 ## Navigation interactive
 
 Chaque entrée ouvre son contenu dans la zone centrale, sans rechargement :
@@ -29,7 +41,7 @@ Chaque entrée ouvre son contenu dans la zone centrale, sans rechargement :
 - **Gestion académique → Classes & cours** : vues « Classes » et « Cours » accessibles par onglets.
 - **Gestion académique → Élèves & cartes QR** : vues « Élèves » et « Cartes QR » dans le même écran, accessibles par onglets.
 - **Scolarité** : aperçu des grilles de frais scolaires.
-- **Comptabilité** : écran de restriction ; aucun paiement, reçu ou mouvement financier détaillé n'est exposé à la Direction.
+- **Comptabilité** : écran réservé au profil Comptable dans cette maquette ; le profil Direction ne voit pas les paiements individuels.
 - **Menu Admin / Direction** dans la barre supérieure : panneau déroulant calqué sur celui des notifications, avec trois destinations — **Comptes**, **Paramètres** et **Abonnement**. Les choix ouvrent la section correspondante et ferment le menu.
 - **Comptes** : identité, rôle, adresse de démonstration et établissement associé.
 - **Paramètres** : langue, fuseau horaire, devise d'affichage et aperçu sécurité ; l'enregistrement des préférences reste local à cette maquette.
@@ -40,7 +52,7 @@ Le titre, le fil d'Ariane et l'état actif suivent la rubrique sélectionnée. L
 
 ## Données et comportements
 
-Toutes les données sont des fixtures synthétiques locales, sans API ni accès Supabase Production. Les montants de Scolarité et les quotas d'Abonnement sont illustratifs et ne constituent pas des tarifs ou limites contractuels.
+Toutes les données sont des fixtures synthétiques locales, sans API ni accès Supabase Production. Le changement de profil et de forfait est une simulation côté navigateur, sans authentification ni modification des permissions réelles. Les montants de Scolarité et les quotas d'Abonnement sont illustratifs et ne constituent pas des tarifs ou limites contractuels.
 
 - filtres locaux par date, classe et cours sur la vue générale ;
 - bouton « Actualiser » qui indique explicitement qu'il actualise les données de démonstration ;
@@ -53,6 +65,6 @@ Toutes les données sont des fixtures synthétiques locales, sans API ni accès 
 
 ## Limites
 
-Cette route est une maquette UX/UI, pas une livraison des workflows métier. Admissions n'est pas ajoutée. Scolarité, Comptabilité, Compte, Abonnement et Notifications présentent des aperçus isolés ; leurs opérations réelles continuent de relever des pages et API métier existantes, avec leurs contrôles d'accès. Les données opérationnelles réelles devront venir des API et permissions de UNIVIA.
+Cette route est une maquette UX/UI multi-profils, pas une livraison des workflows métier. Admissions n'est pas ajoutée. Scolarité, Comptabilité, Compte, Abonnement et Notifications présentent des aperçus isolés ; leurs opérations réelles continuent de relever des pages et API métier existantes, avec leurs contrôles d'accès. Les données opérationnelles réelles devront venir des API et permissions de UNIVIA.
 
 Aucune route métier, permission, API, schéma, migration, Auth, RLS, Storage ou donnée Supabase Production n'est modifié.
