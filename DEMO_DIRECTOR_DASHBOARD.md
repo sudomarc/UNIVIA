@@ -30,9 +30,10 @@ Chaque entrée ouvre son contenu dans la zone centrale, sans rechargement :
 - **Gestion académique → Élèves & cartes QR** : vues « Élèves » et « Cartes QR » dans le même écran, accessibles par onglets.
 - **Scolarité** : aperçu des grilles de frais scolaires.
 - **Comptabilité** : écran de restriction ; aucun paiement, reçu ou mouvement financier détaillé n'est exposé à la Direction.
-- **Compte → Mon compte** : identité, rôle, adresse de démonstration et établissement associé.
-- **Compte → Paramètres** : langue, fuseau horaire, devise d'affichage et aperçu sécurité ; l'enregistrement des préférences reste local à cette maquette.
-- **Compte → Abonnement** : aperçu du forfait, du cycle de facturation, des modules et des quotas. Aucun changement de forfait, paiement ou facture réelle n'est effectué.
+- **Menu Admin / Direction** dans la barre supérieure : panneau déroulant calqué sur celui des notifications, avec trois destinations — **Comptes**, **Paramètres** et **Abonnement**. Les choix ouvrent la section correspondante et ferment le menu.
+- **Comptes** : identité, rôle, adresse de démonstration et établissement associé.
+- **Paramètres** : langue, fuseau horaire, devise d'affichage et aperçu sécurité ; l'enregistrement des préférences reste local à cette maquette.
+- **Abonnement** : aperçu du forfait, du cycle de facturation, des modules et des quotas. Aucun changement de forfait, paiement ou facture réelle n'est effectué.
 - **Cloche Notifications** : panneau déroulant avec trois notifications synthétiques, lecture individuelle ou globale et accès au centre de notifications.
 
 Le titre, le fil d'Ariane et l'état actif suivent la rubrique sélectionnée. La cloche s'ouvre et se ferme au clic, se ferme à l'extérieur ou avec Échap. La navigation et les onglets restent utilisables au clavier.
