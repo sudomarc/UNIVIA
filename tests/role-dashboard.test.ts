@@ -49,5 +49,6 @@ test("finance trend has six months and aggregates only records in those months",
 
 test("finance trend rejects invalid dates and unsafe amounts", () => {
   assert.throws(() => buildFinancePeriodTrend("2026-13-01", [], []), /dashboard_finance_date_invalid/);
+  assert.throws(() => buildFinancePeriodTrend("2026-02-30", [], []), /dashboard_finance_date_invalid/);
   assert.throws(() => buildFinancePeriodTrend("2026-12-08", [{ montant_gnf: -1, recu_le: "2026-12-01" }], []), /dashboard_finance_amount_invalid/);
 });
