@@ -4,7 +4,7 @@
 
 Le glossaire versionné est maintenu dans [`docs/GLOSSAIRE_METIER.md`](./GLOSSAIRE_METIER.md). Il distingue notamment la candidature, la décision d'admission, l'inscription administrative et l'inscription pédagogique, et sépare les responsabilités d'Admissions, de Scolarité, de la Direction et de la Comptabilité.
 
-**Règle produit validée pour le MVP pilote :** les admissions sont traitées manuellement hors UNIVIA ; le workflow candidat complet est post-MVP. Une fiche `students` ne prouve pas, à elle seule, une admission ou une inscription. Les transitions proposées pour le futur workflow restent à valider par l'établissement avant de devenir des statuts ou des règles applicatives.
+**Périmètre pilote validé :** les admissions sont traitées manuellement hors UNIVIA ; le workflow candidat complet reste hors du périmètre pilote. **État du dépôt au 8 décembre 2026 :** des routes et migrations de workflow Admissions (instruction, pièces, événements, notifications et conversion contrôlée) existent dans Git et disposent de tests PostgreSQL synthétiques. Cela ne prouve ni leur déploiement sur Supabase Production ni la disponibilité d'un parcours candidat complet en Production. La procédure manuelle du pilote reste donc la référence. Une fiche `students` ne prouve pas, à elle seule, une admission ou une inscription.
 
 ## Décisions d'architecture
 
@@ -19,6 +19,9 @@ Une ADR acceptée formalise la cible ; elle ne prouve pas que toutes les routes,
 ## Utilisateurs et tâches
 
 ### Agent de pointage (PWA mobile `public/scanner/`)
+
+Le cadrage produit définit l'Agent de pointage comme un rôle d'établissement autonome et minimal, distinct de l'Administrateur et de l'Enseignant. Il doit uniquement scanner un QR dans une séance/cours explicitement autorisé et recevoir les informations minimales nécessaires à la vérification. Ce rôle n'est pas encore présent dans `SchoolRole` ni autorisé par les routes scanner tenant actuelles ; son implémentation sécurisée (affectation de cours/séance, API et RLS sans accès général aux dossiers étudiants) est suivie dans #398. Ne pas lui attribuer de droits par simple ajout au menu ou à une liste de rôles.
+
 1. Connexion (email + mot de passe admin de la salle) → session cookie httpOnly same-origin.
 2. Contexte de pointage : classe **et** cours du moment (choisis parmi les cours
    actifs réels du jour, Conakry) + salle optionnelle.
@@ -187,10 +190,10 @@ La migration `supabase/migrations/20261124190000_academic_management_dev_roles.s
 
 ### Autorisations
 
-- `app_user_roles` est le registre d'autorisation actif. Les rôles admis sont `admin` et `dev`.
-- `app_metadata.role` reste synchronisé pour le contrôle de connexion ; `user_metadata` n'est jamais une source d'autorité.
-- `requireAdmin` et le middleware vérifient Auth puis le registre actif. Les routes DEV refusent ADMIN côté serveur.
-- Les politiques RLS limitent ADMIN aux données non-démo ; DEV peut également accéder au jeu de test.
+- Les rôles scolaires `director`, `admin`, `accountant`, `registrar`, `teacher` et `admissions` sont portés par `school_memberships` et résolus pour un seul établissement.
+- Le rôle plateforme `dev` est résolu séparément via `app_user_roles` ; il n'est pas un `SchoolRole` et ne donne aucun accès métier tenant implicite.
+- Les routes scolaires doivent vérifier séparément la session, le membership actif, le tenant, la capacité du rôle, la RLS et l'entitlement du module lorsqu'il est requis. La couverture complète des entitlements reste ouverte dans #307 ; ne pas présenter cette exigence comme achevée.
+- `user_metadata` n'est jamais une source d'autorité. Les privilèges PostgreSQL et les policies RLS sont des contrôles distincts.
 - Le dernier DEV actif est protégé par un trigger transactionnel.
 - `audit_logs` est append-only côté utilisateur. Les triggers conservent les changements académiques ; les ADMIN ne disposent que des colonnes du flux récent, le journal détaillé est DEV uniquement.
 
@@ -206,7 +209,7 @@ L'archivage est le comportement normal et préserve les présences. La suppressi
 
 Ne pas déployer les nouvelles routes avant :
 1. sauvegarde vérifiée de la base ;
-2. application et validation de la migration sur un environnement non-productif ;
+2. validation des migrations et des parcours sur fixtures synthétiques en CI et PostgreSQL éphémère/local. Ne pas créer de second projet Supabase distant, staging, test ou clone ;
 3. revue humaine des changements RLS, rôle et données élèves ;
 4. configuration de `SUPABASE_SERVICE_ROLE_KEY` côté serveur uniquement ;
 5. confirmation de l'adresse e-mail du premier DEV et exécution de `npm run admin:bootstrap-dev` avec les variables de confirmation requises ;
