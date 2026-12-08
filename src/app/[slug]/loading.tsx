@@ -1,2 +1,21 @@
-import styles from "@/components/schools/SchoolWorkspace.module.css";
-export default function SchoolLoading(){return <main className={styles.page} aria-busy="true" aria-live="polite"><div className={styles.pageHeader}><div className={styles.pageIntro}><div className={styles.loadingEyebrow}/><div className={styles.loadingTitle}/><div className={styles.loadingLead}/></div></div><div className={styles.loadingGrid}><div className={styles.loadingPanel}/><div className={styles.loadingPanel}/><div className={styles.loadingPanel}/></div></main>;}
+import workspace from "@/components/schools/SchoolWorkspace.module.css";
+import shell from "@/components/schools/SchoolShell.module.css";
+
+export default function SchoolLoading() {
+  return (
+    <main className={workspace.page} aria-busy="true" aria-live="polite">
+      <div className={workspace.pageHeader}>
+        <div className={workspace.pageIntro}>
+          <div className={shell.loadingEyebrow} />
+          <div className={shell.loadingTitle} />
+          <div className={shell.loadingLead} />
+        </div>
+      </div>
+      <div className={shell.loadingGrid}>
+        <div className={shell.loadingPanel} />
+        <div className={shell.loadingPanel} />
+        <div className={shell.loadingPanel} />
+      </div>
+    </main>
+  );
+}
