@@ -100,3 +100,21 @@ test("an empty school day produces explicit zero metrics and no register rows", 
     rows: [],
   });
 });
+
+test("courses attached to an archived or unavailable class are not reported", () => {
+  const result = buildDirectorDashboardSummary({
+    students: [{ id: "student-1", classe_id: "archived-class" }],
+    courses: [
+      { id: "course-archived", nom: "Ancien cours", classe_id: "archived-class", salle: null, heure_debut: "08:00", heure_fin: "09:00" },
+    ],
+    classes: [],
+    attendance: [
+      { student_id: "student-1", course_id: "course-archived", statut: "present", source: "scan" },
+    ],
+  });
+
+  assert.equal(result.plannedCourses, 0);
+  assert.equal(result.presentStudents, 0);
+  assert.equal(result.qrScans, 0);
+  assert.deepEqual(result.rows, []);
+});
