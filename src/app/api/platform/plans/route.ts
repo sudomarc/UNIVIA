@@ -70,8 +70,8 @@ export async function POST(request: NextRequest) {
   const code = validText(body.code, 32) ? body.code.trim().toLowerCase() : "";
   const name = validText(body.name, 100) ? body.name.trim() : "";
   const description = optionalText(body.description, 500) ?? "";
-  const priceMonthly = body.price_monthly_gnf;
-  const priceYearly = body.price_yearly_gnf;
+  const priceMonthly = parseOptionalPrice(body.price_monthly_gnf);
+  const priceYearly = parseOptionalPrice(body.price_yearly_gnf);
   const maxSchools = body.max_schools;
   const maxUsers = body.max_users_per_school;
   const maxStudents = body.max_students_per_school;
@@ -80,10 +80,10 @@ export async function POST(request: NextRequest) {
   if (!code || !name || !code.match(/^[a-z_]+$/)) {
     return NextResponse.json({ error: "code_plan_invalide" }, { status: 400 });
   }
-  if (typeof priceMonthly !== "number" || !Number.isSafeInteger(priceMonthly) || priceMonthly < 0) {
+  if (priceMonthly === undefined) {
     return NextResponse.json({ error: "prix_mensuel_invalide" }, { status: 400 });
   }
-  if (typeof priceYearly !== "number" || !Number.isSafeInteger(priceYearly) || priceYearly < 0) {
+  if (priceYearly === undefined) {
     return NextResponse.json({ error: "prix_annuel_invalide" }, { status: 400 });
   }
   if (typeof maxSchools !== "number" || maxSchools < 1) {
@@ -127,3 +127,9 @@ export async function POST(request: NextRequest) {
 
 // Helper import
 import { createServerSupabase } from "@/lib/auth";
+
+function parseOptionalPrice(value: unknown): number | null | undefined {
+  if (value === null) return null;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return value;
+  return undefined;
+}
