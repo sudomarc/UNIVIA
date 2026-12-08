@@ -301,6 +301,7 @@ function LineChart({ points, primaryLabel, secondaryLabel, suffix }: {
               role="button"
               id={'dashboard-chart-point-' + index}
               aria-pressed={selectedIndex === index}
+              aria-keyshortcuts="ArrowLeft ArrowRight Home End"
               aria-label={points[index].label + ' : ' + primaryLabel + ' ' + points[index].primary + suffix}
               onFocus={() => setSelectedIndex(index)}
               onClick={() => setSelectedIndex(index)}
