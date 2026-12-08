@@ -24,7 +24,11 @@ type Section =
   | 'platform-schools'
   | 'platform-accounts'
   | 'platform-subscriptions'
-  | 'platform-activity';
+  | 'platform-activity'
+  | 'overview'
+  | 'profile'
+  | 'settings'
+  | 'notifications';
 
 type BarDatum = { label: string; value: number; secondary?: number; note?: string };
 type ChartPanel = {
@@ -354,9 +358,9 @@ function getProfile(role: Role, section: Section): SectionProfile | null {
       description: 'Indicateurs de consommation fictifs ; le rôle et l’abonnement restent deux contrôles distincts.',
       panels: [
         single('Consommation des quotas', 'Valeurs illustratives du forfait de démonstration.', [
-          { label: 'Utilisateurs', value: 8, note: '8 utilisés' },
-          { label: 'Élèves', value: 198, note: '198 utilisés' },
-          { label: 'Stockage', value: 12, note: '1,2 Go · échelle 10' },
+          { label: 'Utilisateurs', value: 32, note: '8 / 25 · 32 %' },
+          { label: 'Élèves', value: 8, note: '198 / 2 500 · 8 %' },
+          { label: 'Stockage', value: 6, note: '1,2 / 20 Go · 6 %' },
         ], '', 'navy'),
         single('Modules du forfait', 'Modules visibles dans l’offre sélectionnée.', [
           { label: 'Académique', value: 1 }, { label: 'Présences', value: 1 }, { label: 'Scolarité', value: 1 },
