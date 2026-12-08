@@ -213,7 +213,14 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
   }
 
   function notificationDestination(value: string | null) {
-    return value && value.startsWith("/") && !value.startsWith("//") ? value : `/${slug}/notifications`;
+    if (!value) return `/${slug}/notifications`;
+    if (value.startsWith("/") && !value.startsWith("//")) return value;
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" ? url.toString() : `/${slug}/notifications`;
+    } catch {
+      return `/${slug}/notifications`;
+    }
   }
 
   async function handleLogout() {
