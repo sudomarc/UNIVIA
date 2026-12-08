@@ -1946,3 +1946,52 @@
     min-height: 200px;
   }
 }
+
+
+.demoRoleToggle {
+  display: flex;
+  width: calc(100% - 12px);
+  min-height: 38px;
+  align-items: center;
+  gap: 8px;
+  margin: 7px 6px 2px;
+  padding: 7px 9px;
+  border: 1px solid #d5dfeb;
+  border-radius: 5px;
+  background: #f7f9fc;
+  color: #17365d;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.demoRoleToggle:hover,
+.demoRoleToggle:focus-visible {
+  border-color: #9eb2ca;
+  background: #eff4fa;
+}
+.demoRoleToggle:focus-visible {
+  outline: 2px solid #315f91;
+  outline-offset: 2px;
+}
+.demoRoleToggle > svg:first-child {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+}
+.demoRoleToggle > span {
+  flex: 1;
+  font-size: 10px;
+  font-weight: 750;
+}
+.demoRoleToggle > small {
+  color: #718198;
+  font-size: 9px;
+}
+.demoRoleToggle > svg:last-child {
+  width: 13px;
+  height: 13px;
+  transition: transform 120ms ease;
+}
+.demoRoleToggle > svg.demoRoleToggleExpanded {
+  transform: rotate(90deg);
+}
