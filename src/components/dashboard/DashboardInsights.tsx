@@ -424,10 +424,10 @@ export function DashboardInsights({ role }: { role: DashboardRole }) {
             {insight.actions.map((action) => {
               const completed = completedActions.includes(action.id);
               return (
-                <article className={styles.actionItem} key={action.id}>
+                <article className={styles.actionItem + (completed ? ' ' + styles.actionItemCompleted : '')} key={action.id}>
                   <div className={styles.actionTopline}>
                     <span className={action.priority === 'Haute' ? styles.priorityHigh : styles.priorityNormal}>{action.priority}</span>
-                    {completed && <span className={styles.completedLabel}>Traité</span>}
+                    {completed && <span key="completed" className={styles.completedLabel}>Traité</span>}
                   </div>
                   <h4>{action.title}</h4>
                   <p>{action.detail}</p>
