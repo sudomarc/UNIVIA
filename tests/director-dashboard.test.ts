@@ -9,7 +9,13 @@ const courses = [
 
 test("summary exposes only aggregate counts and course attendance", () => {
   const result = buildDirectorDashboardSummary({
-    studentClassIds: ["class-a", "class-a", "class-b", "class-b", "class-b"],
+    students: [
+      { id: "student-1", classe_id: "class-a" },
+      { id: "student-2", classe_id: "class-a" },
+      { id: "student-3", classe_id: "class-b" },
+      { id: "student-4", classe_id: "class-b" },
+      { id: "student-5", classe_id: "class-b" },
+    ],
     courses,
     classes: [
       { id: "class-a", nom: "Licence 1 A" },
@@ -21,6 +27,7 @@ test("summary exposes only aggregate counts and course attendance", () => {
       { student_id: "student-2", course_id: "course-a", statut: "absent", source: "manual" },
       { student_id: "student-3", course_id: "course-b", statut: "retard", source: "manual" },
       { student_id: "student-4", course_id: "course-b", statut: "present", source: "scan" },
+      { student_id: "archived-student", course_id: "course-a", statut: "present", source: "scan" },
     ],
   });
 
@@ -55,7 +62,10 @@ test("summary exposes only aggregate counts and course attendance", () => {
 
 test("present KPI counts distinct students across multiple courses", () => {
   const result = buildDirectorDashboardSummary({
-    studentClassIds: ["class-a", "class-b"],
+    students: [
+      { id: "student-1", classe_id: "class-a" },
+      { id: "student-2", classe_id: "class-b" },
+    ],
     courses: [
       { id: "course-a", nom: "Maths", classe_id: "class-a", salle: "A1", heure_debut: "08:00", heure_fin: "09:00" },
       { id: "course-b", nom: "Physique", classe_id: "class-a", salle: "A2", heure_debut: "10:00", heure_fin: "11:00" },
@@ -76,7 +86,7 @@ test("present KPI counts distinct students across multiple courses", () => {
 
 test("an empty school day produces explicit zero metrics and no register rows", () => {
   const result = buildDirectorDashboardSummary({
-    studentClassIds: [],
+    students: [],
     courses: [],
     classes: [],
     attendance: [],
