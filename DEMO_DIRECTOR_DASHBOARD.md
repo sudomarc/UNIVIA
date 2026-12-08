@@ -1,135 +1,119 @@
-# Maquette Dashboard Directeur — UNIVIA
+# Maquette du dashboard Directeur — UNIVIA
 
-## Contexte
+## Accès
 
-Cette maquette constitue la **livraison Phase 2 (dashboard directeur)** de la refonte UX/UI du dashboard UNIVIA, conformément à la mission. Elle est proposée dans un **espace de démonstration isolé** et ne modifie aucune donnée de production, aucune route existante, ni aucun comportement actuel.
-
-## Lien vers la maquette
-
-Route isolée (démo, données fictives) :
+Route isolée, réservée à l'évaluation UX/UI :
 
 ```
 http://localhost:3000/demo/dashboard-directeur
 ```
 
-Build de production : la route `/demo/dashboard-directeur` est générée en statique lors de `npm run build`.
+## Référence visuelle
 
-## 1. Principaux changements UX/UI
+La page suit l'image utilisateur `VerifyCheck Attendance Dashboard and Mobile Scanner.png`, citée par la révision du 23 novembre 2026 de `docs/design-brief.md`.
 
-### A. En-tête (header)
+- Sidebar claire de 220 px, logo UNIVIA, pictogrammes et entrée active bleu marine.
+- « Classes & cours » et « Élèves & cartes QR » regroupés sous « Gestion académique ».
+- Rubrique « Compte » avec « Mon compte », « Paramètres » et « Abonnement ».
+- Pas de rubrique Notifications dans la sidebar ; cloche interactive dans la barre supérieure.
+- Filtres Date / Classe / Cours et bouton « Actualiser ».
+- Quatre indicateurs avec pictogrammes, valeurs, sous-textes et accents latéraux.
+- Registre à six colonnes avec statuts textuels en pastilles.
 
-- **Message de bienvenue personnalisé** : nom de l'utilisateur connecté, rôle, nom de l'établissement et année académique active.
-- **Barre de recherche globale** : placeholder invitant à rechercher un étudiant, une classe ou un paiement (préfigure la palette de commandes Ctrl+K).
-- **Notifications avec pastille** : badge chiffré sur la cloche (ex. 4 non lues), corrigant l'absence de pastille actuelle.
-- **Menu de profil** : paramètres, support, déconnexion — la déconnexion sort de la topbar pour entrer dans le menu profil (gain d'espace, cohérence).
+## Profils et abonnements simulés
 
-### B. Section prioritaire : « À traiter d'abord »
+Le menu du compte contient un bouton compact **Changer de profil** qui déplie le sélecteur de rôles sans quitter la maquette. Il permet d'ouvrir immédiatement l'espace de démonstration de chacun des cinq rôles applicatifs cadrés, sans identifiant ni mot de passe :
 
-File de tâches opérationnelles inter-modules, chaque élément précisant :
-- le problème (ex. 7 candidatures en attente, 12 impayés, 3 cours sans appel) ;
-- le niveau de priorité (pastille couleur : haute / moyenne / faible) ;
-- une action directe avec libellé de bouton.
+- **Super Admin plateforme** : établissements, comptes plateforme, plans/abonnements et activité/audit. Vue SaaS agrégée ; aucun accès métier implicite aux dossiers des écoles.
+- **Administrateur d'établissement** : pilotage, organisation académique, élèves/cartes QR, scolarité, absences, équipe et rapports.
+- **Responsable scolarité** : dossiers élèves, organisation académique, inscriptions/scolarité, absences, examens/résultats et rapports.
+- **Comptable / responsable financier** : frais, journal des règlements, validation comptable simulée et rapports financiers.
+- **Agent de pointage** : écran de scan QR simulé et historique/absences.
 
-Chaque carte est **cliquable** et mène au module concerné (lien vers la route métier existante).
+Le sélecteur **Simuler un autre abonnement** se trouve dans l'écran Abonnement. Les forfaits de démonstration Essentiel, Professionnel et Établissement+ (noms et quotas fictifs, non validés commercialement) modifient les modules de navigation disponibles. Les permissions du rôle restent indépendantes des entitlements : le forfait n'accorde jamais à lui seul un droit utilisateur. Les profils et forfaits Enseignant, Étudiant, Candidat et Parent ne sont pas présentés comme des rôles déjà livrés ; ils restent des espaces futurs selon le cadrage produit.
 
-### C. Indicateurs de performance (KPI)
+## Navigation interactive
 
-4 indicateurs utiles au directeur, sans répétition :
-- Effectif étudiant.
-- Inscriptions en cours.
-- Situation financière (solde net en GNF).
-- Taux de présence.
+Chaque entrée ouvre son contenu dans la zone centrale, sans rechargement :
 
-Chaque KPI affiche une tendance visuelle sobre (point coloré + libellé de variation) lorsque une donnée de comparaison existe.
+- **Vue générale** : indicateurs de présence et registre filtrable.
+- **Absences** : liste des absences et états de justification.
+- **Gestion académique → Classes & cours** : vues « Classes » et « Cours » accessibles par onglets.
+- **Gestion académique → Élèves & cartes QR** : vues « Élèves » et « Cartes QR » dans le même écran, accessibles par onglets.
+- **Scolarité** : aperçu des grilles de frais scolaires.
+- **Comptabilité** : écran réservé au profil Comptable dans cette maquette ; le profil Direction ne voit pas les paiements individuels.
+- **Menu Admin / Direction** dans la barre supérieure : panneau déroulant calqué sur celui des notifications, avec trois destinations — **Comptes**, **Paramètres** et **Abonnement**. Les choix ouvrent la section correspondante et ferment le menu.
+- **Comptes** : identité, rôle, adresse de démonstration et établissement associé.
+- **Paramètres** : langue, fuseau horaire, devise d'affichage et aperçu sécurité ; l'enregistrement des préférences reste local à cette maquette.
+- **Abonnement** : aperçu du forfait, du cycle de facturation, des modules et des quotas. Aucun changement de forfait, paiement ou facture réelle n'est effectué.
+- **Cloche Notifications** : panneau déroulant avec trois notifications synthétiques, lecture individuelle ou globale et accès au centre de notifications.
 
-### D. Vue financière
+Le titre, le fil d'Ariane et l'état actif suivent la rubrique sélectionnée. La cloche s'ouvre et se ferme au clic, se ferme à l'extérieur ou avec Échap. La navigation et les onglets restent utilisables au clavier.
 
-Encaissements, dépenses, solde net, retards de paiement — affichés sur une ligne de 4 mini-cartes avec micro-graphique en barre, puis un tableau récapitulatif. Le sous-titre « Dépenses » n'est plus erroné (plus de confusion avec « Total des encaissements »).
+## Données et comportements
 
-### E. Activité récente
+Toutes les données sont des fixtures synthétiques locales, sans API ni accès Supabase Production. Le changement de profil et de forfait est une simulation côté navigateur, sans authentification ni modification des permissions réelles. Les montants de Scolarité et les quotas d'Abonnement sont illustratifs et ne constituent pas des tarifs ou limites contractuels.
 
-Flux d'événements : nouvelles inscriptions, paiements enregistrés, candidatures validées, actions de l'équipe.
+- filtres locaux par date, classe et cours sur la vue générale ;
+- bouton « Actualiser » qui indique explicitement qu'il actualise les données de démonstration ;
+- export CSV local du registre filtré ;
+- préférences de démonstration modifiables localement, sans sauvegarde serveur ;
+- lecture des notifications locale à la maquette ;
+- absences non calculées pour les cours en cours ou à venir ;
+- aucune génération réelle de QR ni modification de dossier ;
+- aucun paiement ou changement de forfait.
 
-### F. Actions rapides
+## Limites
 
-6 raccourcis : nouvelle inscription, enregistrer un paiement, ajouter un membre, consulter les candidatures, voir les rapports, gérer les présences.
+Cette route est une maquette UX/UI multi-profils, pas une livraison des workflows métier. Admissions n'est pas ajoutée. Scolarité, Comptabilité, Compte, Abonnement et Notifications présentent des aperçus isolés ; leurs opérations réelles continuent de relever des pages et API métier existantes, avec leurs contrôles d'accès. Les données opérationnelles réelles devront venir des API et permissions de UNIVIA.
 
-## 2. Navigation proposée
+Aucune route métier, permission, API, schéma, migration, Auth, RLS, Storage ou donnée Supabase Production n'est modifié.
 
-### Desktop (5 à 6 entrées principales)
 
-1. Accueil
-2. Étudiants (admissions, dossiers, cartes QR)
-3. Enseignement (structure LMD, filières, cours, présences)
-4. Finances (comptabilité, abonnement)
-5. Équipe
-6. Réglages
+## Analyse visuelle et animations de démonstration
 
-Le support et la déconnexion sont accessibles depuis le menu de profil (plus de bouton déconnexion isolé en topbar).
+La vue d'accueil de chaque profil inclut désormais un bloc d'analyse distinct :
+- graphique SVG de tendance, avec sélecteur de période « 7 jours / 6 mois » ;
+- répartition synthétique des données correspondant au rôle ;
+- file de priorités avec marquage local « traité / à retraiter » ;
+- historique d'activité du profil actif.
 
-### Mobile
+Les graphiques utilisent exclusivement des données synthétiques déclarées dans `DashboardInsights.tsx`. Elles ne proviennent pas d'une API et ne doivent pas être interprétées comme des métriques réelles de l'établissement. Les valeurs financières apparaissent uniquement dans le profil Comptabilité. La vue Direction reste centrée sur les présences et les effectifs ; elle n'expose pas de compte financier individuel.
 
-- Barre d'onglets inférieure (5 onglets : Accueil, Étudiants, Finances, Équipe, Plus) pour un accès au pouce.
-- Sidebar hors-canvas conservée pour les écrans intermédiaires.
-- Pas de réduction simple du desktop : hiérarchie réorganisée, cartes compactes, cibles tactiles 44 px préservées.
+Les animations sont limitées au tracé des courbes, à l'apparition des points et à la progression des barres. Elles respectent `prefers-reduced-motion`. Les actions « Marquer comme traité » ne modifient qu'un état React local, sans persistance ni écriture métier.
 
-Aucune fonctionnalité existante n'est supprimée sans identification de son rôle et de son emplacement futur (voir section problèmes techniques ci-dessous).
 
-## 3. Comparaison : interface actuelle vs proposition
+## Graphiques répartis et animations contextuelles
 
-| Domaine | Actuel | Proposition |
-|---------|--------|-------------|
-| En-tête | Titre de vue + filtres contextuels | Bienvenue personnalisé, établissement, année académique, recherche globale, notifications avec pastille, menu profil |
-| Compteurs | 4 compteurs répétés (registrar), solde net doublé (directeur) | 4 KPI uniques, utiles, non répétés |
-| Sous-titre « Dépenses » | Affiche incorrectement « Total des encaissements » | Corrigé : « Dépenses » |
-| Notifications | Cloche sans pastille | Pastille chiffrée des non lues |
-| Déconnexion | Bouton direct en topbar | Dans le menu de profil |
-| Vocabulaire | Incohérent (« Gestion universitaire », « Élèves », « Vie scolaire »…) | 5 entrées harmonisées |
-| Recherche | Filtres par date/classe/cours uniquement | Recherche globale étudiant / classe / paiement |
-| État d'action | Liste de compteurs sans action | File « À traiter d'abord » avec actions directes |
-| Mobile | Rétrécissement du desktop | Barre d'onglets inférieure, cartes compactes, actions au pouce |
-| Données | Données réelles API | Maquette avec données de démonstration identifiées |
+Les visualisations ne sont plus regroupées uniquement sur l’accueil. Elles apparaissent sur les rubriques où elles facilitent une comparaison ou une décision :
 
-## 4. Composants réutilisés et nouveaux composants
+- **Direction** : tendance des présences, effectifs par classe, absences et rapports ; aucun montant individuel ou détail financier.
+- **Scolarité** : état des dossiers, complétude, inscriptions, organisation des cours et évaluations ; pas de montant financier.
+- **Comptabilité** : recettes/dépenses, encaissements par canal et état des règlements.
+- **Pointage** : scans par période et file de synchronisation simulée.
+- **Administration plateforme** : portefeuille par offre, états des établissements, comptes et activité d’audit.
+- **Équipe / abonnement** : répartition des comptes et visualisation normalisée de la consommation des quotas.
 
-### Réutilisés (design tokens et conventions existants)
+Les graphiques de catégories utilisent des barres comparables ; les courbes de tendance restent sur les vues synthétiques. Les tableaux détaillés sont conservés. Les périodes, unités et légendes sont explicites. Le graphique principal permet de sélectionner un point à la souris ou au clavier (flèches, Début, Fin) ; la valeur exacte est annoncée via une zone de statut accessible.
 
-- Tokens CSS : `--univia-navy`, `--univia-navy-deep`, `--univia-accent` (or), `--univia-success/warning/danger/info`, `--univia-border`, `--univia-surface`, `--univia-shadow-sm`, `--vc-touch` (44 px), typographie Inter, `formatGnf` (GNF).
-- Composants d'interface existants : boutons primaires/outline, pastilles de statut, cartes, tableaux, avatars, skeletons (convention), menu profil clavier accessible (modèle `Shell.tsx`).
-- Icônes SVG inline existantes (style traits 1.8px, stroke linecap round).
+### Mouvement appliqué
 
-### Nouveaux composants nécessaires (cette maquette)
+- Tracé progressif des courbes à l’ouverture et au changement de période.
+- Apparition séquencée des points et mise en évidence du point sélectionné avec un repère vertical.
+- Progression des barres avec décalage court entre les lignes.
+- Transition brève des valeurs KPI lors d’un changement de filtre ou de profil.
+- Transition de contexte sur le titre de page et ouverture du panneau de compte.
+- Balayage de lecture dans le scanner uniquement après un clic sur « Simuler un scan QR ».
+- Retour visuel bref quand une priorité est marquée comme traitée.
 
-- `src/components/dashboard/DirectorDashboard.tsx` — maquette complète du dashboard directeur.
-- `src/components/dashboard/DirectorDashboard.module.css` — langage visuel de la maquette.
-- `src/app/demo/dashboard-directeur/page.tsx` — route d'hébergement isolée.
+Tous ces mouvements respectent `prefers-reduced-motion`. Ils ne servent jamais seuls à transmettre un statut ; les libellés et valeurs restent visibles et lisibles. Les interactions sont annulables et n'écrivent aucune donnée métier.
 
-## 5. Problèmes techniques / fonctionnels identifiés
+### Références Apple appliquées
 
-1. **Données de démonstration uniquement** : la maquette n'est connectée à aucune API. Les chiffres (7 candidatures, 12 impayés, etc.) sont des fixtures synthétiques clairement identifiées par une bannière « DEMO » et un pied de page. L'intégration définitive nécessitera des API réelles (admissions impayés, présences non faites, notifications non lues) qui n'existent pas encore toutes sous cette forme agrégée pour le directeur.
+- Human Interface Guidelines — [Motion](https://developer.apple.com/design/human-interface-guidelines/motion) : mouvement intentionnel, bref, cohérent et désactivable.
+- Human Interface Guidelines — [Charts](https://developer.apple.com/design/human-interface-guidelines/charts) : choix du type de marque, axes, légendes, résumés et interaction avec les points.
+- Human Interface Guidelines — [Charting data](https://developer.apple.com/design/human-interface-guidelines/charting-data) : simplicité, niveau de détail progressif, continuité visuelle et utilité du graphique.
+- Human Interface Guidelines — [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility) et [VoiceOver](https://developer.apple.com/design/human-interface-guidelines/voiceover) : descriptions accessibles et réduction des mouvements.
+- Developer Documentation — [SwiftUI Animations](https://developer.apple.com/documentation/swiftui/animations) : animations pilotées par les changements d’état et transitions ciblées. Les principes sont adaptés ici à React/CSS ; SwiftUI n’est pas utilisé dans cette interface web.
 
-2. **Routes cibles des cartes « À traiter d'abord »** : les liens (`/ism-conakry/admissions`, `/ism-conakry/accounting`, etc.) pointent vers des routes existantes (`/[slug]/admissions`, `/[slug]/accounting`, etc.) mais le slug est en dur dans la maquette. À intégrer avec le slug dynamique de l'établissement connecté.
-
-3. **Palette de commandes Ctrl+K** : une recherche existe déjà dans `SchoolShell` (recherche de pages par rôle), mais pas de recherche globale étudiant/paiement ni d'actions lancées depuis la palette. À développer en Phase 3.
-
-4. **Bouton d'action global « + »** : non encore implémenté, à prévoir dans l'en-tête.
-
-5. **Middlewares** : la route `/demo/dashboard-directeur` n'est pas protégée par le middleware (conforme à un espace de démo public). L'intégration dans le dashboard protégé nécessitera la résolution de compte scolaire.
-
-6. **Aucune donnée de production modifiée** : aucune migration Supabase, aucune donnée réelle, aucun `service_role` n'est utilisé.
-
-## 6. Critères de validation (état actuel)
-
-- [x] Le directeur identifie immédiatement les actions prioritaires (section « À traiter d'abord »).
-- [x] Les informations ne sont pas répétées (4 KPI uniques, solde net affiché une fois).
-- [x] Chaque indicateur possède une utilité claire.
-- [x] Les accès aux modules sont évidents (cartes cliquables, actions rapides, navigation).
-- [x] La version mobile est réellement exploitable (barre d'onglets inférieure, cartes compactes, cibles 44 px).
-- [x] L'identité visuelle UNIVIA est conservée (navy + or, statuts, GNF).
-- [x] Les composants respectent les conventions existantes (typecheck, lint, build verts).
-- [x] Aucun comportement existant n'est cassé (aucune route existante modifiée).
-- [x] La proposition peut être évaluée avant intégration définitive (route isolée `/demo/dashboard-directeur`).
-
-## 7. Phase suivante
-
-Après validation de cette maquette, procéder à la **Phase 1 — Gains rapides** (correction du sous-titre « Dépenses », suppression des doublons, pastille de notifications, menu profil, icônes distinctes, harmonisation du vocabulaire) sur les dashboards existants, puis intégrer progressivement le dashboard directeur.
+Ces documents guident l’ergonomie et l’accessibilité ; ils ne constituent pas une validation Apple du produit UNIVIA.
