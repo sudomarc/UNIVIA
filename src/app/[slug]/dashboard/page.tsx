@@ -219,6 +219,12 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
       requireModuleAccessFromSchoolAccess(access, "finance"),
     ]);
     directorSearchEnabled = academicModule.ok;
+    if (!admissionsModule.ok) {
+      directorAdmissionsState = admissionsModule.error === "module_non_inclus" ? "disabled" : "unavailable";
+    }
+    if (!financeModule.ok) {
+      directorFinanceState = financeModule.error === "module_non_inclus" ? "disabled" : "unavailable";
+    }
 
     if (admissionsModule.ok) {
       directorAdmissionsState = "unavailable";
@@ -261,6 +267,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
       { href: `/${slug}/attendance`, label: "Suivi des présences", description: "Consulter les pointages" },
       { href: `/${slug}/admissions`, label: "Admissions", description: "Examiner les candidatures" },
       { href: `/${slug}/team`, label: "Gérer les comptes", description: "Accéder à l’équipe" },
+      { href: `/${slug}/settings`, label: "Paramètres", description: "Configurer l’établissement" },
       { href: `/${slug}/subscription`, label: "Abonnement", description: "Consulter le forfait actif" },
     ];
     directorQuickActions = actions.filter((action) => {
@@ -529,7 +536,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
           </header>
         ) : null}
 
-        {school.is_demo ? (
+        {school.is_demo && role !== "director" ? (
           <div className={styles.demoNotice}>Environnement de démonstration : les données de cet établissement sont identifiées comme données de test.</div>
         ) : null}
 
