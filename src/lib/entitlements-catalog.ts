@@ -10,6 +10,7 @@
 export type ModuleCode =
   | "core"
   | "academic"
+  | "academic_advanced"
   | "finance"
   | "admin"
   | "communication"
@@ -51,6 +52,7 @@ export const MODULES_CATALOG: ReadonlyArray<{
 }> = [
   { code: "core", name: "Cœur UNIVIA", description: "Auth, dashboard, utilisateurs de base", category: "core" },
   { code: "academic", name: "Enseignement Académique", description: "Cours, présences, emplois du temps, notes, LMD", category: "academic" },
+  { code: "academic_advanced", name: "Académique avancé", description: "Notes, règles académiques, validations et LMD", category: "academic" },
   { code: "finance", name: "Finances & Comptabilité", description: "Frais, paiements, dépenses, grand livre", category: "finance" },
   { code: "admin", name: "Administration Avancée", description: "Équipe, paramètres, audit, imports", category: "admin" },
   { code: "communication", name: "Communication", description: "Notifications, messagerie, documents", category: "communication" },
