@@ -1,0 +1,112 @@
+export type DirectorDashboardCourse = {
+  id: string;
+  nom: string;
+  classe_id: string;
+  salle: string | null;
+  heure_debut: string;
+  heure_fin: string;
+};
+
+export type DirectorDashboardClass = {
+  id: string;
+  nom: string;
+};
+
+export type DirectorDashboardAttendance = {
+  student_id: string;
+  course_id: string;
+  statut: "present" | "absent" | "retard";
+  source: "scan" | "manual";
+};
+
+export type DirectorDashboardRow = {
+  course: string;
+  className: string;
+  room: string;
+  start: string;
+  end: string;
+  expected: number;
+  present: number;
+  absent: number;
+};
+
+export type DirectorDashboardSummary = {
+  activeStudents: number;
+  presentStudents: number;
+  qrScans: number;
+  plannedCourses: number;
+  rows: DirectorDashboardRow[];
+};
+
+/**
+ * Build a privacy-minimised dashboard summary from rows already scoped to one
+ * school and one Conakry school day by the server page.
+ *
+ * No student names, student IDs, QR tokens, payment records or ledger data are
+ * returned from this function.
+ */
+export function buildDirectorDashboardSummary(input: {
+  studentClassIds: string[];
+  courses: DirectorDashboardCourse[];
+  classes: DirectorDashboardClass[];
+  attendance: DirectorDashboardAttendance[];
+}): DirectorDashboardSummary {
+  const classNames = new Map(input.classes.map((item) => [item.id, item.nom]));
+  const classCounts = new Map<string, number>();
+
+  for (const classId of input.studentClassIds) {
+    classCounts.set(classId, (classCounts.get(classId) ?? 0) + 1);
+  }
+
+  const courseIds = new Set(input.courses.map((course) => course.id));
+  const presentStudents = new Set<string>();
+  let qrScans = 0;
+
+  const attendanceByCourse = new Map<string, {
+    present: Set<string>;
+    absent: Set<string>;
+  }>();
+
+  for (const event of input.attendance) {
+    if (!courseIds.has(event.course_id)) continue;
+
+    let courseAttendance = attendanceByCourse.get(event.course_id);
+    if (!courseAttendance) {
+      courseAttendance = { present: new Set<string>(), absent: new Set<string>() };
+      attendanceByCourse.set(event.course_id, courseAttendance);
+    }
+
+    if (event.statut === "absent") {
+      courseAttendance.absent.add(event.student_id);
+    } else {
+      courseAttendance.present.add(event.student_id);
+      presentStudents.add(event.student_id);
+    }
+
+    if (event.source === "scan") qrScans += 1;
+  }
+
+  const rows = [...input.courses]
+    .sort((a, b) => a.heure_debut.localeCompare(b.heure_debut) || a.nom.localeCompare(b.nom))
+    .map((course) => {
+      const attendance = attendanceByCourse.get(course.id);
+      return {
+        course: course.nom,
+        className: classNames.get(course.classe_id) ?? "Classe non renseignée",
+        room: course.salle?.trim() || "Non renseignée",
+        start: course.heure_debut,
+        end: course.heure_fin,
+        expected: classCounts.get(course.classe_id) ?? 0,
+        present: attendance?.present.size ?? 0,
+        absent: attendance?.absent.size ?? 0,
+      };
+    });
+
+  return {
+    activeStudents: input.studentClassIds.length,
+    presentStudents: presentStudents.size,
+    qrScans,
+    plannedCourses: rows.length,
+    rows,
+  };
+}
