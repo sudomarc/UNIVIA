@@ -3,6 +3,7 @@ import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/aut
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type Context = { params: Promise<{ slug: string; id: string }> };
@@ -22,6 +23,12 @@ export async function PATCH(request: NextRequest, context: Context) {
   const { access } = auth;
   if (!roleCanAccess(access.role, "admissions_write")) {
     return NextResponse.json({ error: "permission_admissions_requise" }, { status: 403 });
+  }
+
+  // Vérifier l'entitlement pour le module admissions
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "admissions");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const rl = applyRateLimit(request, { max: 30, windowMs: 60_000, keyPrefix: "tenant:admissions:document:verify" });

@@ -3,6 +3,7 @@ import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/aut
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { sendNotification } from "@/lib/notifications";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -18,6 +19,12 @@ export async function GET(request: NextRequest, context: Context) {
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   if (!["director", "admin"].includes(auth.access.role)) {
     return NextResponse.json({ error: "permission_incident_requise" }, { status: 403 });
+  }
+
+  // Vérifier l'entitlement pour le module admin
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(auth.access, "admin");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const { data, error } = await auth.access.supabase
@@ -43,6 +50,12 @@ export async function POST(request: NextRequest, context: Context) {
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   if (!["director", "admin"].includes(auth.access.role)) {
     return NextResponse.json({ error: "permission_incident_requise" }, { status: 403 });
+  }
+
+  // Vérifier l'entitlement pour le module admin
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(auth.access, "admin");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "tenant:support:incidents:create" });

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requestAccessToken } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
@@ -14,6 +15,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
   }
   if (isTeacher && !access.teacherId) {
     return NextResponse.json({ error: "profil_enseignant_non_associe" }, { status: 409 });
+  }
+
+  // Vérifier l'entitlement pour le module academic
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "academic");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const schoolId = access.school.id;

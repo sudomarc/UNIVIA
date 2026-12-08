@@ -8,6 +8,7 @@ import {
   isSupportCategory,
   isSupportPriority,
 } from "@/lib/support-process";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -20,6 +21,12 @@ export async function GET(request: NextRequest, context: Context) {
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
+
+  // Vérifier l'entitlement pour le module admin
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "admin");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
+  }
 
   const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "tenant:support:tickets:list" });
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
