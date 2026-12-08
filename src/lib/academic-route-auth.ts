@@ -3,6 +3,7 @@ import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/aut
 import { resolveSchoolAccess, type SchoolAccess } from "@/lib/school-access";
 import { roleCanAccess, type SchoolCapability } from "@/lib/school-permissions";
 import { EntitlementError, requireModuleAccess } from "@/lib/entitlements";
+import type { ModuleCode } from "@/lib/entitlements-catalog";
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -28,9 +29,10 @@ export type AcademicAuthorization =
 export async function authorizeAcademicRequest(
   request: NextRequest,
   slug: string,
-  capability: SchoolCapability = "academic_read"
+  capability: SchoolCapability = "academic_read",
+  requiredModule: ModuleCode = "academic"
 ): Promise<AcademicAuthorization> {
-  return authorizeAcademicRequestAny(request, slug, [capability]);
+  return authorizeAcademicRequestAny(request, slug, [capability], requiredModule);
 }
 
 /**
@@ -42,7 +44,8 @@ export async function authorizeAcademicRequest(
 export async function authorizeAcademicRequestAny(
   request: NextRequest,
   slug: string,
-  capabilities: readonly SchoolCapability[]
+  capabilities: readonly SchoolCapability[],
+  requiredModule: ModuleCode = "academic"
 ): Promise<AcademicAuthorization> {
   const auth = await resolveSchoolAccess(
     requestAccessToken(request),
@@ -65,7 +68,7 @@ export async function authorizeAcademicRequestAny(
 
   try {
     await requireModuleAccess(auth.access.session?.access_token ?? requestAccessToken(request) ?? "", {
-      requiredModule: "academic",
+      requiredModule,
       requiredCapability,
       expectedSchoolId: auth.access.school.id,
       allowGracePeriod: true,
