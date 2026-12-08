@@ -938,3 +938,46 @@
     align-self: flex-end;
   }
 }
+
+
+/* Enterprise workspace surfaces shared by the legacy platform dashboard. */
+.metricCard,
+.tablePanel {
+  border-radius: 8px;
+  box-shadow: none;
+}
+.resume { border-radius: 8px; }
+.tablePanelHeader { background: #F8FAFC; }
+.table th {
+  border-right: 0;
+  background: #F1F5FA;
+  color: #61748A;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.table td { border-right: 0; }
+.filters input,
+.filters select,
+.inlineFilter input,
+.inlineFilter select {
+  border-radius: 6px;
+  font-size: 13px;
+}
+.buttonOutline { border-radius: 6px; }
+.buttonOutline:focus-visible,
+.filters input:focus-visible,
+.filters select:focus-visible,
+.inlineFilter input:focus-visible,
+.inlineFilter select:focus-visible {
+  outline: 2px solid #315F91;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .buttonOutline,
+  .filters input,
+  .filters select,
+  .inlineFilter input,
+  .inlineFilter select { transition: none; }
+}
