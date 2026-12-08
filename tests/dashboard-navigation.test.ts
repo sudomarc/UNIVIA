@@ -18,8 +18,7 @@ test("les vues académiques communes restent accessibles", () => {
     "absences",
     "classes",
     "cours",
-    "eleves",
-    "cartes",
+    "qr",
     "gestion-eleves",
     "gestion-cours",
     "enseignants",
@@ -36,8 +35,7 @@ test("les filtres globaux sont limités aux vues qui les utilisent", () => {
   assert.deepEqual(getDashboardFilters("absences"), ["date", "classe", "cours"]);
   assert.deepEqual(getDashboardFilters("classes"), ["date", "classe"]);
   assert.deepEqual(getDashboardFilters("cours"), ["date", "classe", "cours"]);
-  assert.deepEqual(getDashboardFilters("eleves"), ["date", "classe", "cours"]);
-  assert.deepEqual(getDashboardFilters("cartes"), ["classe"]);
+  assert.deepEqual(getDashboardFilters("qr"), ["classe"]);
   assert.deepEqual(getDashboardFilters("utilisateurs"), []);
   assert.deepEqual(getDashboardFilters("journal"), []);
   assert.deepEqual(getDashboardFilters("jeux-test"), []);

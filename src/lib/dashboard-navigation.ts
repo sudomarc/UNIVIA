@@ -3,8 +3,7 @@ export type DashboardView =
   | "absences"
   | "classes"
   | "cours"
-  | "eleves"
-  | "cartes"
+  | "qr"
   | "gestion-eleves"
   | "gestion-cours"
   | "enseignants"
@@ -27,8 +26,7 @@ const DASHBOARD_VIEW_FILTERS: Partial<Record<DashboardView, readonly DashboardFi
   absences: ["date", "classe", "cours"],
   classes: ["date", "classe"],
   cours: ["date", "classe", "cours"],
-  eleves: ["date", "classe", "cours"],
-  cartes: ["classe"],
+  qr: ["classe"],
 };
 
 export function isDashboardViewEnabled(view: DashboardView): boolean {

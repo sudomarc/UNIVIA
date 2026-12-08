@@ -43,8 +43,7 @@ test("school navigation respects role capabilities", () => {
   }
 
   const registrar = getSchoolNavigation(slug, "registrar");
-  assert.ok(registrar.some((item) => item.label === "Cartes QR"));
-  assert.ok(registrar.some((item) => item.label === "Élèves"));
+  assert.ok(registrar.some((item) => item.label === "QR"));
   assert.ok(!registrar.some((item) => item.label === "Admissions"));
   assert.ok(!registrar.some((item) => item.label === "Structure LMD"));
   assert.ok(!registrar.some((item) => item.label === "Personnel"));
@@ -78,7 +77,7 @@ test("every school page resolves the requested membership and enforces server-si
   ]) {
     assert.match(readFileSync(path, "utf8"), /roleCanAccess\(access\.role,\s*"student_finance_read"\)/, path + " must protect student-level financial details");
   }
-  for (const href of ["/" + slug + "/students", "/" + slug + "/classes", "/" + slug + "/qr-cards"]) {
+  for (const href of ["/" + slug + "/qr", "/" + slug + "/classes"]) {
     assert.match(readFileSync(routeFile(href), "utf8"), /academic_write/);
   }
   assert.match(

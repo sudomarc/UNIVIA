@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { buildAbsences, formatPresenceAt, STATUT_LABEL, statutEleve, type StatutPresence } from "@/lib/absences";
+import { buildAbsences, statutEleve } from "@/lib/absences";
 import { formatGnf } from "@/lib/scolarite";
 import { libelleSolde } from "@/lib/comptabilite";
 import { ComptabiliteWorkspace, ScolariteWorkspace } from "./FinancialWorkspaces";
@@ -77,20 +77,19 @@ const PAGE_META: Record<Vue, { title: string; description: string }> = {
   absences: { title: "Absences", description: "Élèves absents dans les cours terminés" },
   classes: { title: "Classes", description: "Effectifs et activité par classe" },
   cours: { title: "Cours", description: "Planning et pointages des cours" },
-  eleves: { title: "Élèves", description: "Suivi individuel des présences" },
-  cartes: { title: "Cartes QR", description: "Cartes d’identification à imprimer" },
+  qr: { title: "QR", description: "Liste des élèves et codes QR" },
   "gestion-eleves": { title: "Gestion des élèves", description: "Créer, modifier, archiver et importer les fiches" },
   "gestion-cours": { title: "Gestion des cours", description: "Gérer les cours, enseignants et horaires" },
   enseignants: { title: "Gestion des enseignants", description: "Fiches, matières, emploi du temps, activités validées et salaires mensuels" },
   presences: { title: "Gestion des présences", description: "Enregistrer et corriger les présences" },
   developpeur: { title: "Espace développeur", description: "Outils techniques et configuration de VerifyCheck" },
   utilisateurs: { title: "Comptes utilisateurs", description: "Gérer les accès ADMIN et DEV" },
-  journal: { title: "Journal d’audit détaillé", description: "Consulter les traces et les changements détaillés" },
-  "jeux-test": { title: "Jeux de test", description: "Gérer l’environnement de démonstration isolé" },
-  parametres: { title: "Paramètres de l’application", description: "Consulter l’état de configuration des services" },
+  journal: { title: "Journal d'audit détaillé", description: "Consulter les traces et les changements détaillés" },
+  "jeux-test": { title: "Jeux de test", description: "Gérer l'environnement de démonstration isolé" },
+  parametres: { title: "Paramètres de l'application", description: "Consulter l'état de configuration des services" },
   securite: { title: "Sécurité du compte", description: "Mettre à jour ton mot de passe" },
   scolarite: { title: "Scolarité", description: "Suivi des frais de scolarité" },
-  comptabilite: { title: "Comptabilité", description: "Recettes, dépenses et soldes de l’établissement" },
+  comptabilite: { title: "Comptabilité", description: "Recettes, dépenses et soldes de l'établissement" },
 };
 
 type StatutFrais = "regle" | "partiel" | "impaye" | "sans-frais";
@@ -181,11 +180,6 @@ function nowMinutesConakry(): number {
 /** Helper pour construire l'instant scolaire courant pour les fonctions de lib/absences. */
 function nowConakry(): { jour: string; minutes: number } {
   return { jour: todayConakry(), minutes: nowMinutesConakry() };
-}
-
-function statutClass(statut: StatutPresence): string {
-  const key = statut === "non-pointe" ? "nonPointe" : statut;
-  return `${styles.pastille} ${key}`;
 }
 
 /** Réutilise les couleurs de pastille existantes pour les statuts de frais. */
@@ -955,85 +949,11 @@ export default function DashboardClient() {
             </>
           )}
 
-          {/* -------------------------------------------------- ÉLÈVES */}
-          {vue === "eleves" && (
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Élève</th>
-                  <th>Classe</th>
-                  <th>Code carte</th>
-                  <th>Scans</th>
-                  <th>Historique</th>
-                </tr>
-              </thead>
-              <tbody>
-                {eleveParClasse.map((e) => {
-                  const history = data.cours_prevus
-                    .filter((c) => c.classe_id === e.classe_id)
-                    .map((c) => ({
-                      cours: c,
-                      statut: statutEleve(e, c, date, nowConakry()),
-                      presence: e.presences.find((p) => p.course_id === c.id),
-                    }));
-                  // photo_url is pre-resolved by the API (signed URLs for private bucket)
-                  const photoUrl = e.photo_url;
-                  return (
-                    <tr key={e.id}>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <div className={styles.studentAvatar}>
-                            {photoUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element -- Runtime Supabase Storage URL.
-                              <img
-                                src={photoUrl}
-                                alt={`${e.nom}`}
-                                className={styles.studentAvatarImage}
-                                onLoad={(ev) => { ev.currentTarget.classList.add(styles.loaded); }}
-                                onError={(ev) => { ev.currentTarget.style.display = 'none'; }}
-                              />
-                            ) : null}
-                            <div className={styles.studentAvatarFallback}>
-                              {e.nom.charAt(0).toUpperCase()}
-                            </div>
-                          </div>
-                          <span>{e.nom}</span>
-                        </div>
-                      </td>
-                      <td>{classeLabel(e.classe_id)}</td>
-                      <td className={styles.code}>{e.code_qr}</td>
-                      <td className={styles.num}>{e.scans}</td>
-                      <td>
-                        {history.length === 0 ? (
-                          <span className={styles.empty}>Aucun cours prévu.</span>
-                        ) : (
-                          history.map(({ cours: c, statut, presence }) => (
-                            <span key={`${e.id}-${c.id}`} className={statutClass(statut)}>
-                              {c.nom}
-                              {presence
-                                ? ` · Présent · ${formatPresenceAt(presence.scanned_at)}`
-                                : ` · ${STATUT_LABEL[statut]}`}
-                            </span>
-                          ))
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-                {eleveParClasse.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className={styles.empty}>
-                      Aucun élève pour ce filtre.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          )}
-
-          {/* -------------------------------------------------- CARTES */}
-          {vue === "cartes" && (
-            <CartesQR eleves={eleveParClasse} classeLabel={classeLabel} classeNom={classeNom} />
+          {/* -------------------------------------------------- QR */}
+          {vue === "qr" && (
+            <div className={styles.qrView}>
+              <p className={styles.hint}>La section QR est disponible dans l&apos;espace établissement de chaque école.</p>
+            </div>
           )}
 
           {vue === "gestion-eleves" && (
@@ -1324,77 +1244,5 @@ export default function DashboardClient() {
         </div>
       )}
     </Shell>
-  );
-}
-
-/* ------------------------------------------------------------ Cartes QR */
-
-function CartesQR({
-  eleves,
-  classeLabel,
-  classeNom,
-}: {
-  eleves: Eleve[];
-  classeLabel: (id: string) => string;
-  classeNom: string;
-}) {
-  // QR générés côté serveur (`GET /api/cartes/qr`, lib `qrcode` hors bundle client).
-  // Même origine : les cookies de session admin accompagnent les images.
-  return (
-    <section>
-      <p className={styles.actionsRow}>
-        <button className={styles.buttonOutline} onClick={() => window.print()}>
-          Imprimer la planche ({eleves.length} cartes)
-        </button>
-      </p>
-      <h2 className={styles.printTitle}>
-        {classeNom ? `Cartes — ${classeNom}` : "Cartes — toutes les classes"}
-      </h2>
-      <div className={styles.cards}>
-        {eleves.map((e) => {
-          // photo_url is pre-resolved by the API (signed URLs for private bucket)
-          const photoUrl = e.photo_url;
-          return (
-            <article key={e.id} className={styles.card}>
-              <div className={styles.cardHead}>
-                <span className={styles.cardBrand}>VerifyCheck</span>
-                <span className={styles.cardClasse}>{classeLabel(e.classe_id)}</span>
-              </div>
-              <div className={styles.cardBody}>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                  <div className={`${styles.studentAvatar} ${styles.studentAvatarLarge}`}>
-                    {photoUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- Runtime Supabase Storage URL.
-                      <img
-                        src={photoUrl}
-                        alt={`${e.nom}`}
-                        className={styles.studentAvatarImage}
-                        onLoad={(ev) => { ev.currentTarget.classList.add(styles.loaded); }}
-                        onError={(ev) => { ev.currentTarget.style.display = 'none'; }}
-                      />
-                    ) : null}
-                    <div className={styles.studentAvatarFallback}>
-                      {e.nom.charAt(0).toUpperCase()}
-                    </div>
-                  </div>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/api/cartes/qr?code=${encodeURIComponent(e.code_qr)}`}
-                    alt={`QR de ${e.nom}`}
-                    width={110}
-                    height={110}
-                  />
-                </div>
-                <div style={{ textAlign: 'center', marginTop: '8px' }}>
-                  <div className={styles.cardNom}>{e.nom}</div>
-                  <div className={styles.cardCode}>{e.code_qr}</div>
-                </div>
-              </div>
-            </article>
-          );
-        })}
-        {eleves.length === 0 && <p className={styles.empty}>Aucun élève pour ce filtre.</p>}
-      </div>
-    </section>
   );
 }

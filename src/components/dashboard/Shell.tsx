@@ -25,8 +25,7 @@ const NAV_SECTIONS: {
     items: [
       { id: "classes", label: "Classes" },
       { id: "cours", label: "Cours" },
-      { id: "eleves", label: "Élèves" },
-      { id: "cartes", label: "Cartes QR" },
+      { id: "qr", label: "QR" },
       { id: "gestion-eleves", label: "Gestion des élèves" },
       { id: "gestion-cours", label: "Gestion des cours" },
     ],
@@ -88,19 +87,11 @@ function Icon({ id }: { id: Vue }) {
         <path d="M3 4.5v17M7 6h10M7 10h8" />
       </svg>
     ),
-    eleves: (
+    qr: (
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-        <circle cx="9" cy="7" r="4" />
-        <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-      </svg>
-    ),
-    cartes: (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <rect x="3" y="4" width="10" height="16" rx="2" ry="2" />
-        <rect x="14" y="4" width="7" height="16" rx="2" ry="2" />
-        <line x1="3" y1="7" x2="14" y2="7" />
-        <line x1="14" y1="17" x2="21" y2="17" />
+        <rect x="3" y="4" width="8" height="16" rx="1" ry="1" />
+        <rect x="13" y="4" width="8" height="16" rx="1" ry="1" />
+        <path d="M7 8h4v4H7zM17 8h2m-2 4h2M7 16h10" />
       </svg>
     ),
     "gestion-eleves": (

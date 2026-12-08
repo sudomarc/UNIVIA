@@ -981,3 +981,18 @@
   .inlineFilter input,
   .inlineFilter select { transition: none; }
 }
+
+.qrView {
+  padding: 24px;
+  text-align: center;
+  color: var(--univia-ink-soft);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.qrView code {
+  background: var(--univia-surface-muted);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: var(--vc-font-mono);
+  font-size: 13px;
+}
