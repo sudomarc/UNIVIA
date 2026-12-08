@@ -491,6 +491,11 @@
   height: 23px;
 }
 
+.kpiIconNavy {
+  background: #e8eef6;
+  color: #17365d;
+}
+
 .kpiIconGreen {
   background: #e7f5ee;
   color: #218252;
