@@ -3,7 +3,10 @@ import { notFound, redirect } from "next/navigation";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
-import { getSchoolFinanceSummary } from "@/lib/school-finance-summary";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
+import { getSchoolFinanceDashboard, getSchoolFinanceSummary, type SchoolFinanceDashboard } from "@/lib/school-finance-summary";
+import { getSchoolNavigation } from "@/lib/school-navigation";
+import type { DirectorApplicationCounts, DirectorRecentActivity, DirectorQuickAction } from "@/lib/director-dashboard-overview";
 import { dayWindow } from "@/lib/dashboard";
 import { schoolInstant } from "@/lib/time";
 import { buildDirectorDashboardSummary, type DirectorDashboardSummary } from "@/lib/director-dashboard";
@@ -38,18 +41,6 @@ function money(value: number): string {
   return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value) + " GNF";
 }
 
-type DashboardSearchParams = {
-  date?: string | string[];
-  classe?: string | string[];
-  cours?: string | string[];
-};
-
-function isValidSchoolDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T12:00:00.000Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
-
 function Metric({ label, value, hint }: { label: string; value: string | number; hint: string }) {
   return (
     <article className={styles.metric}>
@@ -60,14 +51,8 @@ function Metric({ label, value, hint }: { label: string; value: string | number;
   );
 }
 
-export default async function SchoolDashboardPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ slug: string }>;
-  searchParams: Promise<DashboardSearchParams>;
-}) {
-  const [{ slug }, dashboardQuery] = await Promise.all([params, searchParams]);
+export default async function SchoolDashboardPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
   const jar = await cookies();
   const result = await resolveSchoolAccess(
     jar.get(SESSION_COOKIE)?.value,
@@ -129,20 +114,20 @@ export default async function SchoolDashboardPage({
 
   let directorSummary: DirectorDashboardSummary | null = null;
   let directorDate = "";
-  let directorClassOptions: string[] = [];
-  let directorCourseOptions: string[] = [];
-  let directorClassFilter = "";
-  let directorCourseFilter = "";
+  let directorApplicationCounts: DirectorApplicationCounts | null = null;
+  let directorAdmissionsState: "available" | "disabled" | "unavailable" = "disabled";
+  let directorFinance: SchoolFinanceDashboard | null = null;
+  let directorFinanceState: "available" | "disabled" | "unavailable" = "disabled";
+  let directorRecentActivity: DirectorRecentActivity[] | null = null;
+  let directorQuickActions: DirectorQuickAction[] = [];
+  let directorSearchEnabled = false;
   let roleAttendanceSummary: DirectorDashboardSummary | null = null;
   let classDistribution: ClassDistributionRow[] = [];
   let financeTrend: FinancePeriodRow[] = [];
   if (role === "director") {
     const today = schoolInstant();
-    const requestedDate = Array.isArray(dashboardQuery.date) ? dashboardQuery.date[0] ?? "" : dashboardQuery.date ?? "";
-    const selectedDate = isValidSchoolDate(requestedDate) ? requestedDate : today.jour;
-    const requestedClass = Array.isArray(dashboardQuery.classe) ? dashboardQuery.classe[0] ?? "" : dashboardQuery.classe ?? "";
-    const requestedCourse = Array.isArray(dashboardQuery.cours) ? dashboardQuery.cours[0] ?? "" : dashboardQuery.cours ?? "";
-    const selectedWeekday = new Date(`${selectedDate}T12:00:00.000Z`).getUTCDay();
+    const selectedDate = today.jour;
+    const selectedWeekday = today.jourSemaine;
     directorDate = selectedDate;
     const { startAt, endAt } = dayWindow(selectedDate);
     const PAGE_SIZE = 1000;
@@ -226,24 +211,71 @@ export default async function SchoolDashboardPage({
       }
     }
 
-    const completeSummary = buildDirectorDashboardSummary({
-      students,
-      courses,
-      classes,
-      attendance,
+    directorSummary = buildDirectorDashboardSummary({ students, courses, classes, attendance });
+
+    const [academicModule, admissionsModule, financeModule] = await Promise.all([
+      requireModuleAccessFromSchoolAccess(access, "academic"),
+      requireModuleAccessFromSchoolAccess(access, "admissions"),
+      requireModuleAccessFromSchoolAccess(access, "finance"),
+    ]);
+    directorSearchEnabled = academicModule.ok;
+    if (!admissionsModule.ok) {
+      directorAdmissionsState = admissionsModule.error === "module_non_inclus" ? "disabled" : "unavailable";
+    }
+    if (!financeModule.ok) {
+      directorFinanceState = financeModule.error === "module_non_inclus" ? "disabled" : "unavailable";
+    }
+
+    if (admissionsModule.ok) {
+      directorAdmissionsState = "unavailable";
+      const [submitted, underReview, additionalDocsRequested] = await Promise.all([
+        supabase.from("applications").select("id", { count: "exact", head: true }).eq("school_id", school.id).eq("status", "submitted"),
+        supabase.from("applications").select("id", { count: "exact", head: true }).eq("school_id", school.id).eq("status", "under_review"),
+        supabase.from("applications").select("id", { count: "exact", head: true }).eq("school_id", school.id).eq("status", "additional_docs_requested"),
+      ]);
+      if (!submitted.error && !underReview.error && !additionalDocsRequested.error) {
+        directorApplicationCounts = {
+          submitted: submitted.count ?? 0,
+          underReview: underReview.count ?? 0,
+          additionalDocsRequested: additionalDocsRequested.count ?? 0,
+        };
+        directorAdmissionsState = "available";
+      }
+    }
+
+    if (financeModule.ok) {
+      directorFinanceState = "unavailable";
+      try {
+        directorFinance = await getSchoolFinanceDashboard(access, today.jour);
+        directorFinanceState = "available";
+      } catch {
+        // Keep the dashboard available when a finance schema or aggregate is unavailable.
+      }
+    }
+
+    const activityResult = await supabase.from("audit_logs")
+      .select("id,actor_role,action,entity_table,entity_id,created_at")
+      .eq("school_id", school.id)
+      .order("created_at", { ascending: false })
+      .limit(6);
+    directorRecentActivity = activityResult.error ? null : (activityResult.data ?? []) as DirectorRecentActivity[];
+
+    const routes = new Set(getSchoolNavigation(slug, role).map((item) => item.href));
+    const actions: DirectorQuickAction[] = [
+      { href: `/${slug}/students`, label: "Ajouter un étudiant", description: "Créer ou consulter un dossier" },
+      { href: `/${slug}/classes`, label: "Classes & cours", description: "Organiser l’enseignement" },
+      { href: `/${slug}/attendance`, label: "Suivi des présences", description: "Consulter les pointages" },
+      { href: `/${slug}/admissions`, label: "Admissions", description: "Examiner les candidatures" },
+      { href: `/${slug}/team`, label: "Gérer les comptes", description: "Accéder à l’équipe" },
+      { href: `/${slug}/settings`, label: "Paramètres", description: "Configurer l’établissement" },
+      { href: `/${slug}/subscription`, label: "Abonnement", description: "Consulter le forfait actif" },
+    ];
+    directorQuickActions = actions.filter((action) => {
+      if (!routes.has(action.href)) return false;
+      if (action.href.endsWith("/students") || action.href.endsWith("/classes") || action.href.endsWith("/attendance")) return academicModule.ok;
+      if (action.href.endsWith("/admissions")) return admissionsModule.ok;
+      return true;
     });
-    classDistribution = buildClassDistribution(classes, students);
-    directorClassOptions = [...new Set(completeSummary.rows.map((row) => row.className))].sort((a, b) => a.localeCompare(b, "fr"));
-    directorCourseOptions = [...new Set(completeSummary.rows.map((row) => row.course))].sort((a, b) => a.localeCompare(b, "fr"));
-    directorClassFilter = directorClassOptions.includes(requestedClass) ? requestedClass : "";
-    directorCourseFilter = directorCourseOptions.includes(requestedCourse) ? requestedCourse : "";
-    directorSummary = {
-      ...completeSummary,
-      rows: completeSummary.rows.filter((row) =>
-        (!directorClassFilter || row.className === directorClassFilter) &&
-        (!directorCourseFilter || row.course === directorCourseFilter)
-      ),
-    };
   }
 
   if (role === "admin" || role === "registrar") {
@@ -504,7 +536,7 @@ export default async function SchoolDashboardPage({
           </header>
         ) : null}
 
-        {school.is_demo ? (
+        {school.is_demo && role !== "director" ? (
           <div className={styles.demoNotice}>Environnement de démonstration : les données de cet établissement sont identifiées comme données de test.</div>
         ) : null}
 
@@ -594,10 +626,13 @@ export default async function SchoolDashboardPage({
             date={directorDate}
             isDemo={school.is_demo}
             summary={directorSummary}
-            classOptions={directorClassOptions}
-            courseOptions={directorCourseOptions}
-            classFilter={directorClassFilter}
-            courseFilter={directorCourseFilter}
+            applicationCounts={directorApplicationCounts}
+            admissionsState={directorAdmissionsState}
+            finance={directorFinance}
+            financeState={directorFinanceState}
+            recentActivity={directorRecentActivity}
+            quickActions={directorQuickActions}
+            searchEnabled={directorSearchEnabled}
           />
         ) : null}
 
@@ -629,12 +664,6 @@ export default async function SchoolDashboardPage({
               </article>
             </section>
           </>
-        ) : null}
-        {role === "director" ? (
-          <RoleDashboardInsights
-            role="director"
-            classDistribution={classDistribution}
-          />
         ) : null}
         {role === "admin" || role === "registrar" ? (
           <RoleDashboardInsights
