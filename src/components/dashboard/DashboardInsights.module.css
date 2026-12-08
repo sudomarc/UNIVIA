@@ -163,7 +163,7 @@
   stroke-dasharray: 1000;
   stroke-dashoffset: 1000;
   vector-effect: non-scaling-stroke;
-  animation: lineDraw 950ms cubic-bezier(.2,.7,.2,1) 80ms forwards;
+  animation: lineDraw 640ms cubic-bezier(.2,.7,.2,1) 50ms forwards;
 }
 
 .chartLine {
@@ -173,7 +173,7 @@
 .chartCompareLine {
   stroke: #d28a1d;
   stroke-width: 2.5;
-  animation-delay: 170ms;
+  animation-delay: 110ms;
 }
 
 .chartPoint {
@@ -181,7 +181,7 @@
   stroke: #173f70;
   stroke-width: 2.5;
   vector-effect: non-scaling-stroke;
-  animation: pointReveal 360ms ease-out both;
+  animation: pointReveal 260ms ease-out both;
 }
 
 .chartComparePoint {
@@ -497,7 +497,7 @@
   background: #315f91;
   transform: scaleX(0);
   transform-origin: left center;
-  animation: barGrow 760ms cubic-bezier(.2,.7,.2,1) 120ms forwards;
+  animation: barGrow 560ms cubic-bezier(.2,.7,.2,1) 80ms forwards;
 }
 
 .activityList {
@@ -622,6 +622,7 @@
   .chartCompareLine,
   .chartPoint,
   .chartComparePoint,
+  .completedLabel,
   .chartGuide,
   .chartPointSelected,
   .selectedMetric,
