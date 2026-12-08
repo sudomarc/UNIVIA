@@ -205,14 +205,6 @@ const NAV_GROUPS: {
       { label: 'Comptabilité', icon: 'wallet', section: 'accounting' },
     ],
   },
-  {
-    label: 'Compte',
-    items: [
-      { label: 'Mon compte', icon: 'account', section: 'profile' },
-      { label: 'Paramètres', icon: 'settings', section: 'settings' },
-      { label: 'Abonnement', icon: 'subscription', section: 'subscription' },
-    ],
-  },
 ];
 
 const SECTION_META: Record<SectionId, { title: string; description: string }> = {
@@ -356,12 +348,14 @@ export default function DirectorDashboardPreview() {
   const [academicTab, setAcademicTab] = useState<'classes' | 'courses'>('classes');
   const [studentQrTab, setStudentQrTab] = useState<'students' | 'qr'>('students');
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
   const [demoLanguage, setDemoLanguage] = useState('Français');
   const [demoTimezone, setDemoTimezone] = useState('Africa/Conakry');
   const [demoCurrency, setDemoCurrency] = useState('GNF');
   const [settingsNotice, setSettingsNotice] = useState('');
   const notificationRef = useRef<HTMLDivElement>(null);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
 
   const classes = useMemo(
     () => Array.from(new Set(DEMO_ROWS.map((row) => row.className))),
@@ -417,14 +411,17 @@ export default function DirectorDashboardPreview() {
   );
 
   useEffect(() => {
-    if (!notificationOpen) return;
+    if (!notificationOpen && !accountMenuOpen) return;
     const handlePointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !notificationRef.current?.contains(event.target)) {
-        setNotificationOpen(false);
-      }
+      if (!(event.target instanceof Node)) return;
+      if (!notificationRef.current?.contains(event.target)) setNotificationOpen(false);
+      if (!accountMenuRef.current?.contains(event.target)) setAccountMenuOpen(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setNotificationOpen(false);
+      if (event.key === 'Escape') {
+        setNotificationOpen(false);
+        setAccountMenuOpen(false);
+      }
     };
     document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
@@ -432,7 +429,7 @@ export default function DirectorDashboardPreview() {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [notificationOpen]);
+  }, [notificationOpen, accountMenuOpen]);
 
   const markNotificationRead = (id: string) => {
     setReadNotificationIds((current) => current.includes(id) ? current : [...current, id]);
@@ -526,7 +523,7 @@ export default function DirectorDashboardPreview() {
                 aria-label={unreadNotifications.length ? `Notifications : ${unreadNotifications.length} non lues` : 'Notifications'}
                 aria-expanded={notificationOpen}
                 aria-controls="director-demo-notifications"
-                onClick={() => setNotificationOpen((open) => !open)}
+                onClick={() => { setNotificationOpen((open) => !open); setAccountMenuOpen(false); }}
               >
                 <Icon name="bell" />
                 {unreadNotifications.length > 0 ? <span>{unreadNotifications.length}</span> : null}
@@ -581,19 +578,47 @@ export default function DirectorDashboardPreview() {
                 </section>
               )}
             </div>
-            <button
-              className={styles.profile}
-              type="button"
-              onClick={() => setActiveSection('profile')}
-              aria-label="Ouvrir mon compte"
-            >
-              <span className={styles.avatar}>{DEMO_ACCOUNT.initials}</span>
-              <span className={styles.profileText}>
-                <strong>Admin</strong>
-                <small>Direction</small>
-              </span>
-              <Icon name="chevron" className={styles.profileChevron} />
-            </button>
+            <div className={styles.notificationWrap} ref={accountMenuRef}>
+              <button
+                className={styles.profile}
+                type="button"
+                onClick={() => { setAccountMenuOpen((open) => !open); setNotificationOpen(false); }}
+                aria-label="Ouvrir le menu du compte"
+                aria-expanded={accountMenuOpen}
+                aria-controls="director-demo-account-menu"
+              >
+                <span className={styles.avatar}>{DEMO_ACCOUNT.initials}</span>
+                <span className={styles.profileText}>
+                  <strong>Admin</strong>
+                  <small>Direction</small>
+                </span>
+                <Icon name="chevron" className={styles.profileChevron} />
+              </button>
+              {accountMenuOpen && (
+                <section className={styles.notificationPanel + ' ' + styles.accountMenuPanel} id="director-demo-account-menu" role="menu" aria-label="Menu du compte">
+                  <div className={styles.notificationPanelHeader}>
+                    <div>
+                      <h2>Espace compte</h2>
+                      <p>Admin · Direction</p>
+                    </div>
+                  </div>
+                  <div className={styles.accountMenuList}>
+                    <button type="button" role="menuitem" onClick={() => { setActiveSection('profile'); setAccountMenuOpen(false); }}>
+                      <Icon name="account" />
+                      <span><strong>Comptes</strong><small>Profil et informations du compte</small></span>
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => { setActiveSection('settings'); setAccountMenuOpen(false); }}>
+                      <Icon name="settings" />
+                      <span><strong>Paramètres</strong><small>Préférences et sécurité</small></span>
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => { setActiveSection('subscription'); setAccountMenuOpen(false); }}>
+                      <Icon name="subscription" />
+                      <span><strong>Abonnement</strong><small>Forfait et modules activés</small></span>
+                    </button>
+                  </div>
+                </section>
+              )}
+            </div>
           </div>
         </header>
 
