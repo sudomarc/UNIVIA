@@ -475,8 +475,8 @@ export default function DirectorDashboardPreview() {
     if (activeRole === 'platform_admin') return true;
     if (['overview', 'profile', 'settings', 'subscription', 'notifications'].includes(section)) return true;
     const moduleBySection: Partial<Record<SectionId, string>> = { academic: 'academic', 'students-qr': 'academic', absences: 'attendance', 'school-life': 'school-life', accounting: 'accounting', team: 'team', reports: 'reports', exams: 'exams', scanner: 'attendance' };
-    const module = moduleBySection[section];
-    return !module || currentPlan.modules.includes(module);
+    const requiredModule = moduleBySection[section];
+    return !requiredModule || currentPlan.modules.includes(requiredModule);
   };
   const roleSections = ROLE_SECTIONS[activeRole].filter(planAllows);
   const roleNavItems = ROLE_NAV[activeRole].filter((item) => roleSections.includes(item.section));
