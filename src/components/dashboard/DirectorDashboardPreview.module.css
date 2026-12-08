@@ -1729,3 +1729,218 @@
   color: #718198;
   font-size: 9px;
 }
+
+
+/* Sélecteur de profils et de forfaits réservé à la maquette. */
+.demoRoleSwitcher {
+  display: grid;
+  gap: 3px;
+  max-height: 390px;
+  padding: 8px;
+  overflow-y: auto;
+  border-bottom: 1px solid #e2e8f0;
+}
+.demoRoleSwitcherHeading {
+  display: grid;
+  gap: 4px;
+  padding: 5px 7px 9px;
+}
+.demoRoleSwitcherHeading strong {
+  color: #17365d;
+  font-size: 11px;
+}
+.demoRoleSwitcherHeading small {
+  color: #718198;
+  font-size: 9px;
+}
+.demoRoleSwitcher > button {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  gap: 9px;
+  padding: 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: #fff;
+  color: #26384d;
+  text-align: left;
+  cursor: pointer;
+}
+.demoRoleSwitcher > button:hover,
+.demoRoleSwitcher > button:focus-visible,
+.demoRoleSwitcher > button.demoRoleActive {
+  border-color: #cbd8e7;
+  background: #f2f6fb;
+}
+.demoRoleSwitcher > button:focus-visible {
+  outline: 2px solid #315f91;
+  outline-offset: 1px;
+}
+.demoRoleAvatar {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  flex: 0 0 29px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e5edf6;
+  color: #17365d;
+  font-size: 9px;
+  font-weight: 800;
+}
+.demoRoleSwitcher > button > span:nth-child(2) {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+.demoRoleSwitcher > button strong {
+  color: #17365d;
+  font-size: 10px;
+}
+.demoRoleSwitcher > button small {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #718198;
+  font-size: 8px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.demoRoleCheck {
+  color: #246447;
+  font-size: 8px;
+  font-weight: 800;
+}
+.roleContextStrip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0 0 16px;
+  padding: 10px 13px;
+  border: 1px solid #dce4ed;
+  border-radius: 6px;
+  background: #f7f9fc;
+  color: #65768b;
+  font-size: 10px;
+}
+.roleContextStrip strong {
+  color: #17365d;
+}
+.planChooser {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid #dce4ed;
+  border-radius: 8px;
+  background: #fff;
+}
+.planChooser > div:first-child strong {
+  color: #17365d;
+  font-size: 12px;
+}
+.planChooser > div:first-child p {
+  margin: 4px 0 0;
+  color: #718198;
+  font-size: 10px;
+}
+.planChooserButtons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.planChooserButtons button {
+  display: grid;
+  min-height: 58px;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid #d3deea;
+  border-radius: 6px;
+  background: #fff;
+  color: #17365d;
+  text-align: left;
+  cursor: pointer;
+}
+.planChooserButtons button:hover,
+.planChooserButtons button:focus-visible,
+.planChooserButtons button.planChoiceActive {
+  border-color: #315f91;
+  background: #f1f5fa;
+}
+.planChooserButtons button:focus-visible {
+  outline: 2px solid #315f91;
+  outline-offset: 2px;
+}
+.planChooserButtons strong {
+  font-size: 10px;
+}
+.planChooserButtons small {
+  color: #718198;
+  font-size: 9px;
+}
+.scannerDemoPanel {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.8fr) minmax(260px, 1fr);
+  gap: 22px;
+  padding: 20px;
+  border: 1px solid #dce4ed;
+  border-radius: 8px;
+  background: #fff;
+}
+.scannerDemoFrame {
+  display: grid;
+  min-height: 280px;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 7px;
+  background: #172433;
+  color: #fff;
+  text-align: center;
+}
+.scannerDemoFrame svg {
+  width: 66px;
+  height: 66px;
+  color: #d9e6f5;
+}
+.scannerDemoFrame strong {
+  font-size: 13px;
+}
+.scannerDemoFrame span {
+  color: #b8c7d8;
+  font-size: 10px;
+}
+.scannerDemoPanel > div:last-child {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 12px;
+}
+.scannerDemoPanel h2 {
+  margin: 0;
+  color: #17365d;
+  font-size: 16px;
+}
+.scannerDemoPanel p {
+  margin: 0;
+  color: #718198;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.scannerDemoPanel .settingsField {
+  width: 100%;
+}
+@media (max-width: 700px) {
+  .planChooserButtons {
+    grid-template-columns: 1fr;
+  }
+  .scannerDemoPanel {
+    grid-template-columns: 1fr;
+  }
+  .scannerDemoFrame {
+    min-height: 200px;
+  }
+}
