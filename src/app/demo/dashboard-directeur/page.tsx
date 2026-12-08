@@ -4,7 +4,7 @@ import DirectorDashboardPreview from '@/components/dashboard/DirectorDashboardPr
 export const metadata: Metadata = {
   title: 'Maquette — Tableau de bord Directeur | UNIVIA',
   description:
-    'Espace de démonstration isolé : dashboard Directeur desktop-first, registre des présences et données synthétiques.',
+    'Espace de démonstration isolé : espaces desktop-first par rôle, navigation conditionnée par forfait et données synthétiques.',
   robots: { index: false, follow: false },
 };
 
