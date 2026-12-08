@@ -9,6 +9,7 @@ import {
   isSchoolNavigationItemActive,
 } from "@/lib/school-navigation";
 import type { SchoolRole } from "@/lib/school-permissions";
+import { Button } from "@/components/ui/Button";
 import styles from "./SchoolShell.module.css";
 
 type Props = {
@@ -31,13 +32,11 @@ type NotificationPreviewRow = {
 
 type NavigationIconName =
   | "dashboard"
-  | "students"
+  | "qr"
   | "admissions"
   | "academic-structure"
   | "classes"
   | "attendance"
-  | "cards"
-  | "qr"
   | "school-life"
   | "accounting"
   | "subscription"
@@ -72,55 +71,121 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
 
   switch (name) {
     case "dashboard":
-      return <svg {...common}><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg>;
-    case "students":
-      return <svg {...common}><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1.5a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5V20M17 8h4m-2-2v4"/></svg>;
-    case "admissions":
-      return <svg {...common}><path d="m3 9 9-5 9 5-9 5-9-5Z"/><path d="M7 12v5c3.2 2.4 6.8 2.4 10 0v-5m5-3v7"/><path d="m9 10 2 2 4-4"/></svg>;
-    case "academic-structure":
-      return <svg {...common}><rect x="3" y="4" width="7" height="6" rx="1"/><rect x="14" y="4" width="7" height="6" rx="1"/><rect x="8.5" y="15" width="7" height="6" rx="1"/><path d="M6.5 10v2.5h11V10M12 12.5V15"/></svg>;
-    case "classes":
-      return <svg {...common}><path d="M4 21V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v15M2 21h20M9 8h1m4 0h1M9 12h1m4 0h1M10 21v-5h4v5"/></svg>;
-    case "attendance":
-      return <svg {...common}><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4m8-4v4M3 10h18m-11 5 2 2 4-4"/></svg>;
-    case "cards":
-      return <svg {...common}><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h4v4H7zM15 8h2m-2 4h2M7 16h10"/></svg>;
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="8" height="8" rx="1.5" />
+          <rect x="14" y="3" width="7" height="5" rx="1.5" />
+          <rect x="14" y="11" width="7" height="10" rx="1.5" />
+          <rect x="3" y="14" width="8" height="7" rx="1.5" />
+        </svg>
+      );
     case "qr":
-      return <svg {...common}><rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1"/><path d="M7 8h4v4H7zM17 8h2m-2 4h2M7 16h10"/></svg>;
+      return (
+        <svg {...common}>
+          <rect x="3" y="4" width="8" height="16" rx="1" />
+          <rect x="13" y="4" width="8" height="16" rx="1" />
+          <path d="M7 8h4v4H7zM17 8h2m-2 4h2M7 16h10" />
+        </svg>
+      );
+    case "admissions":
+      return (
+        <svg {...common}>
+          <path d="m3 9 9-5 9 5-9 5-9-5Z" />
+          <path d="M7 12v5c3.2 2.4 6.8 2.4 10 0v-5m5-3v7" />
+          <path d="m9 10 2 2 4-4" />
+        </svg>
+      );
+    case "academic-structure":
+      return (
+        <svg {...common}>
+          <rect x="3" y="4" width="7" height="6" rx="1" />
+          <rect x="14" y="4" width="7" height="6" rx="1" />
+          <rect x="8.5" y="15" width="7" height="6" rx="1" />
+          <path d="M6.5 10v2.5h11V10M12 12.5V15" />
+        </svg>
+      );
+    case "classes":
+      return (
+        <svg {...common}>
+          <path d="M4 21V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v15M2 21h20M9 8h1m4 0h1M9 12h1m4 0h1M10 21v-5h4v5" />
+        </svg>
+      );
+    case "attendance":
+      return (
+        <svg {...common}>
+          <rect x="3" y="4" width="18" height="17" rx="2" />
+          <path d="M8 2v4m8-4v4M3 10h18m-11 5 2 2 4-4" />
+        </svg>
+      );
     case "school-life":
-      return <svg {...common}><path d="m3 9 9-5 9 5-9 5-9-5Z"/><path d="M7 12v5c3 2.5 7 2.5 10 0v-5m5-3v7"/></svg>;
+      return (
+        <svg {...common}>
+          <path d="m3 9 9-5 9 5-9 5-9-5Z" />
+          <path d="M7 12v5c3 2.5 7 2.5 10 0v-5m5-3v7" />
+        </svg>
+      );
     case "accounting":
-      return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-13 5h4"/></svg>;
+      return (
+        <svg {...common}>
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="M3 10h18m-13 5h4" />
+        </svg>
+      );
     case "subscription":
-      return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-13 5h5"/></svg>;
+      return (
+        <svg {...common}>
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="M3 10h18m-13 5h5" />
+        </svg>
+      );
     case "support":
-      return <svg {...common}><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="12" width="4" height="7" rx="2"/><rect x="17" y="12" width="4" height="7" rx="2"/><path d="M17 20h-5"/></svg>;
+      return (
+        <svg {...common}>
+          <path d="M4 13v-2a8 8 0 0 1 16 0v2" />
+          <rect x="3" y="12" width="4" height="7" rx="2" />
+          <rect x="17" y="12" width="4" height="7" rx="2" />
+          <path d="M17 20h-5" />
+        </svg>
+      );
     case "team":
-      return <svg {...common}><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m1-12a3 3 0 0 1 0 6m2 1a4 4 0 0 1 3 4v1"/></svg>;
+      return (
+        <svg {...common}>
+          <circle cx="9" cy="8" r="3.5" />
+          <path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m1-12a3 3 0 0 1 0 6m2 1a4 4 0 0 1 3 4v1" />
+        </svg>
+      );
     case "reports":
-      return <svg {...common}><path d="M4 20V4m0 16h17M8 16l4-5 3 2 5-7"/></svg>;
+      return (
+        <svg {...common}>
+          <path d="M4 20V4m0 16h17M8 16l4-5 3 2 5-7" />
+        </svg>
+      );
     case "settings":
-      return <svg {...common}><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8Z"/></svg>;
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8Z" />
+        </svg>
+      );
     case "menu":
-      return <svg {...common}><path d="M4 6h16M4 12h16M4 18h16"/></svg>;
+      return <svg {...common}><path d="M4 6h16M4 12h16M4 18h16" /></svg>;
   }
 }
 
 function itemIcon(href: string): NavigationIconName {
   if (href.endsWith("/dashboard")) return "dashboard";
   if (href.endsWith("/qr")) return "qr";
-  if (href.endsWith("/students")) return "students";
   if (href.endsWith("/admissions")) return "admissions";
   if (href.endsWith("/academic-structure")) return "academic-structure";
   if (href.endsWith("/classes")) return "classes";
   if (href.endsWith("/attendance")) return "attendance";
-  if (href.endsWith("/qr-cards")) return "cards";
   if (href.endsWith("/school-life")) return "school-life";
   if (href.endsWith("/accounting")) return "accounting";
   if (href.endsWith("/subscription")) return "subscription";
   if (href.endsWith("/team")) return "team";
   if (href.endsWith("/reports")) return "reports";
   if (href.endsWith("/settings")) return "settings";
+  if (href.endsWith("/support")) return "support";
   return "support";
 }
 
@@ -160,8 +225,8 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
   const sections = getSchoolNavigationSections(slug, role);
   const current = navigation.find((item) => isSchoolNavigationItemActive(pathname, item.href)) ?? navigation[0];
   const currentLabel = pathname.endsWith("/notifications") ? "Notifications" : current.label;
-  const searchResults = navigation.filter((item) =>
-    !item.disabled && item.label.toLocaleLowerCase("fr").includes(searchQuery.trim().toLocaleLowerCase("fr"))
+  const searchResults = navigation.filter(
+    (item) => !item.disabled && item.label.toLocaleLowerCase("fr").includes(searchQuery.trim().toLocaleLowerCase("fr"))
   );
   const canManageAccounts = role === "director" || role === "admin";
   const canManageSettings = role === "director" || role === "admin";
@@ -249,16 +314,16 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
 
   return (
     <div className={styles.shell}>
-      {mobileNavOpen ? (
+      {mobileNavOpen && (
         <button
           type="button"
           className={styles.mobileBackdrop}
           aria-label="Fermer le menu de navigation"
           onClick={() => setMobileNavOpen(false)}
         />
-      ) : null}
+      )}
 
-      <aside className={mobileNavOpen ? `${styles.sidebar} ${styles.sidebarOpen}` : styles.sidebar}>
+      <aside className={`${styles.sidebar} ${mobileNavOpen ? styles.sidebarOpen : ""}`}>
         <Link
           href={navigation[0].href}
           className={styles.brand}
@@ -278,20 +343,34 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
           <span>/{slug}</span>
         </div>
 
-        <nav className={styles.navigation} aria-label="Navigation de l’établissement">
+        <nav className={styles.navigation} aria-label="Navigation de l'établissement">
           {sections.map((section) => (
             <div className={styles.navSection} key={section.label}>
               <span className={styles.navHeading}>{section.label}</span>
               {section.items.map((item) => {
                 const active = !item.disabled && isSchoolNavigationItemActive(pathname, item.href);
-                const className = item.disabled ? `${styles.navItem} ${styles.navItemDisabled}` : active ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem;
+                const className = item.disabled
+                  ? `${styles.navItem} ${styles.navItemDisabled}`
+                  : active
+                  ? `${styles.navItem} ${styles.navItemActive}`
+                  : styles.navItem;
                 return item.disabled ? (
                   <div key={item.href} className={className} aria-disabled="true" title="Fonctionnalité non disponible pour le moment">
-                    <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span><span>{item.label}</span><span className={styles.navComingSoon}>Bientôt</span>
+                    <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span>
+                    <span>{item.label}</span>
+                    <span className={styles.navComingSoon}>Bientôt</span>
                   </div>
                 ) : (
-                  <Link key={item.href} href={item.href} className={className} aria-current={active ? "page" : undefined} onClick={() => setMobileNavOpen(false)}>
-                    <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span><span>{item.label}</span>
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={className}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setMobileNavOpen(false)}
+                  >
+                    <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span>
+                    <span>{item.label}</span>
+                    {active && <span className={styles.activeMarker} aria-hidden="true" />}
                   </Link>
                 );
               })}
@@ -307,7 +386,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
       </aside>
 
       <div className={styles.main}>
-        <header className={accountMenuOpen || notificationsOpen ? `${styles.topbar} ${styles.topbarOverlayOpen}` : styles.topbar}>
+        <header className={`${styles.topbar} ${accountMenuOpen || notificationsOpen ? styles.topbarOverlayOpen : ""}`}>
           <div className={styles.topbarLeft}>
             <button
               type="button"
@@ -327,36 +406,42 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
             </div>
           </div>
           <div className={styles.topbarRight}>
-            <button
-              type="button"
-              className={styles.searchButton}
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>
+                </svg>
+              }
               onClick={() => { setSearchQuery(""); setSearchOpen(true); setAccountMenuOpen(false); setNotificationsOpen(false); }}
               aria-label="Rechercher une page"
               title="Rechercher une page (Ctrl+K)"
             >
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>
-              </svg>
               <span>Rechercher</span>
               <kbd>Ctrl K</kbd>
-            </button>
+            </Button>
 
             <div className={styles.popoverAnchor}>
-              <button
-                type="button"
-                className={styles.notificationButton}
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={
+                  <>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+                    </svg>
+                    {unreadPreviewCount > 0 && <span className={styles.notificationDot} aria-hidden="true" />}
+                  </>
+                }
                 aria-label={unreadPreviewCount ? `Notifications, ${unreadPreviewCount} non lues parmi les plus récentes` : "Ouvrir les notifications"}
                 aria-expanded={notificationsOpen}
                 aria-haspopup="dialog"
-                title="Notifications"
                 onClick={toggleNotifications}
               >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
-                </svg>
-                {unreadPreviewCount > 0 ? <span className={styles.notificationDot} aria-hidden="true" /> : null}
-              </button>
-              {notificationsOpen ? (
+                <span className={styles.srOnly}>Notifications</span>
+              </Button>
+              {notificationsOpen && (
                 <section className={styles.notificationPopover} role="dialog" aria-label="Notifications récentes">
                   <header className={styles.popoverHeader}>
                     <div>
@@ -383,14 +468,14 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
                           <time dateTime={notification.created_at}>{new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Conakry" }).format(new Date(notification.created_at))}</time>
                         </Link>
                         {notification.status !== "read" && notification.status !== "archived" ? (
-                          <button
-                            type="button"
-                            className={styles.markReadButton}
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             onClick={() => void markPreviewNotificationRead(notification.id)}
                             disabled={notificationBusyId !== null}
                           >
                             {notificationBusyId === notification.id ? "…" : "Marquer lue"}
-                          </button>
+                          </Button>
                         ) : null}
                       </article>
                     ))}
@@ -399,56 +484,62 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
                     <Link href={`/${slug}/notifications`} onClick={() => setNotificationsOpen(false)}>Voir toutes les notifications</Link>
                   </footer>
                 </section>
-              ) : null}
+              )}
             </div>
 
             <div className={styles.popoverAnchor}>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 className={styles.accountButton}
+                icon={
+                  <>
+                    <span className={styles.avatar} aria-hidden="true">{ROLE_LABEL[role].slice(0, 1)}</span>
+                    <span className={styles.accountIdentity}>
+                      <strong>{ROLE_LABEL[role]}</strong>
+                      <small>{email ?? "Compte connecté"}</small>
+                    </span>
+                    <svg className={styles.accountChevron} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="m7 10 5 5 5-5" />
+                    </svg>
+                  </>
+                }
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="menu"
                 onClick={() => { setAccountMenuOpen((open) => !open); setNotificationsOpen(false); }}
               >
-                <span className={styles.avatar} aria-hidden="true">{ROLE_LABEL[role].slice(0, 1)}</span>
-                <span className={styles.accountIdentity}>
-                  <strong>{ROLE_LABEL[role]}</strong>
-                  <small>{email ?? "Compte connecté"}</small>
-                </span>
-                <svg className={styles.accountChevron} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="m7 10 5 5 5-5" />
-                </svg>
-              </button>
-              {accountMenuOpen ? (
+                <span className={styles.srOnly}>Mon compte</span>
+              </Button>
+              {accountMenuOpen && (
                 <section className={styles.accountPopover} role="menu" aria-label="Menu du compte">
                   <div className={styles.accountPopoverHeader}>
                     <span className={styles.avatar} aria-hidden="true">{ROLE_LABEL[role].slice(0, 1)}</span>
                     <span><strong>{ROLE_LABEL[role]}</strong><small>{email ?? "Compte connecté"}</small></span>
                   </div>
                   <div className={styles.accountPopoverLinks}>
-                    {canManageAccounts ? <Link role="menuitem" href={`/${slug}/team`} onClick={() => setAccountMenuOpen(false)}>Comptes</Link> : null}
-                    {canManageSettings ? <Link role="menuitem" href={`/${slug}/settings`} onClick={() => setAccountMenuOpen(false)}>Paramètres</Link> : null}
-                    {canViewSubscription ? <Link role="menuitem" href={`/${slug}/subscription`} onClick={() => setAccountMenuOpen(false)}>Abonnement</Link> : null}
+                    {canManageAccounts && <Link role="menuitem" href={`/${slug}/team`} onClick={() => setAccountMenuOpen(false)}>Comptes</Link>}
+                    {canManageSettings && <Link role="menuitem" href={`/${slug}/settings`} onClick={() => setAccountMenuOpen(false)}>Paramètres</Link>}
+                    {canViewSubscription && <Link role="menuitem" href={`/${slug}/subscription`} onClick={() => setAccountMenuOpen(false)}>Abonnement</Link>}
                   </div>
                   <div className={styles.accountPopoverFooter}>
-                    <button type="button" role="menuitem" onClick={() => void handleLogout()} disabled={loggingOut}>
+                    <Button variant="danger" size="sm" onClick={() => void handleLogout()} disabled={loggingOut} fullWidth>
                       {loggingOut ? "Déconnexion…" : "Se déconnecter"}
-                    </button>
+                    </Button>
                   </div>
                 </section>
-              ) : null}
+              )}
             </div>
           </div>
         </header>
-        {accountMenuOpen || notificationsOpen ? (
+        {(accountMenuOpen || notificationsOpen) && (
           <button
             type="button"
             className={styles.popoverBackdrop}
             aria-label="Fermer le menu ouvert"
             onClick={() => { setAccountMenuOpen(false); setNotificationsOpen(false); }}
           />
-        ) : null}
-        {searchOpen ? (
+        )}
+        {searchOpen && (
           <>
             <button
               type="button"
@@ -488,8 +579,8 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
               <p className={styles.searchFooter}>La recherche porte sur les pages accessibles à votre rôle.</p>
             </section>
           </>
-        ) : null}
-        {logoutError ? <p className={styles.logoutError} role="alert">{logoutError}</p> : null}
+        )}
+        {logoutError && <p className={styles.logoutError} role="alert">{logoutError}</p>}
         <main className={styles.content}>{children}</main>
       </div>
     </div>

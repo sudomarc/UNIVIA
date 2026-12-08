@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { getCurrentPlatformNavigationItem, getPlatformNavigation } from "@/lib/platform-navigation";
+import { Button } from "@/components/ui/Button";
 import styles from "./PlatformShell.module.css";
 
 type Props = {
@@ -26,18 +27,28 @@ function PlatformIcon({ href }: { href: string }) {
   };
 
   if (href === "/platform/schools") {
-    return <svg {...common}><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg>;
+    return (
+      <svg {...common}>
+        <rect x="3" y="3" width="8" height="8" rx="1.5" />
+        <rect x="14" y="3" width="7" height="5" rx="1.5" />
+        <rect x="14" y="11" width="7" height="10" rx="1.5" />
+        <rect x="3" y="14" width="8" height="7" rx="1.5" />
+      </svg>
+    );
   }
   if (href === "/platform/establishments") {
-    return <svg {...common}><path d="M3 21V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v15M2 21h20M8 8h2m4 0h2m-8 4h2m4 0h2"/></svg>;
+    return <svg {...common}><path d="M3 21V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v15M2 21h20M8 8h2m4 0h2m-8 4h2m4 0h2" /></svg>;
   }
   if (href === "/platform/plans") {
-    return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-13 5h3"/></svg>;
+    return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18m-13 5h3" /></svg>;
   }
   if (href === "/platform/accounts") {
-    return <svg {...common}><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m1-12h5m-2.5-2.5v5"/></svg>;
+    return <svg {...common}><circle cx="9" cy="8" r="3.5" /><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m1-12h5m-2.5-2.5v5" /></svg>;
   }
-  return <svg {...common}><path d="M4 19V5m0 14h16M7 15l4-5 3 2 5-7"/></svg>;
+  if (href === "/platform/activity") {
+    return <svg {...common}><path d="M4 19V5m0 14h16M7 15l4-5 3 2 5-7" /></svg>;
+  }
+  return <svg {...common}><path d="M4 19V5m0 14h16M7 15l4-5 3 2 5-7" /></svg>;
 }
 
 export default function PlatformShell({ children, fullName, email }: Props) {
@@ -90,16 +101,16 @@ export default function PlatformShell({ children, fullName, email }: Props) {
 
   return (
     <div className={styles.shell}>
-      {mobileNavOpen ? (
+      {mobileNavOpen && (
         <button
           type="button"
           className={styles.mobileBackdrop}
           aria-label="Fermer le menu de navigation"
           onClick={() => setMobileNavOpen(false)}
         />
-      ) : null}
+      )}
 
-      <aside className={mobileNavOpen ? `${styles.sidebar} ${styles.sidebarOpen}` : styles.sidebar}>
+      <aside className={`${styles.sidebar} ${mobileNavOpen ? styles.sidebarOpen : ""}`}>
         <Link href="/platform/schools" className={styles.brand} onClick={() => setMobileNavOpen(false)}>
           <span className={styles.brandMark} aria-hidden="true">U</span>
           <span className={styles.brandCopy}>
@@ -122,6 +133,7 @@ export default function PlatformShell({ children, fullName, email }: Props) {
               >
                 <span className={styles.navIcon}><PlatformIcon href={item.href} /></span>
                 <span>{item.label}</span>
+                {active && <span className={styles.activeMarker} aria-hidden="true" />}
               </Link>
             );
           })}
@@ -156,19 +168,21 @@ export default function PlatformShell({ children, fullName, email }: Props) {
             </div>
           </div>
           <div className={styles.topActions}>
-            <button
-              type="button"
-              className={styles.searchButton}
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>
+                </svg>
+              }
               onClick={() => { setSearchQuery(""); setSearchOpen(true); }}
               aria-label="Rechercher une page"
               title="Rechercher une page (Ctrl+K)"
             >
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>
-              </svg>
               <span>Rechercher</span>
               <kbd>Ctrl K</kbd>
-            </button>
+            </Button>
             <div className={styles.topProfile} aria-label="Compte connecté : Super Administrateur">
               <span className={styles.profileAvatar} aria-hidden="true">SA</span>
               <span className={styles.profileIdentity}>
@@ -176,17 +190,12 @@ export default function PlatformShell({ children, fullName, email }: Props) {
                 <small>{email}</small>
               </span>
             </div>
-            <button
-              type="button"
-              className={styles.logoutButton}
-              onClick={() => void handleLogout()}
-              disabled={loggingOut}
-            >
+            <Button variant="secondary" size="sm" onClick={() => void handleLogout()} disabled={loggingOut}>
               {loggingOut ? "Déconnexion…" : "Se déconnecter"}
-            </button>
+            </Button>
           </div>
         </header>
-        {searchOpen ? (
+        {searchOpen && (
           <>
             <button
               type="button"
@@ -226,8 +235,8 @@ export default function PlatformShell({ children, fullName, email }: Props) {
               <p className={styles.searchFooter}>La recherche porte sur les rubriques de l&apos;administration centrale.</p>
             </section>
           </>
-        ) : null}
-        {logoutError ? <p className={styles.logoutError} role="alert">{logoutError}</p> : null}
+        )}
+        {logoutError && <p className={styles.logoutError} role="alert">{logoutError}</p>}
         <main className={styles.content}>{children}</main>
       </div>
     </div>

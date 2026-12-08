@@ -1,0 +1,126 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--univia-ink-soft);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.required {
+  color: var(--univia-danger);
+  margin-left: 2px;
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid var(--univia-border-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: #24384E;
+  font: inherit;
+  font-size: 13px;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.select { appearance: none; cursor: pointer; }
+.textarea { min-height: 88px; resize: vertical; }
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  outline: 0;
+  border-color: var(--univia-blue);
+  box-shadow: 0 0 0 3px rgba(57, 120, 184, .14);
+}
+
+.hasError .input,
+.hasError .select,
+.hasError .textarea {
+  border-color: var(--univia-danger);
+}
+
+.hasError .input:focus,
+.hasError .select:focus,
+.hasError .textarea:focus {
+  box-shadow: 0 0 0 3px rgba(163, 60, 60, .14);
+}
+
+.input:disabled,
+.select:disabled,
+.textarea:disabled {
+  background: var(--univia-surface-muted);
+  color: var(--univia-ink-muted);
+  cursor: not-allowed;
+}
+
+.error {
+  margin: 0;
+  color: var(--univia-danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.hint {
+  margin: 0;
+  color: var(--univia-ink-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.fieldCheckbox .checkboxLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font: inherit;
+  color: var(--univia-ink);
+}
+
+.checkbox {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  accent-color: var(--univia-navy);
+  cursor: pointer;
+}
+
+.checkboxText { font-size: 13px; }
+
+.fieldRadioGroup .radioGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+}
+
+.radioLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font: inherit;
+  color: var(--univia-ink);
+}
+
+.radio {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  accent-color: var(--univia-navy);
+  cursor: pointer;
+}
+
+.radioText { font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .input, .select, .textarea { transition: none; }
+}

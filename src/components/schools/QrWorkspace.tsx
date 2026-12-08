@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Modal, ConfirmModal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { Input, Select } from "@/components/ui/FormField";
 import styles from "@/components/dashboard/Management.module.css";
 
 type ClassItem = { id: string; nom: string };
@@ -55,15 +58,21 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState("");
-  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createForm, setCreateForm] = useState({ nom: "", prenom: "", classe_id: "", email: "", telephone: "" });
   const [createBusy, setCreateBusy] = useState(false);
+  const [createError, setCreateError] = useState("");
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState<{ student: Student; action: "archive" | "delete" } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const className = useMemo(() => new Map(classes.map((item) => [item.id, item.nom])), [classes]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const visibleStudents = students;
+  const studentsForPrint = useMemo(() => {
+    if (classFilter === "all") return students;
+    return students.filter((s) => s.classe_id === classFilter);
+  }, [students, classFilter]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -93,8 +102,8 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
   }, [slug, page, query, classFilter, statusFilter]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { void load(); }, 180);
-    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Initial data fetch on mount and dependency changes
+    load();
   }, [load]);
 
   async function rotateQr(studentId: string) {
@@ -181,45 +190,40 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
     }
   }
 
-  async function handleArchiveStudent(student: Student) {
-    const action = student.archived_at ? "réactiver" : "archiver";
-    if (!window.confirm(`Confirmer : ${action} ${student.nom} ? Les historiques sont conservés.`)) return;
-    setBusy(true);
+  function confirmArchiveStudent(student: Student) {
+    setDeleteConfirm({ student, action: "archive" });
+  }
+
+  function confirmDeleteStudent(student: Student) {
+    setDeleteConfirm({ student, action: "delete" });
+  }
+
+  async function handleConfirmedDelete() {
+    if (!deleteConfirm || deleteBusy) return;
+    const { student, action } = deleteConfirm;
+    setDeleteBusy(true);
     setError("");
     try {
-      await requestJson(await fetch(
-        `/api/schools/${encodeURIComponent(slug)}/students/${encodeURIComponent(student.id)}`,
-        { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived: !student.archived_at }) }
-      ));
-      setNotice(action === "archiver" ? "Élève archivé." : "Élève réactivé.");
+      if (action === "archive") {
+        await requestJson(await fetch(
+          `/api/schools/${encodeURIComponent(slug)}/students/${encodeURIComponent(student.id)}`,
+          { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived: !student.archived_at }) }
+        ));
+        setNotice(action === "archive" ? (student.archived_at ? "Élève réactivé." : "Élève archivé.") : "");
+      } else {
+        await requestJson(await fetch(
+          `/api/schools/${encodeURIComponent(slug)}/students/${encodeURIComponent(student.id)}`,
+          { method: "DELETE", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmation: "SUPPRIMER DEFINITIVEMENT" }) }
+        ));
+        setNotice("Élève et données liées supprimés définitivement.");
+      }
       await load();
       if (selectedStudent?.id === student.id) closeStudentModal();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "L'opération a échoué.");
     } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleDeleteStudent(student: Student) {
-    const confirmed = window.confirm(
-      `SUPPRESSION DÉFINITIVE\n\n${student.nom} sera supprimé. Ses présences et ses règlements liés peuvent également être supprimés par les contraintes de base. Cette opération est irréversible.\n\nContinuer ?`
-    );
-    if (!confirmed) return;
-    setBusy(true);
-    setError("");
-    try {
-      await requestJson(await fetch(
-        `/api/schools/${encodeURIComponent(slug)}/students/${encodeURIComponent(student.id)}`,
-        { method: "DELETE", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmation: "SUPPRIMER DEFINITIVEMENT" }) }
-      ));
-      setNotice("Élève et données liées supprimés définitivement.");
-      await load();
-      if (selectedStudent?.id === student.id) closeStudentModal();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "La suppression a échoué.");
-    } finally {
-      setBusy(false);
+      setDeleteBusy(false);
+      setDeleteConfirm(null);
     }
   }
 
@@ -227,7 +231,7 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
     event.preventDefault();
     if (!createForm.nom || !createForm.classe_id) return;
     setCreateBusy(true);
-    setError("");
+    setCreateError("");
     setNotice("");
     try {
       await requestJson(await fetch(`/api/schools/${encodeURIComponent(slug)}/students`, {
@@ -243,21 +247,21 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
         }),
       }));
       setCreateForm({ nom: "", prenom: "", classe_id: "", email: "", telephone: "" });
-      setShowCreateForm(false);
+      setCreateModalOpen(false);
       setPage(1);
       setQuery("");
       setStatusFilter("active");
       setNotice("Fiche élève créée.");
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "La création a échoué.");
+      setCreateError(cause instanceof Error ? cause.message : "La création a échoué.");
     } finally {
       setCreateBusy(false);
     }
   }
 
   async function printQrCards() {
-    if (printing || visibleStudents.length === 0) return;
+    if (printing || studentsForPrint.length === 0) return;
     setPrinting(true);
     setPrintError("");
 
@@ -281,58 +285,189 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
     setPrinting(false);
   }
 
-  const studentsForPrint = useMemo(() => {
-    if (classFilter === "all") return students;
-    return students.filter((s) => s.classe_id === classFilter);
-  }, [students, classFilter]);
-
   return (
     <section className={styles.manager} aria-label="Gestion des QR élèves">
-      {/* Create Student Panel */}
-      <div className={styles.panel}>
-        <div className={styles.pagination}>
-          <div>
-            <h2 className={styles.panelTitle}>{showCreateForm ? "Annuler la création" : "Ajouter un élève"}</h2>
-            <p className={styles.hint}>Les matricules permanents et codes QR sont générés automatiquement.</p>
+      {/* Create Student Modal */}
+      <Modal
+        isOpen={createModalOpen}
+        onClose={() => { setCreateModalOpen(false); setCreateError(""); setCreateForm({ nom: "", prenom: "", classe_id: "", email: "", telephone: "" }); }}
+        title="Ajouter un élève"
+        description="Les matricules permanents et codes QR sont générés automatiquement."
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => { setCreateModalOpen(false); setCreateForm({ nom: "", prenom: "", classe_id: "", email: "", telephone: "" }); setCreateError(""); }}>Annuler</Button>
+            <Button type="submit" form="create-student-form" loading={createBusy} disabled={createBusy || !createForm.classe_id}>
+              Ajouter l&apos;élève
+            </Button>
+          </>
+        }
+      >
+        <form id="create-student-form" onSubmit={handleCreateStudent} className={styles.manager} style={{ marginTop: 8 }}>
+          <div className={styles.formGrid}>
+            <Input
+              label="Nom"
+              required
+              maxLength={100}
+              value={createForm.nom}
+              onChange={(event) => setCreateForm({ ...createForm, nom: event.target.value })}
+              error={createError}
+            />
+            <Input
+              label="Prénom"
+              maxLength={100}
+              value={createForm.prenom}
+              onChange={(event) => setCreateForm({ ...createForm, prenom: event.target.value })}
+            />
+            <Select
+              label="Classe"
+              required
+              value={createForm.classe_id}
+              onChange={(event) => setCreateForm({ ...createForm, classe_id: event.target.value })}
+              options={classes.map((item) => ({ value: item.id, label: item.nom }))}
+              placeholder="Choisir une classe"
+            />
+            <Input
+              label="E-mail (facultatif)"
+              type="email"
+              value={createForm.email}
+              onChange={(event) => setCreateForm({ ...createForm, email: event.target.value })}
+            />
+            <Input
+              label="Téléphone (facultatif)"
+              maxLength={32}
+              value={createForm.telephone}
+              onChange={(event) => setCreateForm({ ...createForm, telephone: event.target.value })}
+            />
           </div>
-          <button className={styles.buttonSecondary} type="button" onClick={() => { setShowCreateForm(!showCreateForm); setError(""); setNotice(""); }}>
-            {showCreateForm ? "Masquer le formulaire" : "Afficher le formulaire"}
-          </button>
-        </div>
+        </form>
+      </Modal>
 
-        {showCreateForm && (
-          <form onSubmit={handleCreateStudent} className={styles.manager} style={{ marginTop: 16 }}>
-            <div className={styles.formGrid}>
-              <label className={styles.field}>Nom *
-                <input className={styles.input} required minLength={1} maxLength={100} value={createForm.nom} onChange={(event) => setCreateForm({ ...createForm, nom: event.target.value })} />
-              </label>
-              <label className={styles.field}>Prénom
-                <input className={styles.input} maxLength={100} value={createForm.prenom} onChange={(event) => setCreateForm({ ...createForm, prenom: event.target.value })} />
-              </label>
-              <label className={styles.field}>Classe *
-                <select className={styles.select} required value={createForm.classe_id} onChange={(event) => setCreateForm({ ...createForm, classe_id: event.target.value })}>
-                  <option value="">Choisir une classe</option>
-                  {classes.map((item) => <option key={item.id} value={item.id}>{item.nom}</option>)}
-                </select>
-              </label>
-              <label className={styles.field}>E-mail (facultatif)
-                <input className={styles.input} type="email" value={createForm.email} onChange={(event) => setCreateForm({ ...createForm, email: event.target.value })} />
-              </label>
-              <label className={styles.field}>Téléphone (facultatif)
-                <input className={styles.input} maxLength={32} value={createForm.telephone} onChange={(event) => setCreateForm({ ...createForm, telephone: event.target.value })} />
-              </label>
-            </div>
-            <div className={styles.actions}>
-              <button className={styles.button} type="submit" disabled={createBusy || !createForm.classe_id}>
-                {createBusy ? "Création…" : "Ajouter l'élève"}
-              </button>
-              <button className={styles.buttonSecondary} type="button" onClick={() => { setShowCreateForm(false); setCreateForm({ nom: "", prenom: "", classe_id: "", email: "", telephone: "" }); setError(""); }}>Annuler</button>
-            </div>
-            {error && <p className={styles.error} role="alert">{error}</p>}
-            {notice && <p className={styles.success} role="status">{notice}</p>}
-          </form>
+      {/* Student Detail Modal with QR */}
+      <Modal
+        isOpen={!!selectedStudent}
+        onClose={closeStudentModal}
+        title={selectedStudent ? (selectedStudent.prenom ? `${selectedStudent.prenom} ${selectedStudent.nom}` : selectedStudent.nom) : ""}
+        size="lg"
+        footer={
+          <Button variant="secondary" onClick={closeStudentModal}>Fermer</Button>
+        }
+      >
+        {selectedStudent && modalLoading && (
+          <div className={styles.modalLoading}>Chargement des détails…</div>
         )}
-      </div>
+        {selectedStudent && !modalLoading && (
+          <>
+            {modalError && <p className={styles.modalError} role="alert">{modalError}</p>}
+
+            <div className={styles.modalBody}>
+              <div className={styles.modalGrid}>
+                <div className={styles.modalMain}>
+                  <div className={styles.studentCard}>
+                    <div className={styles.studentCardHeader}>
+                      <div className={styles.avatar}>
+                        {selectedStudent.photo_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- Dynamic Supabase Storage URL, not statically optimizable
+                          <img src={selectedStudent.photo_url} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+                        ) : null}
+                        <span>{(selectedStudent.prenom || selectedStudent.nom).charAt(0).toUpperCase()}</span>
+                      </div>
+                      <div className={styles.studentCardIdentity}>
+                        <div className={styles.studentCardName}>{selectedStudent.prenom ? `${selectedStudent.prenom} ${selectedStudent.nom}` : selectedStudent.nom}</div>
+                        <div className={styles.studentCardClass}>{className.get(selectedStudent.classe_id ?? "") ?? "Classe inconnue"}</div>
+                        <div className={styles.studentCardMatricule}>Matricule : {selectedStudent.matricule ?? "Non attribué"}</div>
+                      </div>
+                    </div>
+                    <div className={styles.studentCardContacts}>
+                        {selectedStudent.email && (
+                          <div className={styles.contactRow}>
+                            <span className={styles.contactLabel}>E-mail</span>
+                            <span>{selectedStudent.email}</span>
+                          </div>
+                        )}
+                        {selectedStudent.telephone && (
+                          <div className={styles.contactRow}>
+                            <span className={styles.contactLabel}>Téléphone</span>
+                            <span>{selectedStudent.telephone}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className={styles.modalSidebar}>
+                    <div className={styles.qrSection}>
+                      <h3 className={styles.qrTitle}>Code QR</h3>
+                      <p className={styles.qrHint}>Ce code identifie l&apos;élève pour le pointage. Il est opaque et ne contient aucune donnée personnelle.</p>
+                      <div className={styles.qrImage}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- QR PNG generated by authenticated school API */}
+                        <img
+                          src={`/api/schools/${encodeURIComponent(slug)}/cards/qr?code=${encodeURIComponent(selectedStudent.code_qr)}`}
+                          alt={`Code QR de ${selectedStudent.prenom ? `${selectedStudent.prenom} ` : ""}${selectedStudent.nom}`}
+                          width={220}
+                          height={220}
+                        />
+                      </div>
+                      <div className={styles.qrCodeDisplay}>
+                        <label>Jeton technique</label>
+                        <code>{selectedStudent.code_qr}</code>
+                    </div>
+                    <div className={styles.qrActions}>
+                      <Button
+                        variant="secondary"
+                        onClick={() => handleUpdateStudent({ nom: selectedStudent?.nom ?? "", prenom: selectedStudent?.prenom, email: selectedStudent?.email, telephone: selectedStudent?.telephone })}
+                        disabled={busy}
+                      >
+                        Modifier les coordonnées
+                      </Button>
+                      {statusFilter === "active" && (
+                        <>
+                          <Button onClick={handleRotateQrInModal} disabled={busy} loading={busy}>
+                            Renouveler le QR
+                          </Button>
+                          <p className={styles.qrWarning}>Le renouvellement révoque l&apos;ancien code immédiatement. Les cartes déjà imprimées avec l&apos;ancien code ne fonctionneront plus.</p>
+                        </>
+                      )}
+                      <Button
+                        variant="secondary"
+                        onClick={() => confirmArchiveStudent(selectedStudent!)}
+                        disabled={busy}
+                      >
+                        {selectedStudent?.archived_at ? "Réactiver" : "Archiver"}
+                      </Button>
+                      <Button
+                        variant="danger"
+                        onClick={() => confirmDeleteStudent(selectedStudent!)}
+                        disabled={busy}
+                      >
+                        Supprimer définitivement
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+      </Modal>
+
+      {/* Delete/Archive Confirmation Modal */}
+      {deleteConfirm && (
+        <ConfirmModal
+          isOpen={true}
+          onClose={() => setDeleteConfirm(null)}
+          onConfirm={handleConfirmedDelete}
+          title={deleteConfirm.action === "delete" ? "Supprimer définitivement" : deleteConfirm.student.archived_at ? "Réactiver l&apos;élève" : "Archiver l&apos;élève"}
+          message={
+            deleteConfirm.action === "delete"
+              ? `SUPPRESSION DÉFINITIVE\n\n${deleteConfirm.student.nom} sera supprimé. Ses présences et ses règlements liés peuvent également être supprimés par les contraintes de base. Cette opération est irréversible.\n\nContinuer ?`
+              : `Confirmer : ${deleteConfirm.student.archived_at ? "réactiver" : "archiver"} ${deleteConfirm.student.nom} ? Les historiques sont conservés.`
+          }
+          confirmLabel={deleteConfirm.action === "delete" ? "Supprimer" : deleteConfirm.student.archived_at ? "Réactiver" : "Archiver"}
+          variant={deleteConfirm.action === "delete" ? "danger" : "primary"}
+          confirmLoading={deleteBusy}
+        />
+      )}
 
       {/* Students List Panel */}
       <div className={styles.panel}>
@@ -341,37 +476,43 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
             <h2 className={styles.panelTitle}>Liste des élèves</h2>
             <p className={styles.hint}>{total.toLocaleString("fr-FR")} dossier(s) correspondant(s).</p>
           </div>
-          <button className={styles.buttonSecondary} type="button" onClick={() => void load()} disabled={loading}>Actualiser</button>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <Button variant="secondary" size="sm" onClick={() => void load()} disabled={loading} icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 12-2L20 12M4 12l2.5 5a7 7 0 0 0 12-2"/></svg>}>
+              Actualiser
+            </Button>
+            <Button size="sm" onClick={() => setCreateModalOpen(true)} icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>}>
+              Ajouter un élève
+            </Button>
+          </div>
         </div>
 
         <div className={styles.toolbar}>
-          <label className={styles.field}>
-            Rechercher
-            <input
-              className={styles.input}
-              value={query}
-              onChange={(event) => { setQuery(event.target.value); setPage(1); }}
-              placeholder="Nom, prénom ou matricule"
-            />
-          </label>
-          <label className={styles.field}>
-            Classe
-            <select className={styles.select} value={classFilter} onChange={(event) => { setClassFilter(event.target.value); setPage(1); }}>
-              <option value="all">Toutes les classes</option>
-              {classes.map((item) => <option key={item.id} value={item.id}>{item.nom}</option>)}
-            </select>
-          </label>
-          <label className={styles.field}>
-            Statut
-            <select className={styles.select} value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as StatusFilter); setPage(1); }}>
-              <option value="active">Actifs</option>
-              <option value="archived">Archivés</option>
-            </select>
-          </label>
+          <Input
+            label="Rechercher"
+            value={query}
+            onChange={(event) => { setQuery(event.target.value); setPage(1); }}
+            placeholder="Nom, prénom ou matricule"
+            className={styles.field}
+          />
+          <Select
+            label="Classe"
+            value={classFilter}
+            onChange={(event) => { setClassFilter(event.target.value); setPage(1); }}
+            options={[{ value: "all", label: "Toutes les classes" }, ...classes.map((item) => ({ value: item.id, label: item.nom }))]}
+            className={styles.field}
+          />
+          <Select
+            label="Statut"
+            value={statusFilter}
+            onChange={(event) => { setStatusFilter(event.target.value as StatusFilter); setPage(1); }}
+            options={[{ value: "active", label: "Actifs" }, { value: "archived", label: "Archivés" }]}
+            className={styles.field}
+          />
         </div>
 
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
         {notice ? <p className={styles.success} role="status">{notice}</p> : null}
+
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead><tr><th>Élève</th><th>Classe</th><th>Matricule permanent</th><th>Contact</th><th>État</th><th>QR</th><th>Actions</th></tr></thead>
@@ -394,23 +535,23 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
                     <td>{statusFilter === "active" ? <span className={styles.muted}>{student.code_qr.slice(0, 12)}…</span> : "—"}</td>
                     <td>
                       <div className={styles.actions}>
-                        <button
-                          className={styles.buttonSecondary}
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           onClick={(e) => { e.stopPropagation(); void openStudentModal(student); }}
                           disabled={busy || modalLoading}
                         >
                           {modalLoading && selectedStudent?.id === student.id ? "Chargement…" : "Voir QR"}
-                        </button>
+                        </Button>
                         {statusFilter === "active" && (
-                          <button
-                            className={styles.buttonSecondary}
-                            type="button"
+                          <Button
+                            variant="secondary"
+                            size="sm"
                             onClick={(e) => { e.stopPropagation(); void rotateQr(student.id); }}
                             disabled={busy}
                           >
                             Renouveler
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </td>
@@ -427,8 +568,8 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
         <div className={styles.pagination}>
           <span className={styles.hint}>Page {page} sur {totalPages} · {PAGE_SIZE} lignes maximum par page</span>
           <div className={styles.actions}>
-            <button className={styles.buttonSecondary} type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading}>Précédent</button>
-            <button className={styles.buttonSecondary} type="button" onClick={() => setPage((value) => Math.min(totalPages, value + 1))} disabled={page >= totalPages || loading}>Suivant</button>
+            <Button variant="secondary" size="sm" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading}>Précédent</Button>
+            <Button variant="secondary" size="sm" onClick={() => setPage((value) => Math.min(totalPages, value + 1))} disabled={page >= totalPages || loading}>Suivant</Button>
           </div>
         </div>
         <p className={styles.hint}>Cliquez sur une ligne ou sur « Voir QR » pour afficher le code QR de l&apos;élève.</p>
@@ -441,14 +582,14 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
             <h2 className={styles.panelTitle}>Imprimer les cartes QR</h2>
             <p className={styles.hint}>{studentsForPrint.length} élève(s) pour la classe sélectionnée.</p>
           </div>
-          <button
-            className={styles.button}
-            type="button"
+          <Button
             onClick={printQrCards}
             disabled={printing || studentsForPrint.length === 0}
+            loading={printing}
+            icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4v-2h16v2h-2M10 21h4"/></svg>}
           >
             {printing ? "Préparation…" : "Imprimer les cartes"}
-          </button>
+          </Button>
         </div>
 
         {printError ? <p className={styles.error} role="alert">{printError}</p> : null}
@@ -471,7 +612,7 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
                     <div className={styles.studentCode}>Matricule : {student.matricule ?? "Non attribué"}</div>
                   </div>
                   <div className={styles.qr}>
-                    {/* eslint-disable-next-line @next/next/no-img-element -- QR PNG généré par l'API authentifiée de l'établissement. */}
+                    {/* eslint-disable-next-line @next/next/no-img-element -- QR PNG generated by authenticated school API */}
                     <img
                       src={`/api/schools/${encodeURIComponent(slug)}/cards/qr?code=${encodeURIComponent(student.code_qr)}`}
                       alt={`Code QR de ${fullName}`}
@@ -489,140 +630,7 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
             <p className={styles.empty}>Aucun élève à imprimer pour ce filtre.</p>
           ) : null}
         </div>
-
       </div>
-
-      {/* Student Detail Modal with QR */}
-      {selectedStudent && (
-        <div className={styles.modalBackdrop} onClick={closeStudentModal} aria-hidden="true" />
-      )}
-      {selectedStudent && (
-        <div className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="student-detail-title">
-          <div className={styles.modalContent} onClick={(e) => e.stopPropagation()}>
-            <header className={styles.modalHeader}>
-              <h2 id="student-detail-title" className={styles.modalTitle}>
-                {selectedStudent.prenom ? `${selectedStudent.prenom} ${selectedStudent.nom}` : selectedStudent.nom}
-              </h2>
-              <button
-                className={styles.modalClose}
-                type="button"
-                onClick={closeStudentModal}
-                aria-label="Fermer la fiche élève"
-              >
-                ×
-              </button>
-            </header>
-
-            {modalLoading ? (
-              <div className={styles.modalLoading}>Chargement des détails…</div>
-            ) : (
-              <>
-                {modalError && <p className={styles.modalError} role="alert">{modalError}</p>}
-
-                <div className={styles.modalBody}>
-                  <div className={styles.modalGrid}>
-                    <div className={styles.modalMain}>
-                      <div className={styles.studentCard}>
-                        <div className={styles.studentCardHeader}>
-                          <div className={styles.avatar}>
-                            {selectedStudent.photo_url ? (
-                              // eslint-disable-next-line @next/next/no-img-element -- URL Supabase Storage résolue pour le portrait.
-                              <img src={selectedStudent.photo_url} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} />
-                            ) : null}
-                            <span>{(selectedStudent.prenom || selectedStudent.nom).charAt(0).toUpperCase()}</span>
-                          </div>
-                          <div className={styles.studentCardIdentity}>
-                            <div className={styles.studentCardName}>{selectedStudent.prenom ? `${selectedStudent.prenom} ${selectedStudent.nom}` : selectedStudent.nom}</div>
-                            <div className={styles.studentCardClass}>{className.get(selectedStudent.classe_id) ?? "Classe inconnue"}</div>
-                            <div className={styles.studentCardMatricule}>Matricule : {selectedStudent.matricule ?? "Non attribué"}</div>
-                          </div>
-                        </div>
-                        <div className={styles.studentCardContacts}>
-                          {selectedStudent.email && (
-                            <div className={styles.contactRow}>
-                              <span className={styles.contactLabel}>E-mail</span>
-                              <span>{selectedStudent.email}</span>
-                            </div>
-                          )}
-                          {selectedStudent.telephone && (
-                            <div className={styles.contactRow}>
-                              <span className={styles.contactLabel}>Téléphone</span>
-                              <span>{selectedStudent.telephone}</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className={styles.modalSidebar}>
-                      <div className={styles.qrSection}>
-                        <h3 className={styles.qrTitle}>Code QR</h3>
-                        <p className={styles.qrHint}>Ce code identifie l&apos;élève pour le pointage. Il est opaque et ne contient aucune donnée personnelle.</p>
-                        <div className={styles.qrImage}>
-                          {/* eslint-disable-next-line @next/next/no-img-element -- QR PNG généré par l'API authentifiée de l'établissement. */}
-                          <img
-                            src={`/api/schools/${encodeURIComponent(slug)}/cards/qr?code=${encodeURIComponent(selectedStudent.code_qr)}`}
-                            alt={`Code QR de ${selectedStudent.prenom ? `${selectedStudent.prenom} ` : ""}${selectedStudent.nom}`}
-                            width={220}
-                            height={220}
-                          />
-                        </div>
-                        <div className={styles.qrCodeDisplay}>
-                          <label>Jeton technique</label>
-                          <code>{selectedStudent.code_qr}</code>
-                        </div>
-                        <div className={styles.qrActions}>
-                          <button
-                            className={styles.buttonSecondary}
-                            type="button"
-                            onClick={() => handleUpdateStudent({ nom: selectedStudent.nom, prenom: selectedStudent.prenom, email: selectedStudent.email, telephone: selectedStudent.telephone })}
-                            disabled={busy}
-                          >
-                            Modifier les coordonnées
-                          </button>
-                          {statusFilter === "active" && (
-                            <>
-                              <button
-                                className={styles.button}
-                                type="button"
-                                onClick={handleRotateQrInModal}
-                                disabled={busy}
-                              >
-                                {busy ? "Renouvellement…" : "Renouveler le QR"}
-                              </button>
-                              <p className={styles.qrWarning}>Le renouvellement révoque l&apos;ancien code immédiatement. Les cartes déjà imprimées avec l&apos;ancien code ne fonctionneront plus.</p>
-                            </>
-                          )}
-                          <button
-                            className={styles.buttonSecondary}
-                            type="button"
-                            onClick={() => handleArchiveStudent(selectedStudent)}
-                            disabled={busy}
-                          >
-                            {selectedStudent.archived_at ? "Réactiver" : "Archiver"}
-                          </button>
-                          <button
-                            className={styles.buttonDanger}
-                            type="button"
-                            onClick={() => handleDeleteStudent(selectedStudent)}
-                            disabled={busy}
-                          >
-                            Supprimer définitivement
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-
-            <footer className={styles.modalFooter}>
-              <button className={styles.buttonSecondary} type="button" onClick={closeStudentModal}>Fermer</button>
-            </footer>
-          </div>
-        </div>
-      )}
     </section>
   );
 }
