@@ -133,7 +133,7 @@
   border-radius: 3px;
   transform: scaleX(0);
   transform-origin: left center;
-  animation: barGrow 760ms cubic-bezier(.2,.7,.2,1) forwards;
+  animation: barGrow 540ms cubic-bezier(.2,.7,.2,1) forwards;
 }
 
 .barFill {
