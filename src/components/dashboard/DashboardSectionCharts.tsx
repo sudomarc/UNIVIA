@@ -45,11 +45,12 @@ type SectionProfile = {
   panels: ChartPanel[];
 };
 
-const single = (title: string, description: string, data: BarDatum[], suffix = '', tone: ChartPanel['series'][number]['tone'] = 'navy'): ChartPanel => ({
+const single = (title: string, description: string, data: BarDatum[], suffix = '', tone: ChartPanel['series'][number]['tone'] = 'navy', maxValue?: number): ChartPanel => ({
   title,
   description,
   data,
   suffix,
+  maxValue,
   series: [{ label: 'Volume', tone }],
 });
 
@@ -360,7 +361,7 @@ function getProfile(role: Role, section: Section): SectionProfile | null {
           { label: 'Utilisateurs', value: 32, note: '8 / 25 · 32 %' },
           { label: 'Élèves', value: 8, note: '198 / 2 500 · 8 %' },
           { label: 'Stockage', value: 6, note: '1,2 / 20 Go · 6 %' },
-        ], '', 'navy'),
+        ], '', 'navy', 100),
         single('Modules du forfait', 'Modules visibles dans l’offre sélectionnée.', [
           { label: 'Académique', value: 1 }, { label: 'Présences', value: 1 }, { label: 'Scolarité', value: 1 },
           { label: 'Équipe', value: 1 }, { label: 'Rapports', value: 1 },
