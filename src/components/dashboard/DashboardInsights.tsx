@@ -294,9 +294,8 @@ function LineChart({ points, primaryLabel, secondaryLabel, suffix }: {
             <circle
               cx={point.x}
               cy={point.y}
-              r={selectedIndex === index ? 8 : 5}
-              className={selectedIndex === index ? styles.chartPointSelected : styles.chartPoint}
-              style={{ animationDelay: (index * 55) + 'ms' }}
+              r="14"
+              className={styles.chartHitArea}
               tabIndex={0}
               role="button"
               id={'dashboard-chart-point-' + index}
@@ -306,7 +305,14 @@ function LineChart({ points, primaryLabel, secondaryLabel, suffix }: {
               onClick={() => setSelectedIndex(index)}
               onKeyDown={(event) => selectByKeyboard(event, index)}
             />
-            <circle cx={point.x} cy={point.y} r="14" className={styles.chartHitArea} onClick={() => setSelectedIndex(index)} />
+            <circle
+              cx={point.x}
+              cy={point.y}
+              r={selectedIndex === index ? 7 : 4.5}
+              className={selectedIndex === index ? styles.chartPointSelected : styles.chartPoint}
+              style={{ animationDelay: (index * 55) + 'ms' }}
+              pointerEvents="none"
+            />
           </g>
         ))}
         {secondaryLabel && secondaryPoints.map((point, index) => (
