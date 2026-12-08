@@ -396,12 +396,12 @@ function BarPanel({ panel, index }: { panel: ChartPanel; index: number }) {
             <div className={styles.barTrack}>
               <span
                 className={styles.barFill + ' ' + styles['tone' + panel.series[0].tone[0].toUpperCase() + panel.series[0].tone.slice(1)]}
-                style={{ width: Math.max(item.value > 0 ? 2 : 0, (item.value / max) * 100) + '%', animationDelay: (itemIndex * 75) + 'ms' }}
+                style={{ width: Math.max(item.value > 0 ? 2 : 0, (item.value / max) * 100) + '%', animationDelay: (itemIndex * 55) + 'ms' }}
               />
               {item.secondary !== undefined && (
                 <span
                   className={styles.barCompareFill}
-                  style={{ width: (item.secondary / max) * 100 + '%', animationDelay: (itemIndex * 75 + 70) + 'ms' }}
+                  style={{ width: (item.secondary / max) * 100 + '%', animationDelay: (itemIndex * 55 + 55) + 'ms' }}
                 />
               )}
             </div>
