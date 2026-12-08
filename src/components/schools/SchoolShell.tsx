@@ -157,7 +157,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
   const current = navigation.find((item) => isSchoolNavigationItemActive(pathname, item.href)) ?? navigation[0];
   const currentLabel = pathname.endsWith("/notifications") ? "Notifications" : current.label;
   const searchResults = navigation.filter((item) =>
-    item.label.toLocaleLowerCase("fr").includes(searchQuery.trim().toLocaleLowerCase("fr"))
+    !item.disabled && item.label.toLocaleLowerCase("fr").includes(searchQuery.trim().toLocaleLowerCase("fr"))
   );
   const canManageAccounts = role === "director" || role === "admin";
   const canManageSettings = role === "director" || role === "admin";
@@ -279,17 +279,15 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
             <div className={styles.navSection} key={section.label}>
               <span className={styles.navHeading}>{section.label}</span>
               {section.items.map((item) => {
-                const active = isSchoolNavigationItemActive(pathname, item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={active ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem}
-                    aria-current={item.href === current.href ? "page" : undefined}
-                    onClick={() => setMobileNavOpen(false)}
-                  >
-                    <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span>
-                    <span>{item.label}</span>
+                const active = !item.disabled && isSchoolNavigationItemActive(pathname, item.href);
+                const className = item.disabled ? `${styles.navItem} ${styles.navItemDisabled}` : active ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem;
+                return item.disabled ? (
+                  <div key={item.href} className={className} aria-disabled="true" title="Fonctionnalité non disponible pour le moment">
+                    <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span><span>{item.label}</span><span className={styles.navComingSoon}>Bientôt</span>
+                  </div>
+                ) : (
+                  <Link key={item.href} href={item.href} className={className} aria-current={active ? "page" : undefined} onClick={() => setMobileNavOpen(false)}>
+                    <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span><span>{item.label}</span>
                   </Link>
                 );
               })}
