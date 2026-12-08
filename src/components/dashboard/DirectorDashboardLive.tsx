@@ -4,6 +4,7 @@ import styles from "./DirectorDashboardLive.module.css";
 type Props = {
   schoolName: string;
   date: string;
+  isDemo: boolean;
   summary: DirectorDashboardSummary;
 };
 
@@ -32,7 +33,7 @@ function MetricCard({ label, value, description, index }: {
   );
 }
 
-export default function DirectorDashboardLive({ schoolName, date, summary }: Props) {
+export default function DirectorDashboardLive({ schoolName, date, isDemo, summary }: Props) {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
@@ -88,7 +89,7 @@ export default function DirectorDashboardLive({ schoolName, date, summary }: Pro
               Effectifs et pointages regroupés par cours. Les données nominatives restent dans les dossiers autorisés.
             </p>
           </div>
-          <span className={styles.liveLabel}>Données de l’établissement</span>
+          <span className={styles.liveLabel}>{isDemo ? "Données de démonstration" : "Données de l’établissement"}</span>
         </div>
 
         {summary.rows.length === 0 ? (
