@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { requireLegacyModuleAccess } from "@/lib/legacy-entitlements";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { REFRESH_COOKIE, requestAccessToken, requireAdmin } from "@/lib/auth";
 
@@ -11,6 +12,8 @@ export async function POST(request: NextRequest) {
   const accessToken = requestAccessToken(request);
   const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const entitlementResponse = await requireLegacyModuleAccess(request, auth, accessToken, "academic");
+  if (entitlementResponse) return entitlementResponse;
 
   // Verify school context
   const schoolId = auth.user.schoolId;

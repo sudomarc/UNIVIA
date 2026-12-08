@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
+import { setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { canAssignSchoolMemberRole, canManageSchoolMembers, type SchoolMemberRole } from "@/lib/school-membership-policy";
 
@@ -11,11 +11,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   const { slug, userId } = await context.params;
   if (!UUID.test(userId)) return NextResponse.json({ error: "identifiant_invalide" }, { status: 400 });
 
-  const access = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
+  const access = await resolveSchoolAccessWithEntitlements(request, slug, "admin");
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
   const actor = access.access;
   if (!canManageSchoolMembers(actor.role)) {

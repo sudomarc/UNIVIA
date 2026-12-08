@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { requireLegacyModuleAccess } from "@/lib/legacy-entitlements";
 import { REFRESH_COOKIE, requestAccessToken, requireAdmin, createServerSupabase, setSessionCookies } from "@/lib/auth";
 import { isIsoDate } from "@/lib/dashboard";
 import { applyRateLimit } from "@/lib/rate-limit";
@@ -11,6 +12,8 @@ export async function GET(request: NextRequest, context: Context) {
   const accessToken = requestAccessToken(request);
   const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const entitlementResponse = await requireLegacyModuleAccess(request, auth, accessToken, "academic");
+  if (entitlementResponse) return entitlementResponse;
   const rateLimit = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "api:teacher-activities" });
   if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
@@ -49,6 +52,8 @@ export async function POST(request: NextRequest, context: Context) {
   const accessToken = requestAccessToken(request);
   const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const entitlementResponse = await requireLegacyModuleAccess(request, auth, accessToken, "academic");
+  if (entitlementResponse) return entitlementResponse;
   const rateLimit = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "api:teacher-activities-write" });
   if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 

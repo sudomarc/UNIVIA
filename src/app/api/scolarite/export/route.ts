@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { setSessionCookies } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import { EntitlementError } from "@/lib/entitlements";
 import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
 import { buildScolarite, buildScolariteCsv, type StatutFrais } from "@/lib/scolarite";
 
@@ -11,11 +11,28 @@ import { buildScolarite, buildScolariteCsv, type StatutFrais } from "@/lib/scola
 
 const STATUTS: StatutFrais[] = ["regle", "partiel", "impaye", "sans-frais"];
 
-export async function GET(request: NextRequest) {
-  const auth = await resolveLegacySchoolCapability(request, "student_finance_read");
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
 
-  const { schoolId, supabase, session } = auth.access;
+async function getEntitlementsForStudentFinanceRead(request: NextRequest) {
+  const result = await resolveLegacySchoolCapability(request, "student_finance_read");
+  if (!result.ok) throw new EntitlementError(result.error, result.status);
+  return result.access;
+}
+export async function GET(request: NextRequest) {
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getEntitlementsForStudentFinanceRead(request);
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
+  }
+
+  const { schoolId, supabase } = entitlementsResult;
 
   const params = request.nextUrl.searchParams;
   const classe = params.get("classe") ?? undefined;
@@ -63,6 +80,5 @@ export async function GET(request: NextRequest) {
       "Content-Disposition": `attachment; filename="scolarite${classe ? `-${classe}` : ""}${anneeScolaire ? `-${anneeScolaire}` : ""}.csv"`,
     },
   });
-  if (session) setSessionCookies(response, session);
   return response;
 }

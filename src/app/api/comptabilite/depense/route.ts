@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { setSessionCookies } from "@/lib/auth";
+import { EntitlementError } from "@/lib/entitlements";
 import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
 import { validateDepense } from "@/lib/comptabilite";
 
@@ -19,11 +19,28 @@ type Body = {
   note?: string;
 };
 
-export async function POST(request: NextRequest) {
-  const auth = await resolveLegacySchoolCapability(request, "finance_write");
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
 
-  const { schoolId, supabase, session } = auth.access;
+async function getEntitlements(request: NextRequest) {
+  const result = await resolveLegacySchoolCapability(request, "finance_write");
+  if (!result.ok) throw new EntitlementError(result.error, result.status);
+  return result.access;
+}
+export async function POST(request: NextRequest) {
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getEntitlements(request);
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
+  }
+
+  const { schoolId, supabase } = entitlementsResult;
 
   const body = (await request.json().catch(() => null)) as Body | null;
   if (!body) {
@@ -35,7 +52,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: valid.error }, { status: 400 });
   }
 
-  const { error } = await supabase.from("expenses").insert({
+    const { error } = await supabase.from("expenses").insert({
     school_id: schoolId,
     libelle: body.libelle,
     categorie: body.categorie,
@@ -47,7 +64,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "erreur_base" }, { status: 500 });
   }
 
-  const response = NextResponse.json({ ok: true }, { status: 201 });
-  if (session) setSessionCookies(response, session);
-  return response;
+  return NextResponse.json({ ok: true }, { status: 201 });
 }

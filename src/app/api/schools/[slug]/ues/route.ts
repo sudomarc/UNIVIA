@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
+import { setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 
@@ -11,11 +11,7 @@ type Context = { params: Promise<{ slug: string }> };
 
 export async function GET(request: NextRequest, context: Context) {
   const { slug } = await context.params;
-  const auth = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
+  const auth = await resolveSchoolAccessWithEntitlements(request, slug, "academic_read");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
   if (!roleCanAccess(access.role, "academic_read")) {
@@ -46,11 +42,7 @@ export async function GET(request: NextRequest, context: Context) {
 
 export async function POST(request: NextRequest, context: Context) {
   const { slug } = await context.params;
-  const auth = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
+  const auth = await resolveSchoolAccessWithEntitlements(request, slug, "academic_write");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
   if (!roleCanAccess(access.role, "academic_write")) {

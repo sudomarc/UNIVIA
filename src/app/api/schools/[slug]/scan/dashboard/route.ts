@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
+import { setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { buildDashboard, dayWindow, isIsoDate } from "@/lib/dashboard";
 import { schoolInstant } from "@/lib/time";
 import { applyRateLimit } from "@/lib/rate-limit";
@@ -10,11 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 export async function GET(request: NextRequest, context: Context) {
   const { slug } = await context.params;
-  const auth = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
+  const auth = await resolveSchoolAccessWithEntitlements(request, slug, "academic");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
   const { access } = auth;

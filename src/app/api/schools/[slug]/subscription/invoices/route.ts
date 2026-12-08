@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
+import { setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isIsoDate } from "@/lib/dashboard";
@@ -9,11 +9,7 @@ type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 async function authorize(request: NextRequest, slug: string) {
-  const result = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
+  const result = await resolveSchoolAccessWithEntitlements(request, slug, "core", undefined, true);
   if (!result.ok) return { response: NextResponse.json({ error: result.error }, { status: result.status }) };
   if (result.access.role !== "accountant" && !roleCanAccess(result.access.role, "finance_read")) {
     return { response: NextResponse.json({ error: "permission_comptabilite_requise" }, { status: 403 }) };

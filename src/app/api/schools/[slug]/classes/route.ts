@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
+import { setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 
@@ -17,11 +17,7 @@ const DEPARTMENTS = new Set([
 ]);
 
 async function authorize(request: NextRequest, slug: string) {
-  const result = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
+  const result = await resolveSchoolAccessWithEntitlements(request, slug, "academic");
   if (!result.ok) return { response: NextResponse.json({ error: result.error }, { status: result.status }) };
   if (!roleCanAccess(result.access.role, "academic_write")) {
     return { response: NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 }) };

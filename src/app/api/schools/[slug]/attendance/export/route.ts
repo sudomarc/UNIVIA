@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
+import { setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { dayWindow, isIsoDate } from "@/lib/dashboard";
 import { schoolInstant } from "@/lib/time";
@@ -36,11 +36,7 @@ interface AttendanceJoined {
 }
 
 async function authorize(request: NextRequest, slug: string) {
-  const result = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
+  const result = await resolveSchoolAccessWithEntitlements(request, slug, "academic");
   if (!result.ok) return { response: NextResponse.json({ error: result.error }, { status: result.status }) };
   if (result.access.role !== "teacher" && !roleCanAccess(result.access.role, "academic_write")) {
     return { response: NextResponse.json({ error: "permission_presence_requise" }, { status: 403 }) };

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { requireLegacyModuleAccess } from "@/lib/legacy-entitlements";
 import {
   REFRESH_COOKIE,
   requestAccessToken,
@@ -22,6 +23,8 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const entitlementResponse = await requireLegacyModuleAccess(request, auth, accessToken, "academic");
+  if (entitlementResponse) return entitlementResponse;
 
   // Require explicit tenant context: schoolId must come from the authenticated user's membership.
   const schoolId = auth.user.schoolId;

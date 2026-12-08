@@ -2,6 +2,7 @@ import "server-only";
 
 import { createServerSupabase, REFRESH_COOKIE, requestAccessToken } from "@/lib/auth";
 import { resolveSignedInAccountWithStatus } from "@/lib/account-access";
+import { EntitlementError, requireModuleAccess } from "@/lib/entitlements";
 import {
   isSchoolRole,
   roleCanAccess,
@@ -32,7 +33,7 @@ export async function resolveLegacySchoolCapability(
         session?: { access_token: string; refresh_token: string };
       };
     }
-  | { ok: false; status: 401 | 403; error: string }
+  | { ok: false; status: 401 | 403 | 503; error: string }
 > {
   const accessToken = requestAccessToken(request);
   if (!accessToken) return { ok: false, status: 401, error: "session_requise" };
@@ -46,6 +47,20 @@ export async function resolveLegacySchoolCapability(
   if (!account.school) return { ok: false, status: 403, error: "acces_etablissement_refuse" };
   if (!isSchoolRole(account.role) || !roleCanAccess(account.role, capability)) {
     return { ok: false, status: 403, error: "permission_finance_requise" };
+  }
+
+  try {
+    await requireModuleAccess(account.session?.access_token ?? accessToken, {
+      requiredModule: "finance",
+      requiredCapability: capability,
+      expectedSchoolId: account.school.id,
+      allowGracePeriod: true,
+    });
+  } catch (error) {
+    if (error instanceof EntitlementError) {
+      return { ok: false, status: error.status as 401 | 403 | 503, error: error.message };
+    }
+    return { ok: false, status: 503, error: "verification_entitlements_echouee" };
   }
 
   return {

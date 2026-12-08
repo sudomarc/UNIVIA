@@ -3,36 +3,61 @@ import {
   REFRESH_COOKIE,
   requestAccessToken,
   createServerSupabase,
-  requireAdmin,
-  setSessionCookies,
 } from "@/lib/auth";
-import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { buildDashboard, dayWindow, isIsoDate } from "@/lib/dashboard";
 import { isMissingStudentPhotoUrlColumn } from "@/lib/student-photo-compat";
-import { resolveStudentPhotoUrlServer } from "@/lib/student-photo-url";
 import { schoolInstant } from "@/lib/time";
+import { requireModuleAccess, type EntitlementError } from "@/lib/entitlements";
 
 /**
  * GET /api/dashboard — real academic data, with demo fixtures excluded by default.
  * DEV may opt into the isolated test dataset via ?demo=1.
  */
-export async function GET(request: NextRequest) {
-  const accessToken = requestAccessToken(request);
-  const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
-  // Require explicit tenant context: schoolId must come from the authenticated user's membership.
-  const schoolId = auth.user.schoolId;
-  if (!schoolId) {
-    return NextResponse.json({ error: "contexte_etablissement_requis" }, { status: 400 });
+function handleEntitlementError(error: EntitlementError): NextResponse {
+  return NextResponse.json(
+    { error: error.message, details: error.details },
+    { status: error.status }
+  );
+}
+
+async function getDashboardEntitlements(request: NextRequest) {
+  const accessToken = requestAccessToken(request);
+  if (!accessToken) {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("session_requise", 401, {});
   }
+  try {
+    return await requireModuleAccess(accessToken, {
+      requiredModule: "academic",
+      requiredCapability: "academic_read",
+    });
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) throw e;
+    const { EntitlementError } = await import("@/lib/entitlements");
+    throw new EntitlementError("verification_entitlements_echouee", 500, {});
+  }
+}
+
+export async function GET(request: NextRequest) {
+  let entitlementsResult;
+  try {
+    entitlementsResult = await getDashboardEntitlements(request);
+  } catch (e) {
+    if (e instanceof (await import("@/lib/entitlements")).EntitlementError) return handleEntitlementError(e);
+    throw e;
+  }
+
+  const schoolId = entitlementsResult.schoolId;
+  const accessToken = requestAccessToken(request)!;
+  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
+  const supabase = createServerSupabase(accessToken);
 
   const params = request.nextUrl.searchParams;
   const date = params.get("date") ?? schoolInstant().jour;
   if (!isIsoDate(date)) return NextResponse.json({ error: "date_invalide" }, { status: 400 });
 
-  const includeDemo = auth.user.role === "dev" && params.get("demo") === "1";
-  const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
+  const includeDemo = entitlementsResult.userRole === "dev" && params.get("demo") === "1";
   const { startAt, endAt } = dayWindow(date);
 
   let classesQuery = supabase.from("classes").select("id, nom, is_demo")
@@ -71,26 +96,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "erreur_base" }, { status: 500 });
   }
 
-  // Résoudre les URLs de photos côté serveur avec signatures pour le bucket privé
-  const supabaseAdmin = createSupabaseAdmin();
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  const studentsWithResolvedPhotos = await Promise.all(
-    ((studentsRes.data ?? []) as Array<{ photo_url?: string | null }>).map(async (student) => ({
-      ...student,
-      photo_url: await resolveStudentPhotoUrlServer(
-        student.photo_url ?? null,
-        supabaseAdmin,
-        schoolId,
-        supabaseUrl
-      ),
-    }))
-  );
-
   const result = buildDashboard(
     {
       classes: (classesRes.data ?? []) as never,
       courses: (coursesRes.data ?? []) as never,
-      students: studentsWithResolvedPhotos as never,
+      students: (studentsRes.data ?? []) as never,
       attendance: (attendanceRes.data ?? []) as never,
     },
     {
@@ -101,7 +111,9 @@ export async function GET(request: NextRequest) {
     }
   );
 
-  const response = NextResponse.json({ ...result, demo_mode: includeDemo, role: auth.user.role });
-  if (auth.session) setSessionCookies(response, auth.session);
+  const response = NextResponse.json({ ...result, demo_mode: includeDemo, role: entitlementsResult.userRole });
+  const authModule = await import("@/lib/auth");
+  const authCheck = await authModule.requireAdmin(accessToken, refreshToken);
+  if (authCheck.ok && authCheck.session) authModule.setSessionCookies(response, authCheck.session);
   return response;
 }

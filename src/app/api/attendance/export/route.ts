@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { requireLegacyModuleAccess } from "@/lib/legacy-entitlements";
 import { REFRESH_COOKIE, requestAccessToken, createServerSupabase, requireAdmin, setSessionCookies } from "@/lib/auth";
 import { dayWindow, isIsoDate } from "@/lib/dashboard";
 import { buildAttendanceCsv, AttendanceCsvRow } from "@/lib/attendance-csv";
@@ -45,6 +46,8 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const entitlementResponse = await requireLegacyModuleAccess(request, auth, accessToken, "academic");
+  if (entitlementResponse) return entitlementResponse;
 
   const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "api:attendance:export" });
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });

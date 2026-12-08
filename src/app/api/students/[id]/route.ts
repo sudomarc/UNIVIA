@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { requireLegacyModuleAccess } from "@/lib/legacy-entitlements";
 import { REFRESH_COOKIE, requestAccessToken, requireAdmin, createServerSupabase, setSessionCookies } from "@/lib/auth";
 import { isValidEmailAddress } from "@/lib/validation";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
@@ -11,6 +12,8 @@ export async function PATCH(request: NextRequest, context: Context) {
   const accessToken = requestAccessToken(request);
   const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const entitlementResponse = await requireLegacyModuleAccess(request, auth, accessToken, "academic");
+  if (entitlementResponse) return entitlementResponse;
 
   // Require explicit tenant context: schoolId must come from the authenticated user's membership.
   const schoolId = auth.user.schoolId;
@@ -91,6 +94,8 @@ export async function DELETE(request: NextRequest, context: Context) {
   const accessToken = requestAccessToken(request);
   const auth = await requireAdmin(accessToken, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const entitlementResponse = await requireLegacyModuleAccess(request, auth, accessToken, "academic");
+  if (entitlementResponse) return entitlementResponse;
 
   // Require explicit tenant context: schoolId must come from the authenticated user's membership.
   const schoolId = auth.user.schoolId;

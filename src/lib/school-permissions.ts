@@ -29,3 +29,7 @@ export function resolveTenantRole(
 export function roleCanAccess(role: SchoolRole, capability: SchoolCapability): boolean {
   return isSchoolRole(role) && ROLE_CAPABILITIES[role].includes(capability);
 }
+
+export function getSchoolCapabilities(role: SchoolRole): readonly SchoolCapability[] {
+  return ROLE_CAPABILITIES[role];
+}

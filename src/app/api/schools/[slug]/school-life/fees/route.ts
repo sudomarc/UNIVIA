@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
+import { setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { isIsoDate } from "@/lib/dashboard";
 import { applyRateLimit } from "@/lib/rate-limit";
@@ -10,11 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const MAX_GNF_AMOUNT = 2_147_483_647;
 
 async function authorize(request: NextRequest, slug: string) {
-  const result = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
+  const result = await resolveSchoolAccessWithEntitlements(request, slug, "finance");
   if (!result.ok) return { response: NextResponse.json({ error: result.error }, { status: result.status }) };
   if (!roleCanAccess(result.access.role, "academic_write")) {
     return { response: NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 }) };

@@ -5,8 +5,8 @@ import {
   isDecisionReason,
   isDecisionStatus,
 } from "@/lib/admissions";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
+import { setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccessWithEntitlements } from "@/lib/school-entitlements-guard";
 import { applyRateLimit } from "@/lib/rate-limit";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -34,11 +34,7 @@ function transitionFailure(message: string): { error: string; status: 400 | 403 
 }
 
 async function authorize(request: NextRequest, slug: string) {
-  const access = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
+  const access = await resolveSchoolAccessWithEntitlements(request, slug, "admissions");
   if (!access.ok) return { response: NextResponse.json({ error: access.error }, { status: access.status }) };
   if (!canManageAdmission(access.access.role)) {
     return { response: NextResponse.json({ error: "permission_admissions_requise" }, { status: 403 }) };
