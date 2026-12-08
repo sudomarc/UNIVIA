@@ -95,6 +95,7 @@ export function calculateSubscriptionStatus(
 const MODULE_CODES = new Set<ModuleCode>([
   "core",
   "academic",
+  "academic_advanced",
   "finance",
   "admin",
   "communication",
