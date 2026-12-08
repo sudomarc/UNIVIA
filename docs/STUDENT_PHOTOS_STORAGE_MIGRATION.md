@@ -2,6 +2,17 @@
 
 Cette procédure décrit les étapes pour migrer les objets existants du bucket public `students` vers le bucket privé `student-photos`, avec isolation par établissement.
 
+## État Production vérifié le 8 décembre 2026 — lecture seule
+
+- Bucket `students` : public, mais 0 objet.
+- Bucket `student-photos` : absent de Production.
+- Bucket `school-documents` : privé.
+- Bucket `admission-documents` : absent.
+- `students.photo_url` : 1 404 valeurs non nulles, toutes de forme root-relative `/students/...`; aucune URL absolue et aucun objet correspondant dans le bucket `students`.
+- Aucun fichier réel n'a été téléchargé, ouvert ou inspecté. Ces chemins ne prouvent pas que les images résident dans Storage, ni qu'elles sont servies avec une autorisation adaptée.
+
+**Cette procédure est un plan, pas un état d'exécution.** Les migrations citées ci-dessous ne sont pas installées en Production à la date de ce contrôle. Ne pas exécuter les étapes, changer la visibilité d'un bucket, déplacer/supprimer des fichiers ou réécrire `photo_url` sans inventaire des destinations, contrôle d'intégrité, sauvegarde vérifiée, rollback et autorisation explicite. Aucun nouveau fichier réel ne doit être envoyé dans le bucket public `students`.
+
 ## Prérequis
 
 - Migration `20261203160000_provision_private_student_photo_bucket.sql` appliquée (bucket privé créé, bucket legacy rendu privé)
