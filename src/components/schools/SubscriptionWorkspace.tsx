@@ -5,7 +5,7 @@ import styles from "@/components/dashboard/Management.module.css";
 
 type Plan = {
   code: string; name: string; description: string | null;
-  price_monthly_gnf: number; price_yearly_gnf: number;
+  price_monthly_gnf: number | null; price_yearly_gnf: number | null;
   max_users_per_school: number; max_students_per_school: number; max_storage_gb: number;
 };
 type Subscription = {
