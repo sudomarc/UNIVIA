@@ -13,6 +13,7 @@ test("Starter remains a deliberately minimal single-school plan", () => {
   assert.equal(starter.max_students, 100);
   assert.equal(starter.max_storage_gb, 1);
   assert.deepEqual(starter.modules, ["core", "academic"]);
+  assert.equal(starter.modules.includes("academic_advanced"), false);
   assert.equal(starter.modules.includes("finance"), false);
   assert.equal(starter.modules.includes("admin"), false);
   assert.equal(starter.modules.includes("communication"), false);
@@ -27,7 +28,7 @@ test("Professional adds finance and advanced administration without communicatio
   assert.equal(professional.max_users, 15);
   assert.equal(professional.max_students, 1000);
   assert.equal(professional.max_storage_gb, 5);
-  assert.deepEqual(professional.modules, ["core", "academic", "finance", "admin"]);
+  assert.deepEqual(professional.modules, ["core", "academic", "academic_advanced", "finance", "admin"]);
   assert.equal(professional.modules.includes("communication"), false);
   assert.equal(professional.modules.includes("admissions"), false);
 });
@@ -41,6 +42,7 @@ test("Enterprise provides the full planned module set for one establishment", ()
   assert.deepEqual(enterprise.modules, [
     "core",
     "academic",
+    "academic_advanced",
     "finance",
     "admin",
     "communication",
