@@ -17,7 +17,7 @@ type CourseRow = {
   teacher_id: string | null;
 };
 
-const ROLES = new Set(["director", "admin", "registrar", "teacher"]);
+const ROLES = new Set(["director", "admin", "registrar", "teacher", "attendance_agent"]);
 
 export async function POST(request: NextRequest, context: Context) {
   const { slug } = await context.params;
@@ -37,6 +37,8 @@ export async function POST(request: NextRequest, context: Context) {
   if (access.role === "teacher" && !access.teacherId) {
     return NextResponse.json({ error: "profil_enseignant_non_associe" }, { status: 409 });
   }
+  // attendance_agent does not require teacherId but must have an assigned session/course
+  // (enforced by the scan context selection)
 
   const respondJson = (body: unknown, init?: ResponseInit) => {
     const response = NextResponse.json(body, init);

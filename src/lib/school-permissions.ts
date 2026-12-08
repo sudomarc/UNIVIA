@@ -1,5 +1,5 @@
-export type SchoolRole = "director" | "admin" | "accountant" | "registrar" | "teacher" | "admissions";
-export type SchoolCapability = "school_read" | "academic_read" | "academic_write" | "finance_read" | "finance_write" | "student_finance_read" | "teacher_workspace" | "admissions_read" | "admissions_write";
+export type SchoolRole = "director" | "admin" | "accountant" | "registrar" | "teacher" | "admissions" | "attendance_agent";
+export type SchoolCapability = "school_read" | "academic_read" | "academic_write" | "finance_read" | "finance_write" | "student_finance_read" | "teacher_workspace" | "admissions_read" | "admissions_write" | "attendance_scan";
 
 const ROLE_CAPABILITIES: Record<SchoolRole, readonly SchoolCapability[]> = {
   director: ["school_read", "academic_read", "academic_write", "finance_read", "admissions_read", "admissions_write"],
@@ -8,6 +8,7 @@ const ROLE_CAPABILITIES: Record<SchoolRole, readonly SchoolCapability[]> = {
   registrar: ["school_read", "academic_read", "academic_write"],
   teacher: ["school_read", "teacher_workspace"],
   admissions: ["school_read", "admissions_read", "admissions_write"],
+  attendance_agent: ["school_read", "attendance_scan"],
 };
 
 export function isSchoolRole(role: unknown): role is SchoolRole {
