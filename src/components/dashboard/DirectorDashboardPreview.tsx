@@ -67,6 +67,8 @@ type IconName =
 
 const DEMO_DATE = '2026-12-08';
 
+const MODULE_LABELS: Record<string, string> = { academic: 'Académique', attendance: 'Présences', 'school-life': 'Scolarité', team: 'Équipe', accounting: 'Comptabilité', exams: 'Examens', reports: 'Rapports' };
+
 const ROLE_PROFILES: Record<RoleId, { label: string; short: string; initials: string; description: string; school: string }> = {
   platform_admin: { label: 'Super Admin plateforme', short: 'Super Admin', initials: 'SA', description: 'Pilotage du service SaaS, établissements, accès et abonnements.', school: 'Plateforme UNIVIA' },
   school_admin: { label: "Administrateur d’établissement", short: 'Administration', initials: 'AD', description: 'Pilotage institutionnel, équipe, configuration et supervision.', school: 'Université de démonstration' },
@@ -1066,7 +1068,11 @@ export default function DirectorDashboardPreview() {
                 </>
               )}
 
-              {activeSection === 'accounting' && (
+              {activeSection === 'accounting' && (activeRole === 'accountant' ? (
+                <ContentTable title="Journal des règlements" description="Données comptables fictives — cet écran n'est accessible qu'au profil Comptable dans la maquette." headers={['Référence', 'Dossier', 'Montant', 'Moyen', 'État']} rows={[
+                  ['PAY-DEMO-041', 'Dossier 041', '850 000 GNF', 'Virement', 'À valider'], ['PAY-DEMO-042', 'Dossier 042', '400 000 GNF', 'Espèces', 'À valider'], ['PAY-DEMO-043', 'Dossier 043', '1 200 000 GNF', 'Mobile money', 'Confirmé'],
+                ]} />
+              ) : (
                 <section className={styles.accessNotice}>
                   <div className={styles.accessIcon}><Icon name="wallet" /></div>
                   <div>
@@ -1080,7 +1086,7 @@ export default function DirectorDashboardPreview() {
                     </p>
                   </div>
                 </section>
-              )}
+              ))}
 
               {activeSection === 'profile' && (
                 <>
@@ -1174,7 +1180,7 @@ export default function DirectorDashboardPreview() {
                     </div>
                     <div className={styles.subscriptionFacts}>
                       <div><span>Cycle de facturation</span><strong>Annuel · exemple</strong></div>
-                      <div><span>Modules inclus</span><strong>{currentPlan.modules.map((module) => ({ academic: 'Académique', attendance: 'Présences', 'school-life': 'Scolarité', team: 'Équipe', accounting: 'Comptabilité', exams: 'Examens', reports: 'Rapports' }[module] || module)).join(', ')}</strong></div>
+                      <div><span>Modules inclus</span><strong>{currentPlan.modules.map((module) => MODULE_LABELS[module] ?? module).join(', ')}</strong></div>
                       <div><span>Prochaine échéance</span><strong>Non renseignée</strong></div>
                     </div>
                     <div className={styles.sectionNotice}>
