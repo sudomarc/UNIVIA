@@ -11,7 +11,7 @@ type Context = { params: Promise<{ slug: string }> };
 
 export async function GET(request: NextRequest, context: Context) {
   const { slug } = await context.params;
-  const auth = await resolveSchoolAccessWithEntitlements(request, slug, "academic");
+  const auth = await resolveSchoolAccessWithEntitlements(request, slug, "academic_advanced");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
   if (!roleCanAccess(access.role, "academic_read")) {
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest, context: Context) {
 
 export async function POST(request: NextRequest, context: Context) {
   const { slug } = await context.params;
-  const auth = await resolveSchoolAccessWithEntitlements(request, slug, "academic");
+  const auth = await resolveSchoolAccessWithEntitlements(request, slug, "academic_advanced");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
   if (!roleCanAccess(access.role, "academic_write")) {
