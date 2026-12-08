@@ -22,7 +22,8 @@ Les documents Notion ne valident aucun prix. Les tarifs mensuels et annuels rest
 | Étudiants actifs | 100 | 1 000 | 5 000 |
 | Stockage | 1 Go | 5 Go | 25 Go |
 | Cœur UNIVIA | Oui | Oui | Oui |
-| Académique | Oui | Oui | Oui |
+| Académique essentiel (dossiers, cours, horaires, présences) | Oui | Oui | Oui |
+| Académique avancé (notes, décisions, LMD) | Non | Oui | Oui |
 | Finances et comptabilité | Non | Oui | Oui |
 | Administration avancée | Non | Oui | Oui |
 | Communication | Non | Non | Oui |
@@ -32,13 +33,13 @@ Les documents Notion ne valident aucun prix. Les tarifs mensuels et annuels rest
 
 ### Starter — strict minimum
 
-Inclus : comptes de base, fiches étudiants essentielles, classes, cours, emploi du temps, pointage QR et registre quotidien des présences.
+Inclus : comptes de base, fiches étudiants essentielles, classes, cours, emploi du temps, pointage QR et registre quotidien des présences. Les notes, décisions académiques, validations et fonctions LMD sont exclues de Starter.
 
 Exclus : module Finances, administration avancée (gestion d'équipe étendue, audit et imports), communication, admissions, fonctions premium et support prioritaire.
 
 ### Professionnel
 
-Tout Starter, plus frais de scolarité, encaissements, reçus, dépenses et synthèses financières ; gestion d'équipe, rôles, paramètres, audit et imports.
+Tout Starter, plus notes, décisions académiques, validations et fonctions LMD ; frais de scolarité, encaissements, reçus, dépenses et synthèses financières ; gestion d'équipe, rôles, paramètres, audit et imports.
 
 ### Entreprise
 
