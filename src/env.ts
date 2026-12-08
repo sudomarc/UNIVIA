@@ -27,8 +27,20 @@ const REQUIRED_ENV = {
 
 type EnvKey = keyof typeof REQUIRED_ENV;
 
+/**
+ * Utiliser des accès directs à process.env.NEXT_PUBLIC_* : Next.js sait les
+ * remplacer à la compilation pour le code client. Les valeurs intégrées
+ * restent disponibles lorsque Render ne fournit aucune variable.
+ */
 function resolveEnv(key: string): string | undefined {
-  return process.env[key] || PUBLIC_ENV_DEFAULTS[key as EnvKey];
+  switch (key) {
+    case "NEXT_PUBLIC_SUPABASE_URL":
+      return process.env.NEXT_PUBLIC_SUPABASE_URL || PUBLIC_ENV_DEFAULTS.NEXT_PUBLIC_SUPABASE_URL;
+    case "NEXT_PUBLIC_SUPABASE_ANON_KEY":
+      return process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || PUBLIC_ENV_DEFAULTS.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    default:
+      return undefined;
+  }
 }
 
 /**
