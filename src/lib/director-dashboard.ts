@@ -68,7 +68,7 @@ export function buildDirectorDashboardSummary(input: {
 
   const courseIds = new Set(input.courses.map((course) => course.id));
   const presentStudents = new Set<string>();
-  let qrScans = 0;
+  const scannedStudentCourses = new Set<string>();
 
   const attendanceByCourse = new Map<string, {
     present: Set<string>;
@@ -91,7 +91,7 @@ export function buildDirectorDashboardSummary(input: {
       presentStudents.add(event.student_id);
     }
 
-    if (event.source === "scan") qrScans += 1;
+    if (event.source === "scan") scannedStudentCourses.add(`${event.course_id}:${event.student_id}`);
   }
 
   const rows = [...input.courses]
@@ -113,7 +113,7 @@ export function buildDirectorDashboardSummary(input: {
   return {
     activeStudents: input.students.length,
     presentStudents: presentStudents.size,
-    qrScans,
+    qrScans: scannedStudentCourses.size,
     plannedCourses: rows.length,
     rows,
   };
