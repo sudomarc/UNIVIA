@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -19,6 +20,12 @@ export async function GET(request: NextRequest, context: Context) {
   const { access } = auth;
   if (!["director", "admin", "accountant"].includes(access.role)) {
     return NextResponse.json({ error: "permission_facturation_requise" }, { status: 403 });
+  }
+
+  // Vérifier l'entitlement pour le module admin
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "admin");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const supabase = access.supabase;

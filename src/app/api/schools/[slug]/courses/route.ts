@@ -4,6 +4,7 @@ import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { findScheduleConflict } from "@/lib/course-conflicts";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -20,6 +21,12 @@ export async function GET(request: NextRequest, context: Context) {
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   if (!["director", "admin", "registrar", "teacher"].includes(auth.access.role)) {
     return NextResponse.json({ error: "permission_cours_requise" }, { status: 403 });
+  }
+
+  // Vérifier l'entitlement pour le module academic
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(auth.access, "academic");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const params = request.nextUrl.searchParams;
@@ -54,6 +61,12 @@ export async function POST(request: NextRequest, context: Context) {
   const { access } = auth;
   if (!roleCanAccess(access.role, "academic_write")) {
     return NextResponse.json({ error: "permission_cours_requise" }, { status: 403 });
+  }
+
+  // Vérifier l'entitlement pour le module academic
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "academic");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const rateLimit = applyRateLimit(request, { max: 30, windowMs: 60_000, keyPrefix: "tenant:courses:create" });

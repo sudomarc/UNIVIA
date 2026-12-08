@@ -3,6 +3,7 @@ import { setSessionCookies } from "@/lib/auth";
 import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
 import { buildComptabilite } from "@/lib/comptabilite";
 import { isIsoDate } from "@/lib/dashboard";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 /**
  * GET /api/comptabilite — service comptabilité (recettes + dépenses + solde).
@@ -19,7 +20,16 @@ export async function GET(request: NextRequest) {
   const auth = await resolveLegacySchoolCapability(request, "student_finance_read");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
-  const { schoolId, supabase, session } = auth.access;
+  const { schoolId, supabase, session, role } = auth.access;
+
+  // Vérifier l'entitlement pour le module finance
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(
+    { supabase, userId: "", email: null, school: { id: schoolId, name: "", slug: "", status: "active", is_demo: false }, role, teacherId: null, session },
+    "finance"
+  );
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
+  }
 
   const params = request.nextUrl.searchParams;
   const from = params.get("from") ?? undefined;

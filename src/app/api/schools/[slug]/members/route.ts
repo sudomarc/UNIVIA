@@ -5,6 +5,7 @@ import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isValidEmailAddress } from "@/lib/validation";
 import { canAssignSchoolMemberRole, canManageSchoolMembers, invitationFailureCode } from "@/lib/school-membership-policy";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -19,6 +20,13 @@ async function authorize(request: NextRequest, slug: string) {
   if (!canManageSchoolMembers(access.access.role)) {
     return { response: NextResponse.json({ error: "permission_gestion_equipe_requise" }, { status: 403 }) };
   }
+
+  // Vérifier l'entitlement pour le module admin
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access.access, "admin");
+  if (!entitlementCheck.ok) {
+    return { response: NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status }) };
+  }
+
   return { access: access.access };
 }
 

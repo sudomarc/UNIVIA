@@ -4,6 +4,7 @@ import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { schoolInstant } from "@/lib/time";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -17,6 +18,13 @@ async function authorize(request: NextRequest, slug: string) {
   if (result.access.role !== "accountant" && !roleCanAccess(result.access.role, "finance_read")) {
     return { response: NextResponse.json({ error: "permission_comptabilite_requise" }, { status: 403 }) };
   }
+
+  // Vérifier l'entitlement pour le module finance
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(result.access, "finance");
+  if (!entitlementCheck.ok) {
+    return { response: NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status }) };
+  }
+
   return { access: result.access };
 }
 

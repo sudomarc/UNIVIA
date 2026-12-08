@@ -4,6 +4,7 @@ import { resolveSchoolAccess } from "@/lib/school-access";
 import { isCourseActive, schoolInstant } from "@/lib/time";
 import { selectCourse } from "@/lib/scan";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 type Context = { params: Promise<{ slug: string }> };
 type CourseRow = {
@@ -36,6 +37,12 @@ export async function POST(request: NextRequest, context: Context) {
   }
   if (access.role === "teacher" && !access.teacherId) {
     return NextResponse.json({ error: "profil_enseignant_non_associe" }, { status: 409 });
+  }
+
+  // Vérifier l'entitlement pour le module academic (pointage = présence)
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "academic");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const respondJson = (body: unknown, init?: ResponseInit) => {
