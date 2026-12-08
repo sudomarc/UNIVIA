@@ -251,7 +251,7 @@ function LineChart({ points, primaryLabel, secondaryLabel, suffix }: {
         })}
         <path d={areaPath} className={styles.chartArea} />
         <path d={pathFor(primaryPoints)} pathLength={1000} className={styles.chartLine} />
-        {secondaryLabel && <path d={pathFor(secondaryPoints)} pathLength="1000" className={styles.chartCompareLine} />}
+        {secondaryLabel && <path d={pathFor(secondaryPoints)} pathLength={1000} className={styles.chartCompareLine} />}
         {primaryPoints.map((point, index) => (
           <circle key={'primary-' + index} cx={point.x} cy={point.y} r="4" className={styles.chartPoint} />
         ))}
@@ -321,7 +321,7 @@ export function DashboardInsights({ role }: { role: DashboardRole }) {
         </div>
         <div className={styles.periodControl} role="group" aria-label="Période des graphiques">
           <button type="button" className={period === '7 jours' ? styles.periodActive : ''} aria-pressed={period === '7 jours'} onClick={() => setPeriod('7 jours')}>7 jours</button>
-          <button type="button" className={period === '30 jours' ? styles.periodActive : ''} aria-pressed={period === '30 jours'} onClick={() => setPeriod('6 mois')}>6 mois</button>
+          <button type="button" className={period === '6 mois' ? styles.periodActive : ''} aria-pressed={period === '6 mois'} onClick={() => setPeriod('6 mois')}>6 mois</button>
         </div>
       </div>
 
