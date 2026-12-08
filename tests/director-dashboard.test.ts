@@ -65,7 +65,7 @@ test("present KPI counts distinct students across multiple courses", () => {
   const result = buildDirectorDashboardSummary({
     students: [
       { id: "student-1", classe_id: "class-a" },
-      { id: "student-2", classe_id: "class-b" },
+      { id: "student-2", classe_id: "class-a" },
     ],
     courses: [
       { id: "course-a", nom: "Maths", classe_id: "class-a", salle: "A1", heure_debut: "08:00", heure_fin: "09:00" },
