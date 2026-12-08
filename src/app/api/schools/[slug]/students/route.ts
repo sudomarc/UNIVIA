@@ -6,6 +6,7 @@ import { applyRateLimit } from "@/lib/rate-limit";
 import { isValidEmailAddress } from "@/lib/validation";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { resolveStudentPhotoUrlServer } from "@/lib/student-photo-url";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -28,6 +29,12 @@ export async function GET(request: NextRequest, context: Context) {
   }
   if (access.role === "teacher" && request.nextUrl.searchParams.get("archived") === "1") {
     return NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 });
+  }
+
+  // Vérifier l'entitlement pour le module academic
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "academic");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "tenant:students:list" });
@@ -95,6 +102,13 @@ export async function POST(request: NextRequest, context: Context) {
   if (!roleCanAccess(access.role, "academic_write")) {
     return NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 });
   }
+
+  // Vérifier l'entitlement pour le module academic
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "academic");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
+  }
+
   const rateLimit = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "tenant:students:create" });
   if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 

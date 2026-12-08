@@ -5,6 +5,7 @@ import { roleCanAccess } from "@/lib/school-permissions";
 import { dayWindow, isIsoDate, weekdayOfIso } from "@/lib/dashboard";
 import { schoolInstant } from "@/lib/time";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -24,6 +25,13 @@ async function authorize(request: NextRequest, slug: string) {
   if (result.access.role === "teacher" && !result.access.teacherId) {
     return { response: NextResponse.json({ error: "profil_enseignant_non_associe" }, { status: 409 }) };
   }
+
+  // Vérifier l'entitlement pour le module academic
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(result.access, "academic");
+  if (!entitlementCheck.ok) {
+    return { response: NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status }) };
+  }
+
   return { access: result.access };
 }
 

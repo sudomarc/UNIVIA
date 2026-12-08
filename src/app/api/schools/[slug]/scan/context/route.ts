@@ -2,11 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { isCourseActive, schoolInstant } from "@/lib/time";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 type Context = { params: Promise<{ slug: string }> };
 
 function canScan(role: string): boolean {
-  return ["dev", "director", "admin", "registrar", "teacher"].includes(role);
+  return ["dev", "director", "admin", "registrar", "teacher", "attendance_agent"].includes(role);
 }
 
 export async function GET(request: NextRequest, context: Context) {
@@ -24,6 +25,13 @@ export async function GET(request: NextRequest, context: Context) {
   }
   if (access.role === "teacher" && !access.teacherId) {
     return NextResponse.json({ error: "profil_enseignant_non_associe" }, { status: 409 });
+  }
+  // attendance_agent does not require teacherId
+
+  // Vérifier l'entitlement pour le module academic
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "academic");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const { data: schoolSettings } = await access.supabase

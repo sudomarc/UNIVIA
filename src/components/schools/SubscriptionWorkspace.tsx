@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import styles from "@/components/dashboard/Management.module.css";
+import SubscriptionPlanCatalog from "@/components/schools/SubscriptionPlanCatalog";
 
 type Plan = {
   code: string; name: string; description: string | null;
-  price_monthly_gnf: number; price_yearly_gnf: number;
+  price_monthly_gnf: number | null; price_yearly_gnf: number | null;
   max_users_per_school: number; max_students_per_school: number; max_storage_gb: number;
 };
 type Subscription = {
@@ -145,6 +146,7 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
 
   return (
     <section className={styles.manager} aria-label="Abonnement de l'établissement">
+      <SubscriptionPlanCatalog />
       <div className={styles.pagination}>
         <div>
           <h2 className={styles.panelTitle}>Abonnement et consommation</h2>

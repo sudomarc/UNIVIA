@@ -26,7 +26,8 @@ export type AdmissionsActorRole =
   | "registrar"
   | "admissions"
   | "teacher"
-  | "accountant";
+  | "accountant"
+  | "attendance_agent";
 
 export type RequiredDocument = {
   code: string;

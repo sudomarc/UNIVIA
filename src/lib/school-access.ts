@@ -32,13 +32,11 @@ export async function resolveSchoolAccess(
   const role = resolveTenantRole(account.role, account.school?.slug ?? null, slug);
   if (!role) return { ok: false, status: 403, error: "acces_etablissement_refuse" };
 
+  const school = account.school;
+  if (!school || school.slug !== slug || school.status !== "active") {
+    return { ok: false, status: 404, error: "etablissement_introuvable" };
+  }
   const supabase = createServerSupabase(account.session?.access_token ?? accessToken);
-  const { data: school, error } = await supabase.from("schools")
-    .select("id,name,slug,status,is_demo")
-    .eq("slug", slug)
-    .eq("status", "active")
-    .maybeSingle();
-  if (error || !school) return { ok: false, status: 404, error: "etablissement_introuvable" };
 
   return {
     ok: true,

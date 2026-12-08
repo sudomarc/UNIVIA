@@ -1,6 +1,14 @@
 import Link from "next/link";
 import type { DirectorDashboardSummary } from "@/lib/director-dashboard";
-import type { DirectorActions } from "@/lib/director-actions";
+import {
+  calculateRecordedAttendanceRate,
+  countApplicationsInProgress,
+  type DirectorApplicationCounts,
+  type DirectorRecentActivity,
+  type DirectorQuickAction,
+} from "@/lib/director-dashboard-overview";
+import type { SchoolFinanceDashboard } from "@/lib/school-finance-summary";
+import DirectorGlobalSearch from "./DirectorGlobalSearch";
 import styles from "./DirectorDashboardLive.module.css";
 
 type Props = {
@@ -9,296 +17,213 @@ type Props = {
   date: string;
   isDemo: boolean;
   summary: DirectorDashboardSummary;
-  actions: DirectorActions;
-  finance: { collected: number; expenses: number; scheduledFees: number } | null;
-  classOptions: string[];
-  courseOptions: string[];
-  classFilter: string;
-  courseFilter: string;
+  applicationCounts: DirectorApplicationCounts | null;
+  admissionsState: "available" | "disabled" | "unavailable";
+  finance: SchoolFinanceDashboard | null;
+  financeState: "available" | "disabled" | "unavailable";
+  recentActivity: DirectorRecentActivity[] | null;
+  quickActions: DirectorQuickAction[];
+  searchEnabled: boolean;
 };
-
-function formatSchoolDate(date: string): string {
-  return new Intl.DateTimeFormat("fr-FR", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "Africa/Conakry",
-  }).format(new Date(`${date}T12:00:00.000Z`));
-}
 
 function money(value: number): string {
   return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value) + " GNF";
 }
 
-function ActionRow({
-  count,
-  title,
-  subtitle,
-  href,
-}: {
-  count: number;
-  title: string;
-  subtitle: string;
-  href: string;
+function formatDate(value: string, withTime = false): string {
+  return new Intl.DateTimeFormat("fr-FR", {
+    ...(withTime ? { dateStyle: "medium" as const, timeStyle: "short" as const } : { weekday: "long" as const, day: "numeric" as const, month: "long" as const, year: "numeric" as const }),
+    timeZone: "Africa/Conakry",
+  }).format(new Date(value));
+}
+
+function MetricCard({ label, value, description, index }: {
+  label: string; value: string; description: string; index: number;
 }) {
   return (
-    <Link href={href} className={styles.actionRow} aria-label={`${count} ${title} \u2014 ${subtitle}`}>
-      <div className={styles.actionCount}>{count.toLocaleString("fr-FR")}</div>
-      <div className={styles.actionContent}>
-        <div className={styles.actionTitle}>{title}</div>
-        <div className={styles.actionSubtitle}>{subtitle}</div>
-      </div>
-      <svg
-        className={styles.actionChevron}
-        width="20"
-        height="20"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="m9 18 6-6-6-6" />
-      </svg>
-    </Link>
+    <article className={styles.metric} data-accent={index}>
+      <p className={styles.metricLabel}>{label}</p>
+      <p className={styles.metricValue}>{value}</p>
+      <p className={styles.metricDescription}>{description}</p>
+    </article>
   );
 }
 
-function EmptyActions() {
-  return (
-    <div className={styles.emptyActions}>
-      <p>Rien \u00e0 traiter pour le moment.</p>
-    </div>
-  );
-}
-
-function IndicatorCard({
-  label,
-  value,
-  description,
-  href,
-  accent,
-}: {
-  label: string;
-  value: string | number;
-  description: string;
-  href: string;
-  accent: 0 | 1 | 2 | 3;
+function FinanceOverview({ finance, state }: {
+  finance: SchoolFinanceDashboard | null;
+  state: Props["financeState"];
 }) {
+  if (!finance) {
+    return (
+      <section className={styles.panel}>
+        <header className={styles.panelHeader}>
+          <div><p className={styles.panelEyebrow}>FINANCES</p><h2 className={styles.panelTitle}>Situation financière</h2></div>
+        </header>
+        <p className={styles.empty}>{state === "disabled"
+          ? "Le module Finance n’est pas inclus dans le forfait actif."
+          : "Les indicateurs financiers sont temporairement indisponibles."}</p>
+      </section>
+    );
+  }
+  const max = Math.max(1, ...finance.trend.flatMap((row) => [row.collected, row.expenses]));
+  const sixMonthCollected = finance.trend.reduce((sum, row) => sum + row.collected, 0);
+  const sixMonthExpenses = finance.trend.reduce((sum, row) => sum + row.expenses, 0);
+  const balance = finance.collected - finance.expenses;
   return (
-    <Link href={href} className={styles.indicatorCard} data-accent={accent} aria-label={`${label}: ${value} \u2014 ${description}`}>
-      <div className={styles.indicatorLabel}>{label}</div>
-      <div className={styles.indicatorValue}>{value}</div>
-      <div className={styles.indicatorDescription}>{description}</div>
-    </Link>
-  );
-}
-
-function CourseRowItem({
-  row,
-  hasAttendanceData,
-}: {
-  row: DirectorDashboardSummary["rows"][0];
-  hasAttendanceData: boolean;
-}) {
-  const rate = row.expected > 0 ? Math.min(100, Math.round((row.present / row.expected) * 100)) : 0;
-
-  return (
-    <Link
-      href={`#course-${row.course}-${row.className}-${row.start}`}
-      className={styles.courseRow}
-      aria-label={`${row.course}, ${row.className}, ${row.start}\u2013${row.end}`}
-    >
-      <div className={styles.courseMain}>
-        <div className={styles.courseTitle}>{row.course}</div>
-        <div className={styles.courseMeta}>
-          <span>{row.className}</span>
-          <span>{row.room}</span>
-          <span>{row.start}\u2013{row.end}</span>
+    <section className={styles.panel} aria-labelledby="finance-title">
+      <header className={styles.panelHeader}>
+        <div>
+          <p className={styles.panelEyebrow}>SYNTHÈSE FINANCIÈRE</p>
+          <h2 className={styles.panelTitle} id="finance-title">Situation financière</h2>
+          <p className={styles.panelDescription}>Totaux cumulés et évolution mensuelle sur six mois</p>
         </div>
+      </header>
+      <div className={styles.financeTotals}>
+        <div><span>Encaissements cumulés</span><strong>{money(finance.collected)}</strong></div>
+        <div><span>Dépenses cumulées</span><strong>{money(finance.expenses)}</strong></div>
+        <div><span>Solde net</span><strong className={balance >= 0 ? styles.positive : styles.negative}>{money(balance)}</strong></div>
       </div>
-      <div className={styles.courseAttendance}>
-        {hasAttendanceData && row.expected > 0 ? (
-          <>
-            <div className={styles.progressTrack} role="progressbar" aria-label={`Pr\u00e9sence ${row.course}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={rate}>
-              <div className={styles.progressFill} style={{ width: `${rate}%` }} />
+      <div className={styles.legend}>
+        <span><i className={styles.collectedDot} /> Encaissements</span>
+        <span><i className={styles.expenseDot} /> Dépenses</span>
+      </div>
+      {finance.trend.length ? (
+        <div className={styles.financeRows}>
+          {finance.trend.map((row) => (
+            <div className={styles.financeRow} key={row.key}>
+              <span className={styles.month}>{row.label}</span>
+              <div className={styles.financeBars}>
+                <div className={styles.financeBarLine}>
+                  <span className={styles.barLabel}>Entrées</span>
+                  <span className={styles.barTrack} role="progressbar" aria-label={`Encaissements ${row.label}`} aria-valuemin={0} aria-valuemax={max} aria-valuenow={row.collected}>
+                    <span className={styles.collectedBar} style={{ width: Math.round(row.collected / max * 100) + "%" }} />
+                  </span>
+                  <strong>{money(row.collected)}</strong>
+                </div>
+                <div className={styles.financeBarLine}>
+                  <span className={styles.barLabel}>Sorties</span>
+                  <span className={styles.barTrack} role="progressbar" aria-label={`Dépenses ${row.label}`} aria-valuemin={0} aria-valuemax={max} aria-valuenow={row.expenses}>
+                    <span className={styles.expenseBar} style={{ width: Math.round(row.expenses / max * 100) + "%" }} />
+                  </span>
+                  <strong>{money(row.expenses)}</strong>
+                </div>
+              </div>
             </div>
-            <span className={styles.progressValue}>{row.present} / {row.expected}</span>
-          </>
-        ) : (
-          <span className={styles.upcoming}>\u00c0 venir</span>
-        )}
-      </div>
-    </Link>
+          ))}
+        </div>
+      ) : <p className={styles.empty}>Aucun mouvement financier sur la période.</p>}
+      <p className={styles.footnote}>Sur les six mois affichés : {money(sixMonthCollected)} encaissés et {money(sixMonthExpenses)} dépensés. Les lignes comptables individuelles ne sont pas exposées ici.</p>
+    </section>
   );
 }
 
-function EmptyCourses() {
+function PriorityTasks({ counts, state, slug }: {
+  counts: DirectorApplicationCounts | null;
+  state: Props["admissionsState"];
+  slug: string;
+}) {
+  const tasks = counts ? [
+    ...(counts.submitted > 0 ? [{ id: "submitted", title: "Nouvelles candidatures à examiner", detail: `${counts.submitted.toLocaleString("fr-FR")} dossier(s) soumis` }] : []),
+    ...(counts.underReview > 0 ? [{ id: "review", title: "Finaliser l’instruction", detail: `${counts.underReview.toLocaleString("fr-FR")} dossier(s) en cours d’examen` }] : []),
+    ...(counts.additionalDocsRequested > 0 ? [{ id: "documents", title: "Suivre les pièces complémentaires", detail: `${counts.additionalDocsRequested.toLocaleString("fr-FR")} dossier(s) en attente de pièces` }] : []),
+  ] : [];
   return (
-    <div className={styles.emptyCourses}>
-      <p>Aucun cours n\u2019est programm\u00e9 pour cette journ\u00e9e.</p>
-    </div>
+    <section className={styles.panel} aria-labelledby="priority-title">
+      <header className={styles.panelHeader}>
+        <div><p className={styles.panelEyebrow}>À TRAITER</p><h2 className={styles.panelTitle} id="priority-title">Tâches prioritaires</h2></div>
+        {counts ? <span className={styles.totalPill}>{countApplicationsInProgress(counts)} dossiers</span> : null}
+      </header>
+      {state === "disabled" ? <p className={styles.empty}>Le module Admissions n’est pas inclus dans le forfait actif.</p>
+        : state === "unavailable" ? <p className={styles.empty}>Les données des admissions sont indisponibles actuellement.</p>
+        : tasks.length === 0 ? <p className={styles.empty}>Aucune candidature ne nécessite actuellement une action de la direction.</p>
+        : <div className={styles.priorityList}>{tasks.map((task) => (
+          <Link className={styles.priorityItem} href={`/${slug}/admissions`} key={task.id}>
+            <span className={styles.priorityMarker} aria-hidden="true" />
+            <span className={styles.priorityText}><strong>{task.title}</strong><small>{task.detail}</small></span>
+            <span className={styles.arrow} aria-hidden="true">↗</span>
+          </Link>
+        ))}</div>}
+      {state === "available" ? <Link className={styles.panelLinkBottom} href={`/${slug}/admissions`}>Ouvrir les admissions</Link> : null}
+    </section>
+  );
+}
+
+function RecentActivity({ rows }: { rows: DirectorRecentActivity[] | null }) {
+  const actionLabel: Record<string, string> = { INSERT: "Création", UPDATE: "Modification", DELETE: "Suppression", INVITE: "Invitation", ROLE_CHANGE: "Changement de rôle", ACCOUNT_DISABLE: "Désactivation", ACCOUNT_ENABLE: "Réactivation" };
+  const entityLabel: Record<string, string> = { students: "d’un dossier étudiant", classes: "d’une classe", courses: "d’un cours", teachers: "d’une fiche enseignant", applications: "d’une candidature", payments: "d’un règlement", expenses: "d’une dépense", fees: "d’une grille de frais", school_memberships: "d’un compte" };
+  const actorLabel: Record<string, string> = { director: "Direction", admin: "Administration", registrar: "Scolarité", accountant: "Comptabilité", teacher: "Enseignant", admissions: "Admissions" };
+  return (
+    <section className={styles.panel} aria-labelledby="activity-title">
+      <header className={styles.panelHeader}>
+        <div><p className={styles.panelEyebrow}>JOURNAL DE L’ÉTABLISSEMENT</p><h2 className={styles.panelTitle} id="activity-title">Activité récente</h2></div>
+      </header>
+      {rows === null ? <p className={styles.empty}>Le journal d’activité est temporairement indisponible.</p>
+        : rows.length === 0 ? <p className={styles.empty}>Aucune activité récente enregistrée.</p>
+        : <div className={styles.activityList}>{rows.map((row) => (
+          <article className={styles.activityItem} key={row.id}>
+            <span className={styles.activityMarker} aria-hidden="true" />
+            <div className={styles.activityMain}>
+              <strong>{actionLabel[row.action] ?? "Mise à jour"} {entityLabel[row.entity_table] ?? "d’une ressource"}</strong>
+              <span>{row.actor_role ? actorLabel[row.actor_role] ?? "Équipe" : "Équipe"}</span>
+            </div>
+            <time dateTime={row.created_at}>{formatDate(row.created_at, true)}</time>
+          </article>
+        ))}</div>}
+      <p className={styles.footnote}>Événements limités à cet établissement. Les détails sensibles du journal ne sont pas exposés.</p>
+    </section>
   );
 }
 
 export default function DirectorDashboardLive({
-  slug,
-  date,
-  isDemo,
-  summary,
-  actions,
-  finance,
-  classOptions,
-  courseOptions,
-  classFilter,
-  courseFilter,
+  slug, schoolName, date, isDemo, summary, applicationCounts, admissionsState,
+  finance, financeState, recentActivity, quickActions, searchEnabled,
 }: Props) {
-  const hasAttendanceData = summary.rows.some((row) => row.present > 0 || row.absent > 0);
-  const visibleRows = summary.rows;
-
+  const attendanceRate = calculateRecordedAttendanceRate(summary);
+  const applicationsInProgress = applicationCounts ? countApplicationsInProgress(applicationCounts) : null;
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <div>
-          <p className={styles.eyebrow}>DIRECTION \u00b7 PILOTAGE</p>
-          <h1 className={styles.title}>Accueil Direction</h1>
-          <p className={styles.subtitle}>
-            Vue d\u2019action pour piloter l\u2019\u00e9tablissement au quotidien.
-          </p>
+          <p className={styles.eyebrow}>DIRECTION · PILOTAGE</p>
+          <h1 className={styles.title}>Vue générale</h1>
+          <p className={styles.subtitle}>Synthèse de {schoolName} : dossiers, présence, finances et activité de l’établissement.</p>
         </div>
         <div className={styles.dateBlock}>
-          <span className={styles.dateLabel}>Journ\u00e9e scolaire s\u00e9lectionn\u00e9e</span>
-          <time dateTime={date}>{formatSchoolDate(date)}</time>
-          <span className={styles.timezone}>Fuseau horaire : Africa/Conakry</span>
+          <span className={styles.dateLabel}>Mise à jour</span>
+          <time dateTime={date}>{formatDate(date)}</time>
+          {isDemo ? <span className={styles.demoLabel}>Données de démonstration</span> : null}
         </div>
       </header>
 
-      <form className={styles.filters} action={`/${slug}/dashboard`} method="get">
-        <label className={styles.filterField}>
-          <span>Date</span>
-          <input className={styles.filterControl} type="date" name="date" defaultValue={date} />
-        </label>
-        <label className={styles.filterField}>
-          <span>Classe</span>
-          <select className={styles.filterControl} name="classe" defaultValue={classFilter}>
-            <option value="">Toutes les classes</option>
-            {classOptions.map((className) => <option key={className} value={className}>{className}</option>)}
-          </select>
-        </label>
-        <label className={styles.filterField}>
-          <span>Cours</span>
-          <select className={styles.filterControl} name="cours" defaultValue={courseFilter}>
-            <option value="">Tous les cours</option>
-            {courseOptions.map((courseName) => <option key={courseName} value={courseName}>{courseName}</option>)}
-          </select>
-        </label>
-        <div className={styles.filterActions}>
-          <button className={styles.applyFilters} type="submit">Appliquer</button>
-          <Link className={styles.resetFilters} href={`/${slug}/dashboard`}>R\u00e9initialiser</Link>
-        </div>
-      </form>
+      <DirectorGlobalSearch slug={slug} enabled={searchEnabled} />
 
-      {/* BLOC 1 : \u00c0 traiter aujourd'hui \u2014 EN PREMIER */}
-      <section className={styles.section} aria-labelledby="actions-title">
-        <header className={styles.sectionHeader}>
-          <div>
-            <p className={styles.sectionEyebrow}>ACTIONS</p>
-            <h2 className={styles.sectionTitle} id="actions-title">\u00c0 traiter aujourd\u2019hui</h2>
-          </div>
-          {isDemo ? (
-            <span className={styles.demoLabel}>Donn\u00e9es de d\u00e9monstration</span>
-          ) : (
-            <span className={styles.liveLabel}>Donn\u00e9es de l\u2019\u00e9tablissement</span>
-          )}
-        </header>
-        <div className={styles.actionsList}>
-          {actions.items.length > 0 ? (
-            actions.items.map((item) => (
-              <ActionRow key={item.title} {...item} />
-            ))
-          ) : (
-            <EmptyActions />
-          )}
-        </div>
+      <section className={styles.metrics} aria-label="Indicateurs de direction">
+        <MetricCard label="Étudiants actifs" value={summary.activeStudents.toLocaleString("fr-FR")} description="Dossiers étudiants non archivés" index={0} />
+        <MetricCard label="Dossiers en cours" value={applicationsInProgress === null ? "—" : applicationsInProgress.toLocaleString("fr-FR")} description={admissionsState === "available" ? "Candidatures soumises ou en instruction" : admissionsState === "disabled" ? "Module Admissions non inclus" : "Données Admissions indisponibles"} index={1} />
+        <MetricCard label="Taux de présence" value={attendanceRate === null ? "—" : `${attendanceRate} %`} description="Sur les pointages présents ou absents saisis" index={2} />
+        <MetricCard label="Solde net" value={finance ? money(finance.collected - finance.expenses) : "—"} description={financeState === "available" ? "Encaissements cumulés moins dépenses" : financeState === "disabled" ? "Module Finance non inclus" : "Données financières indisponibles"} index={3} />
       </section>
 
-      {/* MAIN GRID : Left column (Aujourd'hui) + Right column (Indicateurs + Activit\u00e9 r\u00e9cente) */}
-      <div className={styles.mainGrid}>
-        {/* COLONNE GAUCHE : Aujourd'hui \u2014 cours du jour avec barre de pr\u00e9sence */}
-        <section className={styles.section} aria-labelledby="today-title">
-          <header className={styles.sectionHeader}>
-            <div>
-              <p className={styles.sectionEyebrow}>SUIVI QUOTIDIEN</p>
-              <h2 className={styles.sectionTitle} id="today-title">Aujourd\u2019hui</h2>
-              <p className={styles.sectionDescription}>
-                Cours programm\u00e9s et pr\u00e9sence en temps r\u00e9el pour la journ\u00e9e s\u00e9lectionn\u00e9e.
-              </p>
-            </div>
+      <div className={styles.commandGrid}>
+        <FinanceOverview finance={finance} state={financeState} />
+        <PriorityTasks counts={applicationCounts} state={admissionsState} slug={slug} />
+      </div>
+
+      <div className={styles.bottomGrid}>
+        <RecentActivity rows={recentActivity} />
+        <section className={styles.panel} aria-labelledby="quick-actions-title">
+          <header className={styles.panelHeader}>
+            <div><p className={styles.panelEyebrow}>ACCÈS DIRECT</p><h2 className={styles.panelTitle} id="quick-actions-title">Actions rapides</h2></div>
           </header>
-          <div className={styles.coursesList} role="list" aria-label="Cours du jour">
-            {visibleRows.length > 0 ? (
-              visibleRows.map((row) => (
-                <CourseRowItem key={`${row.course}-${row.className}-${row.start}`} row={row} hasAttendanceData={hasAttendanceData} />
-              ))
-            ) : (
-              <EmptyCourses />
-            )}
-          </div>
-          <p className={styles.footnote}>
-            Une pr\u00e9sence correspond \u00e0 un statut \u00ab pr\u00e9sent \u00bb ou \u00ab retard \u00bb. Les absences sont celles explicitement saisies ;
-            aucun \u00e9l\u00e8ve n\u2019est d\u00e9clar\u00e9 absent uniquement faute de scan. \u00ab \u00c0 venir \u00bb signifie qu\u2019aucun pointage n\u2019a encore \u00e9t\u00e9 enregistr\u00e9 pour ce cours.
-          </p>
+          {quickActions.length
+            ? <div className={styles.quickActions}>{quickActions.map((action) => (
+              <Link className={styles.quickAction} href={action.href} key={action.href}>
+                <span><strong>{action.label}</strong><small>{action.description}</small></span>
+                <span className={styles.arrow} aria-hidden="true">↗</span>
+              </Link>
+            ))}</div>
+            : <p className={styles.empty}>Aucune action n’est disponible pour les modules actifs.</p>}
         </section>
-
-        {/* COLONNE DROITE : 4 indicateurs + Activit\u00e9 r\u00e9cente */}
-        <aside className={styles.sidebar} aria-labelledby="indicators-title">
-          <section className={styles.indicatorsSection} aria-labelledby="indicators-title">
-            <header className={styles.sectionHeader}>
-              <div>
-                <p className={styles.sectionEyebrow}>INDICATEURS</p>
-                <h2 className={styles.sectionTitle} id="indicators-title">Rep\u00e8res cl\u00e9s</h2>
-              </div>
-            </header>
-            <div className={styles.indicatorsGrid}>
-              <IndicatorCard
-                label="Effectif"
-                value={summary.activeStudents.toLocaleString("fr-FR")}
-                description="Dossiers \u00e9l\u00e8ves actifs"
-                href={`/${slug}/students`}
-                accent={0}
-              />
-              <IndicatorCard
-                label="Pr\u00e9sence du jour"
-                value={summary.presentStudents > 0 && summary.activeStudents > 0
-                  ? `${Math.round((summary.presentStudents / summary.activeStudents) * 100)}%`
-                  : "\u2014"}
-                description={`${summary.presentStudents} \u00e9l\u00e8ves pr\u00e9sents sur ${summary.activeStudents}`}
-                href={`/${slug}/attendance?date=${date}`}
-                accent={1}
-              />
-              <IndicatorCard
-                label="Encaissements du mois"
-                value={finance ? money(finance.collected) : "\u2014"}
-                description={finance ? `Total encaiss\u00e9 ce mois` : "Donn\u00e9es financi\u00e8res non disponibles"}
-                href={`/${slug}/accounting`}
-                accent={2}
-              />
-              <IndicatorCard
-                label="Cours du jour"
-                value={summary.plannedCourses.toLocaleString("fr-FR")}
-                description="Cours programm\u00e9s ce jour"
-                href={`/${slug}/classes`}
-                accent={3}
-              />
-            </div>
-          </section>
-
-          {/* Activit\u00e9 r\u00e9cente \u2014 seulement si une source existe (placeholder pour l'instant) */}
-          {/* TODO: Brancher sur une vraie source d'activit\u00e9 (notifications, audit logs, etc.) */}
-        </aside>
       </div>
     </div>
   );

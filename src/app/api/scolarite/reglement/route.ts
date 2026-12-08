@@ -3,6 +3,7 @@ import { setSessionCookies } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { resolveLegacySchoolCapability } from "@/lib/legacy-school-access";
 import { isReglementDuplicate, validateReglement } from "@/lib/scolarite";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 /**
  * POST /api/scolarite/reglement — enregistre un règlement (frais de scolarité).
@@ -31,7 +32,16 @@ export async function POST(request: NextRequest) {
   const auth = await resolveLegacySchoolCapability(request, "finance_write");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
-  const { schoolId, supabase, session } = auth.access;
+  const { schoolId, supabase, session, role } = auth.access;
+
+  // Vérifier l'entitlement pour le module finance
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(
+    { supabase, userId: "", email: null, school: { id: schoolId, name: "", slug: "", status: "active", is_demo: false }, role, teacherId: null, session },
+    "finance"
+  );
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
+  }
 
   const body = (await request.json().catch(() => null)) as Body | null;
   if (!body) {

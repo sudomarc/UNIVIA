@@ -8,7 +8,7 @@ export type SignedInRole = "admin" | "dev" | "director" | "accountant" | "regist
 export type SignedInAccount = {
   user: { id: string; email: string | null };
   role: SignedInRole;
-  school: { id: string; name: string; slug: string } | null;
+  school: { id: string; name: string; slug: string; status: string; is_demo: boolean } | null;
   teacherId: string | null;
   session?: { access_token: string; refresh_token: string };
 };
@@ -117,7 +117,7 @@ export async function resolveSignedInAccountWithStatus(
   const membership = resolution.membership;
 
   const { data: school, error: schoolError } = await supabase.from("schools")
-    .select("id,name,slug")
+    .select("id,name,slug,status,is_demo")
     .eq("id", membership.school_id)
     .eq("status", "active")
     .maybeSingle();

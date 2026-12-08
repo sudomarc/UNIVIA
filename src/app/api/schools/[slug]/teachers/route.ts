@@ -3,6 +3,7 @@ import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/aut
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isValidEmailAddress } from "@/lib/validation";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -21,6 +22,12 @@ export async function GET(request: NextRequest, context: Context) {
   const { access } = auth;
   if (!["director", "admin", "registrar"].includes(access.role)) {
     return NextResponse.json({ error: "permission_enseignants_requise" }, { status: 403 });
+  }
+
+  // Vérifier l'entitlement pour le module academic
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "academic");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const columns = access.role === "registrar"
@@ -49,6 +56,12 @@ export async function POST(request: NextRequest, context: Context) {
   const { access } = auth;
   if (!["director", "admin"].includes(access.role)) {
     return NextResponse.json({ error: "permission_enseignants_requise" }, { status: 403 });
+  }
+
+  // Vérifier l'entitlement pour le module academic
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "academic");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const rateLimit = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "tenant:teachers:create" });
