@@ -3,7 +3,7 @@ import type { ClassDistributionRow, FinancePeriodRow } from "@/lib/role-dashboar
 import styles from "./RoleDashboardInsights.module.css";
 
 type Props = {
-  role: "admin" | "registrar" | "teacher" | "accountant";
+  role: "admin" | "director" | "registrar" | "teacher" | "accountant";
   classDistribution?: ClassDistributionRow[];
   attendance?: DirectorDashboardSummary | null;
   financeTrend?: FinancePeriodRow[];
@@ -153,6 +153,7 @@ function FinanceTrend({ rows }: { rows: FinancePeriodRow[] }) {
 
 export default function RoleDashboardInsights({ role, classDistribution = [], attendance, financeTrend = [] }: Props) {
   if (role === "accountant") return <FinanceTrend rows={financeTrend} />;
+  if (role === "director") return <ClassDistribution rows={classDistribution} />;
   if (role === "registrar") {
     return <div className={styles.stack}><AttendanceRegister summary={attendance ?? { activeStudents: 0, presentStudents: 0, qrScans: 0, plannedCourses: 0, rows: [] }} role={role} /><ClassDistribution rows={classDistribution} /></div>;
   }
