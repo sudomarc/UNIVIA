@@ -556,20 +556,6 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
 
 
 
-        {role === "admin" || role === "registrar" ? (
-          <RoleDashboardInsights
-            role={role}
-            classDistribution={classDistribution}
-            attendance={roleAttendanceSummary}
-          />
-        ) : null}
-        {role === "teacher" && roleAttendanceSummary ? (
-          <RoleDashboardInsights role="teacher" attendance={roleAttendanceSummary} />
-        ) : null}
-        {role === "accountant" ? (
-          <RoleDashboardInsights role="accountant" financeTrend={financeTrend} />
-        ) : null}
-
         {role === "admin" ? (
           <>
             <section className={styles.metrics} aria-label="Indicateurs d'administration">
@@ -596,6 +582,19 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
               </article>
             </section>
           </>
+        ) : null}
+        {role === "admin" || role === "registrar" ? (
+          <RoleDashboardInsights
+            role={role}
+            classDistribution={classDistribution}
+            attendance={roleAttendanceSummary}
+          />
+        ) : null}
+        {role === "teacher" && roleAttendanceSummary ? (
+          <RoleDashboardInsights role="teacher" attendance={roleAttendanceSummary} />
+        ) : null}
+        {role === "accountant" ? (
+          <RoleDashboardInsights role="accountant" financeTrend={financeTrend} />
         ) : null}
 
       </div>
