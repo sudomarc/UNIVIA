@@ -109,14 +109,14 @@ test("school navigation sections group existing routes without changing role acc
     ["Pilotage", "Gestion académique", "Présences", "Administration", "Rapports", "Assistance"]
   );
   assert.deepEqual(
-    directorSections.flatMap((section) => section.items.map((item) => item.href)).sort(),
+    directorSections.flatMap((section) => section.items.filter((item) => !item.disabled).map((item) => item.href)).sort(),
     getSchoolNavigation(slug, "director").map((item) => item.href).sort()
   );
 
   const accountantSections = getSchoolNavigationSections(slug, "accountant");
   assert.deepEqual(
     accountantSections.map((section) => section.label),
-    ["Pilotage", "Rapports", "Assistance"]
+    ["Pilotage", "Finances", "Rapports", "Assistance"]
   );
   assert.ok(!accountantSections.some((section) =>
     section.items.some((item) => item.href.endsWith("/students") || item.href.endsWith("/admissions"))
