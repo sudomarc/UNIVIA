@@ -4,6 +4,10 @@ import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { getSchoolFinanceSummary } from "@/lib/school-finance-summary";
+import { dayWindow } from "@/lib/dashboard";
+import { schoolInstant } from "@/lib/time";
+import { buildDirectorDashboardSummary, type DirectorDashboardSummary } from "@/lib/director-dashboard";
+import DirectorDashboardLive from "@/components/dashboard/DirectorDashboardLive";
 import SchoolShell from "@/components/schools/SchoolShell";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
@@ -58,7 +62,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   const { access } = result;
   const { school, role, supabase, teacherId } = access;
   if (role === "admissions") redirect(`/${slug}/admissions`);
-  const canFinance = roleCanAccess(role, "finance_read");
+  const canFinance = role === "accountant" && roleCanAccess(role, "finance_read");
   const canAcademic = roleCanAccess(role, "academic_write");
 
   let studentsCount = 0;
@@ -66,7 +70,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   let teachersCount = 0;
   let coursesCount = 0;
 
-  if (canAcademic) {
+  if (canAcademic && role !== "director") {
     const [students, classes, teachers, courses] = await Promise.all([
       supabase.from("students").select("id", { count: "exact", head: true })
         .eq("school_id", school.id).eq("is_demo", school.is_demo).is("archived_at", null),
@@ -91,7 +95,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   let scheduledFees = 0;
   if (canFinance) {
     try {
-      // Direction/Admin receive aggregate indicators only; no individual
+      // The accountant dashboard receives totals only; no individual
       // payment or expense rows are exposed by this helper.
       const finance = await getSchoolFinanceSummary(access);
       collected = finance.collected;
@@ -100,6 +104,101 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
     } catch {
       throw new Error("Impossible de charger les indicateurs financiers de cet établissement.");
     }
+  }
+
+  let directorSummary: DirectorDashboardSummary | null = null;
+  let directorDate = "";
+  if (role === "director") {
+    const today = schoolInstant();
+    directorDate = today.jour;
+    const { startAt, endAt } = dayWindow(today.jour);
+    const PAGE_SIZE = 1000;
+
+    const courses: Array<{
+      id: string;
+      nom: string;
+      classe_id: string;
+      salle: string | null;
+      heure_debut: string;
+      heure_fin: string;
+    }> = [];
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const result = await supabase.from("courses")
+        .select("id,nom,classe_id,salle,heure_debut,heure_fin")
+        .eq("school_id", school.id)
+        .eq("is_demo", school.is_demo)
+        .eq("jour_semaine", today.jourSemaine)
+        .is("archived_at", null)
+        .order("heure_debut")
+        .order("id")
+        .range(offset, offset + PAGE_SIZE - 1);
+      if (result.error) throw new Error("Impossible de charger les cours du jour.");
+      const page = result.data ?? [];
+      courses.push(...page);
+      if (page.length < PAGE_SIZE) break;
+    }
+
+    const classIds = [...new Set(courses.map((course) => course.classe_id))];
+    const classes: Array<{ id: string; nom: string }> = [];
+    if (classIds.length) {
+      const classesResult = await supabase.from("classes").select("id,nom")
+        .eq("school_id", school.id)
+        .eq("is_demo", school.is_demo)
+        .is("archived_at", null)
+        .in("id", classIds);
+      if (classesResult.error) throw new Error("Impossible de charger les classes du jour.");
+      classes.push(...(classesResult.data ?? []));
+    }
+
+    const students: Array<{ id: string; classe_id: string | null }> = [];
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const result = await supabase.from("students")
+        .select("id,classe_id")
+        .eq("school_id", school.id)
+        .eq("is_demo", school.is_demo)
+        .is("archived_at", null)
+        .order("id")
+        .range(offset, offset + PAGE_SIZE - 1);
+      if (result.error) throw new Error("Impossible de charger les effectifs actifs.");
+      const page = result.data ?? [];
+      students.push(...page);
+      if (page.length < PAGE_SIZE) break;
+    }
+
+    const attendance: Array<{
+      student_id: string;
+      course_id: string;
+      statut: string;
+      source: string;
+    }> = [];
+    const courseIds = courses.map((course) => course.id);
+    const COURSE_BATCH_SIZE = 100;
+    for (let index = 0; index < courseIds.length; index += COURSE_BATCH_SIZE) {
+      const courseBatch = courseIds.slice(index, index + COURSE_BATCH_SIZE);
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        const result = await supabase.from("attendance")
+          .select("student_id,course_id,statut,source")
+          .eq("school_id", school.id)
+          .in("course_id", courseBatch)
+          .gte("scanned_at", startAt)
+          .lt("scanned_at", endAt)
+          .order("scanned_at")
+          .order("student_id")
+          .order("course_id")
+          .range(offset, offset + PAGE_SIZE - 1);
+        if (result.error) throw new Error("Impossible de charger les présences du jour.");
+        const page = result.data ?? [];
+        attendance.push(...page);
+        if (page.length < PAGE_SIZE) break;
+      }
+    }
+
+    directorSummary = buildDirectorDashboardSummary({
+      students,
+      courses,
+      classes,
+      attendance,
+    });
   }
 
   let courseRows: CourseRow[] = [];
@@ -147,17 +246,19 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   return (
     <SchoolShell schoolName={school.name} slug={slug} role={role} email={access.email}>
       <div className={styles.page}>
-        <header className={styles.pageHeader}>
-          <div className={styles.pageIntro}>
-            <p className={styles.eyebrow}>{ROLE_LABEL[role]} · TABLEAU DE BORD</p>
-            <h1 className={styles.title}>{title}</h1>
-            <p className={styles.lead}>{lead}</p>
-          </div>
-          <div className={styles.context}>
-            <span>{school.name}</span>
-            {school.is_demo ? <span className={styles.pill}>Démonstration</span> : null}
-          </div>
-        </header>
+        {role !== "director" ? (
+          <header className={styles.pageHeader}>
+            <div className={styles.pageIntro}>
+              <p className={styles.eyebrow}>{ROLE_LABEL[role]} · TABLEAU DE BORD</p>
+              <h1 className={styles.title}>{title}</h1>
+              <p className={styles.lead}>{lead}</p>
+            </div>
+            <div className={styles.context}>
+              <span>{school.name}</span>
+              {school.is_demo ? <span className={styles.pill}>Démonstration</span> : null}
+            </div>
+          </header>
+        ) : null}
 
         {school.is_demo ? (
           <div className={styles.demoNotice}>Environnement de démonstration : les données de cet établissement sont identifiées comme données de test.</div>
@@ -242,34 +343,11 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
           </>
         ) : null}
 
-        {role === "director" ? (
-          <>
-            <section className={styles.metrics} aria-label="Indicateurs de direction">
-              <Metric label="Élèves" value={studentsCount} hint="Effectif actif" />
-              <Metric label="Classes" value={classesCount} hint="Classes non archivées" />
-              <Metric label="Enseignants" value={teachersCount} hint="Fiches actives" />
-              <Metric label="Encaissements" value={money(collected)} hint="Total des encaissements de l’établissement" />
-              <Metric label="Dépenses" value={money(expensesTotal)} hint="Total des encaissements de l’établissement" />
-            </section>
-            <section className={styles.layoutTwo}>
-              <article className={styles.panel}>
-                <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>État de l’établissement</h2><p className={styles.panelHint}>Indicateurs consolidés du périmètre scolaire.</p></div></div>
-                <div className={styles.panelList}>
-                  <div className={styles.listRow}><span className={styles.listTitle}>Cours organisés</span><span className={styles.pill}>{coursesCount}</span></div>
-                  <div className={styles.listRow}><span className={styles.listTitle}>Frais programmés chargés</span><span className={styles.pill}>{money(scheduledFees)}</span></div>
-                  <div className={styles.listRow}><span className={styles.listTitle}>Solde net</span><span className={styles.pill}>{money(collected - expensesTotal)}</span></div>
-                </div>
-              </article>
-              <article className={styles.panel}>
-                <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>Synthèse financière</h2><p className={styles.panelHint}>Lecture globale des opérations enregistrées.</p></div></div>
-                <div className={styles.panelBody}>
-                  <div className={styles.listMain}><span className={styles.listMeta}>Solde net calculé</span><strong className={styles.metricValue}>{money(collected - expensesTotal)}</strong></div>
-                  <p className={styles.panelHint}>Les frais programmés ne sont pas assimilés à des créances impayées.</p>
-                </div>
-              </article>
-            </section>
-          </>
+        {role === "director" && directorSummary ? (
+          <DirectorDashboardLive schoolName={school.name} date={directorDate} isDemo={school.is_demo} summary={directorSummary} />
         ) : null}
+
+
 
         {role === "admin" ? (
           <>
