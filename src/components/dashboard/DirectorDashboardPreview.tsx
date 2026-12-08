@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import styles from './DirectorDashboardPreview.module.css';
 import { DashboardInsights } from './DashboardInsights';
+import { DashboardSectionCharts } from './DashboardSectionCharts';
 
 type AttendanceRow = {
   id: string;
@@ -908,6 +909,8 @@ export default function DirectorDashboardPreview() {
                   <p>{activeMeta.description}</p>
                 </div>
               </section>
+
+              <DashboardSectionCharts key={activeRole + '-' + activeSection} role={activeRole} section={activeSection} />
 
               {activeSection === 'absences' && (
                 <>
