@@ -82,7 +82,7 @@ export default function DirectorDashboardPreview() {
     absent: rows.reduce((sum, row) => sum + (row.absent ?? 0), 0),
   }), [rows]);
 
-  const dateLabel = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(selectedDate + 'T12:00:00'));
+  const dateLabel = selectedDate ? new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(selectedDate + 'T12:00:00')) : 'Date non sélectionnée';
   const clearFilters = () => {
     setSelectedDate(DEMO_DATE);
     setSelectedClass('Toutes les classes');
