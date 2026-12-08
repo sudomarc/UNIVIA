@@ -232,6 +232,7 @@ export default async function SchoolDashboardPage({
       classes,
       attendance,
     });
+    classDistribution = buildClassDistribution(classes, students);
     directorClassOptions = [...new Set(completeSummary.rows.map((row) => row.className))].sort((a, b) => a.localeCompare(b, "fr"));
     directorCourseOptions = [...new Set(completeSummary.rows.map((row) => row.course))].sort((a, b) => a.localeCompare(b, "fr"));
     directorClassFilter = directorClassOptions.includes(requestedClass) ? requestedClass : "";
@@ -628,6 +629,12 @@ export default async function SchoolDashboardPage({
               </article>
             </section>
           </>
+        ) : null}
+        {role === "director" ? (
+          <RoleDashboardInsights
+            role="director"
+            classDistribution={classDistribution}
+          />
         ) : null}
         {role === "admin" || role === "registrar" ? (
           <RoleDashboardInsights
