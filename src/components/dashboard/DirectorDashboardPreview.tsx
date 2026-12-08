@@ -622,7 +622,7 @@ export default function DirectorDashboardPreview() {
                       item.className,
                       item.course,
                       item.time,
-                      <span className={
+                      <span key={`absence-${item.student}`} className={
                         styles.statusPill + ' ' +
                         (item.status === 'Justifiée' ? styles.statusPresent : item.status === 'En attente' ? styles.statusPending : styles.statusAbsent)
                       }>{item.status}</span>,
@@ -695,10 +695,10 @@ export default function DirectorDashboardPreview() {
                     description="Échantillon fictif — aucune donnée personnelle réelle."
                     headers={['Matricule', 'Élève', 'Classe', 'Dossier']}
                     rows={DEMO_STUDENTS.map((item) => [
-                      <span className={styles.codeCell}>{item.id}</span>,
+                      <span key={`matricule-${item.id}`} className={styles.codeCell}>{item.id}</span>,
                       item.name,
                       item.className,
-                      <span className={styles.statusPill + ' ' + (item.status === 'Inscrit' ? styles.statusPresent : styles.statusPending)}>{item.status}</span>,
+                      <span key={`student-status-${item.id}`} className={styles.statusPill + ' ' + (item.status === 'Inscrit' ? styles.statusPresent : styles.statusPending)}>{item.status}</span>,
                     ])}
                   />
                 </>
@@ -716,10 +716,10 @@ export default function DirectorDashboardPreview() {
                     description="Référence et état de préparation — les QR réels ne sont pas générés dans cette maquette."
                     headers={['Référence QR', 'Élève', 'Classe', 'Statut']}
                     rows={DEMO_QR_CARDS.map((item) => [
-                      <span className={styles.codeCell}>{item.code}</span>,
+                      <span key={`qr-code-${item.code}`} className={styles.codeCell}>{item.code}</span>,
                       item.name,
                       item.className,
-                      <span className={styles.statusPill + ' ' + (item.status === 'Émise' ? styles.statusPresent : styles.statusPending)}>{item.status}</span>,
+                      <span key={`qr-status-${item.code}`} className={styles.statusPill + ' ' + (item.status === 'Émise' ? styles.statusPresent : styles.statusPending)}>{item.status}</span>,
                     ])}
                   />
                 </>
@@ -738,7 +738,7 @@ export default function DirectorDashboardPreview() {
                     rows={DEMO_FEES.map((item) => [
                       item.name,
                       item.className,
-                      <span className={styles.moneyCell}>{item.amount}</span>,
+                      <span key={`fee-${item.className}-${item.name}`} className={styles.moneyCell}>{item.amount}</span>,
                       item.period,
                     ])}
                   />
