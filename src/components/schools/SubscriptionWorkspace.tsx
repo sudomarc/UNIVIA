@@ -145,9 +145,8 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
   const activeModules = entitlements?.active_modules ?? [];
 
   return (
-    <section className={styles.manager}>
+    <section className={styles.manager} aria-label="Abonnement de l'établissement">
       <SubscriptionPlanCatalog />
-      <section className={styles.manager} aria-label="Abonnement de l'établissement">
       <div className={styles.pagination}>
         <div>
           <h2 className={styles.panelTitle}>Abonnement et consommation</h2>
