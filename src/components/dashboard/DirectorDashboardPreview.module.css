@@ -1095,6 +1095,7 @@
 
 .tabButton {
   min-width: 105px;
+  transition: color 130ms ease, background-color 130ms ease;
   min-height: 34px;
   padding: 0 12px;
   border: 0;
@@ -1745,6 +1746,7 @@
 /* Sélecteur de profils et de forfaits réservé à la maquette. */
 .demoRoleSwitcher {
   display: grid;
+  animation: roleSwitcherReveal 170ms cubic-bezier(.2,.7,.2,1) both;
   gap: 3px;
   max-height: 390px;
   padding: 8px;
@@ -2020,12 +2022,17 @@
 
 @media (prefers-reduced-motion: reduce) {
   .notificationPanel,
+  .demoRoleSwitcher,
   .pageHeading,
   .scannerSweep,
   .scannerDemoFrameResult svg,
   .kpiText strong,
   .sectionMetric strong {
     animation: none !important;
+  }
+
+  .tabButton {
+    transition: none;
   }
 }
 
@@ -2064,5 +2071,11 @@
 @keyframes panelReveal {
   from { opacity: .7; transform: translateY(-4px) scale(.99); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+
+@keyframes roleSwitcherReveal {
+  from { opacity: .8; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
