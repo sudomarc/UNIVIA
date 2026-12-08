@@ -571,3 +571,5 @@
     transition: none;
   }
 }
+
+.planCatalog{display:grid;gap:16px;margin-bottom:24px}.planCatalogGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.planChoice,.planChoiceSelected{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-height:170px;padding:20px;text-align:left;border-radius:14px;background:#fff;color:#172b4d;cursor:pointer}.planChoice{border:1px solid #dbe3ee}.planChoiceSelected{border:2px solid #2459a6;padding:19px;background:#f4f8ff}.planChoice strong,.planChoiceSelected strong{font-size:1.1rem}.planChoice>span,.planChoiceSelected>span{color:#64748b;line-height:1.5}.planChoiceState{align-self:flex-end;font-size:.68rem;font-weight:700;text-transform:uppercase}.planChoiceSelected .planChoiceState{color:#2459a6}@media(max-width:850px){.planCatalogGrid{grid-template-columns:1fr}}
