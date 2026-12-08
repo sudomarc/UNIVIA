@@ -487,6 +487,7 @@ export default function DirectorDashboardPreview() {
                   }
                   key={item.label}
                   type="button"
+                  aria-label={item.label}
                   onClick={() => setActiveSection(item.section)}
                   aria-current={activeSection === item.section ? 'page' : undefined}
                 >
