@@ -27,7 +27,18 @@ type SectionId =
   | 'profile'
   | 'settings'
   | 'subscription'
-  | 'notifications';
+  | 'notifications'
+  | 'team'
+  | 'reports'
+  | 'exams'
+  | 'scanner'
+  | 'platform-schools'
+  | 'platform-accounts'
+  | 'platform-subscriptions'
+  | 'platform-activity';
+
+type RoleId = 'platform_admin' | 'school_admin' | 'registrar' | 'accountant' | 'attendance_agent';
+type PlanId = 'essential' | 'professional' | 'enterprise';
 
 type IconName =
   | 'home'
@@ -47,9 +58,75 @@ type IconName =
   | 'download'
   | 'account'
   | 'settings'
-  | 'subscription';
+  | 'subscription'
+  | 'team'
+  | 'reports'
+  | 'exams'
+  | 'scanner'
+  | 'platform';
 
 const DEMO_DATE = '2026-12-08';
+
+const ROLE_PROFILES: Record<RoleId, { label: string; short: string; initials: string; description: string; school: string }> = {
+  platform_admin: { label: 'Super Admin plateforme', short: 'Super Admin', initials: 'SA', description: 'Pilotage du service SaaS, établissements, accès et abonnements.', school: 'Plateforme UNIVIA' },
+  school_admin: { label: "Administrateur d’établissement", short: 'Administration', initials: 'AD', description: 'Pilotage institutionnel, équipe, configuration et supervision.', school: 'Université de démonstration' },
+  registrar: { label: 'Responsable scolarité', short: 'Scolarité', initials: 'SC', description: 'Dossiers étudiants, inscriptions et organisation académique.', school: 'Université de démonstration' },
+  accountant: { label: 'Comptable / responsable financier', short: 'Comptabilité', initials: 'CO', description: 'Frais, règlements, reçus et suivi financier.', school: 'Université de démonstration' },
+  attendance_agent: { label: 'Agent de pointage', short: 'Pointage', initials: 'AP', description: 'Pointage QR des séances autorisées et suivi des synchronisations.', school: 'Université de démonstration' },
+};
+
+const PLAN_PROFILES: Record<PlanId, { label: string; description: string; modules: string[]; quotas: { users: string; students: string; storage: string } }> = {
+  essential: { label: 'Essentiel', description: 'Socle de gestion et présence.', modules: ['academic', 'attendance', 'school-life'], quotas: { users: '5', students: '500', storage: '2 Go' } },
+  professional: { label: 'Professionnel', description: 'Gestion académique étendue et pilotage.', modules: ['academic', 'attendance', 'school-life', 'team', 'accounting', 'exams', 'reports'], quotas: { users: '25', students: '2 500', storage: '20 Go' } },
+  enterprise: { label: 'Établissement+', description: 'Tous les modules établissement disponibles dans cette maquette.', modules: ['academic', 'attendance', 'school-life', 'team', 'accounting', 'exams', 'reports'], quotas: { users: 'Illimité', students: 'Illimité', storage: '100 Go' } },
+};
+
+const ROLE_SECTIONS: Record<RoleId, SectionId[]> = {
+  platform_admin: ['overview', 'platform-schools', 'platform-accounts', 'platform-subscriptions', 'platform-activity'],
+  school_admin: ['overview', 'absences', 'academic', 'students-qr', 'school-life', 'team', 'reports'],
+  registrar: ['overview', 'absences', 'academic', 'students-qr', 'school-life', 'exams', 'reports'],
+  accountant: ['overview', 'school-life', 'accounting', 'reports'],
+  attendance_agent: ['overview', 'absences', 'scanner'],
+};
+
+const ROLE_NAV: Record<RoleId, { label: string; section: SectionId; icon: IconName }[]> = {
+  platform_admin: [
+    { label: 'Vue plateforme', section: 'overview', icon: 'home' },
+    { label: 'Établissements', section: 'platform-schools', icon: 'platform' },
+    { label: 'Comptes plateforme', section: 'platform-accounts', icon: 'users' },
+    { label: 'Plans & abonnements', section: 'platform-subscriptions', icon: 'subscription' },
+    { label: 'Activité & audit', section: 'platform-activity', icon: 'check' },
+  ],
+  school_admin: [
+    { label: 'Vue générale', section: 'overview', icon: 'home' },
+    { label: 'Absences', section: 'absences', icon: 'absence' },
+    { label: 'Classes & cours', section: 'academic', icon: 'academic' },
+    { label: 'Élèves & cartes QR', section: 'students-qr', icon: 'students' },
+    { label: 'Scolarité', section: 'school-life', icon: 'school' },
+    { label: 'Équipe & comptes', section: 'team', icon: 'users' },
+    { label: 'Rapports', section: 'reports', icon: 'check' },
+  ],
+  registrar: [
+    { label: 'Vue générale', section: 'overview', icon: 'home' },
+    { label: 'Dossiers & élèves', section: 'students-qr', icon: 'students' },
+    { label: 'Organisation académique', section: 'academic', icon: 'academic' },
+    { label: 'Inscriptions & scolarité', section: 'school-life', icon: 'school' },
+    { label: 'Absences', section: 'absences', icon: 'absence' },
+    { label: 'Examens & résultats', section: 'exams', icon: 'calendar' },
+    { label: 'Rapports', section: 'reports', icon: 'check' },
+  ],
+  accountant: [
+    { label: 'Vue financière', section: 'overview', icon: 'home' },
+    { label: 'Frais & barèmes', section: 'school-life', icon: 'school' },
+    { label: 'Comptabilité', section: 'accounting', icon: 'wallet' },
+    { label: 'Rapports financiers', section: 'reports', icon: 'check' },
+  ],
+  attendance_agent: [
+    { label: 'Accueil pointage', section: 'overview', icon: 'home' },
+    { label: 'Scanner QR', section: 'scanner', icon: 'scan' },
+    { label: 'Historique & absences', section: 'absences', icon: 'absence' },
+  ],
+};
 
 const DEMO_ROWS: AttendanceRow[] = [
   {
@@ -218,6 +295,14 @@ const SECTION_META: Record<SectionId, { title: string; description: string }> = 
   settings: { title: 'Paramètres', description: 'Préférences de l’établissement et sécurité du compte.' },
   subscription: { title: 'Abonnement', description: 'Forfait, droits et consommation présentés à titre de démonstration.' },
   notifications: { title: 'Notifications', description: 'Centre de notifications de démonstration.' },
+  team: { title: 'Équipe & comptes', description: 'Membres, rôles et accès de démonstration.' },
+  reports: { title: 'Rapports & pilotage', description: 'Indicateurs et exports synthétiques selon le profil.' },
+  exams: { title: 'Examens & résultats', description: 'Évaluations et validations académiques — aperçu de démonstration.' },
+  scanner: { title: 'Scanner QR', description: 'Espace de pointage de l’agent — simulation sans caméra ni écriture réelle.' },
+  'platform-schools': { title: 'Établissements', description: 'Gestion du portefeuille d’établissements de la plateforme.' },
+  'platform-accounts': { title: 'Comptes plateforme', description: 'Comptes et accès d’administration de la plateforme.' },
+  'platform-subscriptions': { title: 'Plans & abonnements', description: 'Offres SaaS et consommation des établissements.' },
+  'platform-activity': { title: 'Activité & audit', description: 'Événements de plateforme et traçabilité de démonstration.' },
 };
 
 function Icon({ name, className }: { name: IconName; className?: string }) {
@@ -237,6 +322,7 @@ function Icon({ name, className }: { name: IconName; className?: string }) {
     account: <><circle cx="12" cy="8" r="3.5" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
     settings: <><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8Z" /></>,
     subscription: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M8 15h5" /></>,
+    platform: <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4M7 8h4M7 12h10" /></>,
     chevron: <><path d="m9 18 6-6-6-6" /></>,
     refresh: <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M5.5 9a7 7 0 0 1 12-2L20 12M4 12l2.5 5a7 7 0 0 0 12-2" /></>,
     download: <><path d="M12 3v12M7 10l5 5 5-5M4 19v2h16v-2" /></>,
@@ -341,6 +427,8 @@ function MetricStrip({ items }: { items: { label: string; value: string; hint: s
 
 export default function DirectorDashboardPreview() {
   const [activeSection, setActiveSection] = useState<SectionId>('overview');
+  const [activeRole, setActiveRole] = useState<RoleId>('school_admin');
+  const [activePlan, setActivePlan] = useState<PlanId>('professional');
   const [selectedDate, setSelectedDate] = useState(DEMO_DATE);
   const [selectedClass, setSelectedClass] = useState('');
   const [selectedCourse, setSelectedCourse] = useState('');
@@ -406,6 +494,27 @@ export default function DirectorDashboardPreview() {
     : 0;
 
   const activeMeta = SECTION_META[activeSection];
+  const currentRole = ROLE_PROFILES[activeRole];
+  const currentPlan = PLAN_PROFILES[activePlan];
+  const planAllows = (section: SectionId) => {
+    if (activeRole === 'platform_admin') return true;
+    if (['overview', 'profile', 'settings', 'subscription', 'notifications', 'absences', 'students-qr'].includes(section)) return true;
+    const moduleBySection: Partial<Record<SectionId, string>> = { academic: 'academic', 'school-life': 'school-life', accounting: 'accounting', team: 'team', reports: 'reports', exams: 'exams', scanner: 'attendance' };
+    const module = moduleBySection[section];
+    return !module || currentPlan.modules.includes(module);
+  };
+  const roleSections = ROLE_SECTIONS[activeRole].filter(planAllows);
+  const roleNavItems = ROLE_NAV[activeRole].filter((item) => roleSections.includes(item.section));
+  const selectDemoRole = (role: RoleId) => {
+    setActiveRole(role);
+    setActiveSection('overview');
+    setAccountMenuOpen(false);
+    setNotificationOpen(false);
+  };
+  const selectDemoPlan = (plan: PlanId) => {
+    setActivePlan(plan);
+    if (!planAllows(activeSection)) setActiveSection('overview');
+  };
   const unreadNotifications = DEMO_NOTIFICATIONS.filter(
     (notification) => !readNotificationIds.includes(notification.id),
   );
@@ -456,12 +565,17 @@ export default function DirectorDashboardPreview() {
           <span className={styles.brandMark}>U</span>
           <span className={styles.brandText}>
             <strong>UNIVIA</strong>
-            <small>Gestion universitaire</small>
+            <small>{activeRole === 'platform_admin' ? 'Administration SaaS' : 'Gestion universitaire'}</small>
           </span>
         </Link>
 
-        <nav className={styles.navigation} aria-label="Navigation de la maquette">
-          {NAV_GROUPS.map((group, index) => (
+        <nav className={styles.navigation} aria-label={`Navigation — ${currentRole.label}`}>
+          {roleNavItems.map((item) => (
+            <button key={item.section} className={styles.navItem + (activeSection === item.section ? ' ' + styles.navItemActive : '')} type="button" aria-label={item.label} aria-current={activeSection === item.section ? 'page' : undefined} onClick={() => setActiveSection(item.section)}>
+              <Icon name={item.icon} className={styles.navIcon} /><span>{item.label}</span>{activeSection === item.section && <span className={styles.activeMarker} />}
+            </button>
+          ))}
+          {false && NAV_GROUPS.map((group, index) => (
             <div className={styles.navGroup} key={group.label ?? index}>
               {group.label && (
                 group.section ? (
@@ -500,8 +614,8 @@ export default function DirectorDashboardPreview() {
         <div className={styles.schoolCard}>
           <span className={styles.schoolIcon}><Icon name="school" /></span>
           <span className={styles.schoolText}>
-            <strong>Établissement actif</strong>
-            <small>Conakry, Guinée</small>
+            <strong>{currentRole.school}</strong>
+            <small>{activeRole === 'platform_admin' ? 'Vue plateforme' : `Forfait ${currentPlan.label}`}</small>
           </span>
         </div>
       </aside>
@@ -511,7 +625,7 @@ export default function DirectorDashboardPreview() {
           <div className={styles.breadcrumb}>
             <span>Établissement</span>
             <span className={styles.breadcrumbDivider}>/</span>
-            <strong>{activeMeta.title}</strong>
+            <strong>{activeRole === 'platform_admin' ? 'Plateforme' : currentRole.short} · {activeMeta.title}</strong>
           </div>
           <div className={styles.topbarRight}>
             <span className={styles.dateContext}>{dateLabel}</span>
@@ -587,10 +701,10 @@ export default function DirectorDashboardPreview() {
                 aria-expanded={accountMenuOpen}
                 aria-controls="director-demo-account-menu"
               >
-                <span className={styles.avatar}>{DEMO_ACCOUNT.initials}</span>
+                <span className={styles.avatar}>{currentRole.initials}</span>
                 <span className={styles.profileText}>
-                  <strong>Admin</strong>
-                  <small>Direction</small>
+                  <strong>{activeRole === 'platform_admin' ? 'Super Admin' : currentRole.short}</strong>
+                  <small>{activeRole === 'platform_admin' ? 'Plateforme' : 'Établissement'}</small>
                 </span>
                 <Icon name="chevron" className={styles.profileChevron} />
               </button>
@@ -599,8 +713,21 @@ export default function DirectorDashboardPreview() {
                   <div className={styles.notificationPanelHeader}>
                     <div>
                       <h2>Espace compte</h2>
-                      <p>Admin · Direction</p>
+                      <p>{currentRole.label}</p>
                     </div>
+                  </div>
+                  <div className={styles.demoRoleSwitcher}>
+                    <div className={styles.demoRoleSwitcherHeading}>
+                      <strong>Changer de profil</strong>
+                      <small>Accès direct à la maquette, sans mot de passe</small>
+                    </div>
+                    {Object.entries(ROLE_PROFILES).map(([role, profile]) => (
+                      <button key={role} type="button" className={activeRole === role ? styles.demoRoleActive : ''} onClick={() => selectDemoRole(role as RoleId)}>
+                        <span className={styles.demoRoleAvatar}>{profile.initials}</span>
+                        <span><strong>{profile.label}</strong><small>{profile.description}</small></span>
+                        {activeRole === role ? <span className={styles.demoRoleCheck}>Actif</span> : null}
+                      </button>
+                    ))}
                   </div>
                   <div className={styles.accountMenuList}>
                     <button type="button" role="menuitem" onClick={() => { setActiveSection('profile'); setAccountMenuOpen(false); }}>
@@ -627,12 +754,21 @@ export default function DirectorDashboardPreview() {
             <>
               <section className={styles.pageHeading}>
                 <div>
-                  <h1>Vue générale</h1>
-                  <p>Suivi des présences en temps réel.</p>
+                  <p className={styles.sectionEyebrow}>{currentRole.label.toUpperCase()} · ESPACE DE DÉMONSTRATION</p>
+                  <h1>{activeRole === 'platform_admin' ? 'Pilotage de la plateforme' : activeRole === 'accountant' ? 'Vue financière' : activeRole === 'registrar' ? 'Pilotage de la scolarité' : activeRole === 'attendance_agent' ? 'Espace de pointage' : 'Vue générale'}</h1>
+                  <p>{currentRole.description}</p>
                 </div>
               </section>
+              <section className={styles.roleContextStrip}><strong>Profil simulé : {currentRole.label}</strong><span>Forfait établissement : {activeRole === 'platform_admin' ? 'Vue multi-établissements' : currentPlan.label}</span><span>Les droits visibles résultent du rôle ET des modules du forfait.</span></section>
 
-              <section className={styles.filters} aria-label="Filtres du registre">
+              {(activeRole === 'platform_admin' || activeRole === 'accountant') ? (
+                <MetricStrip items={activeRole === 'platform_admin' ? [
+                  { label: 'Établissements', value: '24', hint: 'Échantillon fictif' }, { label: 'Abonnements actifs', value: '19', hint: 'Démonstration' }, { label: 'Comptes plateforme', value: '6', hint: 'Démonstration' }, { label: 'Alertes système', value: '3', hint: 'À examiner' },
+                ] : [
+                  { label: 'Encaissements du mois', value: '48,5 M GNF', hint: 'Montant fictif' }, { label: 'Règlements à valider', value: '12', hint: 'Démonstration' }, { label: 'Soldes à suivre', value: '36', hint: 'Dossiers fictifs' }, { label: 'Reçus émis', value: '184', hint: 'Démonstration' },
+                ]} />
+              ) : null}
+              {activeRole !== 'platform_admin' && activeRole !== 'accountant' && <section className={styles.filters} aria-label="Filtres du registre">
                 <label className={styles.filterField}>
                   <span>Date</span>
                   <span className={styles.filterControl}>
@@ -683,11 +819,11 @@ export default function DirectorDashboardPreview() {
                   <Icon name="refresh" />
                   Actualiser
                 </button>
-              </section>
+              </section>}
 
               {refreshMessage && <p className={styles.refreshMessage} role="status">{refreshMessage}</p>}
 
-              <section className={styles.kpiGrid} aria-label="Indicateurs de la journée">
+              {activeRole !== 'platform_admin' && activeRole !== 'accountant' && <section className={styles.kpiGrid} aria-label="Indicateurs de la journée">
                 <article className={styles.kpi}>
                   <span className={styles.kpiIcon + ' ' + styles.kpiIconNavy}><Icon name="users" /></span>
                   <div className={styles.kpiText}>
@@ -783,7 +919,13 @@ export default function DirectorDashboardPreview() {
                 ) : (
                   <div className={styles.emptyState}>Aucun cours pour cette sélection.</div>
                 )}
-              </section>
+              </section>}
+              {activeRole === 'platform_admin' && <ContentTable title="Établissements supervisés" description="Données synthétiques — le Super Admin gère le service, pas les dossiers métier des écoles." headers={['Établissement', 'Forfait', 'État', 'Comptes']} rows={[
+                ['Université de démonstration', 'Établissement+', 'Actif', '42'], ['Institut supérieur Alpha', 'Professionnel', 'Actif', '18'], ['Campus Beta', 'Essentiel', 'Période de grâce', '7'],
+              ]} />}
+              {activeRole === 'accountant' && <ContentTable title="Règlements à traiter" description="Échantillon comptable fictif, visible uniquement dans ce profil de démonstration." headers={['Référence', 'Dossier', 'Montant déclaré', 'État']} rows={[
+                ['PAY-DEMO-041', 'Dossier étudiant 041', '850 000 GNF', 'À valider'], ['PAY-DEMO-042', 'Dossier étudiant 042', '400 000 GNF', 'À valider'], ['PAY-DEMO-043', 'Dossier étudiant 043', '1 200 000 GNF', 'Confirmé'],
+              ]} />}
             </>
           ) : (
             <>
@@ -979,14 +1121,14 @@ export default function DirectorDashboardPreview() {
                       <span className={styles.accountAvatar}>{DEMO_ACCOUNT.initials}</span>
                       <div>
                         <p className={styles.sectionEyebrow}>COMPTE DE DÉMONSTRATION</p>
-                        <h2>{DEMO_ACCOUNT.name}</h2>
-                        <span>{DEMO_ACCOUNT.role}</span>
+                        <h2>{activeRole === 'platform_admin' ? 'Super Admin de démonstration' : currentRole.label}</h2>
+                        <span>{currentRole.description}</span>
                       </div>
                     </div>
                     <div className={styles.accountInfoGrid}>
                       <div><span>Adresse e-mail</span><strong>{DEMO_ACCOUNT.email}</strong></div>
-                      <div><span>Rôle</span><strong>{DEMO_ACCOUNT.role}</strong></div>
-                      <div><span>Établissement</span><strong>{DEMO_ACCOUNT.school}</strong></div>
+                      <div><span>Rôle actif</span><strong>{currentRole.label}</strong></div>
+                      <div><span>Contexte</span><strong>{currentRole.school}</strong></div>
                     </div>
                   </section>
                   <div className={styles.sectionNotice}>
@@ -1057,14 +1199,14 @@ export default function DirectorDashboardPreview() {
                     <div className={styles.subscriptionPanelHeader}>
                       <div>
                         <p className={styles.sectionEyebrow}>GESTION DE L’ABONNEMENT · DÉMONSTRATION</p>
-                        <h2>Forfait Démo</h2>
-                        <p>Exemple de présentation du forfait, des droits et des quotas.</p>
+                        <h2>Forfait {currentPlan.label}</h2>
+                        <p>{currentPlan.description} Les changements sont locaux à la maquette.</p>
                       </div>
                       <span className={styles.statusPill + ' ' + styles.statusPresent}>Actif · fictif</span>
                     </div>
                     <div className={styles.subscriptionFacts}>
                       <div><span>Cycle de facturation</span><strong>Annuel · exemple</strong></div>
-                      <div><span>Modules inclus</span><strong>Académique, Présences</strong></div>
+                      <div><span>Modules inclus</span><strong>{currentPlan.modules.map((module) => ({ academic: 'Académique', attendance: 'Présences', 'school-life': 'Scolarité', team: 'Équipe', accounting: 'Comptabilité', exams: 'Examens', reports: 'Rapports' }[module] || module)).join(', ')}</strong></div>
                       <div><span>Prochaine échéance</span><strong>Non renseignée</strong></div>
                     </div>
                     <div className={styles.sectionNotice}>
@@ -1072,14 +1214,40 @@ export default function DirectorDashboardPreview() {
                       <span>Les changements de forfait, le paiement et les factures réelles ne sont pas exécutés depuis cet écran de démonstration.</span>
                     </div>
                   </section>
+                  <section className={styles.planChooser} aria-label="Changer le forfait de démonstration">
+                    <div><strong>Simuler un autre abonnement</strong><p>Le forfait change les modules disponibles, sans modifier les permissions du rôle.</p></div>
+                    <div className={styles.planChooserButtons}>{Object.entries(PLAN_PROFILES).map(([plan, profile]) => <button type="button" key={plan} className={activePlan === plan ? styles.planChoiceActive : ''} onClick={() => selectDemoPlan(plan as PlanId)}><strong>{profile.label}</strong><small>{profile.modules.length} modules</small></button>)}</div>
+                  </section>
                   <MetricStrip items={[
-                    { label: 'Utilisateurs', value: '8 / 10', hint: 'Quota fictif' },
-                    { label: 'Élèves', value: '198 / 250', hint: 'Quota fictif' },
-                    { label: 'Stockage', value: '1,2 / 2 Go', hint: 'Quota fictif' },
+                    { label: 'Utilisateurs', value: `8 / ${currentPlan.quotas.users}`, hint: 'Quota fictif' },
+                    { label: 'Élèves', value: `198 / ${currentPlan.quotas.students}`, hint: 'Quota fictif' },
+                    { label: 'Stockage', value: `1,2 / ${currentPlan.quotas.storage}`, hint: 'Quota fictif' },
                   ]} />
                 </>
               )}
 
+              {activeSection === 'team' && <ContentTable title="Membres de l’établissement" description="Comptes fictifs. Les changements de rôle ne sont pas enregistrés dans le système réel." headers={['Membre', 'Fonction', 'Accès', 'État']} rows={[
+                ['Aminata Diallo', 'Responsable scolarité', 'Dossiers & inscriptions', 'Actif'], ['Mamadou Camara', 'Comptable', 'Finance', 'Actif'], ['Fatou Bah', 'Agent de pointage', 'Scanner QR', 'Actif'], ['Ibrahima Barry', 'Enseignant', 'Cours affectés', 'Actif'],
+              ]} />}
+              {activeSection === 'reports' && <><MetricStrip items={[{ label: 'Présence moyenne', value: '87 %', hint: 'Fictif' }, { label: 'Inscriptions', value: '198', hint: 'Fictif' }, { label: 'Cours réalisés', value: '42', hint: 'Fictif' }, { label: 'Alertes', value: '8', hint: 'Fictif' }]} /><ContentTable title="Rapports disponibles" description="Exports d’exemple, filtrés selon le profil et les modules autorisés." headers={['Rapport', 'Période', 'Format', 'Disponibilité']} rows={[
+                ['Synthèse des présences', 'Décembre 2026', 'CSV', 'Disponible'], ['État des inscriptions', 'Année 2026–2027', 'PDF', 'Aperçu uniquement'], ['Activité académique', 'Semestre 1', 'PDF', 'Aperçu uniquement'],
+              ]} /></>}
+              {activeSection === 'exams' && <ContentTable title="Évaluations & résultats" description="Aperçu des évaluations ; les calculs, délibérations et publications officielles ne sont pas exécutés." headers={['Évaluation', 'Formation', 'Période', 'État']} rows={[
+                ['Contrôle continu — UE 101', 'Licence 1 Gestion', 'Semestre 1', 'Notes en saisie'], ['Examen — UE 204', 'Licence 2 Gestion', 'Semestre 1', 'À corriger'], ['Délibération — L1 Droit', 'Licence 1 Droit', 'Semestre 1', 'Non publiée'],
+              ]} />}
+              {activeSection === 'scanner' && <section className={styles.scannerDemoPanel}><div className={styles.scannerDemoFrame}><Icon name="scan" /><strong>Zone de lecture QR</strong><span>Simulation visuelle — caméra désactivée</span></div><div><h2>Pointage de démonstration</h2><p>Choisis un contexte puis simule la lecture d’une carte. Aucun pointage n’est enregistré.</p><label className={styles.settingsField}>Séance<select defaultValue="Comptabilité générale — L1 Gestion"><option>Comptabilité générale — L1 Gestion</option><option>Marketing fondamental — L2 Gestion</option></select></label><button type="button" className={styles.refreshButton} onClick={() => setRefreshMessage('Scan simulé : élève identifié, confirmation serveur non exécutée.')}>Simuler un scan QR</button>{refreshMessage && <p role="status">{refreshMessage}</p>}</div></section>}
+              {activeSection === 'platform-schools' && <ContentTable title="Portefeuille des établissements" description="Administration de la plateforme uniquement." headers={['Établissement', 'Identifiant', 'Forfait', 'État']} rows={[
+                ['Université de démonstration', 'univ-demo', 'Établissement+', 'Actif'], ['Institut supérieur Alpha', 'alpha', 'Professionnel', 'Actif'], ['Campus Beta', 'beta', 'Essentiel', 'En grâce'],
+              ]} />}
+              {activeSection === 'platform-accounts' && <ContentTable title="Comptes plateforme" description="Comptes fictifs du service SaaS — aucun accès implicite aux données métier des établissements." headers={['Compte', 'Rôle plateforme', 'Dernière activité', 'État']} rows={[
+                ['admin@univia.demo', 'Super Admin', 'Aujourd’hui', 'Actif'], ['support@univia.demo', 'Support autorisé', 'Hier', 'Actif'],
+              ]} />}
+              {activeSection === 'platform-subscriptions' && <ContentTable title="Abonnements SaaS" description="Vue agrégée des offres, modules et statuts de facturation fictifs." headers={['Établissement', 'Offre', 'Cycle', 'État']} rows={[
+                ['Université de démonstration', 'Établissement+', 'Annuel', 'Actif'], ['Institut supérieur Alpha', 'Professionnel', 'Mensuel', 'Actif'], ['Campus Beta', 'Essentiel', 'Mensuel', 'En grâce'],
+              ]} />}
+              {activeSection === 'platform-activity' && <ContentTable title="Journal d’activité plateforme" description="Événements synthétiques non modifiables dans cette maquette." headers={['Événement', 'Acteur', 'Date', 'Résultat']} rows={[
+                ['Création établissement', 'Super Admin', '08/12/2026', 'Réussi'], ['Changement de forfait', 'Super Admin', '07/12/2026', 'Réussi'], ['Invitation support', 'Super Admin', '06/12/2026', 'En attente'],
+              ]} />}
               {activeSection === 'notifications' && (
                 <ContentTable
                   title="Centre de notifications"
@@ -1110,7 +1278,7 @@ export default function DirectorDashboardPreview() {
             </>
           )}
 
-          <p className={styles.demoNote}>Maquette de présentation · Données synthétiques · Aucune donnée de production</p>
+          <p className={styles.demoNote}>Maquette multi-profils · Données synthétiques · Aucun mot de passe · Les rôles et forfaits simulés ne modifient aucun accès réel</p>
         </main>
       </div>
     </div>
