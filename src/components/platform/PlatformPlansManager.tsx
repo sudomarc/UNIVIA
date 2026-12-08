@@ -14,8 +14,8 @@ type Plan = {
   code: string;
   name: string;
   description: string | null;
-  price_monthly_gnf: number;
-  price_yearly_gnf: number;
+  price_monthly_gnf: number | null;
+  price_yearly_gnf: number | null;
   max_schools: number;
   max_users_per_school: number;
   max_students_per_school: number;
@@ -29,12 +29,12 @@ const EMPTY_FORM = {
   code: "",
   name: "",
   description: "",
-  price_monthly_gnf: "0",
-  price_yearly_gnf: "0",
+  price_monthly_gnf: "",
+  price_yearly_gnf: "",
   max_schools: "1",
-  max_users_per_school: "50",
-  max_students_per_school: "1000",
-  max_storage_gb: "2",
+  max_users_per_school: "3",
+  max_students_per_school: "100",
+  max_storage_gb: "1",
 };
 
 const ERROR_LABEL: Record<string, string> = {
@@ -66,7 +66,8 @@ async function readJson<T>(response: Response): Promise<T> {
   return body as T;
 }
 
-function money(value: number): string {
+function money(value: number | null): string {
+  if (value === null) return "À définir";
   return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value) + " GNF";
 }
 
@@ -160,8 +161,8 @@ export default function PlatformPlansManager() {
       code: plan.code,
       name: plan.name,
       description: plan.description ?? "",
-      price_monthly_gnf: String(plan.price_monthly_gnf),
-      price_yearly_gnf: String(plan.price_yearly_gnf),
+      price_monthly_gnf: plan.price_monthly_gnf == null ? "" : String(plan.price_monthly_gnf),
+      price_yearly_gnf: plan.price_yearly_gnf == null ? "" : String(plan.price_yearly_gnf),
       max_schools: String(plan.max_schools),
       max_users_per_school: String(plan.max_users_per_school),
       max_students_per_school: String(plan.max_students_per_school),
@@ -190,8 +191,8 @@ export default function PlatformPlansManager() {
       ...(creating ? { code: form.code.trim().toLowerCase() } : {}),
       name: form.name.trim(),
       description: form.description.trim(),
-      price_monthly_gnf: Number(form.price_monthly_gnf),
-      price_yearly_gnf: Number(form.price_yearly_gnf),
+      price_monthly_gnf: form.price_monthly_gnf.trim() === "" ? null : Number(form.price_monthly_gnf),
+      price_yearly_gnf: form.price_yearly_gnf.trim() === "" ? null : Number(form.price_yearly_gnf),
       max_schools: Number(form.max_schools),
       max_users_per_school: Number(form.max_users_per_school),
       max_students_per_school: Number(form.max_students_per_school),
@@ -295,11 +296,11 @@ export default function PlatformPlansManager() {
               <label className={styles.field}>Description
                 <input className={styles.input} maxLength={500} value={form.description} onChange={(event) => setField("description", event.target.value)} />
               </label>
-              <label className={styles.field}>Prix mensuel (GNF)
-                <input className={styles.input} type="number" min={0} step={1} required value={form.price_monthly_gnf} onChange={(event) => setField("price_monthly_gnf", event.target.value)} />
+              <label className={styles.field}>Prix mensuel (GNF — vide si non fixé)
+                <input className={styles.input} type="number" min={0} step={1} value={form.price_monthly_gnf} placeholder="À définir" onChange={(event) => setField("price_monthly_gnf", event.target.value)} />
               </label>
-              <label className={styles.field}>Prix annuel (GNF)
-                <input className={styles.input} type="number" min={0} step={1} required value={form.price_yearly_gnf} onChange={(event) => setField("price_yearly_gnf", event.target.value)} />
+              <label className={styles.field}>Prix annuel (GNF — vide si non fixé)
+                <input className={styles.input} type="number" min={0} step={1} value={form.price_yearly_gnf} placeholder="À définir" onChange={(event) => setField("price_yearly_gnf", event.target.value)} />
               </label>
               <label className={styles.field}>Établissements maximum
                 <input className={styles.input} type="number" min={1} step={1} required value={form.max_schools} onChange={(event) => setField("max_schools", event.target.value)} />
