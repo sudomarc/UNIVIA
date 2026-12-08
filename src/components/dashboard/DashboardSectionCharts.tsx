@@ -398,13 +398,15 @@ function BarPanel({ panel, index }: { panel: ChartPanel; index: number }) {
                 className={styles.barFill + ' ' + styles['tone' + panel.series[0].tone[0].toUpperCase() + panel.series[0].tone.slice(1)]}
                 style={{ width: Math.max(item.value > 0 ? 2 : 0, (item.value / max) * 100) + '%', animationDelay: (itemIndex * 55) + 'ms' }}
               />
-              {item.secondary !== undefined && (
+            </div>
+            {item.secondary !== undefined && (
+              <div className={styles.barTrack + ' ' + styles.barTrackCompare}>
                 <span
                   className={styles.barCompareFill}
-                  style={{ width: (item.secondary / max) * 100 + '%', animationDelay: (itemIndex * 55 + 55) + 'ms' }}
+                  style={{ width: Math.max(item.secondary > 0 ? 2 : 0, (item.secondary / max) * 100) + '%', animationDelay: (itemIndex * 55 + 55) + 'ms' }}
                 />
-              )}
-            </div>
+              </div>
+            )}
             {item.secondary !== undefined && (
               <div className={styles.barPairValues}>
                 <span><i className={styles.legendNavy} />{panel.series[0].label} : {item.value.toLocaleString('fr-FR')}{panel.suffix}</span>
