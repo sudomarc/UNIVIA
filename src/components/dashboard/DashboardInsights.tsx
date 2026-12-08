@@ -281,10 +281,11 @@ function LineChart({ points, primaryLabel, secondaryLabel, suffix }: {
         })}
         <path d={areaPath} className={styles.chartArea} />
         <line
-          x1={selectedCoordinate.x}
-          x2={selectedCoordinate.x}
+          x1={0}
+          x2={0}
           y1={top}
           y2={top + graphHeight}
+          style={{ transform: `translateX(${selectedCoordinate.x}px)` }}
           className={styles.chartGuide}
         />
         <path d={pathFor(primaryPoints)} pathLength={1000} className={styles.chartLine} />
@@ -308,7 +309,7 @@ function LineChart({ points, primaryLabel, secondaryLabel, suffix }: {
             <circle
               cx={point.x}
               cy={point.y}
-              r={selectedIndex === index ? 7 : 4.5}
+              r="5"
               className={selectedIndex === index ? styles.chartPointSelected : styles.chartPoint}
               style={{ animationDelay: (index * 55) + 'ms' }}
               pointerEvents="none"
@@ -329,7 +330,7 @@ function LineChart({ points, primaryLabel, secondaryLabel, suffix }: {
       <div className={styles.chartAxisLabels}>
         {points.map((point) => <span key={point.label}>{point.label}</span>)}
       </div>
-      <div className={styles.selectedMetric} aria-live="polite">
+      <div key={selectedIndex} className={styles.selectedMetric} aria-live="polite">
         <strong>{selectedPoint.label}</strong>
         <span>{primaryLabel} : {selectedPoint.primary.toLocaleString('fr-FR')}{suffix}</span>
         {secondaryLabel && selectedPoint.secondary !== undefined && (
