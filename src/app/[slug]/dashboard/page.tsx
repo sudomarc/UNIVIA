@@ -130,6 +130,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
         .eq("jour_semaine", today.jourSemaine)
         .is("archived_at", null)
         .order("heure_debut")
+        .order("id")
         .range(offset, offset + PAGE_SIZE - 1);
       if (result.error) throw new Error("Impossible de charger les cours du jour.");
       const page = result.data ?? [];
@@ -156,6 +157,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
         .eq("school_id", school.id)
         .eq("is_demo", school.is_demo)
         .is("archived_at", null)
+        .order("id")
         .range(offset, offset + PAGE_SIZE - 1);
       if (result.error) throw new Error("Impossible de charger les effectifs actifs.");
       const page = result.data ?? [];
@@ -166,8 +168,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
     const attendance: Array<{
       student_id: string;
       course_id: string;
-      statut: "present" | "absent" | "retard";
-      source: "scan" | "manual";
+      statut: string;
+      source: string;
     }> = [];
     const courseIds = courses.map((course) => course.id);
     if (courseIds.length) {
@@ -179,6 +181,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
           .gte("scanned_at", startAt)
           .lt("scanned_at", endAt)
           .order("scanned_at")
+          .order("student_id")
+          .order("course_id")
           .range(offset, offset + PAGE_SIZE - 1);
         if (result.error) throw new Error("Impossible de charger les présences du jour.");
         const page = result.data ?? [];
