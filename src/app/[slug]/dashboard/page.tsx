@@ -172,12 +172,14 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
       source: string;
     }> = [];
     const courseIds = courses.map((course) => course.id);
-    if (courseIds.length) {
+    const COURSE_BATCH_SIZE = 100;
+    for (let index = 0; index < courseIds.length; index += COURSE_BATCH_SIZE) {
+      const courseBatch = courseIds.slice(index, index + COURSE_BATCH_SIZE);
       for (let offset = 0; ; offset += PAGE_SIZE) {
         const result = await supabase.from("attendance")
           .select("student_id,course_id,statut,source")
           .eq("school_id", school.id)
-          .in("course_id", courseIds)
+          .in("course_id", courseBatch)
           .gte("scanned_at", startAt)
           .lt("scanned_at", endAt)
           .order("scanned_at")
