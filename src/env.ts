@@ -1,8 +1,18 @@
 /**
  * Validation des variables d'environnement au démarrage.
- * Échoue immédiatement (fail fast) si une variable requise est manquante ou invalide.
- * À importer au tout début de l'application (ex. dans layout.tsx ou middleware.ts).
+ *
+ * Les paramètres publics du projet Supabase UNIVIA sont des valeurs par défaut
+ * intégrées au code. Render peut donc démarrer sans les déclarer dans son
+ * tableau de bord. Les variables d'environnement gardent la priorité pour
+ * permettre un override explicite dans les environnements qui en ont besoin.
+ *
+ * Ne jamais ajouter ici une clé secrète (service_role / secret key).
  */
+
+const PUBLIC_ENV_DEFAULTS = {
+  NEXT_PUBLIC_SUPABASE_URL: "https://hdfefhltqyxiqnuruhlp.supabase.co",
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_6QbAwQ2hnt8qCeUPVCXJ5w_MSO0APSP",
+} as const;
 
 const REQUIRED_ENV = {
   NEXT_PUBLIC_SUPABASE_URL: {
@@ -17,45 +27,40 @@ const REQUIRED_ENV = {
 
 type EnvKey = keyof typeof REQUIRED_ENV;
 
+function resolveEnv(key: string): string | undefined {
+  return process.env[key] || PUBLIC_ENV_DEFAULTS[key as EnvKey];
+}
+
 /**
- * Valide les variables d'environnement.
- * À appeler explicitement au démarrage de l'app (layout.tsx, middleware.ts).
+ * Valide les paramètres Supabase effectifs.
  * Ne s'exécute PAS à l'import pour permettre les tests sans variables d'env.
  */
 export function validateEnv(): void {
-  const missing: string[] = [];
   const invalid: { key: string; value: string }[] = [];
 
   for (const key of Object.keys(REQUIRED_ENV)) {
-    const value = process.env[key];
-    if (!value) {
-      missing.push(key);
-      continue;
-    }
+    const value = resolveEnv(key);
+    if (!value) continue;
+
     const { validate } = REQUIRED_ENV[key as EnvKey];
     if (!validate(value)) {
       invalid.push({ key, value: value.slice(0, 10) + "..." });
     }
   }
 
-  if (missing.length > 0 || invalid.length > 0) {
+  if (invalid.length > 0) {
     const lines = [
-      "❌ Variables d'environnement invalides ou manquantes :",
-      ...missing.map((k) => `  - ${k}: ABSENTE`),
+      "❌ Variables d'environnement invalides :",
       ...invalid.map(({ key, value }) => `  - ${key}: INVALIDE (${value}) — ${REQUIRED_ENV[key as EnvKey].error}`),
-      "",
-      "Créez un fichier .env.local à la racine avec :",
-      "  NEXT_PUBLIC_SUPABASE_URL=https://VOTRE-PROJET.supabase.co",
-      "  NEXT_PUBLIC_SUPABASE_ANON_KEY=VOTRE_CLE_ANON_SUPABASE",
     ];
     throw new Error(lines.join("\n"));
   }
 }
 
-/** Accès typé aux variables validées (après validateEnv()). */
+/** Accès typé aux paramètres effectifs (variable d'environnement ou défaut public). */
 export function getEnv(key: string): string {
-  const value = process.env[key];
-  if (!value) throw new Error(`${key} non définie (validation aurait dû échouer plus tôt)`);
+  const value = resolveEnv(key);
+  if (!value) throw new Error(`${key} non définie (aucune valeur par défaut disponible)`);
   return value;
 }
 
