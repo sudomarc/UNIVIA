@@ -52,8 +52,8 @@ function noSubscriptionEntitlements(schoolId: string): SchoolEntitlements {
     plan_id: null,
     subscription_status: null,
     active_modules: ["core"],
-    max_users: 10,
-    max_students: 500,
+    max_users: 3,
+    max_students: 100,
     max_storage_gb: 1,
     can_use_module_academic: false,
     can_use_module_finance: false,
@@ -204,7 +204,7 @@ export async function requireModuleAccess(
 
   const { data: plan, error: planError } = await admin
     .from("plans")
-    .select("id,code,name,max_users_per_school,max_students_per_school,max_storage_gb")
+    .select("id,code,name,is_active,max_users_per_school,max_students_per_school,max_storage_gb")
     .eq("id", subscription.plan_id)
     .maybeSingle();
 
@@ -212,6 +212,10 @@ export async function requireModuleAccess(
     throw new EntitlementError("plan_indisponible", 503, {
       code: planError?.code ?? null,
     });
+  }
+
+  if (plan.is_active !== true) {
+    throw new EntitlementError("plan_inactif", 403, { planCode: plan.code });
   }
 
   const { data: planModules, error: planModulesError } = await admin
@@ -261,7 +265,7 @@ export async function requireModuleAccess(
     max_users: Number(plan.max_users_per_school ?? 0),
     max_students: Number(plan.max_students_per_school ?? 0),
     max_storage_gb: Number(plan.max_storage_gb ?? 0),
-    can_use_module_academic: activeModules.includes("academic"),
+    can_use_module_academic: activeModules.includes("academic") || activeModules.includes("academic_advanced"),
     can_use_module_finance: activeModules.includes("finance"),
     can_use_module_admin: activeModules.includes("admin"),
     can_use_module_communication: activeModules.includes("communication"),
