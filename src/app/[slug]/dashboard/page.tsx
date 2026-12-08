@@ -70,7 +70,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   let teachersCount = 0;
   let coursesCount = 0;
 
-  if (canAcademic) {
+  if (canAcademic && role !== "director") {
     const [students, classes, teachers, courses] = await Promise.all([
       supabase.from("students").select("id", { count: "exact", head: true })
         .eq("school_id", school.id).eq("is_demo", school.is_demo).is("archived_at", null),
@@ -107,8 +107,10 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   }
 
   let directorSummary: DirectorDashboardSummary | null = null;
+  let directorDate = "";
   if (role === "director") {
     const today = schoolInstant();
+    directorDate = today.jour;
     const { startAt, endAt } = dayWindow(today.jour);
     const PAGE_SIZE = 1000;
 
@@ -184,9 +186,9 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
     }
 
     directorSummary = buildDirectorDashboardSummary({
-      studentClassIds,
+      students,
       courses,
-      classes: classesResult.data ?? [],
+      classes,
       attendance,
     });
   }
@@ -332,37 +334,10 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
         ) : null}
 
         {role === "director" && directorSummary ? (
-          <DirectorDashboardLive schoolName={school.name} date={schoolInstant().jour} summary={directorSummary} />
+          <DirectorDashboardLive schoolName={school.name} date={directorDate} summary={directorSummary} />
         ) : null}
 
-        {false && role === "director" ? (
-          <>
-            <section className={styles.metrics} aria-label="Indicateurs de direction">
-              <Metric label="Élèves" value={studentsCount} hint="Effectif actif" />
-              <Metric label="Classes" value={classesCount} hint="Classes non archivées" />
-              <Metric label="Enseignants" value={teachersCount} hint="Fiches actives" />
-              <Metric label="Encaissements" value={money(collected)} hint="Total des encaissements de l’établissement" />
-              <Metric label="Dépenses" value={money(expensesTotal)} hint="Total des encaissements de l’établissement" />
-            </section>
-            <section className={styles.layoutTwo}>
-              <article className={styles.panel}>
-                <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>État de l’établissement</h2><p className={styles.panelHint}>Indicateurs consolidés du périmètre scolaire.</p></div></div>
-                <div className={styles.panelList}>
-                  <div className={styles.listRow}><span className={styles.listTitle}>Cours organisés</span><span className={styles.pill}>{coursesCount}</span></div>
-                  <div className={styles.listRow}><span className={styles.listTitle}>Frais programmés chargés</span><span className={styles.pill}>{money(scheduledFees)}</span></div>
-                  <div className={styles.listRow}><span className={styles.listTitle}>Solde net</span><span className={styles.pill}>{money(collected - expensesTotal)}</span></div>
-                </div>
-              </article>
-              <article className={styles.panel}>
-                <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>Synthèse financière</h2><p className={styles.panelHint}>Lecture globale des opérations enregistrées.</p></div></div>
-                <div className={styles.panelBody}>
-                  <div className={styles.listMain}><span className={styles.listMeta}>Solde net calculé</span><strong className={styles.metricValue}>{money(collected - expensesTotal)}</strong></div>
-                  <p className={styles.panelHint}>Les frais programmés ne sont pas assimilés à des créances impayées.</p>
-                </div>
-              </article>
-            </section>
-          </>
-        ) : null}
+
 
         {role === "admin" ? (
           <>
