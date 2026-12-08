@@ -46,9 +46,9 @@ const ROLE_INSIGHTS: Record<DashboardRole, RoleInsight> = {
       { label: 'Dim', primary: 84 },
     ],
     monthly: [
-      { label: 'Sem. 1', primary: 68 }, { label: 'Sem. 2', primary: 70 },
-      { label: 'Sem. 3', primary: 73 }, { label: 'Sem. 4', primary: 76 },
-      { label: 'Sem. 5', primary: 80 }, { label: 'Sem. 6', primary: 84 },
+      { label: 'Juil.', primary: 68 }, { label: 'Août', primary: 70 },
+      { label: 'Sept.', primary: 73 }, { label: 'Oct.', primary: 76 },
+      { label: 'Nov.', primary: 80 }, { label: 'Déc.', primary: 84 },
     ],
     breakdownTitle: 'Effectifs par formation',
     breakdown: [
@@ -82,9 +82,9 @@ const ROLE_INSIGHTS: Record<DashboardRole, RoleInsight> = {
       { label: 'Dim', primary: 21 },
     ],
     monthly: [
-      { label: 'Sem. 1', primary: 42 }, { label: 'Sem. 2', primary: 48 },
-      { label: 'Sem. 3', primary: 51 }, { label: 'Sem. 4', primary: 56 },
-      { label: 'Sem. 5', primary: 61 }, { label: 'Sem. 6', primary: 68 },
+      { label: 'Juil.', primary: 42 }, { label: 'Août', primary: 48 },
+      { label: 'Sept.', primary: 51 }, { label: 'Oct.', primary: 56 },
+      { label: 'Nov.', primary: 61 }, { label: 'Déc.', primary: 68 },
     ],
     breakdownTitle: 'État des dossiers',
     breakdown: [
@@ -300,7 +300,7 @@ function Breakdown({ title, items }: { title: string; items: BreakdownItem[] }) 
 
 export function DashboardInsights({ role }: { role: DashboardRole }) {
   const insight = ROLE_INSIGHTS[role];
-  const [period, setPeriod] = useState<'7 jours' | '30 jours'>('7 jours');
+  const [period, setPeriod] = useState<'7 jours' | '6 mois'>('7 jours');
   const [completedActions, setCompletedActions] = useState<string[]>([]);
   const points = period === '7 jours' ? insight.weekly : insight.monthly;
   const completedCount = insight.actions.filter((action) => completedActions.includes(action.id)).length;
@@ -321,7 +321,7 @@ export function DashboardInsights({ role }: { role: DashboardRole }) {
         </div>
         <div className={styles.periodControl} role="group" aria-label="Période des graphiques">
           <button type="button" className={period === '7 jours' ? styles.periodActive : ''} aria-pressed={period === '7 jours'} onClick={() => setPeriod('7 jours')}>7 jours</button>
-          <button type="button" className={period === '30 jours' ? styles.periodActive : ''} aria-pressed={period === '30 jours'} onClick={() => setPeriod('30 jours')}>30 jours</button>
+          <button type="button" className={period === '30 jours' ? styles.periodActive : ''} aria-pressed={period === '30 jours'} onClick={() => setPeriod('6 mois')}>6 mois</button>
         </div>
       </div>
 
