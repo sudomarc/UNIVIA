@@ -10,6 +10,17 @@ alter table public.plans
   alter column price_monthly_gnf drop not null,
   alter column price_yearly_gnf drop not null;
 
+do $
+begin
+  if (
+    select count(*) from public.plans
+    where code in ('starter', 'professional', 'enterprise')
+  ) <> 3 then
+    raise exception 'Expected all three reference plans before applying SaaS plan catalog update';
+  end if;
+end;
+$;
+
 -- Sépare les fonctions académiques minimales (Starter) des notes/LMD.
 insert into public.modules (code, name, description, category, is_core, sort_order)
 values (
@@ -88,5 +99,19 @@ select plan_id, module_id, is_included
 from desired
 on conflict (plan_id, module_id)
 do update set is_included = excluded.is_included;
+
+-- Recalcule les entitlements existants après la modification des quotas/matrices.
+-- La fonction ne change pas les abonnements ni leurs périodes de facturation.
+do $
+declare
+  v_subscription record;
+begin
+  for v_subscription in
+    select school_id from public.school_subscriptions
+  loop
+    perform private.refresh_school_entitlements(v_subscription.school_id);
+  end loop;
+end;
+$;
 
 commit;
