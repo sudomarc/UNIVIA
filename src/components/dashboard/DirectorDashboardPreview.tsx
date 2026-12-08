@@ -372,9 +372,9 @@ export default function DirectorDashboardPreview() {
             <div className={styles.navGroup} key={group.label ?? index}>
               {group.label && group.section && (
                 <button
-                  className={styles.navHeadingButton + (activeSection === group.section ? ' ' + styles.navHeadingActive : '')}
+                  className={styles.navHeadingButton + (group.items.some((item) => item.section === activeSection) ? ' ' + styles.navHeadingActive : '')}
                   type="button"
-                  onClick={() => setActiveSection(group.section!)}
+                  onClick={() => { if (group.section) setActiveSection(group.section); }}
                   aria-current={activeSection === group.section ? 'page' : undefined}
                 >
                   {group.label}
