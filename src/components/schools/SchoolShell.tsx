@@ -53,6 +53,7 @@ const ROLE_LABEL: Record<SchoolRole, string> = {
   registrar: "Responsable scolarité",
   teacher: "Enseignant",
   admissions: "Admissions",
+  attendance_agent: "Agent de pointage",
 };
 
 function NavigationIcon({ name }: { name: NavigationIconName }) {

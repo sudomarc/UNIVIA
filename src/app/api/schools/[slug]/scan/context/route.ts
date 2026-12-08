@@ -7,7 +7,7 @@ import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 type Context = { params: Promise<{ slug: string }> };
 
 function canScan(role: string): boolean {
-  return ["dev", "director", "admin", "registrar", "teacher"].includes(role);
+  return ["dev", "director", "admin", "registrar", "teacher", "attendance_agent"].includes(role);
 }
 
 export async function GET(request: NextRequest, context: Context) {
@@ -26,6 +26,7 @@ export async function GET(request: NextRequest, context: Context) {
   if (access.role === "teacher" && !access.teacherId) {
     return NextResponse.json({ error: "profil_enseignant_non_associe" }, { status: 409 });
   }
+  // attendance_agent does not require teacherId
 
   // Vérifier l'entitlement pour le module academic
   const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "academic");

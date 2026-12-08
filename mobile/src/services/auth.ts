@@ -58,7 +58,7 @@ export async function login(email: string, password: string): Promise<LoginResul
       return { ok: false, error: "role" };
     }
     const account = await accountResponse.json() as { role?: unknown };
-    const allowedRoles = new Set(["dev", "admin", "director", "registrar", "teacher"]);
+    const allowedRoles = new Set(["dev", "admin", "director", "registrar", "teacher", "attendance_agent"]);
     if (typeof account.role !== "string" || !allowedRoles.has(account.role)) {
       await supabase().auth.signOut().catch(() => {});
       return { ok: false, error: "role" };
