@@ -12,6 +12,11 @@ export type DirectorDashboardClass = {
   nom: string;
 };
 
+export type DirectorDashboardStudent = {
+  id: string;
+  classe_id: string | null;
+};
+
 export type DirectorDashboardAttendance = {
   student_id: string;
   course_id: string;
@@ -46,16 +51,19 @@ export type DirectorDashboardSummary = {
  * returned from this function.
  */
 export function buildDirectorDashboardSummary(input: {
-  studentClassIds: string[];
+  students: DirectorDashboardStudent[];
   courses: DirectorDashboardCourse[];
   classes: DirectorDashboardClass[];
   attendance: DirectorDashboardAttendance[];
 }): DirectorDashboardSummary {
   const classNames = new Map(input.classes.map((item) => [item.id, item.nom]));
   const classCounts = new Map<string, number>();
+  const activeStudentIds = new Set(input.students.map((student) => student.id));
 
-  for (const classId of input.studentClassIds) {
-    classCounts.set(classId, (classCounts.get(classId) ?? 0) + 1);
+  for (const student of input.students) {
+    if (student.classe_id) {
+      classCounts.set(student.classe_id, (classCounts.get(student.classe_id) ?? 0) + 1);
+    }
   }
 
   const courseIds = new Set(input.courses.map((course) => course.id));
@@ -68,7 +76,7 @@ export function buildDirectorDashboardSummary(input: {
   }>();
 
   for (const event of input.attendance) {
-    if (!courseIds.has(event.course_id)) continue;
+    if (!courseIds.has(event.course_id) || !activeStudentIds.has(event.student_id)) continue;
 
     let courseAttendance = attendanceByCourse.get(event.course_id);
     if (!courseAttendance) {
@@ -103,7 +111,7 @@ export function buildDirectorDashboardSummary(input: {
     });
 
   return {
-    activeStudents: input.studentClassIds.length,
+    activeStudents: input.students.length,
     presentStudents: presentStudents.size,
     qrScans,
     plannedCourses: rows.length,
