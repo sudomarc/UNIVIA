@@ -69,8 +69,8 @@ Après déploiement et validation :
 6. Ne considérer le scan confirmé qu'après réponse de confirmation serveur.
 
 Limites restantes :
-- Les files hors ligne ne sont pas encore liées de manière persistante au tenant/compte d'origine.
-- La gestion des files lors d'une déconnexion ou d'un changement de compte reste à terminer (#216, #219).
+- Chaque élément de file conserve l'origine `{userId, schoolSlug}` ; les éléments sans origine ou issus d'un autre compte/établissement sont mis en quarantaine et ne sont pas synchronisés.
+- Le chiffrement au repos et la persistance sécurisée de la clé restent à livrer (#311). Ne pas présenter le stockage actuel comme chiffré.
 - Aucun test physique d'acceptation sur appareil n'est attesté par ce guide.
 
 ## 5. Enseignants, évaluations et LMD
@@ -81,7 +81,7 @@ Les issues #182–#189 et #265 suivent ces chantiers. Les règles de notation, c
 
 ## 6. Admissions, étudiants et parents
 
-**Règle produit actuelle du MVP pilote :** les admissions sont traitées manuellement hors UNIVIA ; le workflow candidat complet est post-MVP. Les issues #174–#181 ne constituent pas la preuve qu'un portail candidat ou une conversion admission→étudiant est livré.
+**Périmètre du MVP pilote :** les admissions restent traitées manuellement hors UNIVIA. **État du dépôt au 8 décembre 2026 :** des API et migrations de candidatures, pièces, transitions, audit, notifications et conversion contrôlée existent dans Git, mais leur présence et leurs tests synthétiques ne prouvent pas qu'un portail candidat complet, les migrations ou le bucket privé sont disponibles en Production. Ne pas substituer ce workflow non déployé à la procédure manuelle du pilote.
 
 Aucun portail Étudiant ou Parent/Tuteur complet n'est attesté par ce guide. Ne pas annoncer de consultation personnelle, consentement parental ou publication de résultats via ces portails tant que #203 et #204 ne sont pas livrées et testées.
 
