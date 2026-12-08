@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import styles from './DirectorDashboardPreview.module.css';
 
@@ -21,10 +21,13 @@ type SectionId =
   | 'overview'
   | 'absences'
   | 'academic'
-  | 'students'
-  | 'qr'
+  | 'students-qr'
   | 'school-life'
-  | 'accounting';
+  | 'accounting'
+  | 'profile'
+  | 'settings'
+  | 'subscription'
+  | 'notifications';
 
 type IconName =
   | 'home'
@@ -41,7 +44,10 @@ type IconName =
   | 'bell'
   | 'chevron'
   | 'refresh'
-  | 'download';
+  | 'download'
+  | 'account'
+  | 'settings'
+  | 'subscription';
 
 const DEMO_DATE = '2026-12-08';
 
@@ -139,6 +145,41 @@ const DEMO_FEES = [
   { name: 'Droits de scolarité', className: 'Master', amount: '1 800 000 GNF', period: 'Annuel' },
 ];
 
+const DEMO_NOTIFICATIONS = [
+  {
+    id: 'notification-absence',
+    title: 'Absences à vérifier',
+    body: 'Deux absences de la journée restent à justifier dans le registre de démonstration.',
+    time: '10:15',
+    category: 'Présences',
+    priority: 'À traiter',
+  },
+  {
+    id: 'notification-course',
+    title: 'Cours prévu cet après-midi',
+    body: 'Le cours de Master 1 Finance figure au planning de démonstration à 13:00.',
+    time: '09:40',
+    category: 'Cours',
+    priority: 'Information',
+  },
+  {
+    id: 'notification-card',
+    title: 'Carte QR à préparer',
+    body: 'Une carte élève est encore indiquée « À imprimer » dans cet échantillon.',
+    time: '08:55',
+    category: 'Cartes élèves',
+    priority: 'Information',
+  },
+];
+
+const DEMO_ACCOUNT = {
+  name: 'Administrateur de démonstration',
+  initials: 'AD',
+  email: 'direction@univia.demo',
+  role: 'Direction',
+  school: 'Établissement de démonstration',
+};
+
 const NAV_GROUPS: {
   label?: string;
   section?: SectionId;
@@ -155,14 +196,21 @@ const NAV_GROUPS: {
     section: 'academic',
     items: [
       { label: 'Classes & cours', icon: 'academic', section: 'academic' },
-      { label: 'Élèves', icon: 'students', section: 'students' },
+      { label: 'Élèves & cartes QR', icon: 'students', section: 'students-qr' },
     ],
   },
   {
     items: [
-      { label: 'Cartes QR', icon: 'qr', section: 'qr' },
       { label: 'Scolarité', icon: 'school', section: 'school-life' },
       { label: 'Comptabilité', icon: 'wallet', section: 'accounting' },
+    ],
+  },
+  {
+    label: 'Compte',
+    items: [
+      { label: 'Mon compte', icon: 'account', section: 'profile' },
+      { label: 'Paramètres', icon: 'settings', section: 'settings' },
+      { label: 'Abonnement', icon: 'subscription', section: 'subscription' },
     ],
   },
 ];
@@ -171,10 +219,13 @@ const SECTION_META: Record<SectionId, { title: string; description: string }> = 
   overview: { title: 'Vue générale', description: 'Suivi des présences en temps réel.' },
   absences: { title: 'Absences', description: 'Consultez les absences déclarées et leur état de justification.' },
   academic: { title: 'Classes & cours', description: 'Consultez les classes, les effectifs et les cours organisés.' },
-  students: { title: 'Élèves', description: 'Consultez les dossiers élèves de l’établissement.' },
-  qr: { title: 'Cartes QR', description: 'Suivez la préparation et l’émission des cartes élèves.' },
+  'students-qr': { title: 'Élèves & cartes QR', description: 'Consultez les dossiers élèves et la préparation de leurs cartes QR.' },
   'school-life': { title: 'Scolarité', description: 'Consultez les grilles de frais scolaires de démonstration.' },
   accounting: { title: 'Comptabilité', description: 'Accès aux informations comptables selon les permissions du rôle.' },
+  profile: { title: 'Mon compte', description: 'Informations du compte de démonstration et de son rattachement.' },
+  settings: { title: 'Paramètres', description: 'Préférences de l’établissement et sécurité du compte.' },
+  subscription: { title: 'Abonnement', description: 'Forfait, droits et consommation présentés à titre de démonstration.' },
+  notifications: { title: 'Notifications', description: 'Centre de notifications de démonstration.' },
 };
 
 function Icon({ name, className }: { name: IconName; className?: string }) {
@@ -191,6 +242,9 @@ function Icon({ name, className }: { name: IconName; className?: string }) {
     scan: <><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8M12 8v8" /></>,
     calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18M8 14h2M14 14h2M8 17h2" /></>,
     bell: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
+    account: <><circle cx="12" cy="8" r="3.5" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
+    settings: <><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8Z" /></>,
+    subscription: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M8 15h5" /></>,
     chevron: <><path d="m9 18 6-6-6-6" /></>,
     refresh: <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M5.5 9a7 7 0 0 1 12-2L20 12M4 12l2.5 5a7 7 0 0 0 12-2" /></>,
     download: <><path d="M12 3v12M7 10l5 5 5-5M4 19v2h16v-2" /></>,
@@ -300,6 +354,14 @@ export default function DirectorDashboardPreview() {
   const [selectedCourse, setSelectedCourse] = useState('');
   const [refreshMessage, setRefreshMessage] = useState('');
   const [academicTab, setAcademicTab] = useState<'classes' | 'courses'>('classes');
+  const [studentQrTab, setStudentQrTab] = useState<'students' | 'qr'>('students');
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
+  const [demoLanguage, setDemoLanguage] = useState('Français');
+  const [demoTimezone, setDemoTimezone] = useState('Africa/Conakry');
+  const [demoCurrency, setDemoCurrency] = useState('GNF');
+  const [settingsNotice, setSettingsNotice] = useState('');
+  const notificationRef = useRef<HTMLDivElement>(null);
 
   const classes = useMemo(
     () => Array.from(new Set(DEMO_ROWS.map((row) => row.className))),
@@ -350,6 +412,40 @@ export default function DirectorDashboardPreview() {
     : 0;
 
   const activeMeta = SECTION_META[activeSection];
+  const unreadNotifications = DEMO_NOTIFICATIONS.filter(
+    (notification) => !readNotificationIds.includes(notification.id),
+  );
+
+  useEffect(() => {
+    if (!notificationOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !notificationRef.current?.contains(event.target)) {
+        setNotificationOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNotificationOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [notificationOpen]);
+
+  const markNotificationRead = (id: string) => {
+    setReadNotificationIds((current) => current.includes(id) ? current : [...current, id]);
+  };
+
+  const markAllNotificationsRead = () => {
+    setReadNotificationIds(DEMO_NOTIFICATIONS.map((notification) => notification.id));
+  };
+
+  const openAllNotifications = () => {
+    setActiveSection('notifications');
+    setNotificationOpen(false);
+  };
 
   return (
     <div className={styles.app}>
@@ -370,15 +466,19 @@ export default function DirectorDashboardPreview() {
         <nav className={styles.navigation} aria-label="Navigation de la maquette">
           {NAV_GROUPS.map((group, index) => (
             <div className={styles.navGroup} key={group.label ?? index}>
-              {group.label && group.section && (
-                <button
-                  className={styles.navHeadingButton + (group.items.some((item) => item.section === activeSection) ? ' ' + styles.navHeadingActive : '')}
-                  type="button"
-                  onClick={() => { if (group.section) setActiveSection(group.section); }}
-                  aria-current={activeSection === group.section ? 'page' : undefined}
-                >
-                  {group.label}
-                </button>
+              {group.label && (
+                group.section ? (
+                  <button
+                    className={styles.navHeadingButton + (group.items.some((item) => item.section === activeSection) ? ' ' + styles.navHeadingActive : '')}
+                    type="button"
+                    onClick={() => setActiveSection(group.section!)}
+                    aria-current={activeSection === group.section ? 'page' : undefined}
+                  >
+                    {group.label}
+                  </button>
+                ) : (
+                  <p className={styles.navHeading}>{group.label}</p>
+                )
               )}
               {group.items.map((item) => (
                 <button
@@ -418,18 +518,81 @@ export default function DirectorDashboardPreview() {
           <div className={styles.topbarRight}>
             <span className={styles.dateContext}>{dateLabel}</span>
             <span className={styles.topbarDivider} />
-            <div className={styles.notification} aria-label="Notifications, 3 éléments">
-              <Icon name="bell" />
-              <span>3</span>
+            <div className={styles.notificationWrap} ref={notificationRef}>
+              <button
+                className={styles.notification}
+                type="button"
+                aria-label={unreadNotifications.length ? `Notifications : ${unreadNotifications.length} non lues` : 'Notifications'}
+                aria-expanded={notificationOpen}
+                aria-controls="director-demo-notifications"
+                onClick={() => setNotificationOpen((open) => !open)}
+              >
+                <Icon name="bell" />
+                {unreadNotifications.length > 0 ? <span>{unreadNotifications.length}</span> : null}
+              </button>
+              {notificationOpen && (
+                <section className={styles.notificationPanel} id="director-demo-notifications" role="dialog" aria-label="Notifications récentes">
+                  <div className={styles.notificationPanelHeader}>
+                    <div>
+                      <h2>Notifications</h2>
+                      <p>{unreadNotifications.length} non lue(s)</p>
+                    </div>
+                    <button
+                      className={styles.notificationTextButton}
+                      type="button"
+                      onClick={markAllNotificationsRead}
+                      disabled={!unreadNotifications.length}
+                    >
+                      Tout lire
+                    </button>
+                  </div>
+                  <div className={styles.notificationPanelList}>
+                    {DEMO_NOTIFICATIONS.map((notification) => {
+                      const isRead = readNotificationIds.includes(notification.id);
+                      return (
+                        <article className={styles.notificationItem + (isRead ? '' : ' ' + styles.notificationItemUnread)} key={notification.id}>
+                          <div className={styles.notificationItemBody}>
+                            <div className={styles.notificationTitleRow}>
+                              <strong>{notification.title}</strong>
+                              {!isRead && <span className={styles.notificationUnreadDot} />}
+                            </div>
+                            <p>{notification.body}</p>
+                            <small>{notification.time} · {notification.category}</small>
+                          </div>
+                          {!isRead && (
+                            <button
+                              className={styles.notificationTextButton}
+                              type="button"
+                              onClick={() => markNotificationRead(notification.id)}
+                            >
+                              Lire
+                            </button>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                  <div className={styles.notificationPanelFooter}>
+                    <button className={styles.notificationAllButton} type="button" onClick={openAllNotifications}>
+                      Voir toutes les notifications
+                    </button>
+                  </div>
+                </section>
+              )}
             </div>
-            <div className={styles.profile}>
-              <span className={styles.avatar}>AD</span>
+            <button
+              className={styles.profile}
+              type="button"
+              onClick={() => setActiveSection('profile')}
+              aria-label="Ouvrir mon compte"
+            >
+              <span className={styles.avatar}>{DEMO_ACCOUNT.initials}</span>
               <span className={styles.profileText}>
                 <strong>Admin</strong>
                 <small>Direction</small>
               </span>
               <Icon name="chevron" className={styles.profileChevron} />
-            </div>
+            </button>
           </div>
         </header>
 
@@ -683,45 +846,67 @@ export default function DirectorDashboardPreview() {
                 </>
               )}
 
-              {activeSection === 'students' && (
+              {activeSection === 'students-qr' && (
                 <>
-                  <MetricStrip items={[
-                    { label: 'Élèves listés', value: String(DEMO_STUDENTS.length), hint: 'Échantillon fictif' },
-                    { label: 'Classes', value: String(DEMO_CLASSES.length), hint: 'Dans cette maquette' },
-                    { label: 'Dossiers à compléter', value: '1', hint: 'Exemple de statut' },
-                  ]} />
-                  <ContentTable
-                    title="Dossiers élèves"
-                    description="Échantillon fictif — aucune donnée personnelle réelle."
-                    headers={['Matricule', 'Élève', 'Classe', 'Dossier']}
-                    rows={DEMO_STUDENTS.map((item) => [
-                      <span key={`matricule-${item.id}`} className={styles.codeCell}>{item.id}</span>,
-                      item.name,
-                      item.className,
-                      <span key={`student-status-${item.id}`} className={styles.statusPill + ' ' + (item.status === 'Inscrit' ? styles.statusPresent : styles.statusPending)}>{item.status}</span>,
-                    ])}
-                  />
-                </>
-              )}
-
-              {activeSection === 'qr' && (
-                <>
-                  <MetricStrip items={[
-                    { label: 'Cartes listées', value: String(DEMO_QR_CARDS.length), hint: 'Échantillon fictif' },
-                    { label: 'Émises', value: '3', hint: 'Statut de démonstration' },
-                    { label: 'À imprimer', value: '1', hint: 'Statut de démonstration' },
-                  ]} />
-                  <ContentTable
-                    title="Cartes élèves"
-                    description="Référence et état de préparation — les QR réels ne sont pas générés dans cette maquette."
-                    headers={['Référence QR', 'Élève', 'Classe', 'Statut']}
-                    rows={DEMO_QR_CARDS.map((item) => [
-                      <span key={`qr-code-${item.code}`} className={styles.codeCell}>{item.code}</span>,
-                      item.name,
-                      item.className,
-                      <span key={`qr-status-${item.code}`} className={styles.statusPill + ' ' + (item.status === 'Émise' ? styles.statusPresent : styles.statusPending)}>{item.status}</span>,
-                    ])}
-                  />
+                  <div className={styles.tabBar} role="tablist" aria-label="Élèves et cartes QR">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={studentQrTab === 'students'}
+                      className={styles.tabButton + (studentQrTab === 'students' ? ' ' + styles.tabButtonActive : '')}
+                      onClick={() => setStudentQrTab('students')}
+                    >
+                      Élèves
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={studentQrTab === 'qr'}
+                      className={styles.tabButton + (studentQrTab === 'qr' ? ' ' + styles.tabButtonActive : '')}
+                      onClick={() => setStudentQrTab('qr')}
+                    >
+                      Cartes QR
+                    </button>
+                  </div>
+                  {studentQrTab === 'students' ? (
+                    <>
+                      <MetricStrip items={[
+                        { label: 'Élèves listés', value: String(DEMO_STUDENTS.length), hint: 'Échantillon fictif' },
+                        { label: 'Classes', value: String(DEMO_CLASSES.length), hint: 'Dans cette maquette' },
+                        { label: 'Dossiers à compléter', value: '1', hint: 'Exemple de statut' },
+                      ]} />
+                      <ContentTable
+                        title="Dossiers élèves"
+                        description="Échantillon fictif — aucune donnée personnelle réelle."
+                        headers={['Matricule', 'Élève', 'Classe', 'Dossier']}
+                        rows={DEMO_STUDENTS.map((item) => [
+                          <span key={`matricule-${item.id}`} className={styles.codeCell}>{item.id}</span>,
+                          item.name,
+                          item.className,
+                          <span key={`student-status-${item.id}`} className={styles.statusPill + ' ' + (item.status === 'Inscrit' ? styles.statusPresent : styles.statusPending)}>{item.status}</span>,
+                        ])}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <MetricStrip items={[
+                        { label: 'Cartes listées', value: String(DEMO_QR_CARDS.length), hint: 'Échantillon fictif' },
+                        { label: 'Émises', value: '3', hint: 'Statut de démonstration' },
+                        { label: 'À imprimer', value: '1', hint: 'Statut de démonstration' },
+                      ]} />
+                      <ContentTable
+                        title="Cartes élèves"
+                        description="Référence et état de préparation — les QR réels ne sont pas générés dans cette maquette."
+                        headers={['Référence QR', 'Élève', 'Classe', 'Statut']}
+                        rows={DEMO_QR_CARDS.map((item) => [
+                          <span key={`qr-code-${item.code}`} className={styles.codeCell}>{item.code}</span>,
+                          item.name,
+                          item.className,
+                          <span key={`qr-status-${item.code}`} className={styles.statusPill + ' ' + (item.status === 'Émise' ? styles.statusPresent : styles.statusPending)}>{item.status}</span>,
+                        ])}
+                      />
+                    </>
+                  )}
                 </>
               )}
 
@@ -760,6 +945,142 @@ export default function DirectorDashboardPreview() {
                   </div>
                 </section>
               )}
+
+              {activeSection === 'profile' && (
+                <>
+                  <section className={styles.accountProfilePanel}>
+                    <div className={styles.accountIdentity}>
+                      <span className={styles.accountAvatar}>{DEMO_ACCOUNT.initials}</span>
+                      <div>
+                        <p className={styles.sectionEyebrow}>COMPTE DE DÉMONSTRATION</p>
+                        <h2>{DEMO_ACCOUNT.name}</h2>
+                        <span>{DEMO_ACCOUNT.role}</span>
+                      </div>
+                    </div>
+                    <div className={styles.accountInfoGrid}>
+                      <div><span>Adresse e-mail</span><strong>{DEMO_ACCOUNT.email}</strong></div>
+                      <div><span>Rôle</span><strong>{DEMO_ACCOUNT.role}</strong></div>
+                      <div><span>Établissement</span><strong>{DEMO_ACCOUNT.school}</strong></div>
+                    </div>
+                  </section>
+                  <div className={styles.sectionNotice}>
+                    <strong>Profil fictif.</strong>
+                    <span>Ces informations servent uniquement à montrer où se trouveront le compte connecté et son rattachement dans le produit. Elles ne correspondent pas à un utilisateur réel.</span>
+                  </div>
+                </>
+              )}
+
+              {activeSection === 'settings' && (
+                <>
+                  <section className={styles.registerPanel}>
+                    <div className={styles.panelHeader}>
+                      <div>
+                        <h2>Préférences de l’établissement</h2>
+                        <p>Réglages locaux de démonstration : aucune modification n’est envoyée au serveur.</p>
+                      </div>
+                    </div>
+                    <div className={styles.settingsForm}>
+                      <label className={styles.settingsField}>
+                        <span>Langue de l’interface</span>
+                        <select value={demoLanguage} onChange={(event) => { setDemoLanguage(event.target.value); setSettingsNotice(''); }}>
+                          <option>Français</option>
+                          <option>English</option>
+                        </select>
+                      </label>
+                      <label className={styles.settingsField}>
+                        <span>Fuseau horaire</span>
+                        <select value={demoTimezone} onChange={(event) => { setDemoTimezone(event.target.value); setSettingsNotice(''); }}>
+                          <option value="Africa/Conakry">Africa/Conakry</option>
+                          <option value="UTC">UTC</option>
+                          <option value="Europe/Paris">Europe/Paris</option>
+                        </select>
+                      </label>
+                      <label className={styles.settingsField}>
+                        <span>Devise d’affichage</span>
+                        <select value={demoCurrency} onChange={(event) => { setDemoCurrency(event.target.value); setSettingsNotice(''); }}>
+                          <option value="GNF">GNF — Franc guinéen</option>
+                          <option value="EUR">EUR — Euro</option>
+                          <option value="USD">USD — Dollar américain</option>
+                        </select>
+                      </label>
+                      <div className={styles.settingsAction}>
+                        <button
+                          className={styles.refreshButton}
+                          type="button"
+                          onClick={() => setSettingsNotice('Préférences mises à jour dans cette maquette uniquement.')}
+                        >
+                          Enregistrer les préférences
+                        </button>
+                        {settingsNotice && <p role="status">{settingsNotice}</p>}
+                      </div>
+                    </div>
+                  </section>
+                  <section className={styles.accountSecurityPanel}>
+                    <div>
+                      <h2>Sécurité du compte</h2>
+                      <p>La modification réelle du mot de passe et les paramètres de sécurité restent dans l’espace sécurisé du compte. Aucune opération de sécurité n’est simulée ici.</p>
+                    </div>
+                    <span className={styles.statusPill + ' ' + styles.statusPending}>Consultation seulement</span>
+                  </section>
+                </>
+              )}
+
+              {activeSection === 'subscription' && (
+                <>
+                  <section className={styles.subscriptionPanel}>
+                    <div className={styles.subscriptionPanelHeader}>
+                      <div>
+                        <p className={styles.sectionEyebrow}>GESTION DE L’ABONNEMENT · DÉMONSTRATION</p>
+                        <h2>Forfait Démo</h2>
+                        <p>Exemple de présentation du forfait, des droits et des quotas.</p>
+                      </div>
+                      <span className={styles.statusPill + ' ' + styles.statusPresent}>Actif · fictif</span>
+                    </div>
+                    <div className={styles.subscriptionFacts}>
+                      <div><span>Cycle de facturation</span><strong>Annuel · exemple</strong></div>
+                      <div><span>Modules inclus</span><strong>Académique, Présences</strong></div>
+                      <div><span>Prochaine échéance</span><strong>Non renseignée</strong></div>
+                    </div>
+                    <div className={styles.sectionNotice}>
+                      <strong>Limite de la maquette.</strong>
+                      <span>Les changements de forfait, le paiement et les factures réelles ne sont pas exécutés depuis cet écran de démonstration.</span>
+                    </div>
+                  </section>
+                  <MetricStrip items={[
+                    { label: 'Utilisateurs', value: '8 / 10', hint: 'Quota fictif' },
+                    { label: 'Élèves', value: '198 / 250', hint: 'Quota fictif' },
+                    { label: 'Stockage', value: '1,2 / 2 Go', hint: 'Quota fictif' },
+                  ]} />
+                </>
+              )}
+
+              {activeSection === 'notifications' && (
+                <ContentTable
+                  title="Centre de notifications"
+                  description="Notifications de démonstration — les actions de lecture restent locales à cette page."
+                  headers={['Notification', 'Catégorie', 'Heure', 'État', 'Action']}
+                  rows={DEMO_NOTIFICATIONS.map((notification) => {
+                    const isRead = readNotificationIds.includes(notification.id);
+                    return [
+                      <strong key={`notification-title-${notification.id}`}>{notification.title}<small className={styles.notificationDescription}>{notification.body}</small></strong>,
+                      notification.category,
+                      notification.time,
+                      <span key={`notification-status-${notification.id}`} className={styles.statusPill + ' ' + (isRead ? styles.statusPresent : styles.statusPending)}>{isRead ? 'Lue' : 'Non lue'}</span>,
+                      isRead ? '—' : (
+                        <button
+                          key={`notification-action-${notification.id}`}
+                          className={styles.notificationTextButton}
+                          type="button"
+                          onClick={() => markNotificationRead(notification.id)}
+                        >
+                          Marquer comme lue
+                        </button>
+                      ),
+                    ];
+                  })}
+                />
+              )}
+
             </>
           )}
 
