@@ -68,3 +68,16 @@ Toutes les données sont des fixtures synthétiques locales, sans API ni accès 
 Cette route est une maquette UX/UI multi-profils, pas une livraison des workflows métier. Admissions n'est pas ajoutée. Scolarité, Comptabilité, Compte, Abonnement et Notifications présentent des aperçus isolés ; leurs opérations réelles continuent de relever des pages et API métier existantes, avec leurs contrôles d'accès. Les données opérationnelles réelles devront venir des API et permissions de UNIVIA.
 
 Aucune route métier, permission, API, schéma, migration, Auth, RLS, Storage ou donnée Supabase Production n'est modifié.
+
+
+## Analyse visuelle et animations de démonstration
+
+La vue d'accueil de chaque profil inclut désormais un bloc d'analyse distinct :
+- graphique SVG de tendance, avec sélecteur de période « 7 jours / 30 jours » ;
+- répartition synthétique des données correspondant au rôle ;
+- file de priorités avec marquage local « traité / à retraiter » ;
+- historique d'activité du profil actif.
+
+Les graphiques utilisent exclusivement des données synthétiques déclarées dans `DashboardInsights.tsx`. Elles ne proviennent pas d'une API et ne doivent pas être interprétées comme des métriques réelles de l'établissement. Les valeurs financières apparaissent uniquement dans le profil Comptabilité. La vue Direction reste centrée sur les présences et les effectifs ; elle n'expose pas de compte financier individuel.
+
+Les animations sont limitées au tracé des courbes, à l'apparition des points et à la progression des barres. Elles respectent `prefers-reduced-motion`. Les actions « Marquer comme traité » ne modifient qu'un état React local, sans persistance ni écriture métier.
