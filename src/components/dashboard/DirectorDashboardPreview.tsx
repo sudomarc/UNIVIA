@@ -259,33 +259,6 @@ const DEMO_ACCOUNT = {
   school: 'Établissement de démonstration',
 };
 
-const NAV_GROUPS: {
-  label?: string;
-  section?: SectionId;
-  items: { label: string; icon: IconName; section: SectionId }[];
-}[] = [
-  {
-    items: [
-      { label: 'Vue générale', icon: 'home', section: 'overview' },
-      { label: 'Absences', icon: 'absence', section: 'absences' },
-    ],
-  },
-  {
-    label: 'Gestion académique',
-    section: 'academic',
-    items: [
-      { label: 'Classes & cours', icon: 'academic', section: 'academic' },
-      { label: 'Élèves & cartes QR', icon: 'students', section: 'students-qr' },
-    ],
-  },
-  {
-    items: [
-      { label: 'Scolarité', icon: 'school', section: 'school-life' },
-      { label: 'Comptabilité', icon: 'wallet', section: 'accounting' },
-    ],
-  },
-];
-
 const SECTION_META: Record<SectionId, { title: string; description: string }> = {
   overview: { title: 'Vue générale', description: 'Suivi des présences en temps réel.' },
   absences: { title: 'Absences', description: 'Consultez les absences déclarées et leur état de justification.' },
