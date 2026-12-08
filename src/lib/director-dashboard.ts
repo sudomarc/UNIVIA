@@ -20,8 +20,8 @@ export type DirectorDashboardStudent = {
 export type DirectorDashboardAttendance = {
   student_id: string;
   course_id: string;
-  statut: "present" | "absent" | "retard";
-  source: "scan" | "manual";
+  statut: string;
+  source: string;
 };
 
 export type DirectorDashboardRow = {
@@ -58,7 +58,8 @@ export function buildDirectorDashboardSummary(input: {
 }): DirectorDashboardSummary {
   const classNames = new Map(input.classes.map((item) => [item.id, item.nom]));
   const classCounts = new Map<string, number>();
-  const activeStudentIds = new Set(input.students.map((student) => student.id));
+  const studentClassById = new Map(input.students.map((student) => [student.id, student.classe_id]));
+  const courseById = new Map(input.courses.map((course) => [course.id, course]));
 
   for (const student of input.students) {
     if (student.classe_id) {
@@ -76,7 +77,8 @@ export function buildDirectorDashboardSummary(input: {
   }>();
 
   for (const event of input.attendance) {
-    if (!courseIds.has(event.course_id) || !activeStudentIds.has(event.student_id)) continue;
+    const course = courseById.get(event.course_id);
+    if (!course || studentClassById.get(event.student_id) !== course.classe_id) continue;
 
     let courseAttendance = attendanceByCourse.get(event.course_id);
     if (!courseAttendance) {
