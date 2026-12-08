@@ -48,6 +48,10 @@ export function buildFinancePeriodTrend(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(asOfDate)) {
     throw new RangeError("dashboard_finance_date_invalid");
   }
+  const parsedDate = new Date(asOfDate + "T00:00:00.000Z");
+  if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== asOfDate) {
+    throw new RangeError("dashboard_finance_date_invalid");
+  }
   const year = Number(asOfDate.slice(0, 4));
   const month = Number(asOfDate.slice(5, 7));
   if (month < 1 || month > 12) throw new RangeError("dashboard_finance_date_invalid");
