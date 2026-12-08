@@ -1266,6 +1266,7 @@
 
 .notificationPanel {
   position: absolute;
+  animation: panelReveal 160ms cubic-bezier(.2,.7,.2,1) both;
   z-index: 30;
   top: calc(100% + 12px);
   right: -8px;
@@ -1900,6 +1901,8 @@
   background: #fff;
 }
 .scannerDemoFrame {
+  position: relative;
+  overflow: hidden;
   display: grid;
   min-height: 280px;
   align-content: center;
@@ -2016,9 +2019,49 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .notificationPanel,
   .pageHeading,
+  .scannerSweep,
+  .scannerDemoFrameResult svg,
   .kpiText strong,
   .sectionMetric strong {
     animation: none !important;
   }
 }
+
+
+.scannerSweep {
+  position: absolute;
+  z-index: 2;
+  top: 12%;
+  right: 9%;
+  left: 9%;
+  height: 2px;
+  background: #dbe9f8;
+  opacity: 0;
+  pointer-events: none;
+  animation: scannerSweepPass 760ms cubic-bezier(.25,.7,.25,1) both;
+}
+
+.scannerDemoFrameResult svg {
+  animation: scannerResultPulse 360ms cubic-bezier(.2,.7,.2,1) both;
+}
+
+@keyframes scannerSweepPass {
+  0% { top: 12%; opacity: 0; }
+  12% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { top: 88%; opacity: 0; }
+}
+
+@keyframes scannerResultPulse {
+  0% { transform: scale(.92); }
+  60% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes panelReveal {
+  from { opacity: .7; transform: translateY(-4px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
