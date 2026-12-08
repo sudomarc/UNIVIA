@@ -81,3 +81,39 @@ La vue d'accueil de chaque profil inclut désormais un bloc d'analyse distinct :
 Les graphiques utilisent exclusivement des données synthétiques déclarées dans `DashboardInsights.tsx`. Elles ne proviennent pas d'une API et ne doivent pas être interprétées comme des métriques réelles de l'établissement. Les valeurs financières apparaissent uniquement dans le profil Comptabilité. La vue Direction reste centrée sur les présences et les effectifs ; elle n'expose pas de compte financier individuel.
 
 Les animations sont limitées au tracé des courbes, à l'apparition des points et à la progression des barres. Elles respectent `prefers-reduced-motion`. Les actions « Marquer comme traité » ne modifient qu'un état React local, sans persistance ni écriture métier.
+
+
+## Graphiques répartis et animations contextuelles
+
+Les visualisations ne sont plus regroupées uniquement sur l’accueil. Elles apparaissent sur les rubriques où elles facilitent une comparaison ou une décision :
+
+- **Direction** : tendance des présences, effectifs par classe, absences et rapports ; aucun montant individuel ou détail financier.
+- **Scolarité** : état des dossiers, complétude, inscriptions, organisation des cours et évaluations ; pas de montant financier.
+- **Comptabilité** : recettes/dépenses, encaissements par canal et état des règlements.
+- **Pointage** : scans par période et file de synchronisation simulée.
+- **Administration plateforme** : portefeuille par offre, états des établissements, comptes et activité d’audit.
+- **Équipe / abonnement** : répartition des comptes et visualisation normalisée de la consommation des quotas.
+
+Les graphiques de catégories utilisent des barres comparables ; les courbes de tendance restent sur les vues synthétiques. Les tableaux détaillés sont conservés. Les périodes, unités et légendes sont explicites. Le graphique principal permet de sélectionner un point à la souris ou au clavier (flèches, Début, Fin) ; la valeur exacte est annoncée via une zone de statut accessible.
+
+### Mouvement appliqué
+
+- Tracé progressif des courbes à l’ouverture et au changement de période.
+- Apparition séquencée des points et mise en évidence du point sélectionné avec un repère vertical.
+- Progression des barres avec décalage court entre les lignes.
+- Transition brève des valeurs KPI lors d’un changement de filtre ou de profil.
+- Transition de contexte sur le titre de page et ouverture du panneau de compte.
+- Balayage de lecture dans le scanner uniquement après un clic sur « Simuler un scan QR ».
+- Retour visuel bref quand une priorité est marquée comme traitée.
+
+Tous ces mouvements respectent `prefers-reduced-motion`. Ils ne servent jamais seuls à transmettre un statut ; les libellés et valeurs restent visibles et lisibles. Les interactions sont annulables et n'écrivent aucune donnée métier.
+
+### Références Apple appliquées
+
+- Human Interface Guidelines — [Motion](https://developer.apple.com/design/human-interface-guidelines/motion) : mouvement intentionnel, bref, cohérent et désactivable.
+- Human Interface Guidelines — [Charts](https://developer.apple.com/design/human-interface-guidelines/charts) : choix du type de marque, axes, légendes, résumés et interaction avec les points.
+- Human Interface Guidelines — [Charting data](https://developer.apple.com/design/human-interface-guidelines/charting-data) : simplicité, niveau de détail progressif, continuité visuelle et utilité du graphique.
+- Human Interface Guidelines — [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility) et [VoiceOver](https://developer.apple.com/design/human-interface-guidelines/voiceover) : descriptions accessibles et réduction des mouvements.
+- Developer Documentation — [SwiftUI Animations](https://developer.apple.com/documentation/swiftui/animations) : animations pilotées par les changements d’état et transitions ciblées. Les principes sont adaptés ici à React/CSS ; SwiftUI n’est pas utilisé dans cette interface web.
+
+Ces documents guident l’ergonomie et l’accessibilité ; ils ne constituent pas une validation Apple du produit UNIVIA.
