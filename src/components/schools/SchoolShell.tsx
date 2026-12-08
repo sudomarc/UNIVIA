@@ -320,7 +320,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
             <button
               type="button"
               className={styles.searchButton}
-              onClick={() => { setSearchQuery(""); setSearchOpen(true); }}
+              onClick={() => { setSearchQuery(""); setSearchOpen(true); setAccountMenuOpen(false); setNotificationsOpen(false); }}
               aria-label="Rechercher une page"
               title="Rechercher une page (Ctrl+K)"
             >
