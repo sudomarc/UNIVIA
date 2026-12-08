@@ -59,10 +59,6 @@ type IconName =
   | 'account'
   | 'settings'
   | 'subscription'
-  | 'team'
-  | 'reports'
-  | 'exams'
-  | 'scanner'
   | 'platform';
 
 const DEMO_DATE = '2026-12-08';
