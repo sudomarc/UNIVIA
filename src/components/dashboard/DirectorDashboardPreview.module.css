@@ -1667,3 +1667,65 @@
     flex-direction: column;
   }
 }
+
+
+/* Menu déroulant du compte dans la barre supérieure */
+.accountMenuPanel {
+  width: min(320px, calc(100vw - 24px));
+}
+
+.accountMenuList {
+  display: grid;
+  padding: 5px;
+}
+
+.accountMenuList button {
+  display: flex;
+  width: 100%;
+  min-height: 62px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 5px;
+  background: #fff;
+  color: #26384d;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.accountMenuList button:hover,
+.accountMenuList button:focus-visible {
+  background: #f2f6fa;
+}
+
+.accountMenuList button:focus-visible {
+  outline: 2px solid #315f91;
+  outline-offset: -2px;
+}
+
+.accountMenuList button > svg {
+  width: 19px;
+  height: 19px;
+  flex: 0 0 19px;
+  color: #315f91;
+}
+
+.accountMenuList button span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.accountMenuList button strong {
+  color: #17365d;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.accountMenuList button small {
+  color: #718198;
+  font-size: 9px;
+}
