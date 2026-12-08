@@ -70,7 +70,7 @@ export default function DirectorDashboardLive({
       <form className={styles.filters} action={`/${slug}/dashboard`} method="get">
         <label className={styles.filterField}>
           <span>Date</span>
-          <input className={styles.filterControl} type="date" name="date" value={date} readOnly={false} />
+          <input className={styles.filterControl} type="date" name="date" defaultValue={date} />
         </label>
         <label className={styles.filterField}>
           <span>Classe</span>
