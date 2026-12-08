@@ -28,6 +28,7 @@ test("summary exposes only aggregate counts and course attendance", () => {
       { student_id: "student-3", course_id: "course-b", statut: "retard", source: "manual" },
       { student_id: "student-4", course_id: "course-b", statut: "present", source: "scan" },
       { student_id: "archived-student", course_id: "course-a", statut: "present", source: "scan" },
+      { student_id: "student-3", course_id: "course-a", statut: "present", source: "scan" },
     ],
   });
 
