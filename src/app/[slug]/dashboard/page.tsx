@@ -393,8 +393,6 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
     const month = Number(today.jour.slice(5, 7));
     const startDate = new Date(Date.UTC(year, month - 6, 1)).toISOString().slice(0, 10);
     const endDate = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
-    const startAt = startDate + "T00:00:00+00:00";
-    const endAt = endDate + "T00:00:00+00:00";
     const PAGE_SIZE = 1000;
     const payments: Array<{ montant_gnf: number | string | null; recu_le: string }> = [];
     const expenses: Array<{ montant_gnf: number | string | null; date_depense: string }> = [];
@@ -403,8 +401,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
       const result = await supabase.from("payments")
         .select("id,montant_gnf,recu_le")
         .eq("school_id", school.id)
-        .gte("recu_le", startAt)
-        .lt("recu_le", endAt)
+        .gte("recu_le", startDate)
+        .lt("recu_le", endDate)
         .order("id")
         .range(offset, offset + PAGE_SIZE - 1);
       if (result.error) throw new Error("Impossible de charger les tendances d'encaissement.");
