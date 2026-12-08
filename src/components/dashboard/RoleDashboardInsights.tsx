@@ -43,7 +43,7 @@ function ClassDistribution({ rows }: { rows: ClassDistributionRow[] }) {
           })}
         </div>
       )}
-      <p className={styles.footnote}>Les classes sans effectif n'apparaissent pas dans ce classement.</p>
+      <p className={styles.footnote}>Classement des huit classes ayant le plus grand effectif actif.</p>
     </section>
   );
 }
