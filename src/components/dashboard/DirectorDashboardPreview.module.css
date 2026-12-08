@@ -990,7 +990,7 @@
 
 /* Interaction des rubriques et écrans de contenu de la maquette */
 .navHeadingButton {
-  width: 100%;
+  width: calc(100% - 20px);
   margin: 9px 10px 4px;
   padding: 6px 0;
   border: 0;
