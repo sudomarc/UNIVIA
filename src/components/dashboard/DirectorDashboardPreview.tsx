@@ -390,7 +390,7 @@ function MetricStrip({ items }: { items: { label: string; value: string; hint: s
       {items.map((item) => (
         <article className={styles.sectionMetric} key={item.label}>
           <span>{item.label}</span>
-          <strong>{item.value}</strong>
+          <strong key={item.value}>{item.value}</strong>
           <small>{item.hint}</small>
         </article>
       ))}
@@ -698,7 +698,7 @@ export default function DirectorDashboardPreview() {
         <main className={styles.main}>
           {activeSection === 'overview' ? (
             <>
-              <section className={styles.pageHeading}>
+              <section key={activeSection + '-' + activeRole} className={styles.pageHeading}>
                 <div>
                   <p className={styles.sectionEyebrow}>{currentRole.label.toUpperCase()} · ESPACE DE DÉMONSTRATION</p>
                   <h1>{activeRole === 'platform_admin' ? 'Pilotage de la plateforme' : activeRole === 'accountant' ? 'Vue financière' : activeRole === 'registrar' ? 'Pilotage de la scolarité' : activeRole === 'attendance_agent' ? 'Espace de pointage' : 'Vue générale'}</h1>
@@ -774,7 +774,7 @@ export default function DirectorDashboardPreview() {
                   <span className={styles.kpiIcon + ' ' + styles.kpiIconNavy}><Icon name="users" /></span>
                   <div className={styles.kpiText}>
                     <span>Effectif</span>
-                    <strong>{formatNumber(totals.enrolled)}</strong>
+                    <strong key={totals.enrolled}>{formatNumber(totals.enrolled)}</strong>
                     <small>élèves inscrits</small>
                   </div>
                 </article>
@@ -782,7 +782,7 @@ export default function DirectorDashboardPreview() {
                   <span className={styles.kpiIcon + ' ' + styles.kpiIconGreen}><Icon name="check" /></span>
                   <div className={styles.kpiText}>
                     <span>Présents</span>
-                    <strong>{formatNumber(totals.present)}</strong>
+                    <strong key={totals.present}>{formatNumber(totals.present)}</strong>
                     <small>{attendanceRate}% de l’effectif</small>
                   </div>
                 </article>
@@ -790,7 +790,7 @@ export default function DirectorDashboardPreview() {
                   <span className={styles.kpiIcon + ' ' + styles.kpiIconAmber}><Icon name="scan" /></span>
                   <div className={styles.kpiText}>
                     <span>Scans</span>
-                    <strong>{formatNumber(totals.scans)}</strong>
+                    <strong key={totals.scans}>{formatNumber(totals.scans)}</strong>
                     <small>aujourd’hui</small>
                   </div>
                 </article>
@@ -798,7 +798,7 @@ export default function DirectorDashboardPreview() {
                   <span className={styles.kpiIcon + ' ' + styles.kpiIconBlue}><Icon name="calendar" /></span>
                   <div className={styles.kpiText}>
                     <span>Cours prévus</span>
-                    <strong>{formatNumber(totals.courses)}</strong>
+                    <strong key={totals.courses}>{formatNumber(totals.courses)}</strong>
                     <small>ce jour</small>
                   </div>
                 </article>
