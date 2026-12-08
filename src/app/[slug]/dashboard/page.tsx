@@ -39,9 +39,9 @@ function money(value: number): string {
 }
 
 type DashboardSearchParams = {
-  date?: string;
-  classe?: string;
-  cours?: string;
+  date?: string | string[];
+  classe?: string | string[];
+  cours?: string | string[];
 };
 
 function isValidSchoolDate(value: string): boolean {
@@ -138,7 +138,10 @@ export default async function SchoolDashboardPage({
   let financeTrend: FinancePeriodRow[] = [];
   if (role === "director") {
     const today = schoolInstant();
-    const selectedDate = isValidSchoolDate(dashboardQuery.date ?? "") ? dashboardQuery.date! : today.jour;
+    const requestedDate = Array.isArray(dashboardQuery.date) ? dashboardQuery.date[0] ?? "" : dashboardQuery.date ?? "";
+    const selectedDate = isValidSchoolDate(requestedDate) ? requestedDate : today.jour;
+    const requestedClass = Array.isArray(dashboardQuery.classe) ? dashboardQuery.classe[0] ?? "" : dashboardQuery.classe ?? "";
+    const requestedCourse = Array.isArray(dashboardQuery.cours) ? dashboardQuery.cours[0] ?? "" : dashboardQuery.cours ?? "";
     const selectedWeekday = new Date(`${selectedDate}T12:00:00.000Z`).getUTCDay();
     directorDate = selectedDate;
     const { startAt, endAt } = dayWindow(selectedDate);
@@ -231,8 +234,8 @@ export default async function SchoolDashboardPage({
     });
     directorClassOptions = [...new Set(completeSummary.rows.map((row) => row.className))].sort((a, b) => a.localeCompare(b, "fr"));
     directorCourseOptions = [...new Set(completeSummary.rows.map((row) => row.course))].sort((a, b) => a.localeCompare(b, "fr"));
-    directorClassFilter = directorClassOptions.includes(dashboardQuery.classe ?? "") ? dashboardQuery.classe! : "";
-    directorCourseFilter = directorCourseOptions.includes(dashboardQuery.cours ?? "") ? dashboardQuery.cours! : "";
+    directorClassFilter = directorClassOptions.includes(requestedClass) ? requestedClass : "";
+    directorCourseFilter = directorCourseOptions.includes(requestedCourse) ? requestedCourse : "";
     directorSummary = {
       ...completeSummary,
       rows: completeSummary.rows.filter((row) =>
