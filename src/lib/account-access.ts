@@ -68,7 +68,7 @@ export async function resolveSignedInAccountWithStatus(
       .maybeSingle(),
     supabase
       .from("school_memberships")
-      .select("school_id,role,status,teacher_id")
+      .select("school_id,role,status")
       .eq("user_id", user.id)
       .maybeSingle(),
   ]);
@@ -128,7 +128,9 @@ export async function resolveSignedInAccountWithStatus(
       user: { id: user.id, email: user.email ?? null },
       role: membership.role as SignedInRole,
       school,
-      teacherId: membership.teacher_id ?? null,
+      // school_memberships has no teacher_id column in the deployed schema.
+      // Teacher-to-account linkage must be modeled separately before populating this.
+      teacherId: null,
       session,
     },
     invalidSession: false,
