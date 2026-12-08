@@ -10,6 +10,24 @@ alter table public.plans
   alter column price_monthly_gnf drop not null,
   alter column price_yearly_gnf drop not null;
 
+-- Sépare les fonctions académiques minimales (Starter) des notes/LMD.
+insert into public.modules (code, name, description, category, is_core, sort_order)
+values (
+  'academic_advanced',
+  'Académique avancé',
+  'Notes, décisions académiques, validations et LMD',
+  'academic',
+  false,
+  15
+)
+on conflict (code) do update set
+  name = excluded.name,
+  description = excluded.description,
+  category = excluded.category,
+  is_core = false,
+  sort_order = excluded.sort_order,
+  updated_at = now();
+
 update public.plans
 set
   name = 'Starter',
@@ -57,8 +75,8 @@ with desired as (
     m.id as module_id,
     case
       when p.code = 'starter' then m.code in ('core', 'academic')
-      when p.code = 'professional' then m.code in ('core', 'academic', 'finance', 'admin')
-      when p.code = 'enterprise' then m.code in ('core', 'academic', 'finance', 'admin', 'communication', 'admissions')
+      when p.code = 'professional' then m.code in ('core', 'academic', 'academic_advanced', 'finance', 'admin')
+      when p.code = 'enterprise' then m.code in ('core', 'academic', 'academic_advanced', 'finance', 'admin', 'communication', 'admissions')
       else false
     end as is_included
   from public.plans p
