@@ -4,6 +4,10 @@ import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { getSchoolFinanceSummary } from "@/lib/school-finance-summary";
+import { dayWindow } from "@/lib/dashboard";
+import { schoolInstant } from "@/lib/time";
+import { buildDirectorDashboardSummary, type DirectorDashboardSummary } from "@/lib/director-dashboard";
+import DirectorDashboardLive from "@/components/dashboard/DirectorDashboardLive";
 import SchoolShell from "@/components/schools/SchoolShell";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
@@ -58,7 +62,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   const { access } = result;
   const { school, role, supabase, teacherId } = access;
   if (role === "admissions") redirect(`/${slug}/admissions`);
-  const canFinance = roleCanAccess(role, "finance_read");
+  const canFinance = role === "accountant" && roleCanAccess(role, "finance_read");
   const canAcademic = roleCanAccess(role, "academic_write");
 
   let studentsCount = 0;
@@ -100,6 +104,91 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
     } catch {
       throw new Error("Impossible de charger les indicateurs financiers de cet établissement.");
     }
+  }
+
+  let directorSummary: DirectorDashboardSummary | null = null;
+  if (role === "director") {
+    const today = schoolInstant();
+    const { startAt, endAt } = dayWindow(today.jour);
+    const PAGE_SIZE = 1000;
+
+    const courses: Array<{
+      id: string;
+      nom: string;
+      classe_id: string;
+      salle: string | null;
+      heure_debut: string;
+      heure_fin: string;
+    }> = [];
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const result = await supabase.from("courses")
+        .select("id,nom,classe_id,salle,heure_debut,heure_fin")
+        .eq("school_id", school.id)
+        .eq("is_demo", school.is_demo)
+        .eq("jour_semaine", today.jourSemaine)
+        .is("archived_at", null)
+        .order("heure_debut")
+        .range(offset, offset + PAGE_SIZE - 1);
+      if (result.error) throw new Error("Impossible de charger les cours du jour.");
+      const page = result.data ?? [];
+      courses.push(...page);
+      if (page.length < PAGE_SIZE) break;
+    }
+
+    const classIds = [...new Set(courses.map((course) => course.classe_id))];
+    const classesResult = classIds.length
+      ? await supabase.from("classes").select("id,nom")
+          .eq("school_id", school.id)
+          .eq("is_demo", school.is_demo)
+          .is("archived_at", null)
+          .in("id", classIds)
+      : { data: [], error: null };
+    if (classesResult.error) throw new Error("Impossible de charger les classes du jour.");
+
+    const studentClassIds: string[] = [];
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const result = await supabase.from("students")
+        .select("classe_id")
+        .eq("school_id", school.id)
+        .eq("is_demo", school.is_demo)
+        .is("archived_at", null)
+        .range(offset, offset + PAGE_SIZE - 1);
+      if (result.error) throw new Error("Impossible de charger les effectifs actifs.");
+      const page = result.data ?? [];
+      studentClassIds.push(...page.map((student) => student.classe_id).filter((id): id is string => Boolean(id)));
+      if (page.length < PAGE_SIZE) break;
+    }
+
+    const attendance: Array<{
+      student_id: string;
+      course_id: string;
+      statut: "present" | "absent" | "retard";
+      source: "scan" | "manual";
+    }> = [];
+    const courseIds = courses.map((course) => course.id);
+    if (courseIds.length) {
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        const result = await supabase.from("attendance")
+          .select("student_id,course_id,statut,source")
+          .eq("school_id", school.id)
+          .in("course_id", courseIds)
+          .gte("scanned_at", startAt)
+          .lt("scanned_at", endAt)
+          .order("scanned_at")
+          .range(offset, offset + PAGE_SIZE - 1);
+        if (result.error) throw new Error("Impossible de charger les présences du jour.");
+        const page = result.data ?? [];
+        attendance.push(...page);
+        if (page.length < PAGE_SIZE) break;
+      }
+    }
+
+    directorSummary = buildDirectorDashboardSummary({
+      studentClassIds,
+      courses,
+      classes: classesResult.data ?? [],
+      attendance,
+    });
   }
 
   let courseRows: CourseRow[] = [];
@@ -242,7 +331,11 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
           </>
         ) : null}
 
-        {role === "director" ? (
+        {role === "director" && directorSummary ? (
+          <DirectorDashboardLive schoolName={school.name} date={schoolInstant().jour} summary={directorSummary} />
+        ) : null}
+
+        {false && role === "director" ? (
           <>
             <section className={styles.metrics} aria-label="Indicateurs de direction">
               <Metric label="Élèves" value={studentsCount} hint="Effectif actif" />
