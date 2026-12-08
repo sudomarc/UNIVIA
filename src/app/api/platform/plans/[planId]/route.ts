@@ -78,15 +78,15 @@ export async function PATCH(request: NextRequest, context: Context) {
     changes.description = optionalText(body.description, 500) ?? "";
   }
   if (body.price_monthly_gnf !== undefined) {
-    const price = body.price_monthly_gnf;
-    if (typeof price !== "number" || !Number.isSafeInteger(price) || price < 0) {
+    const price = parseOptionalPrice(body.price_monthly_gnf);
+    if (price === undefined) {
       return NextResponse.json({ error: "prix_mensuel_invalide" }, { status: 400 });
     }
     changes.price_monthly_gnf = price;
   }
   if (body.price_yearly_gnf !== undefined) {
-    const price = body.price_yearly_gnf;
-    if (typeof price !== "number" || !Number.isSafeInteger(price) || price < 0) {
+    const price = parseOptionalPrice(body.price_yearly_gnf);
+    if (price === undefined) {
       return NextResponse.json({ error: "prix_annuel_invalide" }, { status: 400 });
     }
     changes.price_yearly_gnf = price;
@@ -164,4 +164,10 @@ function validText(value: unknown, max: number): value is string {
 function optionalText(value: unknown, max: number): string | null | undefined {
   if (value === undefined || value === null || value === "") return null;
   return validText(value, max) ? value.trim() : undefined;
+}
+
+function parseOptionalPrice(value: unknown): number | null | undefined {
+  if (value === null) return null;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return value;
+  return undefined;
 }
