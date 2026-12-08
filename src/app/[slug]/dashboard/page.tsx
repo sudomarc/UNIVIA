@@ -38,6 +38,18 @@ function money(value: number): string {
   return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value) + " GNF";
 }
 
+type DashboardSearchParams = {
+  date?: string;
+  classe?: string;
+  cours?: string;
+};
+
+function isValidSchoolDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T12:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 function Metric({ label, value, hint }: { label: string; value: string | number; hint: string }) {
   return (
     <article className={styles.metric}>
@@ -48,8 +60,14 @@ function Metric({ label, value, hint }: { label: string; value: string | number;
   );
 }
 
-export default async function SchoolDashboardPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
+export default async function SchoolDashboardPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<DashboardSearchParams>;
+}) {
+  const [{ slug }, dashboardQuery] = await Promise.all([params, searchParams]);
   const jar = await cookies();
   const result = await resolveSchoolAccess(
     jar.get(SESSION_COOKIE)?.value,
@@ -111,13 +129,19 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
 
   let directorSummary: DirectorDashboardSummary | null = null;
   let directorDate = "";
+  let directorClassOptions: string[] = [];
+  let directorCourseOptions: string[] = [];
+  let directorClassFilter = "";
+  let directorCourseFilter = "";
   let roleAttendanceSummary: DirectorDashboardSummary | null = null;
   let classDistribution: ClassDistributionRow[] = [];
   let financeTrend: FinancePeriodRow[] = [];
   if (role === "director") {
     const today = schoolInstant();
-    directorDate = today.jour;
-    const { startAt, endAt } = dayWindow(today.jour);
+    const selectedDate = isValidSchoolDate(dashboardQuery.date ?? "") ? dashboardQuery.date! : today.jour;
+    const selectedWeekday = new Date(`${selectedDate}T12:00:00.000Z`).getUTCDay();
+    directorDate = selectedDate;
+    const { startAt, endAt } = dayWindow(selectedDate);
     const PAGE_SIZE = 1000;
 
     const courses: Array<{
@@ -133,7 +157,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
         .select("id,nom,classe_id,salle,heure_debut,heure_fin")
         .eq("school_id", school.id)
         .eq("is_demo", school.is_demo)
-        .eq("jour_semaine", today.jourSemaine)
+        .eq("jour_semaine", selectedWeekday)
         .is("archived_at", null)
         .order("heure_debut")
         .order("id")
@@ -199,12 +223,23 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
       }
     }
 
-    directorSummary = buildDirectorDashboardSummary({
+    const completeSummary = buildDirectorDashboardSummary({
       students,
       courses,
       classes,
       attendance,
     });
+    directorClassOptions = [...new Set(completeSummary.rows.map((row) => row.className))].sort((a, b) => a.localeCompare(b, "fr"));
+    directorCourseOptions = [...new Set(completeSummary.rows.map((row) => row.course))].sort((a, b) => a.localeCompare(b, "fr"));
+    directorClassFilter = directorClassOptions.includes(dashboardQuery.classe ?? "") ? dashboardQuery.classe! : "";
+    directorCourseFilter = directorCourseOptions.includes(dashboardQuery.cours ?? "") ? dashboardQuery.cours! : "";
+    directorSummary = {
+      ...completeSummary,
+      rows: completeSummary.rows.filter((row) =>
+        (!directorClassFilter || row.className === directorClassFilter) &&
+        (!directorCourseFilter || row.course === directorCourseFilter)
+      ),
+    };
   }
 
   if (role === "admin" || role === "registrar") {
@@ -549,7 +584,17 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
         ) : null}
 
         {role === "director" && directorSummary ? (
-          <DirectorDashboardLive schoolName={school.name} date={directorDate} isDemo={school.is_demo} summary={directorSummary} />
+          <DirectorDashboardLive
+            slug={slug}
+            schoolName={school.name}
+            date={directorDate}
+            isDemo={school.is_demo}
+            summary={directorSummary}
+            classOptions={directorClassOptions}
+            courseOptions={directorCourseOptions}
+            classFilter={directorClassFilter}
+            courseFilter={directorCourseFilter}
+          />
         ) : null}
 
 
