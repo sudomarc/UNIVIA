@@ -2,7 +2,6 @@
   display: grid;
   gap: 14px;
   margin-top: 20px;
-  animation: insightsEnter 260ms ease-out both;
 }
 
 .insightsHeading {
@@ -461,11 +460,6 @@
   to { transform: scaleX(1); }
 }
 
-@keyframes insightsEnter {
-  from { opacity: .6; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
 @media (max-width: 1120px) {
   .insightGrid {
     grid-template-columns: minmax(0, 1.2fr) minmax(280px, 1fr);
@@ -513,7 +507,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .insights,
   .chartArea,
   .chartLine,
   .chartCompareLine,
