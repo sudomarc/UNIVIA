@@ -6,6 +6,7 @@
 export type ModuleCode =
   | "core"
   | "academic"
+  | "academic_advanced"
   | "finance"
   | "admin"
   | "communication"
@@ -35,7 +36,8 @@ export const MODULES_CATALOG: ReadonlyArray<{
   category: "core" | "academic" | "finance" | "admin" | "communication";
 }> = [
   { code: "core", name: "Cœur UNIVIA", description: "Authentification, espace établissement et comptes de base", category: "core" },
-  { code: "academic", name: "Enseignement académique", description: "Étudiants, classes, cours, emplois du temps, présences et notes", category: "academic" },
+  { code: "academic", name: "Enseignement académique essentiel", description: "Dossiers étudiants, classes, cours, emplois du temps et présences", category: "academic" },
+  { code: "academic_advanced", name: "Académique avancé", description: "Notes, décisions académiques, validations et LMD", category: "academic" },
   { code: "finance", name: "Finances et comptabilité", description: "Frais, encaissements, reçus, dépenses et synthèses", category: "finance" },
   { code: "admin", name: "Administration avancée", description: "Équipe, paramètres, audit et imports", category: "admin" },
   { code: "communication", name: "Communication", description: "Notifications, messagerie et documents", category: "communication" },
@@ -82,7 +84,7 @@ export const PLANS_CATALOG: ReadonlyArray<{
     price_monthly_gnf: null,
     price_yearly_gnf: null,
     max_schools: 1,
-    modules: ["core", "academic", "finance", "admin"],
+    modules: ["core", "academic", "academic_advanced", "finance", "admin"],
     max_users: 15,
     max_students: 1000,
     max_storage_gb: 5,
@@ -103,7 +105,7 @@ export const PLANS_CATALOG: ReadonlyArray<{
     price_monthly_gnf: null,
     price_yearly_gnf: null,
     max_schools: 1,
-    modules: ["core", "academic", "finance", "admin", "communication", "admissions"],
+    modules: ["core", "academic", "academic_advanced", "finance", "admin", "communication", "admissions"],
     max_users: 50,
     max_students: 5000,
     max_storage_gb: 25,
