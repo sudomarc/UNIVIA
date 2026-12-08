@@ -7,6 +7,7 @@ import { getSchoolFinanceSummary } from "@/lib/school-finance-summary";
 import { dayWindow } from "@/lib/dashboard";
 import { schoolInstant } from "@/lib/time";
 import { buildDirectorDashboardSummary, type DirectorDashboardSummary } from "@/lib/director-dashboard";
+import { getDirectorActions, type DirectorActions } from "@/lib/director-actions";
 import DirectorDashboardLive from "@/components/dashboard/DirectorDashboardLive";
 import RoleDashboardInsights from "@/components/dashboard/RoleDashboardInsights";
 import { buildClassDistribution, buildFinancePeriodTrend, type ClassDistributionRow, type FinancePeriodRow } from "@/lib/role-dashboard";
@@ -128,6 +129,8 @@ export default async function SchoolDashboardPage({
   }
 
   let directorSummary: DirectorDashboardSummary | null = null;
+  let directorActions: DirectorActions | null = null;
+  let directorFinance: { collected: number; expenses: number; scheduledFees: number } | null = null;
   let directorDate = "";
   let directorClassOptions: string[] = [];
   let directorCourseOptions: string[] = [];
@@ -244,6 +247,28 @@ export default async function SchoolDashboardPage({
         (!directorCourseFilter || row.course === directorCourseFilter)
       ),
     };
+
+    // Fetch actionable items for "À traiter aujourd'hui"
+    try {
+      directorActions = await getDirectorActions(access, directorDate);
+    } catch {
+      // Silently ignore — if the helper fails, we just show no action items
+      directorActions = { items: [] };
+    }
+
+    // Fetch finance summary for director (monthly collections)
+    if (roleCanAccess(role, "finance_read")) {
+      try {
+        const finance = await getSchoolFinanceSummary(access);
+        directorFinance = {
+          collected: finance.collected,
+          expenses: finance.expenses,
+          scheduledFees: finance.scheduledFees,
+        };
+      } catch {
+        // Silently ignore — if finance fetch fails, indicator will show "—"
+      }
+    }
   }
 
   if (role === "admin" || role === "registrar") {
@@ -542,9 +567,9 @@ export default async function SchoolDashboardPage({
         {role === "accountant" ? (
           <>
             <section className={styles.metrics} aria-label="Indicateurs financiers">
-              <Metric label="Encaissements" value={money(collected)} hint="Total des encaissements de l’établissement" />
-              <Metric label="Dépenses" value={money(expensesTotal)} hint="Total des encaissements de l’établissement" />
-              <Metric label="Solde net" value={money(collected - expensesTotal)} hint="Encaissements moins dépenses de l’établissement" />
+              <Metric label="Encaissements" value={money(collected)} hint="Total des encaissements de l'établissement" />
+              <Metric label="Dépenses" value={money(expensesTotal)} hint="Total des dépenses de l'établissement" />
+              <Metric label="Solde net" value={money(collected - expensesTotal)} hint="Encaissements moins dépenses de l'établissement" />
               <Metric label="Frais programmés" value={money(scheduledFees)} hint="Total des grilles de frais, hors impayés" />
             </section>
             <section className={styles.panel}>
@@ -594,6 +619,8 @@ export default async function SchoolDashboardPage({
             date={directorDate}
             isDemo={school.is_demo}
             summary={directorSummary}
+            actions={directorActions ?? { items: [] }}
+            finance={directorFinance}
             classOptions={directorClassOptions}
             courseOptions={directorCourseOptions}
             classFilter={directorClassFilter}

@@ -5,27 +5,33 @@
   margin: 0 auto;
   color: var(--univia-ink);
 }
+
 .header {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 20px;
 }
-.eyebrow, .panelEyebrow {
+
+.eyebrow,
+.sectionEyebrow {
   margin: 0 0 7px;
   color: var(--univia-blue);
   font-size: 10px;
   font-weight: 800;
-  letter-spacing: .13em;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
 }
+
 .title {
   margin: 0;
   color: var(--univia-navy);
   font-size: clamp(27px, 3vw, 34px);
   font-weight: 780;
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
   line-height: 1.12;
 }
+
 .subtitle {
   max-width: 680px;
   margin: 8px 0 0;
@@ -33,6 +39,7 @@
   font-size: 13px;
   line-height: 1.6;
 }
+
 .dateBlock {
   display: grid;
   gap: 4px;
@@ -45,24 +52,408 @@
   font-size: 12px;
   text-align: right;
 }
-.dateLabel, .timezone { color: var(--univia-ink-muted); font-size: 10px; }
-.dateBlock time { font-weight: 750; text-transform: capitalize; }
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+
+.dateLabel,
+.timezone {
+  color: var(--univia-ink-muted);
+  font-size: 10px;
 }
-.metric {
-  position: relative;
+
+.dateBlock time {
+  font-weight: 750;
+  text-transform: capitalize;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.85fr) minmax(210px, 1fr) minmax(230px, 1.1fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #dce4ed;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.filterField {
+  display: grid;
   min-width: 0;
-  overflow: hidden;
-  padding: 17px 18px 16px;
+  gap: 6px;
+}
+
+.filterField > span {
+  color: #61748a;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+}
+
+.filterControl {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 11px;
+  border: 1px solid #cbdee3;
+  border-radius: 6px;
+  outline: none;
+  background: #fff;
+  color: #263d58;
+  font: inherit;
+  font-size: 11px;
+}
+
+.filterControl:focus-visible {
+  border-color: #315f91;
+  outline: 2px solid rgba(49, 95, 145, 0.18);
+  outline-offset: 1px;
+}
+
+.filterActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.applyFilters {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid #17365d;
+  border-radius: 6px;
+  background: #17365d;
+  color: #fff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.applyFilters:hover {
+  background: #214b7c;
+}
+
+.resetFilters {
+  color: #536b85;
+  font-size: 10px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.resetFilters:hover {
+  color: #17365d;
+  text-decoration: underline;
+}
+
+.demoLabel {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border: 1px solid #e9d9b4;
+  border-radius: 6px;
+  background: #fff8e9;
+  color: #835b18;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.liveLabel {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border: 1px solid #cfe7d8;
+  border-radius: 999px;
+  background: #f0f8f3;
+  color: #216345;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* Sections */
+.section {
   border: 1px solid var(--univia-border);
-  border-radius: 12px;
+  border-radius: 13px;
   background: var(--univia-surface);
   box-shadow: var(--univia-shadow-sm);
+  overflow: hidden;
 }
-.metric::before {
+
+.sectionHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--univia-border);
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--univia-navy);
+  font-size: 16px;
+  font-weight: 760;
+}
+
+.sectionDescription {
+  margin: 6px 0 0;
+  color: var(--univia-ink-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+/* Actions list — "À traiter aujourd'hui" */
+.actionsList {
+  display: grid;
+  gap: 8px;
+  padding: 16px 20px;
+}
+
+.actionRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--univia-border);
+  border-radius: 10px;
+  background: #fff;
+  text-decoration: none;
+  color: var(--univia-ink);
+  min-height: 56px; /* ≥ 44px touch target */
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.actionRow:hover {
+  background: #fafbfd;
+  border-color: var(--univia-blue);
+  box-shadow: var(--univia-shadow-sm);
+  text-decoration: none;
+}
+
+.actionRow:focus-visible {
+  outline: 2px solid var(--univia-blue);
+  outline-offset: 2px;
+}
+
+.actionCount {
+  flex: 0 0 auto;
+  width: 48px;
+  text-align: center;
+  color: var(--univia-blue);
+  font-size: clamp(18px, 2vw, 22px);
+  font-weight: 780;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.actionContent {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.actionTitle {
+  color: var(--univia-navy);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.actionSubtitle {
+  color: var(--univia-ink-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.actionChevron {
+  flex: 0 0 auto;
+  color: var(--univia-ink-muted);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.actionRow:hover .actionChevron {
+  color: var(--univia-blue);
+  transform: translateX(2px);
+}
+
+.emptyActions {
+  padding: 24px 20px;
+  color: var(--univia-ink-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Main grid layout */
+.mainGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+/* Courses list — "Aujourd'hui" */
+.coursesList {
+  display: grid;
+  gap: 8px;
+  padding: 16px 20px;
+}
+
+.courseRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--univia-border);
+  border-radius: 10px;
+  background: #fff;
+  text-decoration: none;
+  color: var(--univia-ink);
+  min-height: 56px; /* ≥ 44px touch target */
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.courseRow:hover {
+  background: #fafbfd;
+  border-color: var(--univia-blue);
+  box-shadow: var(--univia-shadow-sm);
+  text-decoration: none;
+}
+
+.courseRow:focus-visible {
+  outline: 2px solid var(--univia-blue);
+  outline-offset: 2px;
+}
+
+.courseMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.courseTitle {
+  color: var(--univia-navy);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.courseMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--univia-ink-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.courseMeta span::after {
+  content: "·";
+  margin-left: 10px;
+  color: var(--univia-border);
+}
+
+.courseMeta span:last-child::after {
+  content: "";
+  margin-left: 0;
+}
+
+.courseAttendance {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 140px;
+}
+
+.progressTrack {
+  display: block;
+  width: 100px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e8edf3;
+}
+
+.progressFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #2b8a60;
+  transition: width 220ms ease;
+}
+
+.progressValue {
+  color: #53677d;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.upcoming {
+  color: var(--univia-ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.emptyCourses {
+  padding: 30px 20px;
+  color: var(--univia-ink-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.footnote {
+  margin: 0;
+  padding: 12px 20px 15px;
+  border-top: 1px solid #edf1f5;
+  color: var(--univia-ink-muted);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+/* Sidebar — Indicateurs + Activité récente */
+.sidebar {
+  display: grid;
+  gap: 20px;
+}
+
+.indicatorsSection,
+.activitySection {
+  border: 1px solid var(--univia-border);
+  border-radius: 13px;
+  background: var(--univia-surface);
+  box-shadow: var(--univia-shadow-sm);
+  overflow: hidden;
+}
+
+.indicatorsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px 16px 12px;
+}
+
+.indicatorCard {
+  display: block;
+  padding: 16px 14px;
+  border: 1px solid var(--univia-border);
+  border-radius: 10px;
+  background: #fff;
+  text-decoration: none;
+  color: var(--univia-ink);
+  min-height: 96px; /* ≥ 44px touch target with comfortable padding */
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.indicatorCard::before {
   position: absolute;
   top: 0;
   left: 0;
@@ -71,167 +462,242 @@
   background: var(--univia-blue);
   content: "";
 }
-.metric[data-accent="1"]::before { background: #23845C; }
-.metric[data-accent="2"]::before { background: #5685B6; }
-.metric[data-accent="3"]::before { background: #8794A6; }
-.metricLabel { margin: 0; color: var(--univia-ink-soft); font-size: 11px; font-weight: 680; }
-.metricValue {
-  margin: 12px 0 5px;
+
+.indicatorCard[data-accent="1"]::before {
+  background: #23845c;
+}
+
+.indicatorCard[data-accent="2"]::before {
+  background: #5685b6;
+}
+
+.indicatorCard[data-accent="3"]::before {
+  background: #8794a6;
+}
+
+.indicatorCard:hover {
+  background: #fafbfd;
+  border-color: var(--univia-blue);
+  box-shadow: var(--univia-shadow-sm);
+  text-decoration: none;
+}
+
+.indicatorCard:focus-visible {
+  outline: 2px solid var(--univia-blue);
+  outline-offset: 2px;
+}
+
+.indicatorLabel {
+  margin: 0 0 6px;
+  color: var(--univia-ink-soft);
+  font-size: 10px;
+  font-weight: 680;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.indicatorValue {
+  margin: 0 0 4px;
   color: var(--univia-navy);
-  font-size: clamp(25px, 2.6vw, 31px);
+  font-size: clamp(22px, 2.4vw, 26px);
   font-weight: 780;
-  letter-spacing: -.04em;
-  line-height: 1.04;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
-.metricDescription { margin: 0; color: var(--univia-ink-muted); font-size: 10px; line-height: 1.5; }
-.panel {
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--univia-border);
-  border-radius: 13px;
-  background: var(--univia-surface);
-  box-shadow: var(--univia-shadow-sm);
-}
-.panelHeader {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 18px 20px;
-  border-bottom: 1px solid var(--univia-border);
-}
-.panelEyebrow { margin-bottom: 5px; }
-.panelTitle { margin: 0; color: var(--univia-navy); font-size: 16px; font-weight: 760; }
-.panelDescription { margin: 6px 0 0; color: var(--univia-ink-muted); font-size: 11px; line-height: 1.55; }
-.liveLabel {
-  flex: 0 0 auto;
-  padding: 6px 9px;
-  border: 1px solid #CFE7D8;
-  border-radius: 999px;
-  background: #F0F8F3;
-  color: #216345;
-  font-size: 10px;
-  font-weight: 700;
-}
-.tableScroll { width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; -webkit-overflow-scrolling: touch; }
-.table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 11px; }
-.table th {
-  padding: 12px 14px;
-  background: #F7F9FC;
+
+.indicatorDescription {
+  margin: 0;
   color: var(--univia-ink-muted);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: .065em;
-  text-align: left;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.table td { padding: 13px 14px; border-top: 1px solid #EDF1F5; color: #405369; vertical-align: middle; }
-.table tbody tr:hover { background: #FAFBFD; }
-.courseName { color: #263E59 !important; font-weight: 700; }
-.schedule { color: var(--univia-navy) !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.present { color: #23714D; font-variant-numeric: tabular-nums; }
-.absent { color: #B14B4B; font-variant-numeric: tabular-nums; }
-.denominator { color: var(--univia-ink-muted); font-size: 10px; }
-.progressCell { display: flex; align-items: center; gap: 8px; min-width: 130px; }
-.progressTrack { display: block; width: 86px; height: 6px; overflow: hidden; border-radius: 999px; background: #E8EDF3; }
-.progressFill { display: block; height: 100%; border-radius: inherit; background: #2B8A60; transition: width 220ms ease; }
-.progressValue { color: #53677D; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.unavailable { color: var(--univia-ink-muted); font-size: 10px; }
-.empty { padding: 30px 20px; color: var(--univia-ink-muted); font-size: 12px; text-align: center; }
-.footnote { margin: 0; padding: 12px 20px 15px; border-top: 1px solid #EDF1F5; color: var(--univia-ink-muted); font-size: 10px; line-height: 1.55; }
-@media (max-width: 980px) {
-  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 640px) {
-  .page { gap: 16px; }
-  .header { align-items: flex-start; flex-direction: column; }
-  .dateBlock { width: 100%; text-align: left; }
-  .metrics { gap: 9px; }
-  .metric { padding: 14px 13px 13px; }
-  .metricValue { font-size: 25px; }
-  .panelHeader { align-items: flex-start; flex-direction: column; padding: 15px; }
-  .footnote { padding: 12px 15px; }
-}
-@media (max-width: 350px) {
-  .metrics { grid-template-columns: minmax(0, 1fr); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .progressFill { transition: none; }
+  font-size: 10px;
+  line-height: 1.4;
 }
 
+.activityList {
+  padding: 16px 20px;
+}
 
-.filters {
-  display: grid;
-  grid-template-columns: minmax(180px, .85fr) minmax(210px, 1fr) minmax(230px, 1.1fr) auto;
-  align-items: end;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid #DCE4ED;
-  border-radius: 8px;
-  background: #fff;
+.emptyActivity {
+  padding: 16px;
+  color: var(--univia-ink-muted);
+  font-size: 12px;
+  text-align: center;
 }
-.filterField { display: grid; min-width: 0; gap: 6px; }
-.filterField > span {
-  color: #61748A;
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: .04em;
-}
-.filterControl {
-  width: 100%;
-  min-width: 0;
-  height: 40px;
-  padding: 0 11px;
-  border: 1px solid #CBD6E3;
-  border-radius: 6px;
-  outline: none;
-  background: #fff;
-  color: #263D58;
-  font: inherit;
-  font-size: 11px;
-}
-.filterControl:focus-visible {
-  border-color: #315F91;
-  outline: 2px solid rgba(49, 95, 145, .18);
-  outline-offset: 1px;
-}
-.filterActions { display: flex; align-items: center; gap: 12px; }
-.applyFilters {
-  min-height: 40px;
-  padding: 0 16px;
-  border: 1px solid #17365D;
-  border-radius: 6px;
-  background: #17365D;
-  color: #fff;
-  font: inherit;
-  font-size: 11px;
-  font-weight: 750;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.applyFilters:hover { background: #214B7C; }
-.resetFilters { color: #536B85; font-size: 10px; font-weight: 700; text-decoration: none; white-space: nowrap; }
-.resetFilters:hover { color: #17365D; text-decoration: underline; }
-.demoLabel {
-  flex: 0 0 auto;
-  padding: 6px 9px;
-  border: 1px solid #E9D9B4;
-  border-radius: 6px;
-  background: #FFF8E9;
-  color: #835B18;
-  font-size: 10px;
-  font-weight: 700;
-}
-.metric { border-radius: 8px; box-shadow: none; }
-.panel { border-radius: 8px; box-shadow: none; }
+
+/* Responsive */
 @media (max-width: 1120px) {
-  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .filterActions { justify-content: flex-start; min-height: 40px; }
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filterActions {
+    justify-content: flex-start;
+    min-height: 40px;
+  }
 }
+
+@media (max-width: 980px) {
+  .mainGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .indicatorsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 640px) {
-  .filters { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; }
-  .filterActions { justify-content: space-between; }
-  .panelHeader { align-items: flex-start; }
+  .page {
+    gap: 16px;
+  }
+
+  .header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .dateBlock {
+    width: 100%;
+    text-align: left;
+  }
+
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .filterActions {
+    justify-content: space-between;
+  }
+
+  .sectionHeader {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 15px;
+  }
+
+  .actionsList {
+    padding: 12px 15px;
+    gap: 6px;
+  }
+
+  .actionRow {
+    padding: 12px 14px;
+    gap: 12px;
+    min-height: 52px;
+  }
+
+  .actionCount {
+    width: 40px;
+    font-size: 16px;
+  }
+
+  .actionTitle {
+    font-size: 12px;
+  }
+
+  .actionSubtitle {
+    font-size: 10px;
+  }
+
+  .coursesList {
+    padding: 12px 15px;
+    gap: 6px;
+  }
+
+  .courseRow {
+    padding: 12px 14px;
+    gap: 12px;
+    min-height: 52px;
+  }
+
+  .courseTitle {
+    font-size: 12px;
+  }
+
+  .courseMeta {
+    font-size: 10px;
+    gap: 8px;
+  }
+
+  .courseMeta span::after {
+    margin-left: 8px;
+  }
+
+  .courseAttendance {
+    min-width: 120px;
+  }
+
+  .progressTrack {
+    width: 80px;
+  }
+
+  .progressValue {
+    font-size: 10px;
+  }
+
+  .footnote {
+    padding: 10px 15px;
+  }
+
+  .indicatorsGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    padding: 12px 12px 8px;
+  }
+
+  .indicatorCard {
+    padding: 14px 12px;
+    min-height: 88px;
+  }
+
+  .indicatorValue {
+    font-size: 20px;
+  }
+
+  .sidebar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 390px) {
+  .actionRow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 12px;
+    min-height: auto;
+  }
+
+  .actionCount {
+    width: auto;
+  }
+
+  .courseRow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 12px;
+    min-height: auto;
+  }
+
+  .courseAttendance {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progressFill {
+    transition: none;
+  }
+
+  .actionChevron {
+    transition: none;
+  }
 }
