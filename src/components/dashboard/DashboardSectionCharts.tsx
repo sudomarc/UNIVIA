@@ -394,14 +394,30 @@ function BarPanel({ panel, index }: { panel: ChartPanel; index: number }) {
               <span>{item.label}</span>
               <strong>{item.note ?? (item.value.toLocaleString('fr-FR') + panel.suffix)}</strong>
             </div>
-            <div className={styles.barTrack}>
+            <div
+              className={styles.barTrack}
+              role="progressbar"
+              aria-label={panel.series[0].label + ' — ' + item.label}
+              aria-valuemin={0}
+              aria-valuemax={max}
+              aria-valuenow={item.value}
+              aria-valuetext={item.value.toLocaleString('fr-FR') + panel.suffix}
+            >
               <span
                 className={styles.barFill + ' ' + styles['tone' + panel.series[0].tone[0].toUpperCase() + panel.series[0].tone.slice(1)]}
                 style={{ width: Math.max(item.value > 0 ? 2 : 0, (item.value / max) * 100) + '%', animationDelay: (itemIndex * 55) + 'ms' }}
               />
             </div>
             {item.secondary !== undefined && (
-              <div className={styles.barTrack + ' ' + styles.barTrackCompare}>
+              <div
+                className={styles.barTrack + ' ' + styles.barTrackCompare}
+                role="progressbar"
+                aria-label={panel.series[1].label + ' — ' + item.label}
+                aria-valuemin={0}
+                aria-valuemax={max}
+                aria-valuenow={item.secondary}
+                aria-valuetext={item.secondary.toLocaleString('fr-FR') + panel.suffix}
+              >
                 <span
                   className={styles.barCompareFill}
                   style={{ width: Math.max(item.secondary > 0 ? 2 : 0, (item.secondary / max) * 100) + '%', animationDelay: (itemIndex * 55 + 55) + 'ms' }}
