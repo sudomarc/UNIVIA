@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import styles from './DirectorDashboardPreview.module.css';
 
 type CourseState = 'Terminé' | 'En cours' | 'À venir';
@@ -93,10 +94,10 @@ export default function DirectorDashboardPreview() {
   return (
     <div className={styles.app}>
       <aside className={styles.sidebar}>
-        <a className={styles.brand} href="/demo/dashboard-directeur" aria-label="UNIVIA, vue générale">
+        <Link className={styles.brand} href="/demo/dashboard-directeur" aria-label="UNIVIA, vue générale">
           <span className={styles.brandMark}>U</span>
           <span className={styles.brandText}><strong>UNIVIA</strong><small>Gestion universitaire</small></span>
-        </a>
+        </Link>
         <div className={styles.schoolContext}>
           <span className={styles.schoolLabel}>ÉTABLISSEMENT</span>
           <strong>Institut supérieur de démonstration</strong>
@@ -131,7 +132,7 @@ export default function DirectorDashboardPreview() {
 
         <main className={styles.main}>
           <section className={styles.pageHeading}>
-            <div><p className={styles.eyebrow}>PILOTAGE DE L'ÉTABLISSEMENT</p><h1>Vue générale</h1><p className={styles.pageDescription}>Suivi des cours et des présences de la journée.</p></div>
+            <div><p className={styles.eyebrow}>PILOTAGE DE L&apos;ÉTABLISSEMENT</p><h1>Vue générale</h1><p className={styles.pageDescription}>Suivi des cours et des présences de la journée.</p></div>
             <button className={styles.primaryButton} type="button" onClick={() => exportCsv(rows)} disabled={rows.length === 0}><Icon name="reports" />Exporter le registre</button>
           </section>
 
