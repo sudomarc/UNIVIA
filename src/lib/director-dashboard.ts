@@ -67,7 +67,6 @@ export function buildDirectorDashboardSummary(input: {
     }
   }
 
-  const courseIds = new Set(input.courses.map((course) => course.id));
   const presentStudents = new Set<string>();
   const scannedStudentCourses = new Set<string>();
 
