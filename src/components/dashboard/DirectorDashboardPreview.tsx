@@ -221,13 +221,6 @@ export default function DirectorDashboardPreview() {
       }).format(new Date(selectedDate + 'T12:00:00'))
     : 'Date non sélectionnée';
 
-  const clearFilters = () => {
-    setSelectedDate(DEMO_DATE);
-    setSelectedClass('');
-    setSelectedCourse('');
-    setRefreshMessage('');
-  };
-
   const refreshDemo = () => {
     setRefreshMessage(
       'Données de démonstration actualisées à ' +
