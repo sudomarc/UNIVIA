@@ -202,6 +202,75 @@
   font-variant-numeric: tabular-nums;
 }
 
+
+.chartAxisValue {
+  fill: #8391a3;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chartGuide {
+  stroke: #9aaec5;
+  stroke-width: 1.2;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+  animation: guideReveal 180ms ease-out both;
+}
+
+.chartHitArea {
+  fill: transparent;
+  cursor: crosshair;
+  pointer-events: all;
+}
+
+.chartPoint {
+  cursor: pointer;
+  transition: r 140ms ease, stroke-width 140ms ease;
+}
+
+.chartPoint:focus-visible,
+.chartPointSelected:focus-visible {
+  outline: none;
+  stroke: #d28a1d;
+  stroke-width: 4;
+}
+
+.chartPointSelected {
+  fill: #fff;
+  stroke: #173f70;
+  stroke-width: 3;
+  cursor: pointer;
+  animation: pointSelect 220ms cubic-bezier(.2,.7,.2,1) both;
+  vector-effect: non-scaling-stroke;
+}
+
+.selectedMetric {
+  display: flex;
+  min-height: 36px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 13px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid #e4ebf3;
+  border-radius: 5px;
+  background: #f8fafc;
+  color: #687a90;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  animation: metricChange 180ms ease-out both;
+}
+
+.selectedMetric strong {
+  color: #17365d;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.selectedMetric span {
+  white-space: nowrap;
+}
+
 .chartLegend {
   display: flex;
   align-items: center;
@@ -512,6 +581,9 @@
   .chartCompareLine,
   .chartPoint,
   .chartComparePoint,
+  .chartGuide,
+  .chartPointSelected,
+  .selectedMetric,
   .breakdownFill {
     animation: none !important;
     opacity: 1;
@@ -519,6 +591,7 @@
     transform: none;
   }
 
+  .chartPoint,
   .periodControl button,
   .actionButton,
   .actionItem {
