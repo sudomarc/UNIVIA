@@ -244,17 +244,19 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   return (
     <SchoolShell schoolName={school.name} slug={slug} role={role} email={access.email}>
       <div className={styles.page}>
-        <header className={styles.pageHeader}>
-          <div className={styles.pageIntro}>
-            <p className={styles.eyebrow}>{ROLE_LABEL[role]} · TABLEAU DE BORD</p>
-            <h1 className={styles.title}>{title}</h1>
-            <p className={styles.lead}>{lead}</p>
-          </div>
-          <div className={styles.context}>
-            <span>{school.name}</span>
-            {school.is_demo ? <span className={styles.pill}>Démonstration</span> : null}
-          </div>
-        </header>
+        {role !== "director" ? (
+          <header className={styles.pageHeader}>
+            <div className={styles.pageIntro}>
+              <p className={styles.eyebrow}>{ROLE_LABEL[role]} · TABLEAU DE BORD</p>
+              <h1 className={styles.title}>{title}</h1>
+              <p className={styles.lead}>{lead}</p>
+            </div>
+            <div className={styles.context}>
+              <span>{school.name}</span>
+              {school.is_demo ? <span className={styles.pill}>Démonstration</span> : null}
+            </div>
+          </header>
+        ) : null}
 
         {school.is_demo ? (
           <div className={styles.demoNotice}>Environnement de démonstration : les données de cet établissement sont identifiées comme données de test.</div>
@@ -340,7 +342,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
         ) : null}
 
         {role === "director" && directorSummary ? (
-          <DirectorDashboardLive schoolName={school.name} date={directorDate} summary={directorSummary} />
+          <DirectorDashboardLive schoolName={school.name} date={directorDate} isDemo={school.is_demo} summary={directorSummary} />
         ) : null}
 
 
