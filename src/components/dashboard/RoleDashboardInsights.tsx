@@ -64,7 +64,7 @@ function AttendanceRegister({ summary, role }: { summary: DirectorDashboardSumma
         </div>
       </header>
       {summary.rows.length === 0 ? (
-        <p className={styles.empty}>Aucun cours n'est prévu dans votre périmètre aujourd'hui.</p>
+        <p className={styles.empty}>Aucun cours n’est prévu dans votre périmètre aujourd’hui.</p>
       ) : (
         <div className={styles.tableScroll}>
           <table className={styles.table}>
@@ -96,7 +96,7 @@ function AttendanceRegister({ summary, role }: { summary: DirectorDashboardSumma
           </table>
         </div>
       )}
-      <p className={styles.footnote}>Une absence est comptée uniquement lorsqu'elle a été explicitement enregistrée. L'absence de scan ne signifie pas automatiquement une absence scolaire.</p>
+      <p className={styles.footnote}>Une absence est comptée uniquement lorsqu’elle a été explicitement enregistrée. L’absence de scan ne signifie pas automatiquement une absence scolaire.</p>
     </section>
   );
 }
@@ -146,7 +146,7 @@ function FinanceTrend({ rows }: { rows: FinancePeriodRow[] }) {
           ))}
         </div>
       )}
-      <p className={styles.footnote}>Totaux des six mois affichés : {money(totalCollected)} d'encaissements et {money(totalExpenses)} de dépenses. Les lignes comptables individuelles restent dans l'espace Comptabilité.</p>
+      <p className={styles.footnote}>Totaux des six mois affichés : {money(totalCollected)} d’encaissements et {money(totalExpenses)} de dépenses. Les lignes comptables individuelles restent dans l’espace Comptabilité.</p>
     </section>
   );
 }
