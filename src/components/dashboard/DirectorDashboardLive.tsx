@@ -86,7 +86,7 @@ export default function DirectorDashboardLive({ schoolName, date, isDemo, summar
               Registre des cours et présences
             </h2>
             <p className={styles.panelDescription}>
-              Effectifs et pointages regroupés par cours. Les données nominatives restent dans les dossiers autorisés.
+              Pointages enregistrés par cours, rapportés à l’effectif actif de chaque classe. Les données nominatives restent dans les dossiers autorisés.
             </p>
           </div>
           <span className={styles.liveLabel}>{isDemo ? "Données de démonstration" : "Données de l’établissement"}</span>
@@ -107,7 +107,7 @@ export default function DirectorDashboardLive({ schoolName, date, isDemo, summar
                   <th scope="col">Horaire</th>
                   <th scope="col">Présents</th>
                   <th scope="col">Absents</th>
-                  <th scope="col">Taux enregistré</th>
+                  <th scope="col">Présents / effectif</th>
                 </tr>
               </thead>
               <tbody>
