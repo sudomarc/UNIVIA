@@ -2,13 +2,13 @@
  * Session d'authentification UNIVIA mobile.
  * Supabase Auth natif (email + mot de passe) — le rôle et l'établissement sont
  * vérifiés via /api/auth/context, puis chaque appel API porte le JWT en Bearer.
- * Les tokens sont persistés par supabase-js dans AsyncStorage (React Native).
+ * Les tokens sont persistés dans expo-secure-store (chiffré au repos).
  */
 
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient, type SupabaseClient, type Session } from "@supabase/supabase-js";
 import "react-native-url-polyfill/auto";
 import { getConfig } from "../lib/configStore";
+import { SecureStorageAdapter } from "./secureStorage";
 
 let client: SupabaseClient | null = null;
 
@@ -17,7 +17,7 @@ export function supabase(): SupabaseClient {
     const cfg = getConfig();
     client = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
       auth: {
-        storage: AsyncStorage as never,
+        storage: SecureStorageAdapter,
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,

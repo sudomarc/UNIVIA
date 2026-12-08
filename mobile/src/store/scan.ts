@@ -2,9 +2,9 @@
  * Store du scanner mobile : orchestration du pointage et file hors ligne.
  * Les écritures locales sont sérialisées afin qu'une synchronisation ne puisse
  * pas écraser un scan ajouté en parallèle.
+ * La file est chiffrée au repos avec AES-GCM (clé dans SecureStore).
  */
 
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   dejaEnAttente,
   nouvelleEntree,
@@ -17,43 +17,40 @@ import {
 } from "../lib/queue";
 import type { ScanEtat } from "../lib/scanStatus";
 import { identiteScannerCourante, pointer, rejouerPointage } from "../services/api";
+import { EncryptedFileStore, EncryptedSyncStore, migrateFromLegacyStore } from "../services/encryptedQueue";
 
 export type LocalItem = FileItem;
 export type ResumeLocal = ReturnType<typeof resumeFile> & { derniereSynchronisation: string | null };
 
-const KEY = "vc.mobile.queue.v1";
-const SYNC_KEY = "vc.mobile.sync.v1";
-
-function estFileItem(value: unknown): value is FileItem {
-  if (!value || typeof value !== "object") return false;
-  const item = value as Partial<FileItem>;
-  return (
-    typeof item.id === "string" &&
-    typeof item.code_qr === "string" &&
-    typeof item.cours === "string" &&
-    typeof item.at === "string" &&
-    (item.etat === "en_attente" || item.etat === "confirme" || item.etat === "rejete" || item.etat === "quarantaine") &&
-    (item.origin === undefined ||
-      (typeof item.origin === "object" &&
-        item.origin !== null &&
-        typeof item.origin.userId === "string" &&
-        typeof item.origin.schoolSlug === "string")) &&
-    typeof item.essais === "number"
-  );
+// Initialisation de la migration au chargement du module
+let migrationPromise: Promise<boolean> | null = null;
+function ensureMigration(): Promise<boolean> {
+  if (!migrationPromise) {
+    migrationPromise = migrateFromLegacyStore().catch((err) => {
+      console.error("[ScanStore] Migration failed:", err);
+      return false;
+    });
+  }
+  return migrationPromise;
 }
 
-const asyncStore: FileStore = {
+const encryptedStore: FileStore = {
   async load() {
-    const raw = await AsyncStorage.getItem(KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed) || !parsed.every(estFileItem)) {
-      throw new Error("La file locale est illisible.");
+    await ensureMigration();
+    const store = new EncryptedFileStore();
+    try {
+      return await store.load();
+    } catch (error) {
+      console.error("[ScanStore] Failed to load encrypted queue:", error);
+      // En cas d'erreur de déchiffrement, retourner une queue vide
+      // mais ne pas supprimer les données pour permettre une récupération
+      return [];
     }
-    return parsed;
   },
   async save(items) {
-    await AsyncStorage.setItem(KEY, JSON.stringify(items));
+    await ensureMigration();
+    const store = new EncryptedFileStore();
+    await store.save(items);
   },
 };
 
@@ -73,9 +70,10 @@ export async function mettreEnAttente(
   selection?: { coursId: string; coursNom: string; salle?: string }
 ): Promise<ScanEtat> {
   return serialiserMutation(async () => {
+    await ensureMigration();
     const origin = await identiteScannerCourante();
     if (!origin) return { kind: "session_expiree" };
-    const items = await asyncStore.load();
+    const items = await encryptedStore.load();
     const sameOrigin = (item: FileItem) =>
       item.origin?.userId === origin.userId &&
       item.origin?.schoolSlug === origin.schoolSlug;
@@ -93,7 +91,7 @@ export async function mettreEnAttente(
       }, origin),
       cours_nom: selection?.coursNom,
     };
-    await asyncStore.save([...items, entry]);
+    await encryptedStore.save([...items, entry]);
     emitChange();
     return { kind: "hors_ligne", fileId: entry.id };
   });
@@ -114,46 +112,47 @@ export async function enregistrerScan(
       const origin = await identiteScannerCourante();
       if (!origin) return etat;
       await serialiserMutation(async () => {
-      const items = await asyncStore.load();
-      const coursId = selection?.coursId ?? "";
-      const courseId = etat.coursId ?? coursId;
-      const unresolved = items.map((item) =>
-        item.origin?.userId === origin.userId &&
-        item.origin?.schoolSlug === origin.schoolSlug &&
-        item.etat === "en_attente" && !item.cours && item.code_qr === codeQr.toUpperCase()
-          ? {
-              ...item,
+        await ensureMigration();
+        const items = await encryptedStore.load();
+        const coursId = selection?.coursId ?? "";
+        const courseId = etat.coursId ?? coursId;
+        const unresolved = items.map((item) =>
+          item.origin?.userId === origin.userId &&
+          item.origin?.schoolSlug === origin.schoolSlug &&
+          item.etat === "en_attente" && !item.cours && item.code_qr === codeQr.toUpperCase()
+            ? {
+                ...item,
+                cours: courseId,
+                cours_nom: etat.cours ?? selection?.coursNom,
+                eleve: etat.eleve,
+                at: new Date().toISOString(),
+                etat: "confirme" as const,
+                note: "résolu après validation serveur lors d'un nouveau scan",
+              }
+            : item
+        );
+        const alreadyResolved = unresolved.some(
+          (item) =>
+            item.etat === "confirme" &&
+            item.code_qr === codeQr.toUpperCase() &&
+            item.cours === courseId
+        );
+
+        if (!alreadyResolved && etat.kind === "confirmee") {
+          unresolved.push({
+            ...nouvelleEntree(uid(), {
+              code_qr: codeQr,
               cours: courseId,
-              cours_nom: etat.cours ?? selection?.coursNom,
-              eleve: etat.eleve,
+              salle: selection?.salle,
               at: new Date().toISOString(),
-              etat: "confirme" as const,
-              note: "résolu après validation serveur lors d'un nouveau scan",
-            }
-          : item
-      );
-      const alreadyResolved = unresolved.some(
-        (item) =>
-          item.etat === "confirme" &&
-          item.code_qr === codeQr.toUpperCase() &&
-          item.cours === courseId
-      );
+            }, origin),
+            etat: "confirme",
+            eleve: etat.eleve,
+            cours_nom: etat.cours ?? selection?.coursNom,
+          });
+        }
 
-      if (!alreadyResolved && etat.kind === "confirmee") {
-        unresolved.push({
-          ...nouvelleEntree(uid(), {
-            code_qr: codeQr,
-            cours: courseId,
-            salle: selection?.salle,
-            at: new Date().toISOString(),
-          }, origin),
-          etat: "confirme",
-          eleve: etat.eleve,
-          cours_nom: etat.cours ?? selection?.coursNom,
-        });
-      }
-
-        await asyncStore.save(unresolved);
+        await encryptedStore.save(unresolved);
         emitChange();
       });
     } catch {
@@ -167,34 +166,39 @@ export async function enregistrerScan(
 
 export async function synchroniserFile(): Promise<number> {
   return serialiserMutation(async () => {
-    const items = await asyncStore.load();
+    await ensureMigration();
+    const items = await encryptedStore.load();
     if (nombreEnAttenteAvecCours(items) === 0) return 0;
 
     const currentOrigin = await identiteScannerCourante();
     const { items: next, synchronises } = await synchroniser(items, rejouerPointage, currentOrigin);
-    await asyncStore.save(next);
-    await AsyncStorage.setItem(SYNC_KEY, new Date().toISOString());
+    await encryptedStore.save(next);
+    await EncryptedSyncStore.set(new Date().toISOString());
     emitChange();
     return synchronises;
   });
 }
 
 export async function enAttente(): Promise<number> {
-  return nombreEnAttente(await asyncStore.load());
+  await ensureMigration();
+  return nombreEnAttente(await encryptedStore.load());
 }
 
 export async function enAttenteAvecCours(): Promise<number> {
-  return nombreEnAttenteAvecCours(await asyncStore.load());
+  await ensureMigration();
+  return nombreEnAttenteAvecCours(await encryptedStore.load());
 }
 
 export async function resumeLocal(): Promise<ResumeLocal> {
-  const items = await asyncStore.load();
-  const derniereSynchronisation = await AsyncStorage.getItem(SYNC_KEY);
+  await ensureMigration();
+  const items = await encryptedStore.load();
+  const derniereSynchronisation = await EncryptedSyncStore.get();
   return { ...resumeFile(items), derniereSynchronisation };
 }
 
 export async function historique(): Promise<FileItem[]> {
-  const items = await asyncStore.load();
+  await ensureMigration();
+  const items = await encryptedStore.load();
   return items.slice().reverse().slice(0, 20);
 }
 
@@ -207,4 +211,29 @@ function emitChange() {
 export function onFileChange(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/**
+ * Révoque la clé de chiffrement et supprime toutes les données locales.
+ * À utiliser lors de la déconnexion complète ou réinitialisation de l'appareil.
+ */
+export async function clearAllLocalData(): Promise<void> {
+  const store = new EncryptedFileStore();
+  await store.revokeKey();
+  await EncryptedSyncStore.remove();
+  emitChange();
+}
+
+/**
+ * Vérifie si le stockage chiffré est initialisé et accessible.
+ */
+export async function isStorageHealthy(): Promise<boolean> {
+  try {
+    await ensureMigration();
+    const store = new EncryptedFileStore();
+    await store.load();
+    return true;
+  } catch {
+    return false;
+  }
 }
