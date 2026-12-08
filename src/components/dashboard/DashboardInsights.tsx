@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import styles from './DashboardInsights.module.css';
 
 type DashboardRole =
@@ -247,7 +247,7 @@ function LineChart({ points, primaryLabel, secondaryLabel, suffix }: {
   const areaPath = pathFor(primaryPoints) + ' L ' +
     primaryPoints[primaryPoints.length - 1].x.toFixed(1) + ' ' + (top + graphHeight) +
     ' L ' + primaryPoints[0].x.toFixed(1) + ' ' + (top + graphHeight) + ' Z';
-  const selectByKeyboard = (event: React.KeyboardEvent<SVGCircleElement>, index: number) => {
+  const selectByKeyboard = (event: ReactKeyboardEvent<SVGCircleElement>, index: number) => {
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft' || event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
       const next = event.key === 'Home'
@@ -402,7 +402,7 @@ export function DashboardInsights({ role }: { role: DashboardRole }) {
             </div>
             <span className={styles.demoTag}>DÉMO</span>
           </div>
-          <LineChart points={points} primaryLabel={insight.primaryLabel} secondaryLabel={insight.secondaryLabel} suffix={insight.suffix} />
+          <LineChart key={period} points={points} primaryLabel={insight.primaryLabel} secondaryLabel={insight.secondaryLabel} suffix={insight.suffix} />
         </section>
 
         <section className={styles.panel + ' ' + styles.actionPanel}>
