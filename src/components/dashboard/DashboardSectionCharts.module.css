@@ -118,11 +118,17 @@
 
 .barTrack {
   position: relative;
-  display: flex;
+  display: block;
   height: 9px;
   overflow: hidden;
   border-radius: 3px;
   background: #edf1f5;
+}
+
+.barTrackCompare {
+  height: 6px;
+  margin-top: -2px;
+  background: #f3f5f8;
 }
 
 .barFill,
