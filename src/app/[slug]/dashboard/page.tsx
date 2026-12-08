@@ -95,7 +95,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
   let scheduledFees = 0;
   if (canFinance) {
     try {
-      // Direction/Admin receive aggregate indicators only; no individual
+      // The accountant dashboard receives totals only; no individual
       // payment or expense rows are exposed by this helper.
       const finance = await getSchoolFinanceSummary(access);
       collected = finance.collected;
@@ -138,26 +138,28 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
     }
 
     const classIds = [...new Set(courses.map((course) => course.classe_id))];
-    const classesResult = classIds.length
-      ? await supabase.from("classes").select("id,nom")
-          .eq("school_id", school.id)
-          .eq("is_demo", school.is_demo)
-          .is("archived_at", null)
-          .in("id", classIds)
-      : { data: [], error: null };
-    if (classesResult.error) throw new Error("Impossible de charger les classes du jour.");
+    const classes: Array<{ id: string; nom: string }> = [];
+    if (classIds.length) {
+      const classesResult = await supabase.from("classes").select("id,nom")
+        .eq("school_id", school.id)
+        .eq("is_demo", school.is_demo)
+        .is("archived_at", null)
+        .in("id", classIds);
+      if (classesResult.error) throw new Error("Impossible de charger les classes du jour.");
+      classes.push(...(classesResult.data ?? []));
+    }
 
-    const studentClassIds: string[] = [];
+    const students: Array<{ id: string; classe_id: string | null }> = [];
     for (let offset = 0; ; offset += PAGE_SIZE) {
       const result = await supabase.from("students")
-        .select("classe_id")
+        .select("id,classe_id")
         .eq("school_id", school.id)
         .eq("is_demo", school.is_demo)
         .is("archived_at", null)
         .range(offset, offset + PAGE_SIZE - 1);
       if (result.error) throw new Error("Impossible de charger les effectifs actifs.");
       const page = result.data ?? [];
-      studentClassIds.push(...page.map((student) => student.classe_id).filter((id): id is string => Boolean(id)));
+      students.push(...page);
       if (page.length < PAGE_SIZE) break;
     }
 
