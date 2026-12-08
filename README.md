@@ -114,7 +114,8 @@ Vérifier les scripts réels dans les manifests avant de les exécuter. La CI de
 
 ## Déploiement
 
-- Le dashboard web est déployé sur Vercel.
+- État vérifié le 8 décembre 2026 : le dashboard Direction est déployé sur Vercel avec un déploiement `READY` lié au commit `d76c92f`.
+- Les dashboards Scolarité, Enseignant et Comptabilité sont fusionnés dans `main` via PR #399, mais ne sont pas encore présents dans le déploiement Production vérifié. Consulter `implementation-inventory.md` pour l'état détaillé et daté.
 - La production doit provenir de `main` après revue et CI verte.
 - Le workflow Android est défini dans `.github/workflows/build-apk.yml`; consulter ses exécutions pour récupérer l'artefact ou la release correspondante.
 - Ne pas annoncer une fonctionnalité comme disponible en Production sans preuve de déploiement et de vérification.
@@ -126,6 +127,7 @@ Les dossiers universitaires contiennent des données personnelles et financière
 - isoler strictement les établissements ;
 - ne pas exposer les détails financiers individuels aux rôles non autorisés ;
 - ne jamais téléverser de documents ou photos confidentiels dans un bucket public ;
+- **État Storage Production vérifié en lecture seule le 8 décembre 2026 :** le bucket historique `students` est `public = true` mais contient 0 objet ; le bucket privé `student-photos` est absent ; `school-documents` est privé ; `admission-documents` est absent. Les 1 404 valeurs non nulles de `students.photo_url` sont des chemins `/students/...` et aucune ne correspond à un objet du bucket `students`. Cela ne prouve pas où les fichiers référencés sont hébergés : ne pas déduire leur confidentialité de `photo_url` ni téléverser de vrais fichiers dans le bucket public. Suivi : #162 / #142.
 - ne pas commiter de données réelles, secrets, tokens ou fichiers d'environnement ;
 - utiliser uniquement des données synthétiques dans les tests ;
 - conserver la traçabilité des opérations sensibles.

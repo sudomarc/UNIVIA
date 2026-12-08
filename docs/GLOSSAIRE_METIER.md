@@ -41,7 +41,7 @@ Les règles propres à un établissement (pièces obligatoires, calendrier, frai
 | **Frais de scolarité** | Montant dû au titre d'un tarif ou d'une période défini par l'établissement. | La création d'un frais n'est pas une admission et ne prouve pas une inscription. |
 | **Règlement** | Opération financière qui constate la réception d'un montant imputé à un frais. | Un règlement et son statut sont financiers ; ils ne changent pas automatiquement un statut d'admission ou d'inscription. |
 | **Scolarité** | Service qui gère les dossiers étudiants, les inscriptions administratives et pédagogiques et le suivi du parcours académique. | Dans le code actuel, le rôle correspondant est `registrar`, sans que cela signifie que tous les processus universitaires soient déjà implémentés. |
-| **Admissions** | Service qui organise la réception, l'instruction et la préparation des décisions sur les candidatures. | Le rôle scolaire `admissions` et l'espace de traitement des candidatures existent dans le code. L'acceptation et le refus sont réservés au `director` ; la conversion en étudiant et l'inscription restent des workflows distincts et incomplets. |
+| **Admissions** | Service qui organise la réception, l'instruction et la préparation des décisions sur les candidatures. | Le rôle scolaire `admissions` et des routes/migrations d'instruction, de pièces, d'audit et de conversion contrôlée existent dans Git. L'autorité finale est techniquement réservée au `director` mais reste à confirmer institutionnellement ; les migrations et le stockage documentaire ne sont pas vérifiés en Production. |
 
 ## 3. Frontière des responsabilités
 
@@ -49,7 +49,7 @@ Les règles propres à un établissement (pièces obligatoires, calendrier, frai
 
 **Responsabilité métier cible :** gérer le processus avant l'inscription comme étudiant : information sur les conditions, réception des candidatures, contrôle de complétude des pièces, instruction, préparation de la décision et transmission du dossier admis à la Scolarité.
 
-**État du code :** un rôle scolaire fixe `admissions` accède aux candidatures, aux pièces et à l'historique de son tenant. Il peut consigner des notes et appliquer les transitions d'instruction. L'acceptation et le refus sont techniquement réservés au `director`, règle provisoire en attente de validation institutionnelle. Le portail candidat, la conversion du dossier admis en étudiant et les inscriptions ne sont pas réputés livrés par cette séparation de rôles.
+**État du code au 8 décembre 2026 :** le rôle scolaire `admissions` et les routes/migrations relatives aux candidatures, pièces, transitions auditées, vérification documentaire, notifications et conversion contrôlée vers un dossier étudiant sont présents dans Git. La CI PostgreSQL synthétique valide une partie du flux ; cela ne prouve pas le déploiement des migrations, du bucket privé ou de la configuration Auth/SMTP en Production. L'acceptation et le refus sont techniquement réservés au `director`, règle provisoire dont l'autorité institutionnelle reste à confirmer. Le portail candidat web complet et les inscriptions académiques ne sont pas réputés disponibles en Production.
 
 **Ne doit pas faire :** créer directement une inscription pédagogique, modifier les résultats académiques, enregistrer des paiements ou convertir un dossier sans décision institutionnelle.
 
@@ -85,6 +85,14 @@ Les règles propres à un établissement (pièces obligatoires, calendrier, frai
 
 **Ne doit pas faire :** instruire ou décider une candidature, créer une inscription administrative, modifier les pièces d'admission ou publier seul une décision académique finale.
 
+### Agent de pointage
+
+**Responsabilité métier cible :** capturer une présence par QR uniquement dans une séance et un cours explicitement autorisés, avec les informations minimales nécessaires à la vérification.
+
+**État du code au 8 décembre 2026 :** le cadrage confirme un rôle scolaire autonome et à privilèges minimaux, mais le type `SchoolRole` ne le contient pas et les routes scanner tenant ne l'autorisent pas. Aucune affectation explicite Agent→séance/cours n'est disponible dans le contrat de rôle consulté. L'issue #398 suit l'implémentation serveur, RLS et tests. Il ne faut ni l'assimiler à l'Enseignant, ni lui ouvrir l'accès général aux dossiers étudiants.
+
+**Ne doit pas faire :** consulter les dossiers scolaires complets, modifier les étudiants ou les cours, voir les données financières, administrer les comptes ou consulter l'historique général des présences.
+
 ### Candidat, étudiant et parent/tuteur
 
 Ces rôles sont des espaces utilisateurs cibles, mais ne doivent pas être décrits comme déjà disponibles : aucun rôle `candidate`, `student` ou `parent` n'est présent dans le type `SchoolRole` actuel. Les portails correspondants sont à construire avec leurs règles d'identité, de confidentialité et d'association.
@@ -109,14 +117,14 @@ Il faut distinguer les transitions actuellement présentes dans le code des éta
 
 ### 4.2 Workflow technique actuel et suites à valider
 
-Les statuts et transitions d'instruction sont implémentés dans le code et dans les handlers Admissions. Le rôle `admissions` peut instruire les dossiers ; le statut final `accepted` ou `rejected` est réservé au `director`. Cette autorité technique reste provisoire jusqu'à validation institutionnelle. Le workflow ne couvre pas encore la transmission à Scolarité ni les inscriptions.
+Les handlers et migrations de workflow Admissions sont présents dans Git : transitions d'instruction, événements immuables, vérification des pièces, notifications idempotentes et conversion contrôlée. Le rôle `admissions` peut instruire les dossiers ; le statut final `accepted` ou `rejected` est techniquement réservé au `director`, sous réserve de validation institutionnelle. Les migrations et le bucket privé ne sont pas considérés comme déployés en Production sans preuve de release et de vérification.
 
 | Étape | Acteur | Capacités présentes dans le code | Limite restante |
 | --- | --- | --- | --- |
 | Brouillon → Soumise | Candidat ou Admissions | Soumission d'une candidature dans les routes existantes | Fonction disponible dans le code ; le parcours complet reste à vérifier. |
 | Soumise → En instruction / À compléter | Admissions, direction ou admin | Transitions `under_review` et `additional_docs_requested`, avec notes et historique | Motif structuré et circuit de commission non implémentés. |
 | En instruction → Admise / Refusée | Direction (`director`) | Statuts finaux `accepted` et `rejected`, contrôlés par l'API et PostgreSQL | Motifs, référence de délibération et recours restent à valider. |
-| Admise → Transmise à Scolarité | Admissions | Aucune transition automatisée | Canal et accusé de réception à spécifier. |
+| Admise → Convertie en dossier étudiant | Acteur autorisé selon le workflow | Une conversion contrôlée et transactionnelle est présente dans les migrations/API Git | L'installation Production, la validation institutionnelle et les règles d'inscription restent à vérifier. |
 | Refusée → Réexamen | Autorité de recours désignée | Aucune transition dédiée | Règles de recours non décidées. |
 
 La liste d'attente, l'admission conditionnelle, l'acceptation ou le refus par le candidat, les quotas, les frais de candidature et les recours ne sont pas ajoutés comme statuts obligatoires : leur existence et leurs transitions dépendent du processus institutionnel.
@@ -191,7 +199,7 @@ Les objets présents dans le schéma de référence et les migrations consultée
 - `candidates`, `admission_programs`, `applications`, `application_documents`, `application_events` : identités candidates, programmes et dossiers de candidature ;
 - `app_user_roles`, `audit_logs` : rôles et audit.
 
-Les handlers candidat et Admissions existent, mais le transfert automatique d'un candidat accepté vers `students` et les objets d'inscription administrative/pédagogique restent absents. Les objets LMD (années académiques, semestres, UE, EC et inscriptions pédagogiques) restent à compléter dans l'epic #143.
+Les handlers et migrations de conversion contrôlée d'un candidat accepté vers un dossier `students` existent dans Git ; ils ne valent pas preuve de déploiement Production. Les objets d'inscription administrative/pédagogique et le modèle LMD complet (années académiques, semestres, UE, EC et inscriptions pédagogiques) restent à compléter dans l'epic #143.
 
 La colonne `students.archived_at` sert à l'archivage technique d'une fiche ; elle ne représente ni un refus d'admission, ni une désinscription, ni une fin de parcours. De la même manière, les statuts financiers calculés (`regle`, `partiel`, `impaye`, `sans-frais`) ne sont pas des statuts académiques.
 
