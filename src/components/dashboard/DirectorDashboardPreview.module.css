@@ -309,6 +309,7 @@
 
 .pageHeading {
   display: flex;
+  animation: screenHeadingEnter 190ms cubic-bezier(.2,.7,.2,1) both;
   align-items: center;
   justify-content: space-between;
   margin: 0 0 18px;
@@ -525,6 +526,7 @@
 }
 
 .kpiText strong {
+  animation: metricValueChange 300ms cubic-bezier(.2,.7,.2,1) both;
   color: #102b4c;
   font-size: 29px;
   line-height: 1.05;
@@ -1066,6 +1068,7 @@
 }
 
 .sectionMetric strong {
+  animation: metricValueChange 300ms cubic-bezier(.2,.7,.2,1) both;
   color: #17365d;
   font-size: 22px;
   line-height: 1.1;
@@ -1999,4 +2002,23 @@
 }
 .demoRoleToggle > svg.demoRoleToggleExpanded {
   transform: rotate(90deg);
+}
+
+
+@keyframes screenHeadingEnter {
+  from { opacity: .86; transform: translateX(6px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes metricValueChange {
+  from { opacity: .65; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pageHeading,
+  .kpiText strong,
+  .sectionMetric strong {
+    animation: none !important;
+  }
 }
