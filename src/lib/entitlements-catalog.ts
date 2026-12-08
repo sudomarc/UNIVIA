@@ -1,12 +1,8 @@
 /**
  * Catalogue des modules et plans (utilisables côté client et serveur).
- * Sans "use server" pour être importable partout.
+ * Les prix restent null tant qu'ils n'ont pas été validés commercialement.
  */
 
-/**
- * Codes des modules fonctionnels UNIVIA.
- * Doit correspondre à la table `public.modules`.
- */
 export type ModuleCode =
   | "core"
   | "academic"
@@ -15,16 +11,8 @@ export type ModuleCode =
   | "communication"
   | "admissions";
 
-/**
- * Codes des plans d'abonnement.
- * Doit correspondre à la table `public.plans`.
- */
 export type PlanCode = "starter" | "professional" | "enterprise";
 
-/**
- * Entitlements résolus pour une école.
- * Reflète la vue `school_entitlements` + modules actifs.
- */
 export interface SchoolEntitlements {
   school_id: string;
   plan_id: string | null;
@@ -40,68 +28,92 @@ export interface SchoolEntitlements {
   can_use_module_admissions: boolean;
 }
 
-/**
- * Liste des modules avec leur catégorie (pour UI sélection plan).
- */
 export const MODULES_CATALOG: ReadonlyArray<{
   code: ModuleCode;
   name: string;
   description: string;
   category: "core" | "academic" | "finance" | "admin" | "communication";
 }> = [
-  { code: "core", name: "Cœur UNIVIA", description: "Auth, dashboard, utilisateurs de base", category: "core" },
-  { code: "academic", name: "Enseignement Académique", description: "Cours, présences, emplois du temps, notes, LMD", category: "academic" },
-  { code: "finance", name: "Finances & Comptabilité", description: "Frais, paiements, dépenses, grand livre", category: "finance" },
-  { code: "admin", name: "Administration Avancée", description: "Équipe, paramètres, audit, imports", category: "admin" },
-  { code: "communication", name: "Communication", description: "Notifications, messagerie, documents", category: "communication" },
-  { code: "admissions", name: "Admissions & Inscriptions", description: "Candidatures, documents, workflows", category: "academic" },
+  { code: "core", name: "Cœur UNIVIA", description: "Authentification, espace établissement et comptes de base", category: "core" },
+  { code: "academic", name: "Enseignement académique", description: "Étudiants, classes, cours, emplois du temps, présences et notes", category: "academic" },
+  { code: "finance", name: "Finances et comptabilité", description: "Frais, encaissements, reçus, dépenses et synthèses", category: "finance" },
+  { code: "admin", name: "Administration avancée", description: "Équipe, paramètres, audit et imports", category: "admin" },
+  { code: "communication", name: "Communication", description: "Notifications, messagerie et documents", category: "communication" },
+  { code: "admissions", name: "Admissions et inscriptions", description: "Candidatures, pièces et workflows d'admission", category: "academic" },
 ] as const;
 
-/**
- * Liste des plans disponibles (pour UI tarification).
- */
 export const PLANS_CATALOG: ReadonlyArray<{
   code: PlanCode;
   name: string;
   description: string;
-  price_monthly_gnf: number;
-  price_yearly_gnf: number;
+  price_monthly_gnf: number | null;
+  price_yearly_gnf: number | null;
+  max_schools: number;
   modules: ModuleCode[];
   max_users: number;
   max_students: number;
   max_storage_gb: number;
+  features: string[];
 }> = [
   {
     code: "starter",
     name: "Starter",
-    description: "Pour petites écoles - modules core + academic",
-    price_monthly_gnf: 50000,
-    price_yearly_gnf: 500000,
+    description: "Le socle opérationnel pour un petit établissement",
+    price_monthly_gnf: null,
+    price_yearly_gnf: null,
+    max_schools: 1,
     modules: ["core", "academic"],
-    max_users: 50,
-    max_students: 1000,
-    max_storage_gb: 2,
+    max_users: 3,
+    max_students: 100,
+    max_storage_gb: 1,
+    features: [
+      "3 comptes utilisateurs",
+      "100 étudiants actifs",
+      "Fiches étudiants essentielles",
+      "Classes, cours et emploi du temps",
+      "Pointage QR et registre quotidien",
+      "1 Go de stockage",
+    ],
   },
   {
     code: "professional",
     name: "Professionnel",
-    description: "Écoles moyennes - tous modules sauf admissions",
-    price_monthly_gnf: 150000,
-    price_yearly_gnf: 1500000,
-    modules: ["core", "academic", "finance", "admin", "communication"],
-    max_users: 200,
-    max_students: 5000,
-    max_storage_gb: 10,
+    description: "La gestion académique et financière quotidienne",
+    price_monthly_gnf: null,
+    price_yearly_gnf: null,
+    max_schools: 1,
+    modules: ["core", "academic", "finance", "admin"],
+    max_users: 15,
+    max_students: 1000,
+    max_storage_gb: 5,
+    features: [
+      "15 comptes utilisateurs",
+      "1 000 étudiants actifs",
+      "Tous les modules Starter",
+      "Frais, encaissements, reçus et dépenses",
+      "Synthèses financières",
+      "Gestion d'équipe, rôles, audit et imports",
+      "5 Go de stockage",
+    ],
   },
   {
     code: "enterprise",
     name: "Entreprise",
-    description: "Grandes écoles / groupes - tous modules + multi-écoles",
-    price_monthly_gnf: 300000,
-    price_yearly_gnf: 3000000,
+    description: "Les capacités avancées pour un établissement de grande taille",
+    price_monthly_gnf: null,
+    price_yearly_gnf: null,
+    max_schools: 1,
     modules: ["core", "academic", "finance", "admin", "communication", "admissions"],
-    max_users: 1000,
-    max_students: 20000,
-    max_storage_gb: 50,
+    max_users: 50,
+    max_students: 5000,
+    max_storage_gb: 25,
+    features: [
+      "50 comptes utilisateurs",
+      "5 000 étudiants actifs",
+      "Tous les modules Professionnel",
+      "Communication, notifications et documents",
+      "Admissions et workflow d'inscription, lorsque disponibles et validés",
+      "25 Go de stockage",
+    ],
   },
 ] as const;
