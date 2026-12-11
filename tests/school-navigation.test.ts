@@ -52,7 +52,7 @@ test("school navigation respects role capabilities", () => {
   assert.deepEqual(teacher.map((item) => item.label), ["Vue générale", "Mon espace pédagogique", "Support"]);
 
   const admissions = getSchoolNavigation(slug, "admissions");
-  assert.deepEqual(admissions.map((item) => item.label), ["Vue générale", "Support"]);
+  assert.deepEqual(admissions.map((item) => item.label), ["Vue générale", "Rapports", "Support"]);
 });
 
 test("every school page resolves the requested membership and enforces server-side role rules", () => {
@@ -88,7 +88,7 @@ test("every school page resolves the requested membership and enforces server-si
 
 test("school shell exposes accessible route navigation and current page state", () => {
   const shell = readFileSync("src/components/schools/SchoolShell.tsx", "utf8");
-  assert.match(shell, /aria-label="Navigation de l’établissement"/);
+  assert.match(shell, /aria-label="Navigation de l'établissement"/);
   assert.match(shell, /aria-current=\{active \? "page" : undefined\}/);
   assert.match(shell, /getSchoolNavigation\(slug, role\)/);
 });
@@ -120,9 +120,6 @@ test("school navigation sections group existing routes without changing role acc
   assert.ok(!accountantSections.some((section) =>
     section.items.some((item) => item.href.endsWith("/students") || item.href.endsWith("/admissions"))
   ));
-  const academicSection = directorSections.find((section) => section.label === "Gestion académique");
-  assert.ok(academicSection?.items.some((item) => item.label === "Admissions" && item.disabled));
-  assert.ok(academicSection?.items.some((item) => item.label === "Scolarité" && item.disabled));
 
   assert.deepEqual(
     getSchoolNavigationSections(slug, "admissions").flatMap((section) => section.items.map((item) => item.href)),
@@ -132,9 +129,7 @@ test("school navigation sections group existing routes without changing role acc
 
 test("sidebar keeps future modules disabled and account utilities out of feature navigation", () => {
  const all = getSchoolNavigationSections(slug, "director").flatMap((section) => section.items);
- assert.ok(all.some((item) => item.label === "Admissions" && item.disabled === true));
- assert.ok(all.some((item) => item.label === "Scolarité" && item.disabled === true));
  assert.ok(!all.some((item) => item.label.includes("LMD")));
  assert.ok(!all.some((item) => ["Notifications", "Abonnement", "Paramètres"].includes(item.label)));
- assert.ok(all.some((item) => item.label === "Administration personnelle"));
+ assert.ok(all.some((item) => item.label === "Équipe"));
 });

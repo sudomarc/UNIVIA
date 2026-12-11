@@ -6,8 +6,7 @@ const migration = readFileSync("supabase/migrations/20261202120000_student_matri
 const createRoute = readFileSync("src/app/api/schools/[slug]/students/route.ts", "utf8");
 const rotateRoute = readFileSync("src/app/api/schools/[slug]/students/[id]/qr/rotate/route.ts", "utf8");
 const scanRoute = readFileSync("src/app/api/schools/[slug]/scan/route.ts", "utf8");
-const cardsPage = readFileSync("src/app/[slug]/qr-cards/page.tsx", "utf8");
-const cardsUi = readFileSync("src/components/schools/QrCardsWorkspace.tsx", "utf8");
+const qrWorkspace = readFileSync("src/components/schools/QrWorkspace.tsx", "utf8");
 const manager = readFileSync("src/components/schools/StudentManager.tsx", "utf8");
 
 test("matricule is permanent, unique per school, and has no automatic legacy backfill", () => {
@@ -35,9 +34,9 @@ test("QR rotation records the old opaque token hash and replaces the active toke
 });
 
 test("printed cards show the permanent matricule while encoding only the opaque QR token", () => {
-  assert.match(cardsPage, /matricule,code_qr/);
-  assert.match(cardsUi, /Matricule : \{student\.matricule/);
-  assert.match(cardsUi, /cards\/qr\?code=\$\{encodeURIComponent\(student\.code_qr\)\}/);
+  assert.match(qrWorkspace, /Matricule : \{student\.matricule/);
+  assert.match(qrWorkspace, /cards\/qr\?code=\$\{encodeURIComponent\(student\.code_qr\)\}/);
+  assert.match(qrWorkspace, /data-qr-print="true"/);
 });
 
 test("scan resolves the active QR token only within the authenticated school", () => {
