@@ -1,0 +1,132 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vc-space-md);
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--vc-space-xl);
+  background: var(--vc-surface);
+  border-radius: var(--vc-radius-lg);
+  box-shadow: var(--vc-shadow-lg);
+  text-align: left;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vc-space-md);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vc-space-xs);
+  flex: 1;
+}
+
+.label {
+  font-size: var(--vc-type-sm);
+  font-weight: var(--vc-weight-semibold);
+  color: var(--vc-ink);
+}
+
+.input,
+.textarea,
+.composedText {
+  width: 100%;
+  padding: var(--vc-space-sm) var(--vc-space-md);
+  font: inherit;
+  font-size: var(--vc-type-base);
+  color: var(--vc-ink);
+  background: var(--vc-surface);
+  border: 1px solid var(--vc-line-strong);
+  border-radius: var(--vc-radius);
+}
+
+.input {
+  min-height: var(--vc-touch);
+}
+
+.textarea,
+.composedText {
+  resize: vertical;
+}
+
+.input:focus,
+.textarea:focus,
+.composedText:focus {
+  outline: 2px solid var(--vc-focus);
+  outline-offset: 1px;
+  border-color: var(--vc-focus);
+}
+
+.submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--vc-touch);
+  padding: var(--vc-space-md) var(--vc-space-xl);
+  font: inherit;
+  font-size: var(--vc-type-base);
+  font-weight: var(--vc-weight-semibold);
+  color: var(--vc-ink-on-primary);
+  background: var(--vc-primary);
+  border: none;
+  border-radius: var(--vc-radius);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.submit:hover {
+  background: var(--vc-primary-hover);
+  transform: translateY(-1px);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--vc-type-sm);
+  line-height: 1.5;
+  color: var(--vc-ink-soft);
+}
+
+.composed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vc-space-sm);
+  padding-top: var(--vc-space-md);
+  border-top: 1px solid var(--vc-line);
+}
+
+.composedTitle {
+  margin: 0;
+  font-size: var(--vc-type-sm);
+  line-height: 1.5;
+  color: var(--vc-ink);
+}
+
+.copy {
+  align-self: flex-start;
+  min-height: var(--vc-touch);
+  padding: var(--vc-space-sm) var(--vc-space-lg);
+  font: inherit;
+  font-size: var(--vc-type-base);
+  font-weight: var(--vc-weight-semibold);
+  color: var(--vc-primary);
+  background: var(--vc-primary-soft);
+  border: none;
+  border-radius: var(--vc-radius);
+  cursor: pointer;
+}
+
+@media (min-width: 768px) {
+  .row {
+    flex-direction: row;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .submit {
+    transition: none;
+  }
+}

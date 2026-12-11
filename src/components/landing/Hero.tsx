@@ -1,5 +1,6 @@
 import Link from "next/link";
 import styles from "./Hero.module.css";
+import { DEMO_REQUEST_HREF } from "./demoContact";
 
 export default function Hero() {
   return (
@@ -21,11 +22,11 @@ export default function Hero() {
             volontairement limité aux opérations essentielles.
           </p>
           <div className={styles.actions}>
-            <Link href="#fonctionnalites" className={`${styles.btn} ${styles.btnPrimary}`}>
-              Découvrir UNIVIA
+            <Link href={DEMO_REQUEST_HREF} className={`${styles.btn} ${styles.btnPrimary}`}>
+              Demander une démo
             </Link>
-            <Link href="/login" className={`${styles.btn} ${styles.btnSecondary}`}>
-              Accéder à mon espace
+            <Link href="#fonctionnalites" className={`${styles.btn} ${styles.btnSecondary}`}>
+              Découvrir UNIVIA
             </Link>
           </div>
         </div>

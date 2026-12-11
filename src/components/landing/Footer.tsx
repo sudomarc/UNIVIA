@@ -1,5 +1,6 @@
 import Link from "next/link";
 import styles from "./Footer.module.css";
+import { DEMO_CONTACT_EMAIL, DEMO_REQUEST_HREF } from "./demoContact";
 
 const currentYear = new Date().getFullYear();
 
@@ -52,6 +53,7 @@ export default function Footer() {
               Accès
             </h3>
             <ul className={styles.navList}>
+              <li><Link href={DEMO_REQUEST_HREF} className={styles.navLink}>Demander une démo</Link></li>
               <li><Link href="/login" className={styles.navLink}>Connexion des utilisateurs autorisés</Link></li>
             </ul>
           </nav>
@@ -67,6 +69,13 @@ export default function Footer() {
               <p className={styles.contactItem}>
                 <span className={styles.contactLabel}>Prospection prioritaire : Conakry</span>
               </p>
+              {DEMO_CONTACT_EMAIL ? (
+                <p className={styles.contactItem}>
+                  <a href={`mailto:${DEMO_CONTACT_EMAIL}`} className={styles.navLink}>
+                    {DEMO_CONTACT_EMAIL}
+                  </a>
+                </p>
+              ) : null}
             </address>
           </div>
         </div>

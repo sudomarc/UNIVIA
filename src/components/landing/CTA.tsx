@@ -1,24 +1,28 @@
 import Link from "next/link";
 import styles from "./CTA.module.css";
+import DemoRequestForm from "./DemoRequestForm";
+import { DEMO_SECTION_ID } from "./demoContact";
 
 export default function CTA() {
   return (
-    <section id="contact" className={styles.section} aria-labelledby="cta-title">
+    <section id={DEMO_SECTION_ID} className={styles.section} aria-labelledby="cta-title">
       <div className={styles.container}>
         <div className={styles.content}>
           <div className={styles.textContent}>
-            <p className={styles.eyebrow}>Accès et prochaines étapes</p>
+            <p className={styles.eyebrow}>Demander une démo</p>
             <h2 id="cta-title" className={styles.title}>
-              Un périmètre pilote centré sur les opérations essentielles
+              Voyez UNIVIA fonctionner pour votre établissement
             </h2>
             <p className={styles.subtitle}>
-              Le périmètre fonctionnel et l’état de préparation sont à confirmer avant
-              toute utilisation par un nouvel établissement. Aucun formulaire de
-              démonstration ni contact commercial vérifié n’est configuré sur ce site.
+              En cinq minutes : une carte étudiante QR, un scan, une présence
+              confirmée, puis la vue de la direction. Laissez vos coordonnées,
+              sans compte UNIVIA, et l&apos;équipe vous recontacte pour
+              organiser la démonstration.
             </p>
           </div>
+          <DemoRequestForm />
           <div className={styles.actions}>
-            <Link href="/login" className={`${styles.btn} ${styles.btnPrimary}`}>
+            <Link href="/login" className={`${styles.btn} ${styles.btnSecondary}`}>
               Connexion des utilisateurs autorisés
             </Link>
             <Link href="#fonctionnalites" className={`${styles.btn} ${styles.btnSecondary}`}>
