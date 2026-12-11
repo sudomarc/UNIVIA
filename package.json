@@ -1,5 +1,6 @@
 {
-  "name": "verify-check",
+  "name": "univia",
+  "description": "Plateforme universitaire multi-établissements — Guinée (présences QR, scolarité, admissions, comptabilité)",
   "version": "0.1.0",
   "private": true,
   "type": "module",
