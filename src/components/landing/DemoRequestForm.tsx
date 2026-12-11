@@ -122,7 +122,7 @@ export default function DemoRequestForm() {
       {composedText ? (
         <div className={styles.composed}>
           <p className={styles.composedTitle}>
-            Votre demande est prête. Copiez-la et envoyez-la à l'équipe UNIVIA
+            Votre demande est prête. Copiez-la et envoyez-la à l&apos;équipe UNIVIA
             par le canal que vous utilisez habituellement.
           </p>
           <textarea

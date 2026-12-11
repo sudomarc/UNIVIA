@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync("src/app/api/schools/[slug]/students/import/route.ts", "utf8");
 const ui = readFileSync("src/components/schools/StudentImport.tsx", "utf8");
-const page = readFileSync("src/app/[slug]/students/page.tsx", "utf8");
+const page = readFileSync("src/app/[slug]/qr/page.tsx", "utf8");
 
 test("tenant student import resolves membership and checks academic_write", () => {
   assert.match(source, /resolveSchoolAccess/);

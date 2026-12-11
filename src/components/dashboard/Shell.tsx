@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useCallback, useEffect, useRef } from "react";
 import styles from "./Shell.module.css";
-import { isDashboardViewEnabled, isDeveloperView, type DashboardView } from "@/lib/dashboard-navigation";
+import { isDashboardViewEnabled, isDashboardViewVisible, isDeveloperView, type DashboardView } from "@/lib/dashboard-navigation";
 
 type Vue = DashboardView;
 
@@ -275,10 +275,15 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
         <div className={styles.nav}>
           {NAV_SECTIONS.map((section) => {
             if (section.developerOnly && role !== "dev") return null;
+            // Mode pilote : les modules gelés sont masqués de la navigation
+            // (code conservé, voir docs/PILOT_SCOPE.md). Une section devenue
+            // vide n'est pas affichée.
+            const visibleItems = section.items.filter((v) => isDashboardViewVisible(v.id));
+            if (visibleItems.length === 0) return null;
             return (
               <section key={section.label} className={styles.navSection} aria-label={section.label}>
                 <div className={styles.navHeading}>{section.label}</div>
-                {section.items.map((v) => (
+                {visibleItems.map((v) => (
                   <button
                     key={v.id}
                     type="button"
