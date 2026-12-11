@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import styles from "./Header.module.css";
+import { DEMO_REQUEST_HREF } from "./demoContact";
 
 const navLinks = [
   { href: "#accueil", label: "Accueil" },
@@ -78,11 +79,11 @@ export default function Header() {
             Connexion
           </Link>
           <Link
-            href="/login"
+            href={DEMO_REQUEST_HREF}
             className={`${styles.btn} ${styles.btnPrimary}`}
             onClick={closeMenu}
           >
-            Accéder à mon espace
+            Demander une démo
           </Link>
         </div>
 
@@ -114,8 +115,8 @@ export default function Header() {
             <Link href="/login" className={`${styles.btn} ${styles.btnSecondary} ${styles.mobileBtn}`} onClick={closeMenu}>
               Connexion
             </Link>
-            <Link href="/login" className={`${styles.btn} ${styles.btnPrimary} ${styles.mobileBtn}`} onClick={closeMenu}>
-              Accéder à mon espace
+            <Link href={DEMO_REQUEST_HREF} className={`${styles.btn} ${styles.btnPrimary} ${styles.mobileBtn}`} onClick={closeMenu}>
+              Demander une démo
             </Link>
           </li>
         </ul>

@@ -32,7 +32,7 @@ const faqs = [
   {
     question: "Peut-on demander une démonstration depuis ce site ?",
     answer:
-      "Pas pour le moment. Aucun formulaire de démonstration ni accès public à un tenant de test n’est proposé sur ce site. Le tenant de démonstration existant doit être audité avant tout usage ; aucun identifiant de démonstration n’est publié.",
+      "Oui : le formulaire « Demander une démo » en bas de cette page compose un message avec vos coordonnées, sans compte UNIVIA. L’équipe vous recontacte pour organiser une démonstration guidée de cinq minutes. Aucun accès public à un tenant de test ni aucun identifiant de démonstration n’est publié.",
   },
   {
     question: "UNIVIA est-il certifié conforme ou audité en sécurité ?",
