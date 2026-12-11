@@ -29,7 +29,7 @@ export function getSchoolNavigation(slug: string, role: SchoolRole): SchoolNavig
   if (admin) {
     items.push({ href: `/${slug}/team`, label: "Équipe" });
   }
-  if (role !== "teacher") {
+  if (role !== "teacher" && role !== "admissions") {
     items.push({ href: `/${slug}/reports`, label: "Rapports" });
   }
   items.push({ href: `/${slug}/support`, label: "Support" });
