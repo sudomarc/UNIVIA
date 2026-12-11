@@ -88,7 +88,7 @@ test("every school page resolves the requested membership and enforces server-si
 
 test("school shell exposes accessible route navigation and current page state", () => {
   const shell = readFileSync("src/components/schools/SchoolShell.tsx", "utf8");
-  assert.match(shell, /aria-label="Navigation de l’établissement"/);
+  assert.match(shell, /aria-label="Navigation de l'établissement"/);
   assert.match(shell, /aria-current=\{active \? "page" : undefined\}/);
   assert.match(shell, /getSchoolNavigation\(slug, role\)/);
 });
