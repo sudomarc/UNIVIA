@@ -155,6 +155,18 @@ Cette checklist **ne duplique pas** les documents suivants ; elle les orchestre 
 | 4 — Après | | | |
 | 5 — Sortie | | | |
 
+## Parcours de démonstration en 5 minutes (issue #416)
+
+Script à suivre pour une démonstration bout-en-bout. Aucune donnée réelle : utiliser uniquement l'établissement synthétique et ses fixtures.
+
+1. **(0:00-0:30) Contexte** - Présenter l'établissement de démonstration (nom, classes, cours) et le tableau de bord direction (vue du jour, vide au départ).
+2. **(0:30-1:30) Carte QR** - Générer et imprimer (ou exporter en PDF) une carte étudiante QR pour un élève fictif. Montrer le QR opaque, sans donnée personnelle.
+3. **(1:30-3:00) Scan** - Scanner la carte avec l'application mobile (ou le scanner PWA) : présence confirmée, doublon refusé si rescanné, hors ligne puis resynchronisation sans doublon.
+4. **(3:00-4:00) Présences / absences** - Retrouver la présence dans la saisie des présences et la vue des absences pour le cours concerné.
+5. **(4:00-5:00) Vue direction** - Rafraîchir le tableau de bord direction : présence comptabilisée, isolation vérifiée (un compte d'un autre établissement ne voit rien).
+
+Prérequis démo : établissement synthétique créé, classe et cours fictifs, élèves fictifs, cartes QR imprimées, application scanner installée, compte direction actif. Aucun module gelé (finance, admissions, plans SaaS) n'est utilisé.
+
 ## Critères d'acceptation de l'issue #423
 
 - [ ] Checklist écrite, relue, et **testée à blanc** sur l'établissement de démonstration (données synthétiques).
