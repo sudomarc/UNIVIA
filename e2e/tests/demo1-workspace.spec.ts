@@ -65,3 +65,21 @@ test('the reset action restores the original local fixture set', async ({ page }
   await expect(page.getByRole('row')).toHaveCount(13);
   await expect(page.getByText('Temporaire À supprimer')).toHaveCount(0);
 });
+
+test('the login page exposes Demo 1 without requiring credentials', async ({ page }) => {
+  await page.goto('/login');
+  const demoLink = page.getByRole('link', { name: /Explorer Demo 1/ });
+  await expect(demoLink).toHaveAttribute('href', '/demo');
+  await demoLink.click();
+  await expect(page).toHaveURL(/\/demo\/etablissement-1$/);
+  await expect(page.getByRole('heading', { name: 'Vue générale' })).toBeVisible();
+});
+
+test('the teacher profile can view but cannot create classes or courses', async ({ page }) => {
+  await page.goto('/demo/etablissement-1');
+  await page.getByLabel('Profil simulé').selectOption('teacher');
+  await page.getByRole('button', { name: 'Classes & cours' }).click();
+  await expect(page.getByRole('button', { name: 'Ajouter une classe' })).toHaveCount(0);
+  await page.getByRole('tab', { name: /Cours/ }).click();
+  await expect(page.getByRole('button', { name: 'Ajouter un cours' })).toHaveCount(0);
+});
