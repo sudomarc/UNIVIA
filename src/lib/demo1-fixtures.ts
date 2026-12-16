@@ -55,7 +55,7 @@ export type Demo1State = {
   attendance: Demo1Attendance[];
 };
 
-export const DEMO1_STORAGE_KEY = "univia-demo1-workspace-v1";
+export const DEMO1_STORAGE_KEY = "univia-demo1-workspace-v2";
 export const DEMO1_DATE = "2026-12-16";
 export const DEMO1_NAME = "Demo 1";
 export const DEMO1_SCHOOL_NAME = "Établissement de démonstration — Demo 1";
@@ -76,7 +76,7 @@ export const DEMO1_INITIAL_CLASSES: Demo1SchoolClass[] = [
 ];
 
 export const DEMO1_INITIAL_COURSES: Demo1Course[] = [
-  { id: "demo1-course-compta-1", name: "Comptabilité générale", classId: "demo1-class-l1-gestion", teacher: "Mamadou Camara", room: "A-201", day: "Lundi", start: "08:00", end: "10:00" },
+  { id: "demo1-course-compta-1", name: "Comptabilité générale", classId: "demo1-class-l1-gestion", teacher: "Aminata Bah", room: "A-201", day: "Lundi", start: "08:00", end: "10:00" },
   { id: "demo1-course-economie-1", name: "Introduction à l’économie", classId: "demo1-class-l1-gestion", teacher: "Aminata Bah", room: "A-202", day: "Mardi", start: "10:00", end: "12:00" },
   { id: "demo1-course-marketing-2", name: "Marketing fondamental", classId: "demo1-class-l2-gestion", teacher: "Ibrahima Diallo", room: "B-104", day: "Lundi", start: "09:00", end: "11:00" },
   { id: "demo1-course-stat-2", name: "Statistiques appliquées", classId: "demo1-class-l2-gestion", teacher: "Mariam Camara", room: "B-105", day: "Mercredi", start: "08:00", end: "10:00" },
@@ -111,7 +111,7 @@ export const DEMO1_INITIAL_USERS: Demo1User[] = [
   { id: "demo1-user-admin", name: "Mamadou Camara", email: "admin@demo1.univia.test", role: "admin", status: "Actif" },
   { id: "demo1-user-registrar", name: "Fatoumata Bah", email: "scolarite@demo1.univia.test", role: "registrar", status: "Actif" },
   { id: "demo1-user-accountant", name: "Ibrahima Barry", email: "comptabilite@demo1.univia.test", role: "accountant", status: "Actif" },
-  { id: "demo1-user-teacher", name: "Mamadou Sékou Diallo", email: "enseignant@demo1.univia.test", role: "teacher", status: "Actif" },
+  { id: "demo1-user-teacher", name: "Aminata Bah", email: "enseignant@demo1.univia.test", role: "teacher", status: "Actif" },
 ];
 
 export const DEMO1_INITIAL_ATTENDANCE: Demo1Attendance[] = DEMO1_INITIAL_STUDENTS.map((student, index) => ({
@@ -132,3 +132,41 @@ export const DEMO1_INITIAL_STATE: Demo1State = {
   users: DEMO1_INITIAL_USERS,
   attendance: DEMO1_INITIAL_ATTENDANCE,
 };
+
+export type Demo1FinancePayment = {
+  id: string;
+  studentId: string;
+  studentName: string;
+  matricule: string;
+  label: string;
+  amountGnf: number;
+  date: string;
+  status: "Réglé" | "Partiel";
+};
+
+export type Demo1FinanceExpense = {
+  id: string;
+  label: string;
+  reference: string;
+  amountGnf: number;
+  date: string;
+};
+
+export const DEMO1_FINANCE_SUMMARY = {
+  currency: "GNF",
+  collectedGnf: 6_200_000,
+  expensesGnf: 1_450_000,
+  netGnf: 4_750_000,
+};
+
+export const DEMO1_FINANCE_PAYMENTS: Demo1FinancePayment[] = [
+  { id: "demo1-payment-001", studentId: "demo1-student-001", studentName: "Mamadou Diallo", matricule: "D1-26-001", label: "Frais de scolarité — tranche 1", amountGnf: 750_000, date: "2026-12-02", status: "Réglé" },
+  { id: "demo1-payment-002", studentId: "demo1-student-002", studentName: "Aïssatou Bah", matricule: "D1-26-002", label: "Frais de scolarité — tranche 1", amountGnf: 1_200_000, date: "2026-12-04", status: "Réglé" },
+  { id: "demo1-payment-003", studentId: "demo1-student-003", studentName: "Ibrahima Camara", matricule: "D1-26-003", label: "Inscription et scolarité", amountGnf: 2_000_000, date: "2026-12-08", status: "Réglé" },
+  { id: "demo1-payment-004", studentId: "demo1-student-004", studentName: "Fatoumata Barry", matricule: "D1-26-004", label: "Frais annuels", amountGnf: 2_250_000, date: "2026-12-10", status: "Réglé" },
+];
+
+export const DEMO1_FINANCE_EXPENSES: Demo1FinanceExpense[] = [
+  { id: "demo1-expense-001", label: "Fournitures pédagogiques", reference: "DEMO-DEP-001", amountGnf: 750_000, date: "2026-12-03" },
+  { id: "demo1-expense-002", label: "Maintenance des équipements", reference: "DEMO-DEP-002", amountGnf: 700_000, date: "2026-12-09" },
+];
