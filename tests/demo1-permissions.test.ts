@@ -80,7 +80,7 @@ test("financial detail access is restricted to Accounting while leadership sees 
 
 test("teacher course scope is assigned by exact normalized teacher name", () => {
   const courses = demo1AssignedCourses("  AMINATA BAH ", DEMO1_INITIAL_COURSES);
-  assert.deepEqual(courses.map((course) => course.id), ["demo1-course-economie-1"]);
+  assert.deepEqual(courses.map((course) => course.id), ["demo1-course-compta-1", "demo1-course-economie-1"]);
   assert.deepEqual(demo1AssignedCourses("", DEMO1_INITIAL_COURSES), []);
   assert.deepEqual(demo1AssignedCourses("Unknown Teacher", DEMO1_INITIAL_COURSES), []);
 });
