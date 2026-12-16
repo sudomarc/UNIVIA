@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DEMO1_DATE,
+  DEMO1_FINANCE_EXPENSES,
+  DEMO1_FINANCE_PAYMENTS,
+  DEMO1_FINANCE_SUMMARY,
   DEMO1_INITIAL_ATTENDANCE,
   DEMO1_INITIAL_CLASSES,
   DEMO1_INITIAL_COURSES,
@@ -55,4 +58,26 @@ test("Demo 1 attendance records refer to local students and courses only", () =>
 test("Demo 1 state is stored under its own browser-only key", () => {
   assert.equal(DEMO1_STORAGE_KEY, "univia-demo1-workspace-v1");
   assert.deepEqual(DEMO1_INITIAL_STATE.students, DEMO1_INITIAL_STUDENTS);
+});
+
+test("Demo 1 finance fixtures are synthetic, internally consistent and tenant-local", () => {
+  const studentById = new Map(DEMO1_INITIAL_STUDENTS.map((student) => [student.id, student]));
+  const paymentTotal = DEMO1_FINANCE_PAYMENTS.reduce((sum, payment) => sum + payment.amountGnf, 0);
+  const expenseTotal = DEMO1_FINANCE_EXPENSES.reduce((sum, expense) => sum + expense.amountGnf, 0);
+
+  assert.equal(paymentTotal, DEMO1_FINANCE_SUMMARY.collectedGnf);
+  assert.equal(expenseTotal, DEMO1_FINANCE_SUMMARY.expensesGnf);
+  assert.equal(DEMO1_FINANCE_SUMMARY.collectedGnf - DEMO1_FINANCE_SUMMARY.expensesGnf, DEMO1_FINANCE_SUMMARY.netGnf);
+
+  for (const payment of DEMO1_FINANCE_PAYMENTS) {
+    const student = studentById.get(payment.studentId);
+    assert.ok(student);
+    assert.equal(payment.studentName, student.firstName + " " + student.lastName);
+    assert.equal(payment.matricule, student.matricule);
+    assert.match(payment.id, /^demo1-payment-/);
+  }
+  for (const expense of DEMO1_FINANCE_EXPENSES) {
+    assert.match(expense.id, /^demo1-expense-/);
+    assert.match(expense.reference, /^DEMO-DEP-/);
+  }
 });
