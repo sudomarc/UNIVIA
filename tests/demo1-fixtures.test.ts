@@ -56,7 +56,7 @@ test("Demo 1 attendance records refer to local students and courses only", () =>
 });
 
 test("Demo 1 state is stored under its own browser-only key", () => {
-  assert.equal(DEMO1_STORAGE_KEY, "univia-demo1-workspace-v1");
+  assert.equal(DEMO1_STORAGE_KEY, "univia-demo1-workspace-v2");
   assert.deepEqual(DEMO1_INITIAL_STATE.students, DEMO1_INITIAL_STUDENTS);
 });
 
