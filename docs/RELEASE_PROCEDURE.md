@@ -33,7 +33,7 @@ La suppression de ce workflow ne désactive pas l'intégration Git Vercel. Un pu
 2. Créer une branche dédiée ; ne jamais pousser directement sur `main`.
 3. Ouvrir une PR vers `main`, avec problème, solution, périmètre, tests réels, limites et risques.
 4. Attendre la réussite du workflow CI : typecheck web/mobile, lint web/mobile, tests web/mobile, build web, tests PostgreSQL synthétiques et contrôles configurés.
-5. Examiner le diff et les résultats ; ne pas considérer « E2E Config Validation » comme une recette navigateur : ce job valide seulement la liste de tests Playwright et leurs types.
+5. Examiner le diff et les résultats ; le job « E2E browser smoke » exécute Chromium sur le dashboard de démonstration et ses fixtures. Il ne constitue pas une recette métier complète QR/mobile ou hors ligne.
 6. Le mainteneur effectue la revue et le merge. Ce merge déclenche le déploiement Production Vercel.
 7. Vérifier le déploiement Vercel du SHA exact, puis exécuter le health check sur le domaine vérifié.
 8. Consigner le lien de déploiement, le SHA, le résultat du health check et toute anomalie dans l'issue de release.
