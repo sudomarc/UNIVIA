@@ -212,6 +212,7 @@ export default function Demo1Workspace() {
   }, [students]);
 
   const allowedSections = ROLE_SECTIONS[activeRole];
+  const canManageAcademics = activeRole === "director" || activeRole === "admin" || activeRole === "registrar";
   const visibleNav = NAV_ITEMS.filter((item) => allowedSections.includes(item.id));
   const classById = useMemo(
     () => new Map(classes.map((schoolClass) => [schoolClass.id, schoolClass])),
@@ -243,6 +244,10 @@ export default function Demo1Workspace() {
   function switchRole(role: Demo1Role) {
     setActiveRole(role);
     setActiveSection("overview");
+    setShowStudentForm(false);
+    setShowClassForm(false);
+    setShowCourseForm(false);
+    setShowUserForm(false);
     setNotice("Profil simulé : " + DEMO1_ROLE_LABELS[role] + ". Aucun compte de connexion n’a été créé.");
   }
 
@@ -546,8 +551,8 @@ export default function Demo1Workspace() {
               </div>
               {academicTab === "classes" ? (
                 <>
-                  <div className={styles.inlineAction}><div><h2>Classes de démonstration</h2><p>Les effectifs sont calculés depuis les dossiers fictifs.</p></div><button type="button" className={styles.primaryButton} onClick={() => setShowClassForm((current) => !current)}>{showClassForm ? "Fermer" : "Ajouter une classe"}</button></div>
-                  {showClassForm && <form className={styles.formPanel} onSubmit={addClass}>
+                  <div className={styles.inlineAction}><div><h2>Classes de démonstration</h2><p>Les effectifs sont calculés depuis les dossiers fictifs.</p></div>{canManageAcademics ? <button type="button" className={styles.primaryButton} onClick={() => setShowClassForm((current) => !current)}>{showClassForm ? "Fermer" : "Ajouter une classe"}</button> : null}</div>
+                  {showClassForm && canManageAcademics && <form className={styles.formPanel} onSubmit={addClass}>
                     <div className={styles.formHeading}><h2>Nouvelle classe</h2><p>Création locale à Demo 1.</p></div>
                     <label>Nom de la classe<input name="name" required maxLength={80} placeholder="Licence 1 Informatique" /></label>
                     <label>Niveau<input name="level" required maxLength={40} placeholder="Licence 1" /></label>
@@ -565,8 +570,8 @@ export default function Demo1Workspace() {
                 </>
               ) : (
                 <>
-                  <div className={styles.inlineAction}><div><h2>Cours programmés</h2><p>Emploi du temps fictif, sans synchronisation serveur.</p></div><button type="button" className={styles.primaryButton} onClick={() => setShowCourseForm((current) => !current)}>{showCourseForm ? "Fermer" : "Ajouter un cours"}</button></div>
-                  {showCourseForm && <form className={styles.formPanel} onSubmit={addCourse}>
+                  <div className={styles.inlineAction}><div><h2>Cours programmés</h2><p>Emploi du temps fictif, sans synchronisation serveur.</p></div>{canManageAcademics ? <button type="button" className={styles.primaryButton} onClick={() => setShowCourseForm((current) => !current)}>{showCourseForm ? "Fermer" : "Ajouter un cours"}</button> : null}</div>
+                  {showCourseForm && canManageAcademics && <form className={styles.formPanel} onSubmit={addCourse}>
                     <div className={styles.formHeading}><h2>Nouveau cours</h2><p>Le cours sera associé à une classe de Demo 1.</p></div>
                     <label>Intitulé<input name="name" required maxLength={100} placeholder="Méthodologie universitaire" /></label>
                     <label>Classe<select name="classId" defaultValue={classes[0]?.id ?? ""}>{classes.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</option>)}</select></label>
