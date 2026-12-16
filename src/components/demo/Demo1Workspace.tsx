@@ -1,8 +1,9 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import QRCode from "qrcode";
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import {
   DEMO1_DATE,
   DEMO1_INITIAL_STATE,
@@ -67,6 +68,45 @@ function readDemoState(): Demo1State {
   return DEMO1_INITIAL_STATE;
 }
 
+let demo1Snapshot: Demo1State | null = null;
+const demo1Subscribers = new Set<() => void>();
+
+function getDemo1Snapshot(): Demo1State {
+  if (typeof window === "undefined") return DEMO1_INITIAL_STATE;
+  if (demo1Snapshot === null) demo1Snapshot = readDemoState();
+  return demo1Snapshot;
+}
+
+function getDemo1ServerSnapshot(): Demo1State {
+  return DEMO1_INITIAL_STATE;
+}
+
+function subscribeDemo1(listener: () => void) {
+  demo1Subscribers.add(listener);
+  const handleStorage = () => {
+    demo1Snapshot = null;
+    listener();
+  };
+  window.addEventListener("storage", handleStorage);
+  return () => {
+    demo1Subscribers.delete(listener);
+    window.removeEventListener("storage", handleStorage);
+  };
+}
+
+function updateDemo1Snapshot(updater: (current: Demo1State) => Demo1State): boolean {
+  const next = updater(getDemo1Snapshot());
+  demo1Snapshot = next;
+  let persisted = true;
+  try {
+    window.localStorage.setItem(DEMO1_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    persisted = false;
+  }
+  demo1Subscribers.forEach((listener) => listener());
+  return persisted;
+}
+
 function makeId(prefix: string) {
   return prefix + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
 }
@@ -113,7 +153,7 @@ function Metric({ label, value, detail }: { label: string; value: string | numbe
   );
 }
 
-function DemoBanner({ onReset, hydrated }: { onReset: () => void; hydrated: boolean }) {
+function DemoBanner({ onReset }: { onReset: () => void }) {
   return (
     <div className={styles.demoBanner} role="status">
       <span className={styles.demoIndicator} />
@@ -123,7 +163,7 @@ function DemoBanner({ onReset, hydrated }: { onReset: () => void; hydrated: bool
           Modifications conservées uniquement dans ce navigateur. Aucun compte Auth, aucune ligne Supabase et aucun fichier réel ne sont modifiés.
         </span>
       </div>
-      <button type="button" onClick={onReset} disabled={!hydrated}>
+      <button type="button" onClick={onReset}>
         Réinitialiser la démo
       </button>
     </div>
@@ -131,12 +171,8 @@ function DemoBanner({ onReset, hydrated }: { onReset: () => void; hydrated: bool
 }
 
 export default function Demo1Workspace() {
-  const [students, setStudents] = useState<Demo1Student[]>(DEMO1_INITIAL_STATE.students);
-  const [classes, setClasses] = useState<Demo1SchoolClass[]>(DEMO1_INITIAL_STATE.classes);
-  const [courses, setCourses] = useState<Demo1Course[]>(DEMO1_INITIAL_STATE.courses);
-  const [users, setUsers] = useState<Demo1User[]>(DEMO1_INITIAL_STATE.users);
-  const [attendance, setAttendance] = useState<Demo1Attendance[]>(DEMO1_INITIAL_STATE.attendance);
-  const [hydrated, setHydrated] = useState(false);
+  const demoState = useSyncExternalStore(subscribeDemo1, getDemo1Snapshot, getDemo1ServerSnapshot);
+  const { students, classes, courses, users, attendance } = demoState;
   const [activeRole, setActiveRole] = useState<Demo1Role>("director");
   const [activeSection, setActiveSection] = useState<Section>("overview");
   const [academicTab, setAcademicTab] = useState<AcademicTab>("classes");
@@ -149,31 +185,9 @@ export default function Demo1Workspace() {
   const [notice, setNotice] = useState("");
   const [storageAvailable, setStorageAvailable] = useState(true);
 
-  useEffect(() => {
-    try {
-      const state = readDemoState();
-      setStudents(state.students);
-      setClasses(state.classes);
-      setCourses(state.courses);
-      setUsers(state.users);
-      setAttendance(state.attendance);
-    } catch {
-      setStorageAvailable(false);
-    } finally {
-      setHydrated(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
-      const state: Demo1State = { students, classes, courses, users, attendance };
-      window.localStorage.setItem(DEMO1_STORAGE_KEY, JSON.stringify(state));
-      setStorageAvailable(true);
-    } catch {
-      setStorageAvailable(false);
-    }
-  }, [hydrated, students, classes, courses, users, attendance]);
+  function commitDemoState(updater: (current: Demo1State) => Demo1State) {
+    setStorageAvailable(updateDemo1Snapshot(updater));
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -236,11 +250,7 @@ export default function Demo1Workspace() {
   }
 
   function resetWorkspace() {
-    setStudents(DEMO1_INITIAL_STATE.students);
-    setClasses(DEMO1_INITIAL_STATE.classes);
-    setCourses(DEMO1_INITIAL_STATE.courses);
-    setUsers(DEMO1_INITIAL_STATE.users);
-    setAttendance(DEMO1_INITIAL_STATE.attendance);
+    commitDemoState(() => DEMO1_INITIAL_STATE);
     setStudentSearch("");
     setNotice("Demo 1 a été réinitialisé sur les données fictives initiales.");
   }
@@ -264,19 +274,25 @@ export default function Demo1Workspace() {
       photo,
       createdAt: DEMO1_DATE,
     };
-    setStudents((current) => [student, ...current]);
-    setAttendance((current) => [
-      { id: makeId("demo1-attendance"), studentId: id, courseId: courses.find((course) => course.classId === classId)?.id ?? courses[0]?.id ?? "", date: DEMO1_DATE, status: "pending", source: "manual" },
+    commitDemoState((current) => ({
       ...current,
-    ]);
+      students: [student, ...current.students],
+      attendance: [
+        { id: makeId("demo1-attendance"), studentId: id, courseId: courses.find((course) => course.classId === classId)?.id ?? courses[0]?.id ?? "", date: DEMO1_DATE, status: "pending", source: "manual" },
+        ...current.attendance,
+      ],
+    }));
     setShowStudentForm(false);
     event.currentTarget.reset();
     setNotice(firstName + " " + lastName + " a été ajouté à Demo 1 localement.");
   }
 
   function archiveStudent(student: Demo1Student) {
-    setStudents((current) => current.filter((item) => item.id !== student.id));
-    setAttendance((current) => current.filter((item) => item.studentId !== student.id));
+    commitDemoState((current) => ({
+      ...current,
+      students: current.students.filter((item) => item.id !== student.id),
+      attendance: current.attendance.filter((item) => item.studentId !== student.id),
+    }));
     setNotice(student.firstName + " " + student.lastName + " a été retiré de la liste de démonstration.");
   }
 
@@ -288,7 +304,10 @@ export default function Demo1Workspace() {
     const program = String(form.get("program") ?? "").trim();
     const capacity = Number(form.get("capacity") ?? 0);
     if (!name || !level || !program || !Number.isFinite(capacity) || capacity < 1) return;
-    setClasses((current) => [{ id: makeId("demo1-class"), name, level, program, capacity }, ...current]);
+    commitDemoState((current) => ({
+      ...current,
+      classes: [{ id: makeId("demo1-class"), name, level, program, capacity }, ...current.classes],
+    }));
     setShowClassForm(false);
     event.currentTarget.reset();
     setNotice("La classe " + name + " a été ajoutée localement.");
@@ -305,7 +324,10 @@ export default function Demo1Workspace() {
     const start = String(form.get("start") ?? "");
     const end = String(form.get("end") ?? "");
     if (!name || !teacher || !classById.has(classId) || !start || !end || start >= end) return;
-    setCourses((current) => [{ id: makeId("demo1-course"), name, classId, teacher, room: room || "À définir", day, start, end }, ...current]);
+    commitDemoState((current) => ({
+      ...current,
+      courses: [{ id: makeId("demo1-course"), name, classId, teacher, room: room || "À définir", day, start, end }, ...current.courses],
+    }));
     setShowCourseForm(false);
     event.currentTarget.reset();
     setNotice("Le cours " + name + " a été ajouté localement.");
@@ -322,14 +344,20 @@ export default function Demo1Workspace() {
       setNotice("Un profil de démonstration utilise déjà cette adresse.");
       return;
     }
-    setUsers((current) => [{ id: makeId("demo1-user"), name, email, role, status: "Actif" }, ...current]);
+    commitDemoState((current) => ({
+      ...current,
+      users: [{ id: makeId("demo1-user"), name, email, role, status: "Actif" }, ...current.users],
+    }));
     setShowUserForm(false);
     event.currentTarget.reset();
     setNotice(name + " a été ajouté comme profil simulé. Aucun compte Auth n’a été créé.");
   }
 
   function updateAttendance(entry: Demo1Attendance, status: Demo1Attendance["status"]) {
-    setAttendance((current) => current.map((item) => item.id === entry.id ? { ...item, status, source: "manual" } : item));
+    commitDemoState((current) => ({
+      ...current,
+      attendance: current.attendance.map((item) => item.id === entry.id ? { ...item, status, source: "manual" } : item),
+    }));
     const student = students.find((item) => item.id === entry.studentId);
     setNotice("Présence locale mise à jour pour " + (student ? student.firstName + " " + student.lastName : "l’élève") + ". Aucune présence serveur n’a été écrite.");
   }
@@ -341,13 +369,13 @@ export default function Demo1Workspace() {
   return (
     <div className={styles.shell}>
       <aside className={styles.sidebar}>
-        <a className={styles.brand} href="/demo/etablissement-1" aria-label="UNIVIA Demo 1, accueil">
+        <Link className={styles.brand} href="/demo/etablissement-1" aria-label="UNIVIA Demo 1, accueil">
           <span className={styles.brandMark}>U</span>
           <span className={styles.brandText}>
             <strong>UNIVIA</strong>
             <small>Demo 1 · espace fictif</small>
           </span>
-        </a>
+        </Link>
 
         <div className={styles.tenantBlock}>
           <span className={styles.tenantLabel}>ÉTABLISSEMENT</span>
@@ -398,13 +426,13 @@ export default function Demo1Workspace() {
             <p>{DEMO1_ROLE_LABELS[activeRole]} · {DEMO1_SCHOOL_NAME}</p>
           </div>
           <div className={styles.headerActions}>
-            <span className={styles.localStatus}><span /> {hydrated ? "Sauvegarde locale active" : "Chargement de la démo"}</span>
+            <span className={styles.localStatus}><span /> {storageAvailable ? "Sauvegarde locale active" : "Stockage local indisponible"}</span>
             <button type="button" className={styles.resetButton} onClick={resetWorkspace} disabled={!hydrated}>Réinitialiser</button>
           </div>
         </header>
 
         <main className={styles.main}>
-          <DemoBanner onReset={resetWorkspace} hydrated={hydrated} />
+          <DemoBanner onReset={resetWorkspace} />
           {storageAvailable ? null : (
             <p className={styles.warning} role="alert">Le navigateur bloque le stockage local. Les changements seront perdus à la fermeture de cette page.</p>
           )}
