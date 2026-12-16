@@ -178,3 +178,16 @@ test("the read-only SQL assertions cover all object types and privilege categori
   // No structural privileges on operational tables (wildcard check for tables)
   assert.ok(assertions.includes("authenticated_has_structural_priv_on"), "missing structural privilege check on tables");
 });
+
+import { readdirSync } from "node:fs";
+
+test("migration 2 is ordered after migration 1 in the migrations directory", () => {
+  const migrations = readdirSync("supabase/migrations")
+    .filter((f) => /^\d{14}_.*\.sql$/.test(f))
+    .sort();
+  const idx1 = migrations.indexOf("20261130010500_restrict_public_table_acl_defaults.sql");
+  const idx2 = migrations.indexOf("20261225000001_revoke_authenticated_structural_privileges.sql");
+  assert.ok(idx1 !== -1, "migration 1 must exist");
+  assert.ok(idx2 !== -1, "migration 2 must exist");
+  assert.ok(idx2 > idx1, "migration 2 must be ordered after migration 1");
+});
