@@ -301,12 +301,15 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder_key
 
-  # E2E Tests - syntax validation and Playwright configuration check
+  # Browser smoke tests with synthetic local fixtures only — never Supabase Production.
   e2e:
-    name: E2E Config Validation
+    name: E2E browser smoke
     runs-on: ubuntu-latest
     needs: test
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder_key
     steps:
       - uses: actions/checkout@v7
 
@@ -315,21 +318,20 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install E2E dependencies
-        run: |
-          cd e2e
-          npm ci
+      - name: Install repository dependencies
+        run: npm ci
 
-      - name: Validate Playwright test syntax
-        run: |
-          cd e2e
-          npx playwright test --list 2>&1 | head -20
-          echo "Playwright test syntax validation passed"
+      - name: Install pinned Playwright test runner
+        run: npm install --no-save --package-lock=false @playwright/test@1.66.0
 
-      - name: Validate E2E TypeScript types
-        run: |
-          cd e2e
-          npx tsc --noEmit
+      - name: Install Chromium browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Type-check E2E sources
+        run: npx tsc --noEmit --project e2e/tsconfig.json
+
+      - name: Run Playwright browser tests
+        run: npx playwright test --config=e2e/playwright.config.ts --project=chromium
 
   postgres-acl:
     name: PostgreSQL ACL migration integration test
