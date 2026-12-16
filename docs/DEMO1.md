@@ -46,7 +46,7 @@ Le jeu local inclut :
 
 Direction, Administrateur et Scolarité peuvent ajouter/retirer localement des élèves, créer classes et cours. L'enseignant ne peut ni créer des ressources académiques ni modifier les présences en dehors de ses cours affectés. Seuls Direction et Administrateur gèrent les profils d'équipe, avec la hiérarchie de rôles ci-dessus. Seule Direction peut réinitialiser l'ensemble du jeu. Les opérations comptables sont présentées en lecture seule.
 
-Les modifications sont persistées dans le stockage du navigateur sous la clé `univia-demo1-workspace-v1`. « Réinitialiser » restaure les fixtures initiales.
+Les modifications sont persistées dans le stockage du navigateur sous la clé `univia-demo1-workspace-v2`. « Réinitialiser » restaure les fixtures initiales.
 
 ## Isolation et limites importantes
 
