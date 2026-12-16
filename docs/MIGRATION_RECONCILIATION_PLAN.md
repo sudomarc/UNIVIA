@@ -68,7 +68,7 @@ Le rôle `authenticated` possède encore `TRUNCATE`, `REFERENCES` et `TRIGGER` s
 
 La vérification actuelle retourne 21 couples table/privilège (7 × 3). Aucun privilège `MAINTAIN` n'est retourné par cette requête.
 
-Les migrations correctives ACL présentes dans Git ne figurent pas dans l'historique Production. #308 avait été fermée, mais le constat direct actuel montre que son critère de révocation n'est pas satisfait : l'issue doit être réouverte.
+Les migrations correctives ACL présentes dans Git ne figurent pas dans l'historique Production. #308 a été réouverte après le constat direct : son critère de révocation n'est pas satisfait en Production.
 
 ### 0.5 Storage et références photos
 
