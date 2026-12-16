@@ -513,10 +513,28 @@ export default function Demo1Workspace() {
                 description="Suivi synthétique des élèves, de l’organisation académique et des présences fictives."
               />
               <div className={styles.metrics}>
-                <Metric label="Élèves inscrits" value={students.length} detail="Dossiers synthétiques" />
-                <Metric label="Classes" value={classes.length} detail="Groupes de démonstration" />
-                <Metric label="Cours" value={courses.length} detail="Emplois du temps fictifs" />
-                <Metric label="Présence du jour" value={attendanceRate + " %"} detail={presentCount + " présents · " + absentCount + " absents"} />
+                {activeRole === "teacher" ? (
+                  <>
+                    <Metric label="Mes élèves" value={scopedStudents.length} detail="Élèves de mes classes affectées" />
+                    <Metric label="Mes classes" value={scopedClasses.length} detail="Classes de mes cours" />
+                    <Metric label="Mes cours" value={assignedCourses.length} detail="Affectations personnelles" />
+                    <Metric label="Présence de mes cours" value={attendanceRate + " %"} detail={presentCount + " présents · " + absentCount + " absents"} />
+                  </>
+                ) : activeRole === "registrar" ? (
+                  <>
+                    <Metric label="Élèves" value={students.length} detail="Dossiers de scolarité" />
+                    <Metric label="Classes" value={classes.length} detail="Groupes de l’établissement" />
+                    <Metric label="Cours" value={courses.length} detail="Organisation pédagogique" />
+                    <Metric label="Dossiers à compléter" value={students.filter((student) => student.status === "Dossier à compléter").length} detail="Suivi de scolarité" />
+                  </>
+                ) : (
+                  <>
+                    <Metric label="Élèves inscrits" value={students.length} detail="Dossiers synthétiques" />
+                    <Metric label="Classes" value={classes.length} detail="Groupes de démonstration" />
+                    <Metric label="Cours" value={courses.length} detail="Emplois du temps fictifs" />
+                    <Metric label="Présence du jour" value={attendanceRate + " %"} detail={presentCount + " présents · " + absentCount + " absents"} />
+                  </>
+                )}
               </div>
               <div className={styles.overviewGrid}>
                 <section className={styles.panel}>
@@ -544,9 +562,25 @@ export default function Demo1Workspace() {
                 <section className={styles.panel}>
                   <div className={styles.panelHeader}><div><h2>Activité de Demo 1</h2><p>État de l’espace de démonstration</p></div></div>
                   <div className={styles.activityList}>
-                    <div><strong>{users.length} profils simulés</strong><span>Rôles de direction, scolarité, comptabilité et enseignement.</span></div>
-                    <div><strong>{students.filter((student) => student.photo).length} portraits de démonstration</strong><span>Images locales fictives déjà présentes dans le dépôt.</span></div>
-                    <div><strong>{courses.length} cours configurés</strong><span>Répartition par classe et enseignant fictifs.</span></div>
+                    {activeRole === "teacher" ? (
+                      <>
+                        <div><strong>{assignedCourses.length} cours affectés</strong><span>Uniquement les enseignements attribués à ce profil.</span></div>
+                        <div><strong>{scopedStudents.length} élèves suivis</strong><span>Élèves des classes associées à ses cours.</span></div>
+                        <div><strong>{scopedAttendance.length} pointages visibles</strong><span>Registre limité aux cours qui lui sont attribués.</span></div>
+                      </>
+                    ) : activeRole === "registrar" ? (
+                      <>
+                        <div><strong>{students.length} dossiers de scolarité</strong><span>Gestion des inscriptions et des dossiers fictifs.</span></div>
+                        <div><strong>{classes.length} classes organisées</strong><span>Organisation académique de l’établissement.</span></div>
+                        <div><strong>{courses.length} cours configurés</strong><span>Emplois du temps de l’établissement.</span></div>
+                      </>
+                    ) : (
+                      <>
+                        <div><strong>{users.length} profils simulés</strong><span>Rôles scolaires de l’établissement fictif.</span></div>
+                        <div><strong>{students.filter((student) => student.photo).length} portraits de démonstration</strong><span>Images locales fictives déjà présentes dans le dépôt.</span></div>
+                        <div><strong>{courses.length} cours configurés</strong><span>Répartition par classe et enseignant fictifs.</span></div>
+                      </>
+                    )}
                   </div>
                   <p className={styles.helper}>Les données restent dans ce navigateur. Elles ne représentent ni l’Institut Horizon ni l’établissement principal de Production.</p>
                 </section>
@@ -560,14 +594,14 @@ export default function Demo1Workspace() {
                 eyebrow="GESTION DES DOSSIERS"
                 title="Élèves"
                 description="Ajoute, recherche et retire des profils fictifs. Les portraits viennent des ressources locales déjà fournies dans le dépôt."
-                action={{canManageStudents ? <button type="button" className={styles.primaryButton} onClick={() => setShowStudentForm((current) => !current)}>{showStudentForm ? "Fermer le formulaire" : "Ajouter un élève"}</button> : undefined}}
+                action={canManageStudents ? <button type="button" className={styles.primaryButton} onClick={() => setShowStudentForm((current) => !current)}>{showStudentForm ? "Fermer le formulaire" : "Ajouter un élève"}</button> : undefined}
               />
               <div className={styles.metricsCompact}>
                 <Metric label="Dossiers" value={students.length} detail="Total de Demo 1" />
                 <Metric label="Classes" value={classes.length} detail="Classes fictives" />
                 <Metric label="À compléter" value={students.filter((student) => student.status === "Dossier à compléter").length} detail="Exemple de suivi" />
               </div>
-              {showStudentForm && (
+              {showStudentForm && canManageStudents && (
                 <form className={styles.formPanel} onSubmit={addStudent}>
                   <div className={styles.formHeading}><h2>Créer un dossier fictif</h2><p>Le matricule et le QR sont générés uniquement dans la démo.</p></div>
                   <label>Prénom<input name="firstName" required maxLength={60} placeholder="Ex. Mariama" /></label>
@@ -611,8 +645,8 @@ export default function Demo1Workspace() {
                 description="Organise les groupes et les enseignements de Demo 1 sans modifier la base UNIVIA."
               />
               <div className={styles.tabs} role="tablist" aria-label="Gestion académique">
-                <button type="button" role="tab" aria-selected={academicTab === "classes"} className={academicTab === "classes" ? styles.tabActive : ""} onClick={() => setAcademicTab("classes")}>Classes ({classes.length})</button>
-                <button type="button" role="tab" aria-selected={academicTab === "courses"} className={academicTab === "courses" ? styles.tabActive : ""} onClick={() => setAcademicTab("courses")}>Cours ({courses.length})</button>
+                <button type="button" role="tab" aria-selected={academicTab === "classes"} className={academicTab === "classes" ? styles.tabActive : ""} onClick={() => setAcademicTab("classes")}>Classes ({scopedClasses.length})</button>
+                <button type="button" role="tab" aria-selected={academicTab === "courses"} className={academicTab === "courses" ? styles.tabActive : ""} onClick={() => setAcademicTab("courses")}>Cours ({assignedCourses.length})</button>
               </div>
               {academicTab === "classes" ? (
                 <>
@@ -626,10 +660,10 @@ export default function Demo1Workspace() {
                     <button type="submit" className={styles.primaryButton}>Ajouter la classe</button>
                   </form>}
                   <div className={styles.classGrid}>
-                    {scopedClasses.map((schoolClass) => <article key={schoolClass.id> className={styles.classCard}>
+                    {scopedClasses.map((schoolClass) => <article key={schoolClass.id} className={styles.classCard}>
                       <span>{schoolClass.program}</span><h3>{schoolClass.name}</h3><p>{schoolClass.level}</p>
                       <div><strong>{studentsByClass[schoolClass.id] ?? 0}</strong><small> / {schoolClass.capacity} élèves</small></div>
-                      <small>{courses.filter((course) => course.classId === schoolClass.id).length} cours associés</small>
+                      <small>{assignedCourses.filter((course) => course.classId === schoolClass.id).length} cours associés</small>
                     </article>)}
                   </div>
                 </>
@@ -671,7 +705,7 @@ export default function Demo1Workspace() {
                   {scopedAttendance.map((entry) => {
                     const student = students.find((item) => item.id === entry.studentId);
                     if (!student) return null;
-                    return <tr key={entry.id}><td>{student.firstName} {student.lastName}</td><td>{classById.get(student.classId)?.name ?? "—"}</td><td><span className={styles.status + " " + styles[entry.status]}>{entry.status === "present" ? "Présent" : entry.status === "absent" ? "Absent" : "En attente"}</span></td><td><button type="button" className={styles.textButton} onClick={() => updateAttendance(entry, entry.status === "present" ? "pending" : "present")}>{entry.status === "present" ? "Retirer le pointage" : "Marquer présent"}</button></td></tr>;
+                    return <tr key={entry.id}><td>{student.firstName} {student.lastName}</td><td>{classById.get(student.classId)?.name ?? "—"}</td><td><span className={styles.status + " " + styles[entry.status]}>{entry.status === "present" ? "Présent" : entry.status === "absent" ? "Absent" : "En attente"}</span></td><td>{demo1CanUpdateAttendance(activeRole, entry, assignedCourseIds) && (activeRole !== "teacher" || courses.find((course) => course.id === entry.courseId)?.classId === student.classId) ? <button type="button" className={styles.textButton} onClick={() => updateAttendance(entry, entry.status === "present" ? "pending" : "present")}>{entry.status === "present" ? "Retirer le pointage" : "Marquer présent"}</button> : <span className={styles.helper}>Lecture seule</span>}</td></tr>;
                   })}
                 </tbody></table></div>
               </section>
@@ -680,7 +714,7 @@ export default function Demo1Workspace() {
 
           {selectedSection === "cards" && (
             <>
-              <SectionTitle eyebrow="IDENTIFICATION ÉTUDIANTE" title="Cartes QR" description="QR imprimables de démonstration. Le contenu encode uniquement un identifiant fictif, pas les données personnelles." action={<button type="button" className={styles.primaryButton} onClick={printCards}>Imprimer les cartes</button>} />
+              <SectionTitle eyebrow="IDENTIFICATION ÉTUDIANTE" title="Cartes QR" description="QR imprimables de démonstration. Le contenu encode uniquement un identifiant fictif, pas les données personnelles." action={canPrintQr ? <button type="button" className={styles.primaryButton} onClick={printCards}>Imprimer les cartes</button> : undefined} />
               <div className={styles.cardGrid}>
                 {students.map((student) => <article key={student.id} className={styles.printCard}>
                   <div className={styles.printBrand}><span className={styles.brandMarkSmall}>U</span><strong>UNIVIA · DEMO 1</strong></div>
@@ -697,24 +731,87 @@ export default function Demo1Workspace() {
 
           {selectedSection === "team" && (
             <>
-              <SectionTitle eyebrow="UTILISATEURS DE DÉMONSTRATION" title="Équipe & profils" description="Ces profils servent à parcourir les écrans par rôle. Ils ne sont pas des utilisateurs Supabase Auth et ne peuvent pas se connecter." action={<button type="button" className={styles.primaryButton} onClick={() => setShowUserForm((current) => !current)}>{showUserForm ? "Fermer" : "Créer un profil"}</button>} />
+              <SectionTitle eyebrow="UTILISATEURS DE DÉMONSTRATION" title="Équipe & profils" description="Ces profils servent à parcourir les écrans par rôle. Ils ne sont pas des utilisateurs Supabase Auth et ne peuvent pas se connecter." action={canManageTeam ? <button type="button" className={styles.primaryButton} onClick={() => setShowUserForm((current) => !current)}>{showUserForm ? "Fermer" : "Créer un profil"}</button> : undefined} />
               <div className={styles.profileInfo}>
                 <strong>{users.length} profils simulés</strong>
                 <span>Adresses réservées au domaine fictif <code>demo1.univia.test</code> · aucun mot de passe n’est attribué.</span>
               </div>
-              {showUserForm && <form className={styles.formPanel} onSubmit={addUser}>
+              {showUserForm && canManageTeam && <form className={styles.formPanel} onSubmit={addUser}>
                 <div className={styles.formHeading}><h2>Nouveau profil simulé</h2><p>Une adresse .test est générée automatiquement. Aucun e-mail n’est envoyé.</p></div>
                 <label>Nom complet<input name="name" required maxLength={80} placeholder="Ex. Mariama Camara" /></label>
-                <label>Rôle<select name="role" defaultValue="teacher">{Object.entries(DEMO1_ROLE_LABELS).map(([role, label]) => <option key={role} value={role}>{label}</option>)}</select></label>
+                <label>Rôle<select name="role" defaultValue="teacher">{demo1AssignableRoles(activeRole).map((role) => <option key={role} value={role}>{DEMO1_ROLE_LABELS[role]}</option>)}</select></label>
                 <button type="submit" className={styles.primaryButton}>Créer le profil local</button>
               </form>}
               <section className={styles.panel}>
                 <div className={styles.tableWrap}><table><thead><tr><th>Nom</th><th>Adresse fictive</th><th>Rôle</th><th>Connexion</th><th>Action</th></tr></thead><tbody>
-                  {users.map((user) => <tr key={user.id}><td><strong>{user.name}</strong></td><td className={styles.mono}>{user.email}</td><td>{DEMO1_ROLE_LABELS[user.role]}</td><td><span className={styles.status + " " + styles.pending}>Profil simulé</span></td><td><button type="button" className={styles.dangerLink} aria-label={"Retirer le profil " + user.name} onClick={() => { commitDemoState((current) => ({ ...current, users: current.users.filter((item) => item.id !== user.id) })); setNotice(user.name + " a été retiré des profils locaux."); }}>Retirer</button></td></tr>)}
+                  {users.map((user) => <tr key={user.id}><td><strong>{user.name}</strong></td><td className={styles.mono}>{user.email}</td><td>{DEMO1_ROLE_LABELS[user.role]}</td><td><span className={styles.status + " " + styles.pending}>Profil simulé</span></td><td>{canManageTeam && demo1CanManageProfile(activeRole, user.role) ? <button type="button" className={styles.dangerLink} aria-label={"Retirer le profil " + user.name} onClick={() => removeUser(user)}>Retirer</button> : <span className={styles.helper}>Protégé</span>}</td></tr>)}
                 </tbody></table></div>
               </section>
             </>
           )}
+          {selectedSection === "finance" && demo1CanReadFinanceSummary(activeRole) && (
+            <>
+              <SectionTitle
+                eyebrow="SITUATION FINANCIÈRE · DONNÉES FICTIVES"
+                title="Comptabilité"
+                description="Indicateurs de démonstration. Les chiffres et écritures ci-dessous sont fictifs et ne constituent aucun état comptable réel."
+              />
+              <div className={styles.metricsCompact}>
+                <Metric label="Encaissements" value={DEMO1_FINANCE_SUMMARY.collectedGnf.toLocaleString("fr-FR") + " GNF"} detail="Total agrégé fictif" />
+                <Metric label="Dépenses" value={DEMO1_FINANCE_SUMMARY.expensesGnf.toLocaleString("fr-FR") + " GNF"} detail="Total agrégé fictif" />
+                <Metric label="Solde net" value={DEMO1_FINANCE_SUMMARY.netGnf.toLocaleString("fr-FR") + " GNF"} detail="Encaissements moins dépenses" />
+              </div>
+              {demo1CanReadFinanceDetails(activeRole) ? (
+                <>
+                  <section className={styles.panel}>
+                    <div className={styles.panelHeader}><div><h2>Règlements individuels</h2><p>Visible uniquement par le rôle Comptabilité.</p></div></div>
+                    <div className={styles.tableWrap}>
+                      <table>
+                        <thead><tr><th>Élève</th><th>Matricule fictif</th><th>Motif</th><th>Montant</th><th>Date</th><th>Statut</th></tr></thead>
+                        <tbody>
+                          {DEMO1_FINANCE_PAYMENTS.map((payment) => (
+                            <tr key={payment.id}>
+                              <td><strong>{payment.studentName}</strong></td>
+                              <td className={styles.mono}>{payment.matricule}</td>
+                              <td>{payment.label}</td>
+                              <td>{payment.amountGnf.toLocaleString("fr-FR")} GNF</td>
+                              <td>{payment.date}</td>
+                              <td><span className={styles.status + " " + styles.present}>{payment.status}</span></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                  <section className={styles.panel}>
+                    <div className={styles.panelHeader}><div><h2>Dépenses de démonstration</h2><p>Détails comptables réservés à ce rôle.</p></div></div>
+                    <div className={styles.tableWrap}>
+                      <table>
+                        <thead><tr><th>Libellé</th><th>Référence fictive</th><th>Montant</th><th>Date</th></tr></thead>
+                        <tbody>
+                          {DEMO1_FINANCE_EXPENSES.map((expense) => (
+                            <tr key={expense.id}>
+                              <td><strong>{expense.label}</strong></td>
+                              <td className={styles.mono}>{expense.reference}</td>
+                              <td>{expense.amountGnf.toLocaleString("fr-FR")} GNF</td>
+                              <td>{expense.date}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                </>
+              ) : (
+                <section className={styles.panel}>
+                  <div className={styles.panelHeader}><div><h2>Vue financière agrégée</h2><p>Données de pilotage réservées à la Direction et à l’Administration.</p></div></div>
+                  <p className={styles.helper}>Les règlements individuels, les matricules et les dépenses détaillées ne sont pas exposés à ce rôle. Ils restent réservés à Comptabilité.</p>
+                </section>
+              )}
+              <p className={styles.helper}>Démo en lecture seule : aucun paiement, remboursement, export ou mouvement de caisse n’est réellement enregistré.</p>
+            </>
+          )}
+
         </main>
       </div>
     </div>
