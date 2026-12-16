@@ -22,7 +22,7 @@ test('an administrator can add a synthetic student and the change survives reloa
   await page.getByRole('button', { name: 'Ajouter un élève' }).click();
 
   await page.getByLabel('Prénom').fill('Awa');
-  await page.getByLabel('Nom').fill('Test Demo');
+  await page.getByLabel('Nom', { exact: true }).fill('Test Demo');
   await page.getByLabel('Classe').selectOption('demo1-class-l1-gestion');
   await page.getByRole('button', { name: 'Créer le dossier local' }).click();
 
@@ -57,7 +57,7 @@ test('the reset action restores the original local fixture set', async ({ page }
   await page.getByRole('button', { name: 'Élèves', exact: true }).click();
   await page.getByRole('button', { name: 'Ajouter un élève' }).click();
   await page.getByLabel('Prénom').fill('Temporaire');
-  await page.getByLabel('Nom').fill('À supprimer');
+  await page.getByLabel('Nom', { exact: true }).fill('À supprimer');
   await page.getByLabel('Classe').selectOption('demo1-class-l1-gestion');
   await page.getByRole('button', { name: 'Créer le dossier local' }).click();
   await page.getByRole('button', { name: 'Réinitialiser', exact: true }).click();
