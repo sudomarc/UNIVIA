@@ -62,6 +62,6 @@ test('the reset action restores the original local fixture set', async ({ page }
   await page.getByRole('button', { name: 'Créer le dossier local' }).click();
   await page.getByRole('button', { name: 'Réinitialiser', exact: true }).click();
   await page.getByRole('button', { name: 'Élèves', exact: true }).click();
-  await expect(page.getByText('12 résultats', { exact: false })).toBeVisible();
+  await expect(page.getByRole('row')).toHaveCount(13);
   await expect(page.getByText('Temporaire À supprimer')).toHaveCount(0);
 });
