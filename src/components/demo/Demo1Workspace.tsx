@@ -80,10 +80,6 @@ function slugify(value: string) {
     .replace(/^\.+|\.+$/g, "");
 }
 
-function formatNumber(value: number) {
-  return new Intl.NumberFormat("fr-FR").format(value);
-}
-
 function SectionTitle({
   eyebrow,
   title,
