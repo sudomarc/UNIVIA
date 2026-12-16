@@ -424,7 +424,7 @@ export default function Demo1Workspace() {
           </div>
           <div className={styles.headerActions}>
             <span className={styles.localStatus}><span /> {storageAvailable ? "Sauvegarde locale active" : "Stockage local indisponible"}</span>
-            <button type="button" className={styles.resetButton} onClick={resetWorkspace} disabled={!hydrated}>Réinitialiser</button>
+            <button type="button" className={styles.resetButton} onClick={resetWorkspace}>Réinitialiser</button>
           </div>
         </header>
 
@@ -640,7 +640,7 @@ export default function Demo1Workspace() {
               </form>}
               <section className={styles.panel}>
                 <div className={styles.tableWrap}><table><thead><tr><th>Nom</th><th>Adresse fictive</th><th>Rôle</th><th>Connexion</th><th>Action</th></tr></thead><tbody>
-                  {users.map((user) => <tr key={user.id}><td><strong>{user.name}</strong></td><td className={styles.mono}>{user.email}</td><td>{DEMO1_ROLE_LABELS[user.role]}</td><td><span className={styles.status + " " + styles.pending}>Profil simulé</span></td><td><button type="button" className={styles.dangerLink} aria-label={"Retirer le profil " + user.name} onClick={() => { setUsers((current) => current.filter((item) => item.id !== user.id)); setNotice(user.name + " a été retiré des profils locaux."); }}>Retirer</button></td></tr>)}
+                  {users.map((user) => <tr key={user.id}><td><strong>{user.name}</strong></td><td className={styles.mono}>{user.email}</td><td>{DEMO1_ROLE_LABELS[user.role]}</td><td><span className={styles.status + " " + styles.pending}>Profil simulé</span></td><td><button type="button" className={styles.dangerLink} aria-label={"Retirer le profil " + user.name} onClick={() => { commitDemoState((current) => ({ ...current, users: current.users.filter((item) => item.id !== user.id) })); setNotice(user.name + " a été retiré des profils locaux."); }}>Retirer</button></td></tr>)}
                 </tbody></table></div>
               </section>
             </>
