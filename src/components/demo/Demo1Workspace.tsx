@@ -11,12 +11,9 @@ import {
   DEMO1_SCHOOL_NAME,
   DEMO1_STORAGE_KEY,
   type Demo1Attendance,
-  type Demo1Course,
   type Demo1Role,
-  type Demo1SchoolClass,
   type Demo1State,
   type Demo1Student,
-  type Demo1User,
 } from "@/lib/demo1-fixtures";
 import styles from "./Demo1Workspace.module.css";
 
