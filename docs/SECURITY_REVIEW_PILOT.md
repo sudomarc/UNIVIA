@@ -10,7 +10,7 @@
 - Web : 478/478 tests ; mobile : 28/28 tests.
 - Typecheck web/mobile, lint web/mobile et build web : réussis.
 - Jobs PostgreSQL 17 sur bases éphémères synthétiques : réussis.
-- **Limite E2E :** le job nommé « E2E Config Validation » exécute `playwright test --list` et le typecheck Playwright ; il ne lance pas de parcours navigateur.
+- **E2E navigateur :** le job « E2E browser smoke » exécute réellement 10 tests Playwright sous Chromium (run PR #451 : [49875373739](https://github.com/sudomarc/UNIVIA/actions/runs/49875373739)). Un test navigateur charge `/demo/dashboard-directeur` avec fixtures locales ; neuf tests vérifient les fixtures synthétiques. Ce smoke test ne couvre pas le cycle QR → scan mobile → présence → dashboard, ni le mode hors ligne.
 - Vercel : déploiement Production du même commit en état `READY` ; [health check](https://univiaschool.vercel.app/api/health) vérifié HTTP 200 le 2026-12-16 à 18:30 UTC.
 - Supabase Production : vérifications limitées aux métadonnées, politiques, privilèges, buckets et comptages agrégés. Aucune ligne personnelle ni aucun fichier n'a été consulté.
 
