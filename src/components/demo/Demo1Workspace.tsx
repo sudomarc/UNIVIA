@@ -422,7 +422,6 @@ export default function Demo1Workspace() {
       ...current,
       attendance: current.attendance.map((item) => item.id === entry.id ? { ...item, status, source: "manual" } : item),
     }));
-    const student = students.find((item) => item.id === entry.studentId);
     setNotice("Présence locale mise à jour pour " + (student ? student.firstName + " " + student.lastName : "l’élève") + ". Aucune présence serveur n’a été écrite.");
   }
 
@@ -495,12 +494,12 @@ export default function Demo1Workspace() {
           </div>
           <div className={styles.headerActions}>
             <span className={styles.localStatus}><span /> {storageAvailable ? "Sauvegarde locale active" : "Stockage local indisponible"}</span>
-            <button type="button" className={styles.resetButton} onClick={resetWorkspace}>Réinitialiser</button>
+            {canReset ? <button type="button" className={styles.resetButton} onClick={resetWorkspace}>Réinitialiser</button> : null}
           </div>
         </header>
 
         <main className={styles.main}>
-          <DemoBanner onReset={resetWorkspace} />
+          <DemoBanner onReset={resetWorkspace} canReset={canReset} />
           {storageAvailable ? null : (
             <p className={styles.warning} role="alert">Le navigateur bloque le stockage local. Les changements seront perdus à la fermeture de cette page.</p>
           )}
@@ -534,7 +533,7 @@ export default function Demo1Workspace() {
                     <table>
                       <thead><tr><th>Élève</th><th>Classe</th><th>Statut</th></tr></thead>
                       <tbody>
-                        {attendance.slice(0, 6).map((entry) => {
+                        {scopedAttendance.slice(0, 6).map((entry) => {
                           const student = students.find((item) => item.id === entry.studentId);
                           return <tr key={entry.id}><td>{student ? student.firstName + " " + student.lastName : "Élève archivé"}</td><td>{student ? classById.get(student.classId)?.name ?? "—" : "—"}</td><td><span className={styles.status + " " + styles[entry.status]}>{entry.status === "present" ? "Présent" : entry.status === "absent" ? "Absent" : "En attente"}</span></td></tr>;
                         })}
@@ -561,7 +560,7 @@ export default function Demo1Workspace() {
                 eyebrow="GESTION DES DOSSIERS"
                 title="Élèves"
                 description="Ajoute, recherche et retire des profils fictifs. Les portraits viennent des ressources locales déjà fournies dans le dépôt."
-                action={<button type="button" className={styles.primaryButton} onClick={() => setShowStudentForm((current) => !current)}>{showStudentForm ? "Fermer le formulaire" : "Ajouter un élève"}</button>}
+                action={{canManageStudents ? <button type="button" className={styles.primaryButton} onClick={() => setShowStudentForm((current) => !current)}>{showStudentForm ? "Fermer le formulaire" : "Ajouter un élève"}</button> : undefined}}
               />
               <div className={styles.metricsCompact}>
                 <Metric label="Dossiers" value={students.length} detail="Total de Demo 1" />
@@ -593,7 +592,7 @@ export default function Demo1Workspace() {
                           <td className={styles.mono}>{student.matricule}</td>
                           <td>{classById.get(student.classId)?.name ?? "Classe retirée"}</td>
                           <td><span className={styles.status + " " + (student.status === "Inscrit" ? styles.present : styles.pending)}>{student.status}</span></td>
-                          <td><button type="button" className={styles.dangerLink} onClick={() => archiveStudent(student)} aria-label={"Retirer " + student.firstName + " " + student.lastName}>Retirer</button></td>
+                          <td>{canManageStudents ? <button type="button" className={styles.dangerLink} onClick={() => archiveStudent(student)} aria-label={"Retirer " + student.firstName + " " + student.lastName}>Retirer</button> : <span className={styles.helper}>Lecture seule</span>}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -627,7 +626,7 @@ export default function Demo1Workspace() {
                     <button type="submit" className={styles.primaryButton}>Ajouter la classe</button>
                   </form>}
                   <div className={styles.classGrid}>
-                    {classes.map((schoolClass) => <article key={schoolClass.id} className={styles.classCard}>
+                    {scopedClasses.map((schoolClass) => <article key={schoolClass.id> className={styles.classCard}>
                       <span>{schoolClass.program}</span><h3>{schoolClass.name}</h3><p>{schoolClass.level}</p>
                       <div><strong>{studentsByClass[schoolClass.id] ?? 0}</strong><small> / {schoolClass.capacity} élèves</small></div>
                       <small>{courses.filter((course) => course.classId === schoolClass.id).length} cours associés</small>
@@ -650,7 +649,7 @@ export default function Demo1Workspace() {
                   </form>}
                   <section className={styles.panel}>
                     <div className={styles.tableWrap}><table><thead><tr><th>Cours</th><th>Classe</th><th>Enseignant fictif</th><th>Salle</th><th>Horaire</th></tr></thead><tbody>
-                      {courses.map((course) => <tr key={course.id}><td><strong>{course.name}</strong></td><td>{classById.get(course.classId)?.name ?? "Classe retirée"}</td><td>{course.teacher}</td><td>{course.room}</td><td>{course.day} · {course.start}–{course.end}</td></tr>)}
+                      {assignedCourses.map((course) => <tr key={course.id}><td><strong>{course.name}</strong></td><td>{classById.get(course.classId)?.name ?? "Classe retirée"}</td><td>{course.teacher}</td><td>{course.room}</td><td>{course.day} · {course.start}–{course.end}</td></tr>)}
                     </tbody></table></div>
                   </section>
                 </>
@@ -669,7 +668,7 @@ export default function Demo1Workspace() {
               <section className={styles.panel}>
                 <div className={styles.panelHeader}><div><h2>Registre du jour</h2><p>Les confirmations sont conservées dans le navigateur uniquement.</p></div></div>
                 <div className={styles.tableWrap}><table><thead><tr><th>Élève</th><th>Classe</th><th>Statut</th><th>Action locale</th></tr></thead><tbody>
-                  {attendance.map((entry) => {
+                  {scopedAttendance.map((entry) => {
                     const student = students.find((item) => item.id === entry.studentId);
                     if (!student) return null;
                     return <tr key={entry.id}><td>{student.firstName} {student.lastName}</td><td>{classById.get(student.classId)?.name ?? "—"}</td><td><span className={styles.status + " " + styles[entry.status]}>{entry.status === "present" ? "Présent" : entry.status === "absent" ? "Absent" : "En attente"}</span></td><td><button type="button" className={styles.textButton} onClick={() => updateAttendance(entry, entry.status === "present" ? "pending" : "present")}>{entry.status === "present" ? "Retirer le pointage" : "Marquer présent"}</button></td></tr>;
