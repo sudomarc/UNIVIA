@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import QRCode from "qrcode";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   DEMO1_DATE,
   DEMO1_INITIAL_STATE,
@@ -93,7 +93,7 @@ function SectionTitle({
   eyebrow: string;
   title: string;
   description: string;
-  action?: React.ReactNode;
+  action?: ReactNode;
 }) {
   return (
     <div className={styles.sectionTitle}>
@@ -235,7 +235,7 @@ export default function Demo1Workspace() {
 
   function switchRole(role: Demo1Role) {
     setActiveRole(role);
-    setActiveSection(role === "accountant" ? "overview" : "overview");
+    setActiveSection("overview");
     setNotice("Profil simulé : " + DEMO1_ROLE_LABELS[role] + ". Aucun compte de connexion n’a été créé.");
   }
 
