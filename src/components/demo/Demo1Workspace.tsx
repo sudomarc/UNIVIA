@@ -6,6 +6,9 @@ import QRCode from "qrcode";
 import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import {
   DEMO1_DATE,
+  DEMO1_FINANCE_EXPENSES,
+  DEMO1_FINANCE_PAYMENTS,
+  DEMO1_FINANCE_SUMMARY,
   DEMO1_INITIAL_STATE,
   DEMO1_ROLE_LABELS,
   DEMO1_SCHOOL_NAME,
@@ -14,20 +17,23 @@ import {
   type Demo1Role,
   type Demo1State,
   type Demo1Student,
+  type Demo1User,
 } from "@/lib/demo1-fixtures";
+import {
+  demo1AssignableRoles,
+  demo1AssignedCourses,
+  demo1CanAccessSection,
+  demo1CanManageProfile,
+  demo1CanPerform,
+  demo1CanReadFinanceDetails,
+  demo1CanReadFinanceSummary,
+  demo1CanUpdateAttendance,
+} from "@/lib/demo1-permissions";
 import styles from "./Demo1Workspace.module.css";
 
-type Section = "overview" | "students" | "academic" | "attendance" | "cards" | "team";
+type Section = "overview" | "students" | "academic" | "attendance" | "cards" | "team" | "finance";
 type AcademicTab = "classes" | "courses";
 type StudentPhoto = "/students/verifycheck-student-boy.png" | "/students/verifycheck-student-girl.png";
-
-const ROLE_SECTIONS: Record<Demo1Role, Section[]> = {
-  director: ["overview", "students", "academic", "attendance", "cards", "team"],
-  admin: ["overview", "students", "academic", "attendance", "cards", "team"],
-  registrar: ["overview", "students", "academic", "cards"],
-  accountant: ["overview"],
-  teacher: ["overview", "academic", "attendance"],
-};
 
 const NAV_ITEMS: Array<{ id: Section; label: string }> = [
   { id: "overview", label: "Vue générale" },
@@ -36,6 +42,7 @@ const NAV_ITEMS: Array<{ id: Section; label: string }> = [
   { id: "attendance", label: "Présences" },
   { id: "cards", label: "Cartes QR" },
   { id: "team", label: "Équipe & profils" },
+  { id: "finance", label: "Comptabilité" },
 ];
 
 function readDemoState(): Demo1State {
@@ -150,7 +157,7 @@ function Metric({ label, value, detail }: { label: string; value: string | numbe
   );
 }
 
-function DemoBanner({ onReset }: { onReset: () => void }) {
+function DemoBanner({ onReset, canReset }: { onReset: () => void; canReset: boolean }) {
   return (
     <div className={styles.demoBanner} role="status">
       <span className={styles.demoIndicator} />
@@ -160,9 +167,11 @@ function DemoBanner({ onReset }: { onReset: () => void }) {
           Modifications conservées uniquement dans ce navigateur. Aucun compte Auth, aucune ligne Supabase et aucun fichier réel ne sont modifiés.
         </span>
       </div>
-      <button type="button" onClick={onReset}>
-        Réinitialiser la démo
-      </button>
+      {canReset ? (
+        <button type="button" onClick={onReset}>
+          Réinitialiser la démo
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -211,25 +220,35 @@ export default function Demo1Workspace() {
     };
   }, [students]);
 
-  const allowedSections = ROLE_SECTIONS[activeRole];
-  const canManageAcademics = activeRole === "director" || activeRole === "admin" || activeRole === "registrar";
-  const visibleNav = NAV_ITEMS.filter((item) => allowedSections.includes(item.id));
+  const activeProfile = users.find((user) => user.role === activeRole && user.status === "Actif");
+  const assignedCourses = activeRole === "teacher" ? demo1AssignedCourses(activeProfile?.name ?? "", courses) : courses;
+  const assignedCourseIds = assignedCourses.map((course) => course.id);
+  const assignedClassIds = new Set(assignedCourses.map((course) => course.classId));
+  const scopedClasses = activeRole === "teacher" ? classes.filter((schoolClass) => assignedClassIds.has(schoolClass.id)) : classes;
+  const scopedStudents = activeRole === "teacher" ? students.filter((student) => assignedClassIds.has(student.classId)) : students;
+  const scopedAttendance = activeRole === "teacher" ? attendance.filter((entry) => assignedCourseIds.includes(entry.courseId)) : attendance;
+  const canManageStudents = demo1CanPerform(activeRole, "student_create") && demo1CanPerform(activeRole, "student_archive");
+  const canManageAcademics = demo1CanPerform(activeRole, "academic_manage");
+  const canManageTeam = demo1CanPerform(activeRole, "team_manage");
+  const canReset = demo1CanPerform(activeRole, "workspace_reset");
+  const canPrintQr = demo1CanPerform(activeRole, "qr_print");
+  const visibleNav = NAV_ITEMS.filter((item) => demo1CanAccessSection(activeRole, item.id));
   const classById = useMemo(
     () => new Map(classes.map((schoolClass) => [schoolClass.id, schoolClass])),
     [classes],
   );
   const studentsByClass = useMemo(
-    () => students.reduce<Record<string, number>>((acc, student) => {
+    () => scopedStudents.reduce<Record<string, number>>((acc, student) => {
       acc[student.classId] = (acc[student.classId] ?? 0) + 1;
       return acc;
     }, {}),
-    [students],
+    [scopedStudents],
   );
-  const presentCount = attendance.filter((item) => item.date === DEMO1_DATE && item.status === "present").length;
-  const absentCount = attendance.filter((item) => item.date === DEMO1_DATE && item.status === "absent").length;
-  const pendingCount = attendance.filter((item) => item.date === DEMO1_DATE && item.status === "pending").length;
-  const attendanceRate = attendance.length ? Math.round((presentCount / attendance.length) * 100) : 0;
-  const selectedSection = visibleNav.some((item) => item.id === activeSection) ? activeSection : "overview";
+  const presentCount = scopedAttendance.filter((item) => item.date === DEMO1_DATE && item.status === "present").length;
+  const absentCount = scopedAttendance.filter((item) => item.date === DEMO1_DATE && item.status === "absent").length;
+  const pendingCount = scopedAttendance.filter((item) => item.date === DEMO1_DATE && item.status === "pending").length;
+  const attendanceRate = scopedAttendance.length ? Math.round((presentCount / scopedAttendance.length) * 100) : 0;
+  const selectedSection = visibleNav.some((item) => item.id === activeSection) ? activeSection : visibleNav[0]?.id ?? "overview";
   const visibleStudents = students.filter((student) => {
     const query = studentSearch.trim().toLocaleLowerCase("fr");
     const fullName = student.firstName + " " + student.lastName;
