@@ -48,7 +48,7 @@ Contrôle Production en lecture seule du 2026-12-16 :
 - Les policies `expenses` autorisent également `director`, `admin` et `accountant`. Le périmètre des dépenses institutionnelles doit rester une décision séparée ; le bypass plateforme, lui, a disparu.
 - Le rôle PostgreSQL `authenticated` conserve les privilèges `TRUNCATE`, `REFERENCES` et `TRIGGER` sur sept tables métier : `attendance`, `classes`, `courses`, `expenses`, `fees`, `payments` et `students` (21 couples table/privilège observés). Aucun privilège `MAINTAIN` n'a été retourné par la vérification actuelle.
 - Les migrations correctives ACL et finance existent dans Git et sont exercées en CI PostgreSQL synthétique, mais elles ne figurent pas dans l'historique des migrations Production observé.
-- #308 était fermée alors que les privilèges restent présents ; elle doit être réouverte et le statut corrigé.
+- #308 a été réouverte car les privilèges restent présents ; son état de suivi est maintenant cohérent avec le constat Production.
 
 **Conséquence :** ne pas considérer la sécurité financière ou les ACL Production comme corrigées parce que les tests CI passent.
 
