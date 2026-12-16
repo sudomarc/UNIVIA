@@ -169,7 +169,11 @@ jobs:
           name: univia-apk-${{ github.run_number }}
           path: dist/univia.apk
           if-no-files-found: error
-          retention-days: 30
+          # This artifact is only consumed by the `release` job of the same
+          # workflow run; the durable APK lives on the GitHub Release itself.
+          # A 30-day retention let ~64 copies (2.2 GB) accumulate and exhaust
+          # the Actions storage quota, failing every CI run at CreateArtifact.
+          retention-days: 7
 
   release:
     name: Publish APK on GitHub Releases
