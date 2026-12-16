@@ -16,7 +16,7 @@ test('Demo 1 clearly separates the synthetic workspace from real UNIVIA data', a
   expect(supabaseRequests).toEqual([]);
 });
 
-test('an administrator can add a synthetic student and the change survives reload', async ({ page }) => {
+test('the director can add a synthetic student and the change survives reload', async ({ page }) => {
   await page.goto('/demo/etablissement-1');
   await page.getByRole('button', { name: 'Élèves', exact: true }).click();
   await page.getByRole('button', { name: 'Ajouter un élève' }).click();
@@ -73,6 +73,76 @@ test('the login page exposes Demo 1 without requiring credentials', async ({ pag
   await demoLink.click();
   await expect(page).toHaveURL(/\/demo\/etablissement-1$/);
   await expect(page.getByRole('heading', { name: 'Vue générale' })).toBeVisible();
+});
+
+
+test('accounting is isolated from academic screens and sees individual finance details', async ({ page }) => {
+  await page.goto('/demo/etablissement-1');
+  await page.getByLabel('Profil simulé').selectOption('accountant');
+
+  await expect(page.getByRole('heading', { name: 'Comptabilité' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Comptabilité', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Vue générale', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Élèves', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Classes & cours', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Présences', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Équipe & profils', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Réinitialiser', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Règlements individuels')).toBeVisible();
+  await expect(page.getByText('Mamadou Diallo')).toBeVisible();
+  await expect(page.getByText('Fournitures pédagogiques')).toBeVisible();
+});
+
+test('registrar can operate school records but cannot access team or finance', async ({ page }) => {
+  await page.goto('/demo/etablissement-1');
+  await page.getByLabel('Profil simulé').selectOption('registrar');
+
+  await expect(page.getByRole('button', { name: 'Élèves', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Classes & cours', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Présences', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cartes QR', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Équipe & profils', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Comptabilité', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Réinitialiser', exact: true })).toHaveCount(0);
+});
+
+test('teacher sees only courses and attendance associated with the assigned classes', async ({ page }) => {
+  await page.goto('/demo/etablissement-1');
+  await page.getByLabel('Profil simulé').selectOption('teacher');
+
+  await expect(page.getByText('Mes élèves')).toBeVisible();
+  await expect(page.getByText('4 élèves suivis')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Élèves', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cartes QR', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Équipe & profils', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Comptabilité', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Réinitialiser', exact: true })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Classes & cours' }).click();
+  await expect(page.getByText('Licence 1 Gestion')).toBeVisible();
+  await expect(page.getByText('Licence 2 Gestion')).toHaveCount(0);
+  await page.getByRole('tab', { name: /Cours/ }).click();
+  await expect(page.getByText('Comptabilité générale')).toBeVisible();
+  await expect(page.getByText('Introduction à l’économie')).toBeVisible();
+  await expect(page.getByText('Marketing fondamental')).toHaveCount(0);
+  await expect(page.getByText('Analyse financière')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Présences' }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'Mamadou Diallo' })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'Mohamed Keita' })).toHaveCount(0);
+});
+
+test('admin cannot create or remove Director/Admin profiles', async ({ page }) => {
+  await page.goto('/demo/etablissement-1');
+  await page.getByLabel('Profil simulé').selectOption('admin');
+  await page.getByRole('button', { name: 'Équipe & profils' }).click();
+  await page.getByRole('button', { name: 'Créer un profil' }).click();
+
+  const roleOptions = page.getByLabel('Rôle').locator('option');
+  await expect(roleOptions).toHaveCount(3);
+  await expect(roleOptions).toHaveText(['Comptabilité', 'Responsable scolarité', 'Enseignant']);
+  await expect(page.getByRole('row').filter({ hasText: 'direction@demo1.univia.test' }).getByText('Protégé')).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'admin@demo1.univia.test' }).getByText('Protégé')).toBeVisible();
 });
 
 test('the teacher profile can view but cannot create classes or courses', async ({ page }) => {
