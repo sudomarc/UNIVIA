@@ -165,11 +165,16 @@ jobs:
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: univia-apk-${{ github.run_number }}
           path: dist/univia.apk
           if-no-files-found: error
-          retention-days: 30
+          # This artifact is only consumed by the `release` job of the same
+          # workflow run; the durable APK lives on the GitHub Release itself.
+          # A 30-day retention let ~64 copies (2.2 GB) accumulate and exhaust
+          # the Actions storage quota, failing every CI run at CreateArtifact.
+          retention-days: 7
 
   release:
     name: Publish APK on GitHub Releases
@@ -181,11 +186,23 @@ jobs:
     steps:
       - name: Download APK artifact
         uses: actions/download-artifact@v8
+        continue-on-error: true
         with:
           name: univia-apk-${{ github.run_number }}
           path: dist
 
+      - name: Check APK availability
+        id: check_apk
+        run: |
+          if [ -f dist/univia.apk ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::APK not available (artifact upload likely failed due to quota); skipping release."
+          fi
+
       - name: Publish GitHub Release
+        if: steps.check_apk.outputs.available == 'true'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: android-build-${{ github.run_number }}
