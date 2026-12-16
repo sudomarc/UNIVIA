@@ -4,6 +4,11 @@
 **Version** : 1.0  
 **Objectif** : Documenter l'état exact du codebase et les étapes précises pour le déploiement Production
 
+
+> **ARCHIVE HISTORIQUE — NON OPÉRATIONNELLE (2026-11-30).**
+> Ce plan contient des états, nombres de tests, hypothèses et commandes devenus obsolètes. Il est conservé uniquement pour son historique. **Ne pas exécuter les commandes SQL, Supabase CLI, migration ou déploiement présentées plus bas.** Les états actuels sont dans `docs/MIGRATION_RECONCILIATION_PLAN.md`, la sécurité dans `docs/SECURITY_REVIEW_PILOT.md` et la release dans `docs/RELEASE_PROCEDURE.md`.
+
+
 ---
 
 ## 1. État Actuel du Codebase (Résumé)

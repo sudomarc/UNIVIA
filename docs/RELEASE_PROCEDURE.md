@@ -1,249 +1,89 @@
-# UNIVIA — Release Procedure
+# UNIVIA — Procédure de release
 
-**Version**: 1.0  
-**Last Updated**: 2026-12-04  
-**Owner**: Platform Team
+**Mise à jour :** 2026-12-16  
+**Branche de production :** `main`  
+**Domaine Production vérifié :** [univiaschool.vercel.app](https://univiaschool.vercel.app)
 
----
+## 1. Architecture de déploiement constatée
 
-## Overview
+- Le projet Vercel `univia` est lié au dépôt GitHub `sudomarc/UNIVIA`.
+- Le push du commit `11a8aa5682b62e43559dfe1bea2c048b2b7d3280` sur `main` a produit un déploiement Vercel Git en état `READY`.
+- Le domaine Production attaché et vérifié est `univiaschool.vercel.app`.
+- `univia.app` n'est pas attaché au projet Vercel contrôlé ; ne pas l'utiliser dans les health checks ou les procédures.
+- Le endpoint `https://univiaschool.vercel.app/api/health` a répondu HTTP 200 le 2026-12-16 à 18:30 UTC.
+- La branche GitHub `main` est actuellement signalée comme non protégée (`protected: false`). Les protections de branche ne doivent donc pas être considérées comme actives.
 
-This document describes the secure, reproducible process for releasing UNIVIA to Production. The procedure ensures:
+## 2. Source unique de déploiement applicatif
 
-- All security issues are resolved before deployment
-- Migrations are reconciled and verified
-- Changes are validated through comprehensive CI
-- Rollback capability exists and is tested
+Le déploiement Production observé provient de l'intégration Git native Vercel.
 
----
+Le workflow historique `.github/workflows/vercel-deploy.yml` a été supprimé dans cette mise à jour parce qu'il constituait un second mécanisme de déploiement non opérationnel :
+- les secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` et `VERCEL_PROJECT_ID` étaient vides dans son exécution ;
+- le job échouait sur `vercel pull --token=` ;
+- il n'attendait pas réellement le résultat de la CI ;
+- il affichait une procédure d'approbation qui n'était pas techniquement reliée à la réussite des checks.
 
-## Pre-Deployment Checklist
+La suppression de ce workflow ne désactive pas l'intégration Git Vercel. Un push/merge vers `main` déclenche toujours un déploiement Production via cette intégration.
 
-### ✅ Security Gates (ALL MUST PASS)
+**Conséquence opérationnelle :** tant que la branche de production Vercel est `main`, chaque merge dans `main` est une release Production. Ne pas merger un changement destiné à rester en préproduction.
 
-| Check | CI Job | Issue | Status |
-|-------|--------|-------|--------|
-| Financial confidentiality (accountant-only RLS) | `postgres-finance-rls` | #304 | ☐ |
-| PostgreSQL ACL least privilege | `postgres-acl` | #308 | ☐ |
-| Platform DEV RLS bypass removed | `postgres-tenant-isolation` | #309 | ☐ |
-| Auth leaked password protection enabled | Manual (Supabase Dashboard) | #315 | ☐ |
-| Migration safety (no dangerous patterns) | `postgres-migration-safety` | — | ☐ |
-| Migration rollback/forward-fix tested | `postgres-migration-rollback` | — | ☐ |
+## 3. Procédure PR
 
-### ✅ Code Quality Gates (ALL MUST PASS)
+1. Lire `AGENTS.md`, les instructions locales et l'issue concernée.
+2. Créer une branche dédiée ; ne jamais pousser directement sur `main`.
+3. Ouvrir une PR vers `main`, avec problème, solution, périmètre, tests réels, limites et risques.
+4. Attendre la réussite du workflow CI : typecheck web/mobile, lint web/mobile, tests web/mobile, build web, tests PostgreSQL synthétiques et contrôles configurés.
+5. Examiner le diff et les résultats ; ne pas considérer « E2E Config Validation » comme une recette navigateur : ce job valide seulement la liste de tests Playwright et leurs types.
+6. Le mainteneur effectue la revue et le merge. Ce merge déclenche le déploiement Production Vercel.
+7. Vérifier le déploiement Vercel du SHA exact, puis exécuter le health check sur le domaine vérifié.
+8. Consigner le lien de déploiement, le SHA, le résultat du health check et toute anomalie dans l'issue de release.
 
-| Check | CI Job |
-|-------|--------|
-| TypeScript type checking | `typecheck` |
-| ESLint (zero warnings) | `lint` |
-| Unit tests (web + mobile) | `test` |
-| Web build | `build` |
-| E2E Config Validation | `e2e` |
+## 4. Contrôles après déploiement
 
-### ✅ Migration Reconciliation
+- Vérifier dans Vercel que le déploiement ciblé est `READY` et que le SHA est celui de la PR fusionnée.
+- Vérifier `GET https://univiaschool.vercel.app/api/health` → HTTP 200.
+- Tester les parcours non destructifs autorisés, avec comptes de test déjà approuvés.
+- Ne pas créer de données synthétiques dans Supabase Production.
+- Un health check 200 confirme uniquement la disponibilité de cette route ; il ne prouve ni le bon fonctionnement métier ni la conformité RLS.
 
-- [ ] Migration inventory documented (`docs/MIGRATION_RECONCILIATION_PLAN.md` current)
-- [ ] All local migrations accounted for (applied or documented as gaps)
-- [ ] Object-by-object diff between Git and Production completed
-- [ ] Marker migrations created and verified for Phase 1 tables
-- [ ] Critical migrations (Phase 2) have execution plans with rollback/forward-fix
+## 5. Déploiement de migrations Supabase — gate distincte
 
-### ✅ Infrastructure
+Un déploiement web ne signifie pas que les migrations Supabase ont été appliquées.
 
-- [ ] Vercel Preview deployment successful for current PR/commit
-- [ ] Environment variables configured in Vercel (production)
-- [ ] Supabase Production accessible and healthy
-- [ ] Database backup verified (within 24 hours)
+Avant toute mutation Supabase Production :
+1. réconcilier le schéma réel, les policies, grants, Storage et l'historique ;
+2. vérifier une sauvegarde disponible et restaurable ;
+3. préparer l'ordre d'exécution, les préconditions et le plan de retour/forward-fix ;
+4. faire relire les SQL/RLS/ACL/Storage par un humain ;
+5. obtenir une autorisation explicite pour l'opération précise ;
+6. exécuter uniquement le périmètre autorisé et vérifier immédiatement l'état effectif.
 
----
+Aucun workflow CI ne doit appliquer automatiquement des migrations à Supabase Production.
 
-## Deployment Process
+## 6. Garde-fous de release à mettre en place côté comptes
 
-### Option A: Automated Production Deploy (on merge to main)
+La vérification du dépôt a trouvé `main` non protégée. La procédure humaine ne constitue pas une protection technique. Le propriétaire doit configurer, dans GitHub/Vercel si son offre le permet :
+- interdiction de push direct sur `main` ;
+- checks CI requis avant merge ;
+- règle claire de promotion Production, distincte d'une simple validation CI ;
+- approbation humaine quand une release doit être publiée.
 
-1. **Merge PR to `main`** only after all CI checks pass
-2. **GitHub Actions** automatically triggers `vercel-deploy.yml` → `production-deploy` job
-3. **Environment protection** requires manual approval in GitHub (configured in repo settings)
-4. **Maintainer approves** → deployment proceeds
-5. **Post-deploy health check** runs automatically
+Tant que ces protections ne sont pas configurées, considérer le merge vers `main` comme une publication Production immédiate.
 
-### Option B: Manual Production Deploy (via workflow_dispatch)
+## 7. Retour arrière
 
-1. Go to **Actions → Vercel Deploy → Run workflow**
-2. Select **environment: production**
-3. Confirm all checklist items are ✅
-4. Run workflow
-5. Monitor deployment and health checks
+- Identifier le déploiement Production précédent qui était connu comme sain.
+- Depuis le dashboard Vercel, examiner le SHA et les détails du déploiement cible avant toute action de rollback.
+- Obtenir l'autorisation explicite du mainteneur avant de modifier le trafic Production.
+- Après rollback, vérifier le domaine Production et `/api/health`, puis exécuter les smoke tests non destructifs.
+- Documenter l'incident et le déploiement restauré.
 
-### Option C: Emergency Hotfix
+Ne pas lancer un rollback aveugle ou un `vercel rollback --yes` sans avoir vérifié le projet, l'environnement et la cible.
 
-1. Create `hotfix/*` branch from `main`
-2. Make minimal fix
-3. Run full CI (must pass)
-4. Merge to `main` or deploy manually via Option B
+## 8. État au 2026-12-16
 
----
-
-## Post-Deployment Verification
-
-Run within **15 minutes** of deployment:
-
-### Automated (in CI)
-- [ ] Health endpoint: `GET https://univia.app/api/health` returns 200
-- [ ] Smoke test: Key API routes respond (schools, auth, finance)
-
-### Manual (maintainer)
-- [ ] Login as Super Admin → verify platform access
-- [ ] Login as School Director → verify tenant isolation
-- [ ] Login as Accountant → verify finance access (accountant-only)
-- [ ] Login as Teacher → verify course/attendance access
-- [ ] Login as Student → verify student portal
-- [ ] Test Scanner PWA → QR scan works
-
-### Database Verification (read-only)
-```bash
-# Verify migrations applied
-supabase migration list --project-ref hdfefhltqyxiqnuruhlp
-
-# Verify critical tables
-psql "$PROD_READONLY_URL" -c "
-  SELECT schemaname, tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename;
-"
-
-# Verify RLS enabled
-psql "$PROD_READONLY_URL" -c "
-  SELECT schemaname, tablename, rowsecurity
-  FROM pg_tables
-  WHERE schemaname = 'public' AND rowsecurity = true
-  ORDER BY tablename;
-"
-```
-
----
-
-## Rollback Procedure
-
-### Automatic Rollback (failed health check)
-If the production deployment health check fails:
-1. GitHub Actions marks deployment as failed
-2. **Manual intervention required** - do NOT auto-rollback (could be transient)
-
-### Manual Rollback (via Vercel CLI)
-```bash
-# 1. Install Vercel CLI
-npm install -g vercel@latest
-
-# 2. Authenticate
-vercel login
-
-# 3. List recent deployments
-vercel ls
-
-# 4. Rollback to previous
-vercel rollback [deployment-url] --yes
-
-# 5. Verify rollback
-curl -f https://univia.app/api/health
-```
-
-### Manual Rollback (via GitHub Actions)
-1. Go to **Actions → Vercel Deploy**
-2. Run workflow → **environment: rollback**
-3. Or use Vercel dashboard: **Deployments → ... → Rollback**
-
-### Rollback Verification
-- [ ] Health check passes
-- [ ] Key user flows work
-- [ ] No data inconsistency (run read-only queries)
-- [ ] Document incident in GitHub issue
-
----
-
-## Emergency Contacts
-
-| Role | Contact | Escalation |
-|------|---------|------------|
-| Platform Maintainer | @sudomarc | Primary |
-| Database Admin | [TBD] | Secondary |
-| Vercel Support | Vercel Dashboard | Infrastructure |
-| Supabase Support | Supabase Dashboard | Database |
-
----
-
-## Release Communication
-
-### Pre-Release (24h before)
-- Post in `#univia-releases` Slack channel
-- Tag relevant stakeholders
-- Include: version, changes, migration status
-
-### Post-Release (immediate)
-- Confirm deployment in `#univia-releases`
-- Update GitHub release notes (auto-generated from PR titles)
-- Close related issues with `Fixes #XXX`
-
-### Post-Release (24h after)
-- Verify no regression reports
-- Update migration reconciliation doc if Production schema changed
-- Archive deployment logs
-
----
-
-## Versioning
-
-- **Format**: `MAJOR.MINOR.PATCH` (SemVer)
-- **Major**: Breaking changes, major schema migrations
-- **Minor**: New features, additive migrations
-- **Patch**: Bug fixes, security patches, forward-fixes
-
-Current version tracked in:
-- `package.json` (web)
-- `mobile/package.json` (mobile)
-- `vercel.json` (deployment config)
-
----
-
-## Migration Deployment (Separate from Code Deploy)
-
-**⚠️ Code deployment ≠ Migration deployment**
-
-Migrations to Supabase Production require:
-1. **Separate authorization** from maintainer
-2. **Verified backup** (point-in-time recovery tested)
-3. **Execution plan** with step-by-step validation
-4. **Rollback/forward-fix plan** per migration
-5. **Human review** at each step
-
-See `docs/MIGRATION_RECONCILIATION_PLAN.md` for current status and procedures.
-
----
-
-## Compliance Checklist
-
-- [ ] No secrets in code/logs
-- [ ] No real student data in tests
-- [ ] GDPR: Data processing agreements current
-- [ ] Security scan: No critical vulnerabilities
-- [ ] Dependencies: No high/critical audit findings
-- [ ] Accessibility: WCAG 2.1 AA compliance verified
-
----
-
-## Appendix: Quick Reference Commands
-
-```bash
-# Check CI status
-gh run list --limit 5 --workflow=CI
-
-# Trigger manual production deploy
-gh workflow run vercel-deploy.yml -f environment=production
-
-# Check Vercel deployments
-vercel ls --scope=univia
-
-# View Production logs
-vercel logs [deployment-url] --scope=univia
-
-# Database read-only access
-psql "$PROD_READONLY_URL"
-```
+- CI du commit `11a8aa5` : réussie (478 tests web, 28 tests mobile ; typecheck, lint, build et jobs PostgreSQL réussis).
+- Intégration Git Vercel : déploiement Production `READY` sur le même commit.
+- Workflow GitHub Vercel historique : échec faute de credentials, puis supprimé pour éviter ce mécanisme redondant.
+- Supabase Production : migration history, RLS finance, ACL, Storage et Auth comportent encore des écarts documentés dans `docs/MIGRATION_RECONCILIATION_PLAN.md` et `docs/SECURITY_REVIEW_PILOT.md`.
+- UAT et Go/No-Go : non réalisés.

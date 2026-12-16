@@ -1,26 +1,120 @@
 # UNIVIA — Plan de Réconciliation Migrations / Schéma Production
 
-**Issue** : #157 — Réconcilier l'historique des migrations avec le schéma réel Supabase Production  
-**Date** : 2026-12-01 (mis à jour après inspection lecture seule)  
-**Prérequis** : Lecture seule autorisée sur projet Supabase Production `univia` (ref: `hdfefhltqyxiqnuruhlp`)
+**Issue :** #157 — Réconcilier l'historique des migrations avec le schéma réel Supabase Production  
+**Audit Production en lecture seule :** 2026-12-16 (UTC)  
+**Projet :** `univia` — `hdfefhltqyxiqnuruhlp` — région `eu-north-1`  
+**Base :** PostgreSQL 17.12 — état projet `ACTIVE_HEALTHY`
+
+> **Règle absolue :** ce document est un inventaire et un plan de réconciliation, pas une autorisation d'exécuter des migrations. Aucune mutation Production n'a été effectuée pendant l'audit. Ne pas exécuter `db push`, `migration repair`, SQL correctif, modification de données, Auth ou Storage sans autorisation explicite, sauvegarde vérifiée, plan de retour et revue humaine.
+
+## 0. Snapshot courant — 2026-12-16
+
+### 0.1 Historique des migrations
+
+La requête read-only `list_migrations` retourne 10 versions :
+
+| Version | Migration |
+|---|---|
+| `20261124133350` | `restore_student_profile_demo_photos` |
+| `20261124134547` | `use_public_student_photo_assets` |
+| `20261125020535` | `academic_management_dev_roles` |
+| `20261129003915` | `20261128233000_multi_school_foundation` |
+| `20261129003920` | `20261128235000_school_roles_storage` |
+| `20261129003924` | `20261128235900_school_role_scope_hardening` |
+| `20261129003929` | `20261128235930_school_schedule_conflict_scope` |
+| `20261129003933` | `20261129001000_harden_legacy_upsert_search_path` |
+| `20261130011800` | `block_platform_dev_tenant_rls_bypass` |
+| `20261221000000` | `remove_platform_dev_bypass_from_tenant_policies` |
+
+Inventaire Git sur `main` :
+
+- 53 fichiers SQL horodatés au format `YYYYMMDDHHMMSS_*.sql`.
+- 5 fichiers SQL historiques au format `YYYY-MM-DD_*.sql`.
+- 1 fichier modèle `_marker_template.sql`.
+- 59 entrées au total dans `supabase/migrations/`.
+- Les 10 versions distantes ont un fichier local correspondant ; 43 fichiers SQL horodatés du dépôt ne figurent pas dans l'historique distant.
+
+**Anomalie chronologique P0 :** la version distante `20261221000000` est datée du 21 décembre 2026, alors que `CURRENT_DATE` sur la base et la date de cet audit sont le 16 décembre 2026 (UTC). Ne pas supposer qu'il s'agit d'une simple erreur de nommage et ne pas effectuer de `migration repair` ou de nouvelle migration avant d'avoir expliqué et validé cette divergence.
+
+### 0.2 Schéma Production observé
+
+Le schéma `public` contient 14 tables :
+
+`app_user_roles`, `attendance`, `audit_logs`, `classes`, `courses`, `expenses`, `fees`, `payments`, `school_memberships`, `schools`, `students`, `teacher_activities`, `teacher_payrolls`, `teachers`.
+
+RLS est activée sur les 14 tables.
+
+Les tables/modules LMD, Admissions/candidats, notifications et entitlements SaaS ne figurent pas parmi les tables publiques retournées par l'inspection actuelle. Leur présence dans le dépôt ou dans les tests CI ne prouve pas leur présence dans Production.
+
+### 0.3 RLS, bypass plateforme et finance
+
+- Les expressions des policies dans les schémas `public` et `storage` ne contiennent plus de référence à `private.is_platform_admin()`.
+- La fonction Production `private.is_platform_admin()` retourne `false`.
+- Le bypass plateforme suivi par #309 est donc absent des policies contrôlées lors de cet audit.
+- Les policies Production `payments` autorisent néanmoins `director`, `admin` et `accountant` en lecture/gestion. Le critère de confidentialité de #304 exige que les paiements individuels soient réservés à `accountant`.
+- Les policies `expenses` autorisent également `director`, `admin` et `accountant` ; leur périmètre doit rester distingué de celui des paiements individuels.
+
+### 0.4 Privilèges PostgreSQL
+
+Le rôle `authenticated` possède encore `TRUNCATE`, `REFERENCES` et `TRIGGER` sur 7 tables :
+
+- `attendance`
+- `classes`
+- `courses`
+- `expenses`
+- `fees`
+- `payments`
+- `students`
+
+La vérification actuelle retourne 21 couples table/privilège (7 × 3). Aucun privilège `MAINTAIN` n'est retourné par cette requête.
+
+Les migrations correctives ACL présentes dans Git ne figurent pas dans l'historique Production. #308 a été réouverte après le constat direct : son critère de révocation n'est pas satisfait en Production.
+
+### 0.5 Storage et références photos
+
+Buckets Production observés :
+
+| Bucket | Public | Nombre d'objets |
+|---|---:|---:|
+| `school-documents` | non | 0 |
+| `students` | **oui** | 0 |
+
+Les buckets `student-photos` et `admission-documents` sont absents.
+
+Le comptage agrégé de `public.students.photo_url` retourne 1 404 valeurs non nulles ; 1 404 utilisent le chemin `/students/...`. Aucun fichier n'a été téléchargé ni inspecté. Le chemin root-relative ne prouve pas que l'objet existe dans le bucket Storage.
+
+### 0.6 Auth et advisors
+
+- Supabase Auth : warning `auth_leaked_password_protection` — protection contre les mots de passe compromis désactivée.
+- Performance : warning `multiple_permissive_policies` sur 7 tables (`classes`, `courses`, `expenses`, `fees`, `payments`, `students`, `teachers`).
+
+### 0.7 Séparation CI / Production
+
+Les migrations et tests PostgreSQL CI s'exécutent sur des bases synthétiques éphémères. Leur réussite n'applique aucune migration en Production et ne démontre pas que les mêmes politiques ou privilèges sont actifs sur la base distante.
+
+## 1. Procédure de réconciliation obligatoire
+
+1. Confirmer l'anomalie de date de `20261221000000` et l'origine de son enregistrement distant.
+2. Pour chaque version locale absente, comparer objets réels et SQL attendu : tables, colonnes, contraintes, index, policies, grants, triggers, fonctions et Storage.
+3. Pour les migrations marker, vérifier les objets réels un par un ; ne jamais les marquer arbitrairement comme appliquées.
+4. Préparer une migration corrective additive pour chaque écart confirmé.
+5. Vérifier une sauvegarde réellement disponible et restaurable.
+6. Documenter préconditions, ordre d'exécution, vérifications et rollback/forward-fix.
+7. Obtenir revue humaine et autorisation explicite avant toute mutation Production.
+
+## 2. Garde-fous non négociables
+
+- Ne jamais exécuter `supabase db push`, `migration repair`, `DROP`, `TRUNCATE` ou un SQL correctif sur Production sans autorisation.
+- Ne pas créer un projet Supabase distant supplémentaire, staging, clone ou branche Supabase distante.
+- Ne pas injecter de données synthétiques dans les données réelles Production.
+- Ne pas déduire qu'une migration a été appliquée parce qu'elle existe dans Git ou que ses tests CI passent.
+- Conserver l'historique original ; corriger les écarts par une migration additive et traçable.
 
 ---
 
-## Supplément Storage Production — 8 décembre 2026 (lecture seule)
+## ARCHIVE — AUDIT READ-ONLY DU 2 DÉCEMBRE 2026 (SUPERSEDED)
 
-Vérification ciblée des métadonnées Storage et de références agrégées sur le projet Production existant :
-
-- `storage.buckets` : `students` existe avec `public = true` ; `school-documents` est privé ; `student-photos` et `admission-documents` sont absents.
-- `storage.objects` : 0 objet dans le bucket `students`.
-- `public.students.photo_url` : 1 404 valeurs non nulles ; 1 404 commencent par `/students/`, 0 URL absolue. Aucun objet/photo n'a été téléchargé, ouvert ou inspecté.
-- Ce comptage ne prouve pas où les chemins root-relative sont effectivement servis. Il ne faut pas les assimiler à des objets du bucket public `students`, ni annoncer le stockage privé comme opérationnel.
-- Les migrations Git de provisionnement privé ne sont pas appliquées dans le projet Production observé. Aucune modification Storage, de référence photo ou de données n'a été effectuée.
-
-**Conséquence :** interdire tout nouvel upload confidentiel vers le bucket public historique ; ne pas le rendre privé, supprimer ou déplacer des objets/références avant inventaire, validation des chemins, intégrité, sauvegarde, rollback et autorisation explicite. Suivi #162 / #142.
-
-## 0. ÉTAT AUTORITATIF — AUDIT READ-ONLY DU 2 DÉCEMBRE 2026
-
-> **IMPORTANT — Ce snapshot remplace les tableaux et recommandations des sections historiques ci-dessous.** Le contenu original du 1er décembre est conservé à titre d'archive, mais ses nombres, son état des tables et ses recommandations de réconciliation ne sont plus fiables. Ne pas exécuter les blocs SQL/destructifs ni les commandes de déploiement de l'archive. Aucune migration Production n'est autorisée par ce document.
+> **ARCHIVE — snapshot remplacé par l'audit du 16 décembre 2026 ci-dessus.** Les chiffres, policies, grants et références ci-dessous sont historiques ; ne pas les utiliser pour décider d'une opération Production.
 
 ### Inventaire des migrations
 

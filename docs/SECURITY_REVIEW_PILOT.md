@@ -1,71 +1,102 @@
 # Revue de sécurité — périmètre pilote UNIVIA
 
-**Issue :** #150 (étape 3)  
-**Date :** 2026-12-16  
-**Statut :** revue statique + preuves CI ; aucune mutation Production.
+**Dernière vérification :** 2026-12-16 (UTC)  
+**Commit applicatif vérifié :** `11a8aa5682b62e43559dfe1bea2c048b2b7d3280`  
+**Statut :** audit statique + CI synthétique + contrôles Supabase Production en lecture seule. Ce document ne constitue ni une UAT ni un Go/No-Go. Aucune mutation Supabase Production n'a été effectuée.
 
-## 1. Périmètre revu
+## 0. Résumé des preuves
 
-Cartes QR étudiantes, scanner PWA et mobile, présences, tableau de bord direction, isolation multi-établissements, Auth, Storage, exports.
+- CI GitHub du commit `11a8aa5` : [run 49871305553](https://github.com/sudomarc/UNIVIA/actions/runs/49871305553) réussi.
+- Web : 478/478 tests ; mobile : 28/28 tests.
+- Typecheck web/mobile, lint web/mobile et build web : réussis.
+- Jobs PostgreSQL 17 sur bases éphémères synthétiques : réussis.
+- **Limite E2E :** le job nommé « E2E Config Validation » exécute `playwright test --list` et le typecheck Playwright ; il ne lance pas de parcours navigateur.
+- Vercel : déploiement Production du même commit en état `READY` ; [health check](https://univiaschool.vercel.app/api/health) vérifié HTTP 200 le 2026-12-16 à 18:30 UTC.
+- Supabase Production : vérifications limitées aux métadonnées, politiques, privilèges, buckets et comptages agrégés. Aucune ligne personnelle ni aucun fichier n'a été consulté.
 
-## 2. Authentification et sessions
+## 1. Authentification et sessions
 
-- Les routes tenant utilisent `resolveSchoolAccess` / `authorizeAcademicRequest` qui résolvent le membership à partir du slug demandé.
+- Les routes tenant utilisent `resolveSchoolAccess` / `authorizeAcademicRequest` pour résoudre le membership à partir du slug demandé.
 - Le Super Admin plateforme est distinct des rôles scolaires (ADR 0001).
-- La protection contre les mots de passe compromis est implémentée côté application (`src/lib/auth-error.ts`) ; l'activation HaveIBeenPwned dans le Dashboard Supabase Production reste en attente d'autorisation (#315).
-- Rate limiting appliqué sur les routes scan (`tenant:scan`), QR rotate (`tenant:students:qr-rotate`), verify-qr (`tenant:students:verify-qr`).
+- **Supabase Auth Production :** l'advisor signale toujours `auth_leaked_password_protection` — protection contre les mots de passe compromis désactivée. L'activation Dashboard reste soumise à l'autorisation prévue par #315.
+- Rate limiting présent sur les routes scan, QR rotation et vérification QR.
 
-## 3. Isolation multi-établissements (RLS / tenant)
+## 2. Isolation multi-établissements et RLS
 
-- Tests CI `postgres-tenant-isolation` et `postgres-platform-dev-tenant-rls` valident l'isolation et le contrôle négatif (bypass DEV détecté sans migration corrective).
-- Tests statiques `tests/pilot-tenant-isolation.test.ts` et `tests/multi-tenant-isolation.test.ts` couvrent les parcours pilote (présences, élèves, photos, QR).
-- Les grants PostgreSQL dangereux pour `authenticated` sont révoqués via migrations `20261130010500` et `20261225000001` (CI `postgres-acl`).
+Contrôle Production en lecture seule du 2026-12-16 :
 
-## 4. Cartes QR et scan
+- 14 tables dans le schéma `public` ; RLS activée sur les 14.
+- Aucune policy des schémas `public` et `storage` ne référence `private.is_platform_admin()`.
+- La définition Production de `private.is_platform_admin()` retourne `false`.
+- Cela confirme la suppression du bypass plateforme dans les policies contrôlées, suivie par #309.
+- Les policies scolaires consultées utilisent `private.current_school_id()` et les rôles du tenant.
 
-- Le QR ne porte aucune donnée personnelle ; le token est résolu côté serveur.
-- Anti-doublon : index unique `attendance_one_per_student_course_conakry_day_idx` sur `(student_id, course_id, date locale Conakry)`.
-- Le scan journalise chaque tentative (`log_student_qr_scan`) avec outcome et raison.
-- La révocation est vérifiée via `is_student_qr_revoked` ; un QR révoqué retourne `qr_revoque` (410).
-- La rotation QR génère un nouveau code opaque et invalide l'ancien (`previous_qr_revoked: true`).
-- Le scanner mobile chiffre la file hors ligne (AES-GCM, clé dans SecureStore) et isole les entrées par compte/établissement (`origin`).
-- La synchronisation mobile est idempotente : doublon serveur = confirmé, sans création de doublon.
+**Limite critique distincte :** l'activation de RLS ne garantit pas à elle seule que chaque rôle a le bon périmètre. Les politiques financières restent trop larges, voir section 4.
 
-## 5. Storage (photos étudiants)
+## 3. Cartes QR, scan et présence
 
-- Bucket `student-photos` privé avec RLS tenant-scoped (migration `20261203000000` + `20261203160000`).
-- CI `postgres-student-photos-private` vérifie isolation tenant, URLs signées, interdiction upload public.
-- Bucket legacy `students` conservé `public=true` (0 objet) pour rétrocompatibilité ; suppression conditionnée à validation complète (#162).
+- Le test `tests/qr-revocation-security.test.ts` contrôle statiquement la rotation, la révocation, le rejet des doublons et le rate limiting.
+- Le test `tests/pilot-demo-parcours.test.ts` contrôle statiquement l'existence des routes et leurs gardes tenant.
+- Ces assertions ne réalisent pas un scan physique, une synchronisation mobile hors ligne ou une lecture effective de la présence dans le dashboard.
+- Le parcours bout-en-bout de #420 n'a pas été exécuté et reste ouvert.
 
-## 6. Finance (module gelé pour le pilote)
+## 4. Finance et privilèges PostgreSQL — blocages Production
 
-- Les tables financières existent en Production ; la navigation est masquée mais les routes API restent accessibles.
-- Les policies RLS financières sont corrigées côté dépôt (migrations `20261225000000` et `20261225000003`) ; CI `postgres-finance-rls/rbac` valide.
-- Le bypass Super Admin est retiré des policies finance côté dépôt.
-- L'application en Production reste conditionnée à autorisation explicite, sauvegarde et plan de retour (#130, #304).
+Contrôle Production en lecture seule du 2026-12-16 :
 
-## 7. Dépendances et CI
+- Les policies `payments` autorisent encore `director`, `admin` et `accountant` pour la lecture et la gestion. Le critère de #304 exige que les détails de paiements individuels soient réservés à `accountant`.
+- Les policies `expenses` autorisent également `director`, `admin` et `accountant`. Le périmètre des dépenses institutionnelles doit rester une décision séparée ; le bypass plateforme, lui, a disparu.
+- Le rôle PostgreSQL `authenticated` conserve les privilèges `TRUNCATE`, `REFERENCES` et `TRIGGER` sur sept tables métier : `attendance`, `classes`, `courses`, `expenses`, `fees`, `payments` et `students` (21 couples table/privilège observés). Aucun privilège `MAINTAIN` n'a été retourné par la vérification actuelle.
+- Les migrations correctives ACL et finance existent dans Git et sont exercées en CI PostgreSQL synthétique, mais elles ne figurent pas dans l'historique des migrations Production observé.
+- #308 a été réouverte car les privilèges restent présents ; son état de suivi est maintenant cohérent avec le constat Production.
 
-- CI `main` verte : typecheck, lint, tests (473), build web, jobs PostgreSQL.
-- `npm audit` intégré à la CI (web + mobile).
-- Dépendances mobile auditées (expo-sdk-compatible).
+**Conséquence :** ne pas considérer la sécurité financière ou les ACL Production comme corrigées parce que les tests CI passent.
 
-## 8. Risques résiduels (à accepter explicitement)
+## 5. Storage et photos étudiantes — blocage Production
 
-1. **Production non synchronisée** : 8 versions distantes vs 38 fichiers locaux. Aucune migration appliquée en Production.
-2. **Bucket `students` public** : 0 objet actuellement, configuration à risque.
-3. **Auth leaked password** : code prêt, activation Dashboard en attente d'autorisation.
-4. **Performance indexes** : advisor non traité (17 FK sans index). Surveillance post-déploiement.
-5. **RLS financières Production** : correction prête côté dépôt, non appliquée en Production.
-6. **UAT réelle** : non exécutée. Go/No-Go non consigné.
+Lecture seule de `storage.buckets`, `storage.objects` et comptage de `public.students.photo_url` :
+
+| Bucket | État Production | Objets |
+|---|---|---:|
+| `school-documents` | privé | 0 |
+| `students` | **public** | 0 |
+| `student-photos` | absent | — |
+| `admission-documents` | absent | — |
+
+- 1 404 valeurs non nulles de `students.photo_url` ont été comptées ; les 1 404 suivent le format root-relative `/students/...`.
+- Aucun fichier/photo n'a été téléchargé ou inspecté. Ce comptage ne prouve pas où ces chemins sont servis.
+- Le bucket privé attendu par le code et les tests CI n'est pas provisionné dans Production au moment de cet audit.
+- Le bucket historique `students` reste public, même s'il contient actuellement zéro objet.
+
+Le chantier #162 demeure bloquant avant tout nouvel upload confidentiel. Ne pas modifier les buckets, déplacer des fichiers ou réécrire les références sans autorisation, inventaire, sauvegarde et plan de retour.
+
+## 6. Migrations et schéma Production
+
+- La liste Supabase Production retourne 10 versions de migration.
+- Le dépôt contient 53 fichiers SQL horodatés, 5 fichiers SQL historiques au format date simple et `_marker_template.sql` (59 entrées au total).
+- Les 10 versions distantes ont un fichier local correspondant ; 43 migrations horodatées du dépôt ne figurent pas dans l'historique distant.
+- **Anomalie chronologique :** la version distante `20261221000000` figure déjà dans l'historique alors que la date UTC de la base et de l'audit est le 2026-12-16. Cette divergence de cinq jours doit être expliquée avant toute nouvelle opération de migration.
+- Les modules LMD, Admissions, notifications et SaaS ne figurent pas parmi les 14 tables publiques constatées.
+- Référence détaillée et preuve : [plan de réconciliation](./MIGRATION_RECONCILIATION_PLAN.md).
+
+## 7. Advisories Supabase
+
+- Sécurité : `auth_leaked_password_protection` — 1 avertissement.
+- Performance : `multiple_permissive_policies` — 7 constats de policies permissives multiples sur `classes`, `courses`, `expenses`, `fees`, `payments`, `students` et `teachers`.
+- Ces avertissements n'ont pas été modifiés pendant l'audit.
+
+## 8. Risques résiduels et décisions
+
+1. **P0 — Finance :** #304 reste ouverte ; les policies `payments` accordent encore l'accès à Direction/Admin.
+2. **P0 — ACL :** #308 doit être réouverte ; les privilèges structurels sont toujours présents en Production.
+3. **P0 — Storage :** #162 reste ouverte ; bucket étudiant privé absent, bucket historique public.
+4. **P1 — Auth :** #315 reste ouverte ; protection des mots de passe compromis désactivée.
+5. **P0 — Migrations :** #130 reste ouverte ; 43 versions horodatées locales absentes de l'historique distant et version distante future à réconcilier.
+6. **UAT :** #420 n'a pas été exécutée ; aucun Go/No-Go n'est consigné dans #150.
+7. **Confidentialité :** l'inventaire juridique et la validation par les responsables compétents restent à faire. Aucune conformité juridique n'est revendiquée.
 
 ## 9. Décision
 
-La présente revue est une revue statique + preuves CI. Elle ne constitue pas un Go/No-Go pilote. La décision finale dépend de :
-- l'exécution d'une UAT avec données synthétiques (#420) ;
-- l'autorisation explicite pour toute mutation Production (#130) ;
-- la consignation du Go/No-Go dans cette issue.
+Cette revue ne constitue pas un Go/No-Go pilote. Les tests CI synthétiques et le health check Production ne remplacent ni la recette métier ni la revue humaine Auth/RLS/Storage.
 
-Aucune conformité juridique n'est revendiquée sans preuve ; les obligations de confidentialité sont à valider par les responsables compétents.
-EOF
-echo "written"
+Aucune mutation Production ne doit être exécutée sans autorisation explicite, sauvegarde vérifiée, plan de retour et revue humaine, conformément à `AGENTS.md` et #130.
