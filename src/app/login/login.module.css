@@ -578,3 +578,35 @@
     animation-duration: 1.5s;
   }
 }
+
+
+.demoAccess {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  margin: -18px 0 28px;
+  color: var(--vc-ink-soft);
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.demoAccess a {
+  color: var(--vc-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: #bdcbd9;
+  text-underline-offset: 3px;
+}
+
+.demoAccess a:hover {
+  color: var(--vc-primary-hover);
+  text-decoration-color: currentColor;
+}
+
+.demoAccess a:focus-visible {
+  outline: 2px solid var(--vc-secondary);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
