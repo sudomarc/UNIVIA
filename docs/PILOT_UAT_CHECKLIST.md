@@ -16,7 +16,7 @@
 | Lint web/mobile | Réussi | Job Lint |
 | Build web | Réussi | Job Build web |
 | Tests PostgreSQL | Jobs CI synthétiques réussis | Run CI, jobs PostgreSQL 17 |
-| E2E navigateur | **Non exécutée** | Le job `E2E Config Validation` fait seulement `playwright test --list` et le typecheck |
+| E2E navigateur | 10/10 tests Chromium réussis ; 1 smoke dashboard réel + 9 tests de fixtures | [Run PR #451](https://github.com/sudomarc/UNIVIA/actions/runs/49875373739) ; n'est pas la recette métier QR/mobile |
 | Déploiement Vercel | READY sur le même commit | [Déploiement](https://vercel.com/patrickk2s-projects/univia/6JCXtQWfnUoRaMr8STWqgHqo5Bte) |
 | Health check Production | HTTP 200 | [`/api/health`](https://univiaschool.vercel.app/api/health) |
 
