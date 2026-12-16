@@ -1,6 +1,7 @@
 
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeNext } from "@/lib/redirect";
@@ -108,6 +109,10 @@ export default function LoginForm() {
           </button>
           <p className={styles.inviteNote}>Vous venez de recevoir une invitation ? Ouvrez le lien reçu par e-mail pour activer votre compte et définir votre mot de passe.</p>
         </form>
+        <p className={styles.demoAccess}>
+          <span>Vous souhaitez découvrir UNIVIA ?</span>
+          <Link href="/demo">Explorer Demo 1 <span aria-hidden="true">↗</span></Link>
+        </p>
         <footer className={styles.loginFooter}><span>© 2026 UNIVIA</span><span>Accès réservé au personnel autorisé</span></footer>
       </section>
     </div>

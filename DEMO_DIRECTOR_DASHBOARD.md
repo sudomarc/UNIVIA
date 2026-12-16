@@ -117,3 +117,14 @@ Tous ces mouvements respectent `prefers-reduced-motion`. Ils ne servent jamais s
 - Developer Documentation — [SwiftUI Animations](https://developer.apple.com/documentation/swiftui/animations) : animations pilotées par les changements d’état et transitions ciblées. Les principes sont adaptés ici à React/CSS ; SwiftUI n’est pas utilisé dans cette interface web.
 
 Ces documents guident l’ergonomie et l’accessibilité ; ils ne constituent pas une validation Apple du produit UNIVIA.
+
+
+## Environnement administrable Demo 1
+
+Pour une démonstration plus complète avec élèves, classes, cours, profils simulés et cartes QR imprimables, utiliser la route dédiée :
+
+`/demo/etablissement-1` (alias court : `/demo`).
+
+Cet espace est séparé de la maquette multi-profils ci-dessus. Toutes ses données sont synthétiques et persistées dans le stockage local du navigateur. Les profils `@demo1.univia.test` ne sont pas des comptes Auth et ne permettent pas de connexion. Les cartes QR encodent uniquement des identifiants fictifs. Aucun appel Supabase ni écriture Production n'est exécuté.
+
+Voir `docs/DEMO1.md` pour les limites et le fonctionnement du reset local.
