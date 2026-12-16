@@ -168,17 +168,6 @@ jobs:
           console.log("Configuration Expo statique et surcharge APP_VERSION validées.");
           NODE
 
-      - name: Publish resolved mobile lockfile
-        uses: actions/upload-artifact@v7
-        with:
-          name: mobile-package-lock
-          path: mobile/package-lock.json
-          if-no-files-found: error
-          # The lockfile is only consumed by the downstream jobs of this same
-          # workflow run. A short retention stops hundreds of per-run copies
-          # from accumulating until they exhaust the Actions storage quota and
-          # fail every future run at CreateArtifact.
-          retention-days: 7
 
   # Parallel typechecking
   typecheck:
@@ -195,11 +184,9 @@ jobs:
       - name: Install web dependencies
         run: npm ci
 
-      - name: Download resolved mobile lockfile
-        uses: actions/download-artifact@v8
-        with:
-          name: mobile-package-lock
-          path: mobile
+      - name: Resolve SDK-compatible mobile lockfile
+        working-directory: mobile
+        run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts
 
       - name: Install mobile dependencies
         working-directory: mobile
@@ -227,11 +214,9 @@ jobs:
       - name: Install web dependencies
         run: npm ci
 
-      - name: Download resolved mobile lockfile
-        uses: actions/download-artifact@v8
-        with:
-          name: mobile-package-lock
-          path: mobile
+      - name: Resolve SDK-compatible mobile lockfile
+        working-directory: mobile
+        run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts
 
       - name: Install mobile dependencies
         working-directory: mobile
@@ -259,11 +244,9 @@ jobs:
       - name: Install web dependencies
         run: npm ci
 
-      - name: Download resolved mobile lockfile
-        uses: actions/download-artifact@v8
-        with:
-          name: mobile-package-lock
-          path: mobile
+      - name: Resolve SDK-compatible mobile lockfile
+        working-directory: mobile
+        run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts
 
       - name: Install mobile dependencies
         working-directory: mobile
@@ -300,11 +283,9 @@ jobs:
       - name: Install web dependencies
         run: npm ci
 
-      - name: Download resolved mobile lockfile
-        uses: actions/download-artifact@v8
-        with:
-          name: mobile-package-lock
-          path: mobile
+      - name: Resolve SDK-compatible mobile lockfile
+        working-directory: mobile
+        run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts
 
       - name: Install mobile dependencies
         working-directory: mobile
