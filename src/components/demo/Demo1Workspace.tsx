@@ -262,7 +262,7 @@ export default function Demo1Workspace() {
 
   function switchRole(role: Demo1Role) {
     setActiveRole(role);
-    setActiveSection("overview");
+    setActiveSection(role === "accountant" ? "finance" : "overview");
     setShowStudentForm(false);
     setShowClassForm(false);
     setShowCourseForm(false);
@@ -271,6 +271,10 @@ export default function Demo1Workspace() {
   }
 
   function resetWorkspace() {
+    if (!demo1CanPerform(activeRole, "workspace_reset")) {
+      setNotice("Accès refusé : seul le profil Direction peut réinitialiser tout l’espace.");
+      return;
+    }
     commitDemoState(() => DEMO1_INITIAL_STATE);
     setStudentSearch("");
     setNotice("Demo 1 a été réinitialisé sur les données fictives initiales.");
@@ -278,6 +282,10 @@ export default function Demo1Workspace() {
 
   function addStudent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!demo1CanPerform(activeRole, "student_create")) {
+      setNotice("Accès refusé : ce rôle ne peut pas créer de dossier élève.");
+      return;
+    }
     const form = new FormData(event.currentTarget);
     const firstName = String(form.get("firstName") ?? "").trim();
     const lastName = String(form.get("lastName") ?? "").trim();
@@ -309,6 +317,10 @@ export default function Demo1Workspace() {
   }
 
   function archiveStudent(student: Demo1Student) {
+    if (!demo1CanPerform(activeRole, "student_archive")) {
+      setNotice("Accès refusé : ce rôle ne peut pas archiver de dossier élève.");
+      return;
+    }
     commitDemoState((current) => ({
       ...current,
       students: current.students.filter((item) => item.id !== student.id),
@@ -319,6 +331,10 @@ export default function Demo1Workspace() {
 
   function addClass(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!demo1CanPerform(activeRole, "academic_manage")) {
+      setNotice("Accès refusé : ce rôle ne peut pas créer de classe.");
+      return;
+    }
     const form = new FormData(event.currentTarget);
     const name = String(form.get("name") ?? "").trim();
     const level = String(form.get("level") ?? "").trim();
@@ -336,6 +352,10 @@ export default function Demo1Workspace() {
 
   function addCourse(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!demo1CanPerform(activeRole, "academic_manage")) {
+      setNotice("Accès refusé : ce rôle ne peut pas créer de cours.");
+      return;
+    }
     const form = new FormData(event.currentTarget);
     const name = String(form.get("name") ?? "").trim();
     const classId = String(form.get("classId") ?? "");
@@ -359,6 +379,10 @@ export default function Demo1Workspace() {
     const form = new FormData(event.currentTarget);
     const name = String(form.get("name") ?? "").trim();
     const role = String(form.get("role") ?? "teacher") as Demo1Role;
+    if (!demo1CanPerform(activeRole, "team_manage") || !demo1AssignableRoles(activeRole).includes(role)) {
+      setNotice("Accès refusé : tu ne peux pas attribuer ce rôle à un profil.");
+      return;
+    }
     if (!name || !(role in DEMO1_ROLE_LABELS)) return;
     const email = slugify(name) + "@demo1.univia.test";
     if (users.some((user) => user.email.toLowerCase() === email.toLowerCase())) {
@@ -374,7 +398,26 @@ export default function Demo1Workspace() {
     setNotice(name + " a été ajouté comme profil simulé. Aucun compte Auth n’a été créé.");
   }
 
+  function removeUser(user: Demo1User) {
+    if (!demo1CanPerform(activeRole, "team_manage") || !demo1CanManageProfile(activeRole, user.role)) {
+      setNotice("Accès refusé : tu ne peux pas gérer ce profil.");
+      return;
+    }
+    commitDemoState((current) => ({
+      ...current,
+      users: current.users.filter((item) => item.id !== user.id),
+    }));
+    setNotice(user.name + " a été retiré des profils locaux.");
+  }
+
   function updateAttendance(entry: Demo1Attendance, status: Demo1Attendance["status"]) {
+    const student = students.find((item) => item.id === entry.studentId);
+    const course = courses.find((item) => item.id === entry.courseId);
+    const teacherScopeIsValid = activeRole !== "teacher" || Boolean(student && course && course.classId === student.classId);
+    if (!demo1CanUpdateAttendance(activeRole, entry, assignedCourseIds) || !teacherScopeIsValid) {
+      setNotice("Accès refusé : ce pointage ne relève pas d’un cours affecté à ce profil.");
+      return;
+    }
     commitDemoState((current) => ({
       ...current,
       attendance: current.attendance.map((item) => item.id === entry.id ? { ...item, status, source: "manual" } : item),
@@ -384,6 +427,10 @@ export default function Demo1Workspace() {
   }
 
   function printCards() {
+    if (!demo1CanPerform(activeRole, "qr_print")) {
+      setNotice("Accès refusé : ce rôle ne peut pas imprimer les cartes QR.");
+      return;
+    }
     window.print();
   }
 
