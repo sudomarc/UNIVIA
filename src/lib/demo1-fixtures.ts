@@ -55,7 +55,7 @@ export type Demo1State = {
   attendance: Demo1Attendance[];
 };
 
-export const DEMO1_STORAGE_KEY = "univia-demo1-workspace-v1";
+export const DEMO1_STORAGE_KEY = "univia-demo1-workspace-v2";
 export const DEMO1_DATE = "2026-12-16";
 export const DEMO1_NAME = "Demo 1";
 export const DEMO1_SCHOOL_NAME = "Établissement de démonstration — Demo 1";
