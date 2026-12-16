@@ -62,7 +62,8 @@ de l'établissement pilote sont consignées avant toute décision de dégel.
 - Parcours démo bout-en-bout vérifié (#420)
 - P0 sécurité du périmètre pilote traités ou acceptés par écrit (#421)
 - Navigation pilote sans les modules gelés (#422)
-- Checklist de livraison et onboarding manuel prêts (#423)
+- Checklist de livraison et onboarding manuel prêts (#423, voir
+  [`docs/PILOT_DELIVERY_CHECKLIST.md`](./PILOT_DELIVERY_CHECKLIST.md))
 - Un établissement pilote installé manuellement, cartes QR imprimées, scanner
   utilisé en conditions réelles
 
