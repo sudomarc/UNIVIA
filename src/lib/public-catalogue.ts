@@ -48,12 +48,9 @@ export function sanitizeRequiredDocuments(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const documents: string[] = [];
   for (const item of value) {
-    const label =
-      typeof item === "string"
-        ? item
-        : item && typeof item === "object" && typeof (item as { label?: unknown }).label === "string"
-          ? (item as { label: string }).label
-          : null;
+    const record = item && typeof item === "object" ? (item as Record<string, unknown>) : null;
+    const candidate = record?.label ?? record?.code ?? record?.type ?? record?.id;
+    const label = typeof item === "string" ? item : typeof candidate === "string" ? candidate : null;
     const trimmed = label?.trim();
     if (trimmed && trimmed.length <= 160 && !documents.includes(trimmed)) {
       documents.push(trimmed);

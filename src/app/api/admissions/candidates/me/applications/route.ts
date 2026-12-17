@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabase } from "@/lib/auth";
 import { candidateJson, resolveCandidateSession } from "@/lib/candidate-auth";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { createApplicationReference } from "@/lib/candidate-application";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -190,8 +191,8 @@ export async function POST(request: NextRequest) {
     return candidateJson(auth, { error: "candidature_deja_en_cours" }, { status: 409 });
   }
 
-  // Créer la candidature en brouillon
-  const reference = `CAND-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+  // Créer la candidature en brouillon, référence non prédictible (#175)
+  const reference = createApplicationReference();
 
   const { data: application, error } = await supabaseAdmin.from("applications").insert({
     candidate_id: user.id,
