@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   nouvelleEntree,
   dejaEnAttente,
+  ajouterEntree,
   nombreEnAttente,
   nombreEnAttenteAvecCours,
   resumeFile,
@@ -152,4 +154,54 @@ test("sans identité serveur courante, les scans liés restent en attente et ne 
   const result = await synchroniser([entry], async () => { calls++; return "confirme"; }, null);
   assert.equal(calls, 0);
   assert.equal(result.items[0].etat, "en_attente");
+});
+
+
+test("ajouterEntree append only after a successful read", async () => {
+  const store = storeVirtuel();
+  const first = nouvelleEntree("first", scan, origin);
+  const second = nouvelleEntree("second", { ...scan, code_qr: "vc-002" }, origin);
+
+  const result = await ajouterEntree(store.store, () => first);
+  assert.equal(result.entry?.id, "first");
+  assert.deepEqual(store.items, [first]);
+
+  await ajouterEntree(store.store, () => second);
+  assert.deepEqual(store.items, [first, second]);
+});
+
+test("ajouterEntree never saves an empty replacement when reading the queue fails", async () => {
+  const readError = new Error("Impossible de déchiffrer la file locale");
+  let saveCalls = 0;
+  const unreadableStore: FileStore = {
+    async load() {
+      throw readError;
+    },
+    async save() {
+      saveCalls++;
+    },
+  };
+
+  await assert.rejects(
+    ajouterEntree(unreadableStore, () => nouvelleEntree("replacement", scan, origin)),
+    (error: unknown) => error === readError
+  );
+  assert.equal(saveCalls, 0);
+});
+
+test("the encrypted scanner adapter propagates read failures and migration failures", () => {
+  const source = readFileSync(new URL("../src/store/scan.ts", import.meta.url), "utf8");
+  const adapter = source.match(/const encryptedStore: FileStore = \{([\\s\\S]*?)\\n\};/);
+  assert.ok(adapter, "encrypted FileStore adapter must exist");
+
+  const load = adapter[1].match(/async load\(\) \{([\\s\\S]*?)\\n  \},\n  async save/);
+  assert.ok(load, "encrypted FileStore load method must exist");
+  assert.match(load[1], /await ensureMigration\(\)/);
+  assert.match(load[1], /return store\.load\(\)/);
+  assert.doesNotMatch(load[1], /catch/);
+
+  const migration = source.match(/async function ensureMigration\(\): Promise<void> \{([\\s\\S]*?)\n\}/);
+  assert.ok(migration, "migration guard must exist");
+  assert.match(migration[1], /if \(!migrated\)/);
+  assert.match(migration[1], /throw new Error/);
 });
