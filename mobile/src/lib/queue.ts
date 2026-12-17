@@ -63,6 +63,24 @@ export async function mettreAJour(
   return items;
 }
 
+/**
+ * Append an item only after the existing queue has been read successfully.
+ * A load/decryption error must propagate before save can run; treating an
+ * unreadable encrypted queue as [] could otherwise overwrite recoverable data.
+ */
+export async function ajouterEntree(
+  store: FileStore,
+  createEntry: (items: FileItem[]) => FileItem | null
+): Promise<{ items: FileItem[]; entry: FileItem | null }> {
+  const items = await store.load();
+  const entry = createEntry(items);
+  if (!entry) return { items, entry: null };
+
+  const next = [...items, entry];
+  await store.save(next);
+  return { items: next, entry };
+}
+
 export function nombreEnAttente(items: FileItem[]): number {
   return items.filter((item) => item.etat === "en_attente").length;
 }
