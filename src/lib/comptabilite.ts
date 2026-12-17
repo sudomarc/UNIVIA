@@ -14,6 +14,7 @@
 import { csvEscape } from "./csv.ts";
 import { formatGnf } from "./scolarite.ts";
 import { isIsoDate } from "./dashboard.ts";
+import { countsAsCollected, type PaymentValidationStatus } from "./payment-validation.ts";
 
 export type CategorieDepense =
   | "salaires"
@@ -50,6 +51,8 @@ export type RecetteRow = {
   montant_gnf: number;
   recu_le: string; // date ISO (YYYY-MM-DD)
   libelle?: string | null;
+  /** #302 : pending/rejected exclus des recettes et du solde. */
+  validation_status?: PaymentValidationStatus | null;
 };
 
 /** Une dépense saisie par la direction. */
@@ -98,7 +101,7 @@ export function buildComptabilite(
 
   const ecritures: Ecriture[] = [
     ...raw.recettes
-      .filter((r) => inRange(r.recu_le))
+      .filter((r) => inRange(r.recu_le) && countsAsCollected(r.validation_status))
       .map<Ecriture>((r) => ({
         id: `recette-${r.id}`,
         date: r.recu_le,

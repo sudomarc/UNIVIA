@@ -99,6 +99,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "doublon_confirme", doublon: true }, { status: 409 });
   }
 
+  // #302 : même workflow que la route tenant — en attente de validation
+  // comptable explicite, aucun contournement par l'ancienne route.
   const { error: insertError } = await supabase.from("payments").insert({
     school_id: schoolId,
     student_id: body.student_id,
@@ -106,12 +108,13 @@ export async function POST(request: NextRequest) {
     montant_gnf: body.montant_gnf,
     recu_le: body.recu_le,
     note: body.note ?? null,
+    validation_status: "pending",
   });
   if (insertError) {
     return NextResponse.json({ error: "erreur_base" }, { status: 500 });
   }
 
-  const response = NextResponse.json({ ok: true, doublon }, { status: 201 });
+  const response = NextResponse.json({ ok: true, doublon, validation_status: "pending" }, { status: 201 });
   if (session) setSessionCookies(response, session);
   return response;
 }

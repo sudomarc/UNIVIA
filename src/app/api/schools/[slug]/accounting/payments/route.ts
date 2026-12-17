@@ -40,12 +40,15 @@ export async function POST(request: NextRequest, context: Context) {
     recu_le?: unknown;
     note?: unknown;
     confirm_duplicate?: unknown;
+    idempotency_key?: unknown;
   };
   if (typeof body.student_id !== "string" || !UUID.test(body.student_id) ||
       typeof body.fee_id !== "string" || !UUID.test(body.fee_id) ||
       (body.note !== undefined && body.note !== null &&
         (typeof body.note !== "string" || body.note.length > 500)) ||
-      (body.confirm_duplicate !== undefined && typeof body.confirm_duplicate !== "boolean")) {
+      (body.confirm_duplicate !== undefined && typeof body.confirm_duplicate !== "boolean") ||
+      (body.idempotency_key !== undefined && body.idempotency_key !== null &&
+        (typeof body.idempotency_key !== "string" || !UUID.test(body.idempotency_key)))) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
@@ -103,6 +106,9 @@ export async function POST(request: NextRequest, context: Context) {
     }, { status: 409 });
   }
 
+  // #302 : un paiement nouvellement enregistré reste en attente de
+  // validation comptable explicite ; il ne compte pas dans les encaissés
+  // et ne donne pas droit à un reçu avant décision.
   const { data, error } = await access.supabase.from("payments").insert({
     school_id: access.school.id,
     student_id: body.student_id as string,
@@ -110,8 +116,27 @@ export async function POST(request: NextRequest, context: Context) {
     montant_gnf: body.montant_gnf as number,
     recu_le: body.recu_le as string,
     note: typeof body.note === "string" ? body.note.trim() || null : null,
-  }).select("id,student_id,fee_id,montant_gnf,recu_le,note").single();
-  if (error) return NextResponse.json({ error: "reglement_impossible" }, { status: 500 });
+    validation_status: "pending",
+    recorded_by: access.userId,
+    idempotency_key: typeof body.idempotency_key === "string" ? body.idempotency_key : null,
+  }).select("id,student_id,fee_id,montant_gnf,recu_le,note,validation_status").single();
+  if (error) {
+    // Retry technique avec la même clé d'idempotence : renvoyer la ligne
+    // déjà créée au lieu d'un doublon ou d'une erreur opaque.
+    if (typeof body.idempotency_key === "string") {
+      const { data: prior } = await access.supabase.from("payments")
+        .select("id,student_id,fee_id,montant_gnf,recu_le,note,validation_status")
+        .eq("school_id", access.school.id)
+        .eq("idempotency_key", body.idempotency_key)
+        .maybeSingle();
+      if (prior) {
+        const replay = NextResponse.json({ payment: prior, doublon: false, idempotent_replay: true }, { status: 200 });
+        if (access.session) setSessionCookies(replay, access.session);
+        return replay;
+      }
+    }
+    return NextResponse.json({ error: "reglement_impossible" }, { status: 500 });
+  }
 
   const response = NextResponse.json({ payment: data, doublon: duplicate }, { status: 201 });
   if (access.session) setSessionCookies(response, access.session);

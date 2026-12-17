@@ -11,6 +11,7 @@
  */
 
 import { csvEscape } from "./csv.ts";
+import { countsAsCollected, type PaymentValidationStatus } from "./payment-validation.ts";
 import { isIsoDate } from "./dashboard.ts";
 
 /** Montant en GNF, séparateur de milliers insécable (affichage). */
@@ -42,6 +43,8 @@ export type ReglementRow = {
   montant_gnf: number;
   recu_le: string; // date ISO (YYYY-MM-DD)
   note?: string | null;
+  /** #302 : pending/rejected ne comptent jamais dans les montants réglés. */
+  validation_status?: PaymentValidationStatus | null;
 };
 
 /** Statut d'un élève vis-à-vis des frais attendus pour sa classe. */
@@ -137,6 +140,7 @@ export function buildScolarite(
   // d'une ancienne année ou d'un autre frais réduise le solde de la période.
   const regleParEleve = new Map<string, number>();
   for (const payment of raw.reglements) {
+    if (!countsAsCollected(payment.validation_status)) continue;
     const fee = fraisParId.get(payment.fee_id);
     const studentClassId = eleveClasse.get(payment.student_id);
     if (!fee || !studentClassId || fee.classe_id !== studentClassId) continue;
