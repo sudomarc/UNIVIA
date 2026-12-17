@@ -5,6 +5,7 @@ import {
   nouvelleEntree,
   dejaEnAttente,
   ajouterEntree,
+  verifierSanteStockage,
   nombreEnAttente,
   nombreEnAttenteAvecCours,
   resumeFile,
@@ -209,4 +210,25 @@ test("the encrypted scanner adapter propagates read failures and migration failu
   const migration = source.slice(migrationStart, migrationEnd);
   assert.ok(migration.includes("if (!migrated)"));
   assert.ok(migration.includes("throw new Error"));
+});
+
+
+test("verifierSanteStockage returns false when reading or decrypting the queue fails", async () => {
+  assert.equal(await verifierSanteStockage(async () => undefined), true);
+  assert.equal(
+    await verifierSanteStockage(async () => {
+      throw new Error("Impossible de déchiffrer la file locale");
+    }),
+    false
+  );
+});
+
+test("the scanner storage health check reads the encrypted queue", () => {
+  const source = readFileSync(new URL("../src/store/scan.ts", import.meta.url), "utf8");
+  const start = source.indexOf("export async function isStorageHealthy()");
+  const end = source.indexOf("\n}", start);
+  assert.ok(start >= 0 && end > start, "storage health check must exist");
+  const implementation = source.slice(start, end);
+  assert.ok(implementation.includes("verifierSanteStockage"));
+  assert.ok(implementation.includes("() => store.load()"));
 });
