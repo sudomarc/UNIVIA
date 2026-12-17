@@ -235,7 +235,7 @@ test("verifierSanteStockage returns false when reading or decrypting the queue f
 });
 
 test("the scanner storage health check reads the encrypted queue", () => {
-  const source = readFileSync(new URL("../src/store/scan.ts", import.meta.url), "utf8");
+  const source = readScanStoreSource();
   const start = source.indexOf("export async function isStorageHealthy()");
   const end = source.indexOf("\n}", start);
   assert.ok(start >= 0 && end > start, "storage health check must exist");
