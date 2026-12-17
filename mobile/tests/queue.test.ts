@@ -30,6 +30,17 @@ const scan = { code_qr: "vc-001", cours: "co-1", salle: "B12", at: "2026-11-14T0
 const origin = { userId: "11111111-1111-4111-8111-111111111111", schoolSlug: "universite-alpha" };
 const otherOrigin = { userId: "22222222-2222-4222-8222-222222222222", schoolSlug: "institut-beta" };
 
+function readScanStoreSource(): string {
+  for (const path of ["src/store/scan.ts", "mobile/src/store/scan.ts"]) {
+    try {
+      return readFileSync(path, "utf8");
+    } catch {
+      // The test runs from the mobile package in CI and may run from the repo root locally.
+    }
+  }
+  throw new Error("Unable to locate mobile/src/store/scan.ts");
+}
+
 test("nouvelleEntree normalise le QR et démarre en attente", () => {
   const entry = nouvelleEntree("id-1", scan, origin);
   assert.equal(entry.code_qr, "VC-001");
@@ -189,7 +200,7 @@ test("ajouterEntree never saves an empty replacement when reading the queue fail
 });
 
 test("the encrypted scanner adapter propagates read failures and migration failures", () => {
-  const source = readFileSync(new URL("../src/store/scan.ts", import.meta.url), "utf8");
+  const source = readScanStoreSource();
   const adapterStart = source.indexOf("const encryptedStore: FileStore = {");
   const adapterEnd = source.indexOf("};", adapterStart);
   assert.ok(adapterStart >= 0 && adapterEnd > adapterStart, "encrypted FileStore adapter must exist");
