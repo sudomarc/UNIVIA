@@ -4,7 +4,7 @@ import { createServerSupabase } from "@/lib/auth";
 import { accountHomePath } from "@/lib/redirect";
 import { resolveSchoolMembership } from "@/lib/school-membership-policy";
 
-export type SignedInRole = "admin" | "dev" | "director" | "accountant" | "registrar" | "teacher" | "admissions";
+export type SignedInRole = "admin" | "dev" | "director" | "accountant" | "registrar" | "teacher" | "admissions" | "attendance_agent";
 export type SignedInAccount = {
   user: { id: string; email: string | null };
   role: SignedInRole;

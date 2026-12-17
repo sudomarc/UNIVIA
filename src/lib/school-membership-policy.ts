@@ -1,4 +1,4 @@
-export type SchoolMemberRole = "director" | "admin" | "accountant" | "registrar" | "teacher" | "admissions";
+export type SchoolMemberRole = "director" | "admin" | "accountant" | "registrar" | "teacher" | "admissions" | "attendance_agent";
 
 export type SchoolMembershipRecord = {
   school_id: string;
@@ -14,6 +14,7 @@ const SCHOOL_MEMBER_ROLES: readonly SchoolMemberRole[] = [
   "registrar",
   "teacher",
   "admissions",
+  "attendance_agent",
 ];
 
 /** Only school directors and administrators manage the school team. */
@@ -29,7 +30,7 @@ export function canAssignSchoolMemberRole(
   if (!SCHOOL_MEMBER_ROLES.includes(targetRole as SchoolMemberRole)) return false;
   if (actorRole === "director") return targetRole !== "director";
   if (actorRole === "admin") {
-    return targetRole === "accountant" || targetRole === "registrar" || targetRole === "teacher" || targetRole === "admissions";
+    return targetRole === "accountant" || targetRole === "registrar" || targetRole === "teacher" || targetRole === "admissions" || targetRole === "attendance_agent";
   }
   return false;
 }
