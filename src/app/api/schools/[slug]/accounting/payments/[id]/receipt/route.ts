@@ -47,7 +47,7 @@ export async function GET(request: NextRequest, context: Context) {
 
   const { data: payment, error: readError } = await access.supabase
     .from("payments")
-    .select("id,montant_gnf,recu_le,validation_status,validated_at")
+    .select("id,montant_gnf,recu_le,validation_status,validated_at,provider_reference,payment_methods(name,type)")
     .eq("id", id)
     .eq("school_id", access.school.id)
     .maybeSingle();
@@ -76,6 +76,9 @@ export async function GET(request: NextRequest, context: Context) {
     receivedOn: payment.recu_le as string,
     validatedAt: payment.validated_at as string,
     version,
+    paymentMethod:
+      (payment.payment_methods as { name?: string } | null)?.name ?? null,
+    providerReference: (payment.provider_reference as string | null) ?? null,
   });
   const contentHash = createHash("sha256").update(pdf).digest("hex");
 

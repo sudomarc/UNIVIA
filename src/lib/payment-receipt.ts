@@ -14,6 +14,9 @@ export type PaymentReceiptContent = {
   receivedOn: string; // date ISO YYYY-MM-DD
   validatedAt: string; // ISO timestamp
   version: number;
+  /** #313 : moyen et référence prestataire si connus. */
+  paymentMethod?: string | null;
+  providerReference?: string | null;
 };
 
 function escapePdfText(value: string): string {
@@ -35,6 +38,8 @@ export function receiptLines(content: PaymentReceiptContent): string[] {
     `Montant : ${content.amountGnf.toLocaleString("fr-FR")} GNF`,
     `Recu le : ${content.receivedOn}`,
     `Valide par la comptabilite le : ${content.validatedAt}`,
+    ...(content.paymentMethod ? [`Moyen de paiement : ${content.paymentMethod}`] : []),
+    ...(content.providerReference ? [`Reference prestataire : ${content.providerReference}`] : []),
     `Version du recu : ${content.version}`,
     "Ce recu n'est emis qu'apres validation comptable explicite.",
   ];
