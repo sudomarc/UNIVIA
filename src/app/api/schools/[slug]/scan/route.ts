@@ -5,6 +5,7 @@ import { isCourseActive, schoolInstant } from "@/lib/time";
 import { selectCourse } from "@/lib/scan";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
+import { activeAssignedCourseIds } from "@/lib/attendance-agent";
 
 type Context = { params: Promise<{ slug: string }> };
 type CourseRow = {
@@ -38,13 +39,31 @@ export async function POST(request: NextRequest, context: Context) {
   if (access.role === "teacher" && !access.teacherId) {
     return NextResponse.json({ error: "profil_enseignant_non_associe" }, { status: 409 });
   }
-  // attendance_agent does not require teacherId but must have an assigned session/course
-  // (enforced by the scan context selection)
+  // attendance_agent does not require teacherId; the explicit course
+  // assignments are enforced server-side below (#458), including when the
+  // client forges course/room parameters.
 
   // Vérifier l'entitlement pour le module academic (pointage = présence)
   const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "academic");
   if (!entitlementCheck.ok) {
     return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
+  }
+
+  let assignedCourseIds: string[] | null = null;
+  if (access.role === "attendance_agent") {
+    const { data: assignments, error: assignmentsError } = await access.supabase
+      .from("attendance_agent_assignments")
+      .select("course_id,valid_from,valid_until,revoked_at")
+      .eq("school_id", access.school.id)
+      .eq("agent_user_id", access.userId)
+      .is("revoked_at", null);
+    if (assignmentsError) {
+      return NextResponse.json({ error: "affectations_indisponibles" }, { status: 503 });
+    }
+    assignedCourseIds = activeAssignedCourseIds(assignments ?? [], new Date());
+    if (assignedCourseIds.length === 0) {
+      return NextResponse.json({ error: "affectation_pointage_requise" }, { status: 403 });
+    }
   }
 
   const respondJson = (body: unknown, init?: ResponseInit) => {
@@ -151,6 +170,7 @@ export async function POST(request: NextRequest, context: Context) {
     .eq("jour_semaine", now.jourSemaine)
     .is("archived_at", null);
   if (access.role === "teacher") coursesQuery = coursesQuery.eq("teacher_id", access.teacherId!);
+  if (assignedCourseIds) coursesQuery = coursesQuery.in("id", assignedCourseIds);
 
   const { data: courses, error: coursesError } = await coursesQuery;
   if (coursesError) return respondJson({ error: "erreur_base" }, { status: 500 });

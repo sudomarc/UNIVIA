@@ -3,6 +3,7 @@ import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/aut
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { isCourseActive, schoolInstant } from "@/lib/time";
 import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
+import { activeAssignedCourseIds } from "@/lib/attendance-agent";
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -26,7 +27,8 @@ export async function GET(request: NextRequest, context: Context) {
   if (access.role === "teacher" && !access.teacherId) {
     return NextResponse.json({ error: "profil_enseignant_non_associe" }, { status: 409 });
   }
-  // attendance_agent does not require teacherId
+  // attendance_agent does not require teacherId; its scope is the explicit
+  // course assignments enforced below (#458), never the whole school.
 
   // Vérifier l'entitlement pour le module academic
   const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "academic");
@@ -50,6 +52,30 @@ export async function GET(request: NextRequest, context: Context) {
     .order("heure_debut")
     .limit(500);
   if (access.role === "teacher") coursesQuery = coursesQuery.eq("teacher_id", access.teacherId!);
+  if (access.role === "attendance_agent") {
+    const { data: assignments, error: assignmentsError } = await access.supabase
+      .from("attendance_agent_assignments")
+      .select("course_id,valid_from,valid_until,revoked_at")
+      .eq("school_id", access.school.id)
+      .eq("agent_user_id", access.userId)
+      .is("revoked_at", null);
+    if (assignmentsError) {
+      return NextResponse.json({ error: "affectations_indisponibles" }, { status: 503 });
+    }
+    const assignedCourseIds = activeAssignedCourseIds(assignments ?? [], new Date());
+    if (assignedCourseIds.length === 0) {
+      const response = NextResponse.json({
+        jour: now.jour,
+        heure: now.heure,
+        fuseau: timezone,
+        classes: [],
+        cours: [],
+      });
+      if (access.session) setSessionCookies(response, access.session);
+      return response;
+    }
+    coursesQuery = coursesQuery.in("id", assignedCourseIds);
+  }
 
   const { data: courses, error: coursesError } = await coursesQuery;
   if (coursesError) return NextResponse.json({ error: "cours_indisponibles" }, { status: 500 });
