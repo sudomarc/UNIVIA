@@ -29,14 +29,13 @@ export function studentPhotoSrc(
   // URLs absolues (CDN, etc.) : inchangées
   if (/^https?:\/\//i.test(photoUrl)) return photoUrl;
 
-  // Références Supabase Storage legacy (bucket public 'students')
-  // Format attendu : 'students/filename.png' ou 'students/school_id/filename.png'
-  // On les traite comme chemins publics pour compatibilité temporaire
-  if (!supabaseUrl) return null;
+  // Références Supabase Storage legacy (ancien bucket public 'students') :
+  // fail-closed. L'inventaire Production (#162) a montré 0 objet dans ce
+  // bucket et aucune référence `students/...` en base ; générer une URL
+  // publique ne servirait qu'à réexposer un futur dépôt. La résolution
+  // serveur ne sert plus que le bucket privé via URL signée.
   if (photoUrl.startsWith("students/")) {
-    const base = supabaseUrl.replace(/\/+$/, "");
-    const path = photoUrl.replace(/^\/+/, "");
-    return `${base}/storage/v1/object/public/${path}`;
+    return null;
   }
 
   // Nouveau format : bucket privé 'student-photos'
@@ -49,13 +48,9 @@ export function studentPhotoSrc(
     return photoUrl;
   }
 
-  // Chemin d'objet bruto (sans préfixe bucket) - traiter comme public legacy
-  if (supabaseUrl) {
-    const base = supabaseUrl.replace(/\/+$/, "");
-    const path = photoUrl.replace(/^\/+/, "");
-    return `${base}/storage/v1/object/public/${path}`;
-  }
-
+  // Chemin d'objet brut sans préfixe bucket connu : fail-closed, jamais
+  // d'URL publique construite par devinette.
+  void supabaseUrl;
   return null;
 }
 
@@ -73,9 +68,13 @@ export async function createStudentPhotoSignedUrl(
     return null;
   }
 
+  // createSignedUrl attend le chemin d'objet DANS le bucket, sans le
+  // préfixe `student-photos/` déjà porté par la référence stockée.
+  const objectPath = photoPath.slice("student-photos/".length);
+  if (!objectPath) return null;
   const { data, error } = await supabaseAdmin.storage
     .from("student-photos")
-    .createSignedUrl(photoPath, expiresInSeconds);
+    .createSignedUrl(objectPath, expiresInSeconds);
 
   if (error || !data?.signedUrl) {
     return null;
@@ -124,24 +123,11 @@ export async function resolveStudentPhotoUrlServer(
     return createStudentPhotoSignedUrl(supabaseAdmin, photoUrl);
   }
 
-  // Références Supabase Storage legacy (bucket public 'students')
-  // Format attendu : 'students/filename.png' ou 'students/school_id/filename.png'
-  // ATTENTION: Ce bucket est public legacy - à migrer. On génère l'URL publique.
-  // NOTE: Ce code sera supprimé une fois la migration complète validée.
-  if (photoUrl.startsWith("students/")) {
-    const base = supabaseUrl.replace(/\/+$/, "");
-    const path = photoUrl.replace(/^\/+/, "");
-    return `${base}/storage/v1/object/public/${path}`;
-  }
-
-  // Chemin d'objet brut (sans préfixe bucket) - traiter comme public legacy
-  // NOTE: Ce code sera supprimé une fois la migration complète validée.
-  if (supabaseUrl) {
-    const base = supabaseUrl.replace(/\/+$/, "");
-    const path = photoUrl.replace(/^\/+/, "");
-    return `${base}/storage/v1/object/public/${path}`;
-  }
-
+  // Références legacy (ancien bucket public 'students') et chemins bruts
+  // sans préfixe connu : fail-closed (#162). Aucune URL publique n'est
+  // générée ; seuls les assets racine-relatifs versionnés, les URLs
+  // absolues déjà stockées et le bucket privé signé sont servis.
+  void supabaseUrl;
   return null;
 }
 
@@ -153,7 +139,7 @@ export function buildStudentPhotoPath(
   schoolId: string,
   filename: string
 ): string {
-  return `student-photos/${schoolId}/${filename}`;
+  return `student-photos/${schoolId.toLowerCase()}/${filename}`;
 }
 
 /**
