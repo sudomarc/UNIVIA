@@ -3,6 +3,7 @@ import { createServerSupabase } from "@/lib/auth";
 import { candidateJson, resolveCandidateSession } from "@/lib/candidate-auth";
 import { canTransitionApplication } from "@/lib/admissions";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { isIdempotentResubmission, missingRequiredDocuments } from "@/lib/candidate-application";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -94,6 +95,42 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   const supabaseAdmin = createServerSupabase(accessToken);
 
   if (submit) {
+    // Idempotence + pièces obligatoires (#175) : une resoumission renvoie
+    // la candidature existante ; un dossier incomplet est refusé avant
+    // la transition, avec la liste des pièces manquantes.
+    const { data: current, error: currentError } = await supabaseAdmin.from("applications")
+      .select("id, reference, status, submitted_at, admission_programs!inner(required_documents), application_documents(document_type)")
+      .eq("id", id)
+      .eq("candidate_id", user.id)
+      .maybeSingle();
+    if (currentError) return candidateJson(auth, { error: "erreur_base" }, { status: 500 });
+    if (!current) return candidateJson(auth, { error: "candidature_introuvable" }, { status: 404 });
+    if (isIdempotentResubmission(current.status)) {
+      return candidateJson(auth, {
+        application: {
+          application_id: current.id,
+          reference: current.reference,
+          status: current.status,
+          submitted_at: current.submitted_at,
+        },
+        idempotent: true,
+      });
+    }
+    const program = Array.isArray(current.admission_programs)
+      ? current.admission_programs[0]
+      : current.admission_programs;
+    const provided = (current.application_documents ?? []).map(
+      (document: { document_type: string }) => document.document_type
+    );
+    const missing = missingRequiredDocuments(program?.required_documents, provided);
+    if (missing.length > 0) {
+      return candidateJson(
+        auth,
+        { error: "pieces_manquantes", pieces_manquantes: missing },
+        { status: 422 }
+      );
+    }
+
     // Submission is a server-side transition: the database owns the status and
     // stamps `submitted_at` itself, so a candidate can never set an
     // institutional field (the status transition trigger rejects it).
