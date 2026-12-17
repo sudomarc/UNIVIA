@@ -63,6 +63,37 @@ export async function mettreAJour(
   return items;
 }
 
+/**
+ * Append an item only after the existing queue has been read successfully.
+ * A decryption/read failure propagates before save can run; treating an
+ * unreadable encrypted queue as [] could otherwise overwrite recoverable data.
+ */
+export async function ajouterEntree(
+  store: FileStore,
+  createEntry: (items: FileItem[]) => FileItem | null
+): Promise<{ items: FileItem[]; entry: FileItem | null }> {
+  const items = await store.load();
+  const entry = createEntry(items);
+  if (!entry) return { items, entry: null };
+
+  const next = [...items, entry];
+  await store.save(next);
+  return { items: next, entry };
+}
+
+/**
+ * Return false when the backing queue cannot be read (for example, after
+ * decryption failure). An unreadable queue is never reported as healthy.
+ */
+export async function verifierSanteStockage(read: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await read();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function nombreEnAttente(items: FileItem[]): number {
   return items.filter((item) => item.etat === "en_attente").length;
 }
