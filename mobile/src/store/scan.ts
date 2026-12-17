@@ -13,6 +13,7 @@ import {
   nombreEnAttenteAvecCours,
   resumeFile,
   synchroniser,
+  verifierSanteStockage,
   type FileItem,
   type FileStore,
 } from "../lib/queue";
@@ -236,10 +237,9 @@ export async function clearAllLocalData(): Promise<void> {
 export async function isStorageHealthy(): Promise<boolean> {
   try {
     await ensureMigration();
-    const store = new EncryptedFileStore();
-    await store.load();
-    return true;
   } catch {
     return false;
   }
+  const store = new EncryptedFileStore();
+  return verifierSanteStockage(() => store.load());
 }
