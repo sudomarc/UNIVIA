@@ -97,7 +97,18 @@ export async function PATCH(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "paiement_deja_decide" }, { status: 409 });
   }
 
-  const response = NextResponse.json({ payment: data });
+  // #303 : un trop-perçu sur paiement validé devient un crédit étudiant
+  // (idempotent par paiement, jamais de remboursement espèces standard).
+  let creditCreatedGnf = 0;
+  if (decision.action === "validate") {
+    const { data: credit, error: creditError } = await access.supabase.rpc(
+      "create_student_credit_from_payment",
+      { p_payment_id: id }
+    );
+    if (!creditError && typeof credit === "number") creditCreatedGnf = credit;
+  }
+
+  const response = NextResponse.json({ payment: data, credit_created_gnf: creditCreatedGnf });
   if (access.session) setSessionCookies(response, access.session);
   return response;
 }
