@@ -81,6 +81,19 @@ export async function ajouterEntree(
   return { items: next, entry };
 }
 
+/**
+ * Return false when the backing queue cannot be read (for example, after
+ * decryption failure). An unreadable queue is never reported as healthy.
+ */
+export async function verifierSanteStockage(read: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await read();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function nombreEnAttente(items: FileItem[]): number {
   return items.filter((item) => item.etat === "en_attente").length;
 }
