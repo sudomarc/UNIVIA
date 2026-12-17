@@ -1,0 +1,209 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
+import { resolveSchoolAccess, type SchoolAccess } from "@/lib/school-access";
+import { roleCanAccess } from "@/lib/school-permissions";
+import { applyRateLimit } from "@/lib/rate-limit";
+import {
+  assessObligation,
+  overdueAlertDedupeKey,
+  overdueThresholdReached,
+  todayInTimezone,
+} from "@/lib/overdue";
+
+/**
+ * Échéances dépassées (#316) — comptabilité seule, alertes uniquement.
+ * GET  : obligations d'échéancier évaluées dans le fuseau de
+ *        l'établissement (à échoir / en retard / partiel / soldé).
+ *        Paiements pending/rejected exclus, avantages et crédit déduits.
+ * POST : génère les alertes dédupliquées par palier de retard pour la
+ *        comptabilité. Aucune sanction ni blocage automatique.
+ */
+
+type Context = { params: Promise<{ slug: string }> };
+
+async function authorize(request: NextRequest, context: Context) {
+  const { slug } = await context.params;
+  const auth = await resolveSchoolAccess(
+    requestAccessToken(request),
+    slug,
+    request.cookies.get(REFRESH_COOKIE)?.value
+  );
+  if (!auth.ok) {
+    return { ok: false as const, response: NextResponse.json({ error: auth.error }, { status: auth.status }) };
+  }
+  if (!roleCanAccess(auth.access.role, "student_finance_read")) {
+    return { ok: false as const, response: NextResponse.json({ error: "permission_finance_requise" }, { status: 403 }) };
+  }
+  return { ok: true as const, access: auth.access };
+}
+
+type ObligationRow = {
+  student_id: string;
+  fee_id: string;
+  due_date: string;
+  amount_gnf: number;
+  state: string;
+  remaining_gnf: number;
+  days_overdue: number;
+};
+
+async function loadObligations(access: SchoolAccess): Promise<{ ok: true; obligations: ObligationRow[]; today: string } | { ok: false }> {
+  const schoolId = access.school.id;
+  const [settings, installments, payments, advantages, credits] = await Promise.all([
+    access.supabase.from("school_settings").select("timezone")
+      .eq("school_id", schoolId).maybeSingle(),
+    access.supabase.from("installments")
+      .select("id,student_id,fee_id,amount_gnf,due_date,status")
+      .eq("school_id", schoolId)
+      .not("student_id", "is", null)
+      .order("due_date"),
+    access.supabase.from("payments")
+      .select("student_id,fee_id,montant_gnf,validation_status")
+      .eq("school_id", schoolId)
+      .in("validation_status", ["validated", "legacy"]),
+    access.supabase.from("scholarship_applications")
+      .select("student_id,fee_id,advantage_amount_gnf")
+      .eq("school_id", schoolId),
+    access.supabase.from("student_credit_ledger")
+      .select("student_id,fee_id,amount_gnf,entry_type")
+      .eq("school_id", schoolId)
+      .eq("entry_type", "credit_applied"),
+  ]);
+  if (installments.error || payments.error || advantages.error || credits.error) {
+    return { ok: false };
+  }
+
+  const timezone = (settings.data?.timezone as string | null) ?? "Africa/Conakry";
+  const today = todayInTimezone(timezone);
+
+  const sumBy = (
+    rows: readonly Record<string, unknown>[] | null,
+    amountField: string
+  ) => {
+    const map = new Map<string, number>();
+    for (const row of rows ?? []) {
+      const key = `${row.student_id}:${row.fee_id}`;
+      map.set(key, (map.get(key) ?? 0) + (row[amountField] as number));
+    }
+    return map;
+  };
+  const collected = sumBy(payments.data as never, "montant_gnf");
+  const advantage = sumBy(advantages.data as never, "advantage_amount_gnf");
+  const credit = sumBy(credits.data as never, "amount_gnf");
+
+  // Couverture répartie sur les versements du même frais, du plus ancien
+  // au plus récent : un versement n'est en retard que si la couverture
+  // cumulée ne l'atteint pas.
+  const coveredSoFar = new Map<string, number>();
+  const obligations: ObligationRow[] = [];
+  for (const installment of installments.data ?? []) {
+    const key = `${installment.student_id}:${installment.fee_id}`;
+    const totalCovered =
+      (collected.get(key) ?? 0) + (advantage.get(key) ?? 0) + (credit.get(key) ?? 0);
+    const alreadyAllocated = coveredSoFar.get(key) ?? 0;
+    const coveredHere = Math.max(
+      0,
+      Math.min(installment.amount_gnf as number, totalCovered - alreadyAllocated)
+    );
+    coveredSoFar.set(key, alreadyAllocated + (installment.amount_gnf as number));
+    const assessment = assessObligation(
+      {
+        dueDate: installment.due_date as string,
+        amountGnf: installment.amount_gnf as number,
+        collectedGnf: coveredHere,
+      },
+      today
+    );
+    obligations.push({
+      student_id: installment.student_id as string,
+      fee_id: installment.fee_id as string,
+      due_date: installment.due_date as string,
+      amount_gnf: installment.amount_gnf as number,
+      state: assessment.state,
+      remaining_gnf: assessment.remaining_gnf,
+      days_overdue: assessment.days_overdue,
+    });
+  }
+  return { ok: true, obligations, today };
+}
+
+export async function GET(request: NextRequest, context: Context) {
+  const auth = await authorize(request, context);
+  if (!auth.ok) return auth.response;
+  const result = await loadObligations(auth.access);
+  if (!result.ok) return NextResponse.json({ error: "echeances_indisponibles" }, { status: 500 });
+
+  const response = NextResponse.json({
+    today: result.today,
+    obligations: result.obligations,
+    overdue: result.obligations.filter((obligation) => obligation.days_overdue > 0),
+  });
+  if (auth.access.session) setSessionCookies(response, auth.access.session);
+  return response;
+}
+
+export async function POST(request: NextRequest, context: Context) {
+  const auth = await authorize(request, context);
+  if (!auth.ok) return auth.response;
+  const { access } = auth;
+  if (!roleCanAccess(access.role, "finance_write")) {
+    return NextResponse.json({ error: "permission_finance_requise" }, { status: 403 });
+  }
+
+  const rateLimit = applyRateLimit(request, {
+    max: 10,
+    windowMs: 60_000,
+    keyPrefix: "tenant:accounting:overdue-alerts",
+  });
+  if (!rateLimit.allowed) {
+    return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
+  }
+
+  const result = await loadObligations(access);
+  if (!result.ok) return NextResponse.json({ error: "echeances_indisponibles" }, { status: 500 });
+
+  const alerts = result.obligations
+    .filter((obligation) => obligation.days_overdue > 0 && obligation.remaining_gnf > 0)
+    .map((obligation) => {
+      const threshold = overdueThresholdReached(obligation.days_overdue) ?? 1;
+      return {
+        school_id: access.school.id,
+        student_id: obligation.student_id,
+        fee_id: obligation.fee_id,
+        payment_id: null,
+        days_overdue: obligation.days_overdue,
+        amount_overdue_gnf: obligation.remaining_gnf,
+        status: "sent",
+        dedupe_key: overdueAlertDedupeKey({
+          studentId: obligation.student_id,
+          feeId: obligation.fee_id,
+          dueDate: obligation.due_date,
+          thresholdDays: threshold,
+        }),
+        recipient_role: "accountant",
+        channel: "in_app",
+        reason: `Echeance du ${obligation.due_date} depassee de ${obligation.days_overdue} jour(s)`,
+        delivery_result: "sent",
+        due_date: obligation.due_date,
+        threshold_days: threshold,
+      };
+    });
+
+  let inserted = 0;
+  if (alerts.length > 0) {
+    const { data, error } = await access.supabase
+      .from("overdue_alerts")
+      .upsert(alerts, { onConflict: "school_id,dedupe_key", ignoreDuplicates: true })
+      .select("id");
+    if (error) return NextResponse.json({ error: "generation_alertes_impossible" }, { status: 500 });
+    inserted = data?.length ?? 0;
+  }
+
+  const response = NextResponse.json({
+    alerts_considered: alerts.length,
+    alerts_created: inserted,
+    sanctions_applied: 0,
+  });
+  if (access.session) setSessionCookies(response, access.session);
+  return response;
+}
