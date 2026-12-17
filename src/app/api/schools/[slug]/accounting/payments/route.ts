@@ -6,6 +6,7 @@ import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { isReglementDuplicate, validateReglement } from "@/lib/scolarite";
 import { isIsoDate } from "@/lib/dashboard";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { parseProviderReference } from "@/lib/payment-method";
 
 type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -41,6 +42,8 @@ export async function POST(request: NextRequest, context: Context) {
     note?: unknown;
     confirm_duplicate?: unknown;
     idempotency_key?: unknown;
+    payment_method_id?: unknown;
+    provider_reference?: unknown;
   };
   if (typeof body.student_id !== "string" || !UUID.test(body.student_id) ||
       typeof body.fee_id !== "string" || !UUID.test(body.fee_id) ||
@@ -48,10 +51,18 @@ export async function POST(request: NextRequest, context: Context) {
         (typeof body.note !== "string" || body.note.length > 500)) ||
       (body.confirm_duplicate !== undefined && typeof body.confirm_duplicate !== "boolean") ||
       (body.idempotency_key !== undefined && body.idempotency_key !== null &&
-        (typeof body.idempotency_key !== "string" || !UUID.test(body.idempotency_key)))) {
+        (typeof body.idempotency_key !== "string" || !UUID.test(body.idempotency_key))) ||
+      (body.payment_method_id !== undefined && body.payment_method_id !== null &&
+        (typeof body.payment_method_id !== "string" || !UUID.test(body.payment_method_id)))) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
+  // #313 : moyen configuré par l'établissement + référence prestataire
+  // optionnelle (preuve à examiner, jamais une validation automatique).
+  const providerReference = parseProviderReference(body.provider_reference);
+  if (!providerReference.ok) {
+    return NextResponse.json({ error: providerReference.error }, { status: 400 });
+  }
   const valid = validateReglement(body);
   if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 });
   if (!isIsoDate(String(body.recu_le))) return NextResponse.json({ error: "date_invalide" }, { status: 400 });
@@ -117,6 +128,9 @@ export async function POST(request: NextRequest, context: Context) {
     recu_le: body.recu_le as string,
     note: typeof body.note === "string" ? body.note.trim() || null : null,
     validation_status: "pending",
+    payment_method_id: typeof body.payment_method_id === "string" ? body.payment_method_id : null,
+    provider_reference: providerReference.reference,
+    proof_status: providerReference.reference ? "declared" : "none",
     recorded_by: access.userId,
     idempotency_key: typeof body.idempotency_key === "string" ? body.idempotency_key : null,
   }).select("id,student_id,fee_id,montant_gnf,recu_le,note,validation_status").single();
