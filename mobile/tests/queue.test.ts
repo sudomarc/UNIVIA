@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   nouvelleEntree,
   dejaEnAttente,
+  ajouterEntree,
   nombreEnAttente,
   nombreEnAttenteAvecCours,
   resumeFile,
@@ -125,7 +127,6 @@ test("FileStore virtuel conserve les entrées", async () => {
   assert.equal((await store.store.load())[0].id, "id-1");
 });
 
-
 test("les anciens éléments sans origine sont isolés sans tentative de replay", async () => {
   const legacy = nouvelleEntree("legacy", scan);
   let calls = 0;
@@ -152,4 +153,60 @@ test("sans identité serveur courante, les scans liés restent en attente et ne 
   const result = await synchroniser([entry], async () => { calls++; return "confirme"; }, null);
   assert.equal(calls, 0);
   assert.equal(result.items[0].etat, "en_attente");
+});
+
+test("ajouterEntree append only after a successful read", async () => {
+  const store = storeVirtuel();
+  const first = nouvelleEntree("first", scan, origin);
+  const second = nouvelleEntree("second", { ...scan, code_qr: "vc-002" }, origin);
+
+  const result = await ajouterEntree(store.store, () => first);
+  assert.equal(result.entry?.id, "first");
+  assert.deepEqual(store.items, [first]);
+
+  await ajouterEntree(store.store, () => second);
+  assert.deepEqual(store.items, [first, second]);
+});
+
+test("ajouterEntree never saves an empty replacement when reading the queue fails", async () => {
+  const readError = new Error("Impossible de déchiffrer la file locale");
+  let saveCalls = 0;
+  const unreadableStore: FileStore = {
+    async load() {
+      throw readError;
+    },
+    async save() {
+      saveCalls++;
+    },
+  };
+
+  await assert.rejects(
+    ajouterEntree(unreadableStore, () => nouvelleEntree("replacement", scan, origin)),
+    (error: unknown) => error === readError
+  );
+  assert.equal(saveCalls, 0);
+});
+
+test("the encrypted scanner adapter propagates read failures and migration failures", () => {
+  const source = readFileSync(new URL("../src/store/scan.ts", import.meta.url), "utf8");
+  const adapterStart = source.indexOf("const encryptedStore: FileStore = {");
+  const adapterEnd = source.indexOf("};", adapterStart);
+  assert.ok(adapterStart >= 0 && adapterEnd > adapterStart, "encrypted FileStore adapter must exist");
+
+  const adapter = source.slice(adapterStart, adapterEnd);
+  const loadStart = adapter.indexOf("async load()");
+  const saveStart = adapter.indexOf("async save", loadStart);
+  assert.ok(loadStart >= 0 && saveStart > loadStart, "encrypted FileStore load method must exist");
+  const load = adapter.slice(loadStart, saveStart);
+  assert.ok(load.includes("await ensureMigration()"));
+  assert.ok(load.includes("return store.load()"));
+  assert.ok(!load.includes("catch"), "read errors must not be converted to an empty queue");
+
+  const migrationStart = source.indexOf("async function ensureMigration(): Promise<void> {");
+  const newline = String.fromCharCode(10);
+  const migrationEnd = source.indexOf("}" + newline + newline + "const encryptedStore", migrationStart);
+  assert.ok(migrationStart >= 0 && migrationEnd > migrationStart, "migration guard must exist");
+  const migration = source.slice(migrationStart, migrationEnd);
+  assert.ok(migration.includes("if (!migrated)"));
+  assert.ok(migration.includes("throw new Error"));
 });
