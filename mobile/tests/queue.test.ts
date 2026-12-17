@@ -192,7 +192,7 @@ test("ajouterEntree never saves an empty replacement when reading the queue fail
 test("the encrypted scanner adapter propagates read failures and migration failures", () => {
   const source = readFileSync(new URL("../src/store/scan.ts", import.meta.url), "utf8");
   const adapterStart = source.indexOf("const encryptedStore: FileStore = {");
-  const adapterEnd = source.indexOf("\\n};", adapterStart);
+  const adapterEnd = source.indexOf("};", adapterStart);
   assert.ok(adapterStart >= 0 && adapterEnd > adapterStart, "encrypted FileStore adapter must exist");
 
   const adapter = source.slice(adapterStart, adapterEnd);
@@ -205,7 +205,8 @@ test("the encrypted scanner adapter propagates read failures and migration failu
   assert.ok(!load.includes("catch"), "read errors must not be converted to an empty queue");
 
   const migrationStart = source.indexOf("async function ensureMigration(): Promise<void> {");
-  const migrationEnd = source.indexOf("\\n}\\n", migrationStart);
+  const newline = String.fromCharCode(10);
+  const migrationEnd = source.indexOf("}" + newline + newline + "const encryptedStore", migrationStart);
   assert.ok(migrationStart >= 0 && migrationEnd > migrationStart, "migration guard must exist");
   const migration = source.slice(migrationStart, migrationEnd);
   assert.ok(migration.includes("if (!migrated)"));
