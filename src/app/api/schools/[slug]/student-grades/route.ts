@@ -7,6 +7,13 @@ import {
   tenantJson,
   UUID_PATTERN,
 } from "@/lib/academic-route-auth";
+import {
+  checkGradeCorrection,
+  checkGradeInput,
+  checkGradeValidation,
+  isGradeState,
+} from "@/lib/grade-lifecycle";
+import { assignmentCoversDate } from "@/lib/teaching-assignment";
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -60,11 +67,13 @@ export async function POST(request: NextRequest, context: Context) {
 
   const componentId = typeof body.assessment_component_id === "string" ? body.assessment_component_id : "";
   const enrollmentId = typeof body.pedagogical_enrollment_id === "string" ? body.pedagogical_enrollment_id : "";
-  const score = Number(body.score);
   const status = typeof body.status === "string" ? body.status : "submitted";
+  const gradeState = body.grade_state === undefined ? "present" : body.grade_state;
+  const correctionReason =
+    typeof body.correction_reason === "string" ? body.correction_reason.trim() : null;
 
   if (!UUID_PATTERN.test(componentId) || !UUID_PATTERN.test(enrollmentId) ||
-      !Number.isFinite(score) || score < 0 ||
+      !isGradeState(gradeState) ||
       !["draft", "submitted"].includes(status)) {
     return tenantJson(access, { error: "champs_invalides" }, { status: 400 });
   }
@@ -74,9 +83,15 @@ export async function POST(request: NextRequest, context: Context) {
     .eq("id", componentId).eq("school_id", access.school.id).maybeSingle();
   if (componentError) return tenantJson(access, { error: "erreur_base" }, { status: 500 });
   if (!component) return tenantJson(access, { error: "evaluation_introuvable" }, { status: 404 });
-  if (score > component.max_score) {
-    return tenantJson(access, { error: "note_hors_bareme" }, { status: 422 });
+  const gradeInput = checkGradeInput({
+    gradeState,
+    score: body.score,
+    maxScore: Number(component.max_score),
+  });
+  if (!gradeInput.allowed) {
+    return tenantJson(access, { error: gradeInput.error }, { status: 422 });
   }
+  const score = gradeInput.score;
 
   const { data: enrollment, error: enrollmentError } = await access.supabase.from("pedagogical_enrollments")
     .select("id,administrative_enrollment_id,ue_id,semester_id")
@@ -102,6 +117,57 @@ export async function POST(request: NextRequest, context: Context) {
     }
   }
 
+  // Un enseignant ne saisit que ses évaluations autorisées (#185/#182) :
+  // affectation active couvrant la date pour l'UE ou l'EC visé.
+  if (access.role === "teacher") {
+    if (!access.teacherId) {
+      return tenantJson(access, { error: "hors_affectation" }, { status: 403 });
+    }
+    let { data: assignments, error: assignmentError } = await access.supabase
+      .from("teaching_assignments")
+      .select("id,ue_id,ec_id,is_active,starts_on,ends_on,closed_at")
+      .eq("school_id", access.school.id)
+      .eq("teacher_id", access.teacherId)
+      .eq("is_active", true);
+    if (assignmentError && (assignmentError.code === "42703" || assignmentError.code === "PGRST204")) {
+      // Migration 20261227000011 non appliquée : affectations sans période.
+      const legacy = await access.supabase
+        .from("teaching_assignments")
+        .select("id,ue_id,ec_id,is_active")
+        .eq("school_id", access.school.id)
+        .eq("teacher_id", access.teacherId)
+        .eq("is_active", true);
+      assignments = (legacy.data ?? []).map((row: Record<string, unknown>) => ({
+        ...row,
+        starts_on: null,
+        ends_on: null,
+        closed_at: null,
+      })) as typeof assignments;
+      assignmentError = legacy.error;
+    }
+    if (assignmentError) {
+      return tenantJson(access, { error: "erreur_base" }, { status: 500 });
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const authorized = (assignments ?? []).some(
+      (assignment: {
+        ue_id: string | null;
+        ec_id: string | null;
+        starts_on: string | null;
+        ends_on: string | null;
+        closed_at: string | null;
+        is_active: boolean;
+      }) =>
+        assignmentCoversDate(assignment, today) &&
+        ((component.ue_id && assignment.ue_id === component.ue_id) ||
+          (component.ec_id && assignment.ec_id === component.ec_id) ||
+          assignment.ue_id === enrollment.ue_id)
+    );
+    if (!authorized) {
+      return tenantJson(access, { error: "hors_affectation" }, { status: 403 });
+    }
+  }
+
   // A published result locks its grades unless an explicit correction path is used.
   const { data: publishedResult, error: resultError } = await access.supabase.from("student_results")
     .select("id").eq("school_id", access.school.id)
@@ -113,11 +179,19 @@ export async function POST(request: NextRequest, context: Context) {
   }
 
   const { data: latest, error: latestError } = await access.supabase.from("student_assessment_grades")
-    .select("id,revision").eq("school_id", access.school.id)
+    .select("id,revision,status").eq("school_id", access.school.id)
     .eq("assessment_component_id", componentId)
     .eq("pedagogical_enrollment_id", enrollmentId)
     .order("revision", { ascending: false }).limit(1).maybeSingle();
   if (latestError) return tenantJson(access, { error: "erreur_base" }, { status: 500 });
+
+  const correction = checkGradeCorrection({
+    previousStatus: latest?.status ?? null,
+    reason: correctionReason,
+  });
+  if (!correction.allowed) {
+    return tenantJson(access, { error: correction.error }, { status: 422 });
+  }
 
   if (latest) {
     const { error: supersedeError } = await access.supabase.from("student_assessment_grades")
@@ -131,14 +205,90 @@ export async function POST(request: NextRequest, context: Context) {
     pedagogical_enrollment_id: enrollmentId,
     student_id: adminEnrollment.student_id,
     score,
+    ...(gradeState !== "present" || correctionReason
+      ? { grade_state: gradeState, correction_reason: correctionReason }
+      : {}),
     status,
     entered_by: access.userId,
     revision: (latest?.revision ?? 0) + 1,
     supersedes_id: latest?.id ?? null,
-    validated_by: status === "submitted" ? access.userId : null,
-    validated_at: status === "submitted" ? new Date().toISOString() : null,
+    // Soumission ≠ validation (#185) : validated_by reste vide jusqu'à
+    // la validation Scolarité/Direction.
+    validated_by: null,
+    validated_at: null,
   }).select("id,assessment_component_id,pedagogical_enrollment_id,student_id,score,status,revision,supersedes_id,entered_at,validated_at,created_at").single();
 
-  if (error) return tenantJson(access, { error: "saisie_note_impossible" }, { status: 500 });
+  if (error) {
+    if (error.code === "42703" || error.code === "PGRST204") {
+      return tenantJson(access, { error: "fonctionnalite_non_deployee" }, { status: 503 });
+    }
+    return tenantJson(access, { error: "saisie_note_impossible" }, { status: 500 });
+  }
   return tenantJson(access, { student_assessment_grade: data }, { status: 201 });
+}
+
+/**
+ * Validation d'une note soumise (#185) : Scolarité/Direction uniquement,
+ * journalisée. Sans la migration 20261227000012, refus propre (503)
+ * plutôt qu'une validation sans trace.
+ */
+export async function PATCH(request: NextRequest, context: Context) {
+  const { slug } = await context.params;
+  const auth = await authorizeAcademicRequest(request, slug, "academic_write");
+  if (!auth.ok) return auth.response;
+  const { access } = auth;
+
+  const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "tenant:student-grades:validate" });
+  if (!rl.allowed) return tenantJson(access, { error: "trop_de_requetes" }, { status: 429 });
+
+  const body = await readObjectBody(request);
+  if (!body) return tenantJson(access, { error: "corps_invalide" }, { status: 400 });
+  const gradeId = typeof body.id === "string" ? body.id : "";
+  if (!UUID_PATTERN.test(gradeId) || body.action !== "validate") {
+    return tenantJson(access, { error: "champs_invalides" }, { status: 400 });
+  }
+
+  const { data: current, error: currentError } = await access.supabase
+    .from("student_assessment_grades")
+    .select("id,status")
+    .eq("id", gradeId)
+    .eq("school_id", access.school.id)
+    .maybeSingle();
+  if (currentError) return tenantJson(access, { error: "erreur_base" }, { status: 500 });
+  if (!current) return tenantJson(access, { error: "note_introuvable" }, { status: 404 });
+
+  const decision = checkGradeValidation({ role: access.role, status: current.status });
+  if (!decision.allowed) return tenantJson(access, { error: decision.error }, { status: 422 });
+
+  const { error: eventError } = await access.supabase.from("student_grade_events").insert({
+    school_id: access.school.id,
+    grade_id: gradeId,
+    action: "validated",
+    actor_id: access.userId,
+    actor_role: access.role,
+  });
+  if (eventError) {
+    const missing = eventError.code === "42P01" || eventError.code === "PGRST205";
+    return tenantJson(
+      access,
+      { error: missing ? "fonctionnalite_non_deployee" : "historique_impossible" },
+      { status: missing ? 503 : 500 }
+    );
+  }
+
+  const { data, error } = await access.supabase
+    .from("student_assessment_grades")
+    .update({
+      status: "validated",
+      validated_by: access.userId,
+      validated_at: new Date().toISOString(),
+    })
+    .eq("id", gradeId)
+    .eq("school_id", access.school.id)
+    .eq("status", "submitted")
+    .select("id,assessment_component_id,pedagogical_enrollment_id,student_id,score,status,revision,validated_by,validated_at")
+    .maybeSingle();
+  if (error) return tenantJson(access, { error: "validation_impossible" }, { status: 500 });
+  if (!data) return tenantJson(access, { error: "note_deja_traitee" }, { status: 409 });
+  return tenantJson(access, { student_assessment_grade: data });
 }

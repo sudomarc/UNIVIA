@@ -9,7 +9,7 @@ import {
 } from "@/lib/academic-route-auth";
 
 type Context = { params: Promise<{ slug: string }> };
-const TYPES = new Set(["examen_terminal", "controle_continu", "projet", "memoire", "stage", "oral"]);
+const TYPES = new Set(["examen_terminal", "controle_continu", "rattrapage", "projet", "memoire", "stage", "oral"]);
 
 export async function GET(request: NextRequest, context: Context) {
   const { slug } = await context.params;
