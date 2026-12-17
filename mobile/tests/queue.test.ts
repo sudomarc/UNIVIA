@@ -191,17 +191,23 @@ test("ajouterEntree never saves an empty replacement when reading the queue fail
 
 test("the encrypted scanner adapter propagates read failures and migration failures", () => {
   const source = readFileSync(new URL("../src/store/scan.ts", import.meta.url), "utf8");
-  const adapter = source.match(/const encryptedStore: FileStore = \{([\\s\\S]*?)\\n\};/);
-  assert.ok(adapter, "encrypted FileStore adapter must exist");
+  const adapterStart = source.indexOf("const encryptedStore: FileStore = {");
+  const adapterEnd = source.indexOf("\\n};", adapterStart);
+  assert.ok(adapterStart >= 0 && adapterEnd > adapterStart, "encrypted FileStore adapter must exist");
 
-  const load = adapter[1].match(/async load\(\) \{([\\s\\S]*?)\\n  \},\n  async save/);
-  assert.ok(load, "encrypted FileStore load method must exist");
-  assert.match(load[1], /await ensureMigration\(\)/);
-  assert.match(load[1], /return store\.load\(\)/);
-  assert.doesNotMatch(load[1], /catch/);
+  const adapter = source.slice(adapterStart, adapterEnd);
+  const loadStart = adapter.indexOf("async load()");
+  const saveStart = adapter.indexOf("async save", loadStart);
+  assert.ok(loadStart >= 0 && saveStart > loadStart, "encrypted FileStore load method must exist");
+  const load = adapter.slice(loadStart, saveStart);
+  assert.ok(load.includes("await ensureMigration()"));
+  assert.ok(load.includes("return store.load()"));
+  assert.ok(!load.includes("catch"), "read errors must not be converted to an empty queue");
 
-  const migration = source.match(/async function ensureMigration\(\): Promise<void> \{([\\s\\S]*?)\n\}/);
-  assert.ok(migration, "migration guard must exist");
-  assert.match(migration[1], /if \(!migrated\)/);
-  assert.match(migration[1], /throw new Error/);
+  const migrationStart = source.indexOf("async function ensureMigration(): Promise<void> {");
+  const migrationEnd = source.indexOf("\\n}\\n", migrationStart);
+  assert.ok(migrationStart >= 0 && migrationEnd > migrationStart, "migration guard must exist");
+  const migration = source.slice(migrationStart, migrationEnd);
+  assert.ok(migration.includes("if (!migrated)"));
+  assert.ok(migration.includes("throw new Error"));
 });
