@@ -55,7 +55,8 @@ Les routes historiques protègent l'accès avec la session d'application puis RL
 - Réglé : somme des paiements imputés à ces frais exacts pour cet élève.
 - Solde : attendu moins réglé. Un solde négatif est conservé et représente un trop-perçu.
 - Statut : réglé, partiel, impayé ou sans frais.
-- Doublon : même élève, frais, montant et date ; il est signalé au client sans être bloqué automatiquement.
+- Doublon : même élève, frais, montant et date ; confirmation explicite requise avant persistance (409 sans `confirm_duplicate`).
+- Validation comptable (#302) : tout paiement démarre `pending` et ne compte dans les encaissés/soldes/exports qu'après validation explicite par la comptabilité (`PATCH /api/schools/[slug]/accounting/payments/[id]/validation`, rejet motivé obligatoire). Les paiements historiques sont `legacy` : comptés, mais sans reçu avant revue. Le reçu PDF (`GET .../payments/[id]/receipt`) n'est émis que pour un paiement `validated`, avec référence unique et empreinte conservées au registre `payment_receipts`.
 - Les paiements ne doivent jamais être acceptés pour un frais d'une autre classe que celle de l'élève.
 
 ## Limites restantes

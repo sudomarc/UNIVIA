@@ -39,7 +39,12 @@ export async function getSchoolFinanceSummary(
     sumPagedAmounts(async (afterId, pageSize) => {
       let query = admin.from(table)
         .select("id,montant_gnf")
-        .eq("school_id", schoolId)
+        .eq("school_id", schoolId);
+      // #302 : encaissés = paiements validés ou historiques uniquement.
+      if (table === "payments") {
+        query = query.in("validation_status", ["validated", "legacy"]);
+      }
+      query = query
         .order("id", { ascending: true })
         .limit(pageSize);
       if (afterId) query = query.gt("id", afterId);
