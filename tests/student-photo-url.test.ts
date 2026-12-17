@@ -16,11 +16,10 @@ test("studentPhotoSrc preserves absolute URLs", () => {
   );
 });
 
-test("studentPhotoSrc builds a public Supabase Storage URL for legacy students bucket", () => {
-  assert.equal(
-    studentPhotoSrc("students/student.png", "https://example.supabase.co/"),
-    "https://example.supabase.co/storage/v1/object/public/students/student.png"
-  );
+test("studentPhotoSrc fails closed for legacy public students bucket references", () => {
+  // #162: no public Storage URL is ever constructed for legacy references.
+  assert.equal(studentPhotoSrc("students/student.png", "https://example.supabase.co/"), null);
+  assert.equal(studentPhotoSrc("photo.png", "https://example.supabase.co/"), null);
 });
 
 test("studentPhotoSrc returns null when no usable reference is available", () => {
@@ -54,10 +53,10 @@ test("buildStudentPhotoPath constructs correct private path", () => {
 
 test("buildStudentPhotoPath normalizes schoolId case", () => {
   // UUIDs should be lowercase in Storage paths
-  const schoolId = "10000000-0000-0000-0000-000000000001".toUpperCase();
+  const schoolId = "AAAAAAAA-0000-0000-0000-000000000001";
   const filename = "photo.png";
   assert.equal(
     buildStudentPhotoPath(schoolId, filename),
-    "student-photos/10000000-0000-0000-0000-000000000001/photo.png"
+    "student-photos/aaaaaaaa-0000-0000-0000-000000000001/photo.png"
   );
 });

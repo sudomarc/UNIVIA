@@ -88,16 +88,44 @@ test("resolveStudentPhotoUrlServer rejects invalid private path format", async (
   assert.equal(result2, null);
 });
 
-test("resolveStudentPhotoUrlServer generates public URL for legacy students bucket", async () => {
-  const mockAdmin = createMockSupabaseAdmin(null);
+test("resolveStudentPhotoUrlServer fails closed for legacy public bucket references", async () => {
+  const mockAdmin = createMockSupabaseAdmin("https://signed.url");
+
+  // #162: legacy `students/...` and raw paths never become public URLs.
+  assert.equal(
+    await resolveStudentPhotoUrlServer("students/photo.png", mockAdmin, "school-id", "https://example.supabase.co"),
+    null
+  );
+  assert.equal(
+    await resolveStudentPhotoUrlServer("photo.png", mockAdmin, "school-id", "https://example.supabase.co"),
+    null
+  );
+});
+
+test("signed URL request strips the bucket prefix from the object path", async () => {
+  let requestedPath: string | null = null;
+  const mockAdmin = {
+    storage: {
+      from: (bucket: string) => {
+        assert.equal(bucket, "student-photos");
+        return {
+          createSignedUrl: async (path: string) => {
+            requestedPath = path;
+            return { data: { signedUrl: "https://signed.url" }, error: null };
+          },
+        };
+      },
+    },
+  } as unknown as ReturnType<typeof import("@/lib/supabase-admin").createSupabaseAdmin>;
 
   const result = await resolveStudentPhotoUrlServer(
-    "students/photo.png",
+    "student-photos/school-id/photo.png",
     mockAdmin,
     "school-id",
     "https://example.supabase.co"
   );
-  assert.equal(result, "https://example.supabase.co/storage/v1/object/public/students/photo.png");
+  assert.equal(result, "https://signed.url");
+  assert.equal(requestedPath, "school-id/photo.png");
 });
 
 test("resolveStudentPhotoUrlServer returns null for null input", async () => {
