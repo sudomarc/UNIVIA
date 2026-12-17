@@ -6,7 +6,7 @@
  */
 
 import {
-  dejaEnAttente,
+  ajouterEntree,
   nouvelleEntree,
   nombreEnAttente,
   nombreEnAttenteAvecCours,
@@ -24,28 +24,30 @@ export type ResumeLocal = ReturnType<typeof resumeFile> & { derniereSynchronisat
 
 // Initialisation de la migration au chargement du module
 let migrationPromise: Promise<boolean> | null = null;
-function ensureMigration(): Promise<boolean> {
+async function ensureMigration(): Promise<void> {
   if (!migrationPromise) {
     migrationPromise = migrateFromLegacyStore().catch((err) => {
       console.error("[ScanStore] Migration failed:", err);
       return false;
     });
   }
-  return migrationPromise;
+
+  const migrated = await migrationPromise;
+  if (!migrated) {
+    // Do not continue with an apparently empty encrypted store: a later save
+    // could otherwise replace the legacy queue that failed to migrate.
+    migrationPromise = null;
+    throw new Error("Migration de la file locale impossible. Les données existantes sont conservées.");
+  }
 }
 
 const encryptedStore: FileStore = {
   async load() {
     await ensureMigration();
     const store = new EncryptedFileStore();
-    try {
-      return await store.load();
-    } catch (error) {
-      console.error("[ScanStore] Failed to load encrypted queue:", error);
-      // En cas d'erreur de déchiffrement, retourner une queue vide
-      // mais ne pas supprimer les données pour permettre une récupération
-      return [];
-    }
+    // Preserve read/decryption errors. Returning [] here could cause the next
+    // enqueue to overwrite the existing encrypted payload with a new queue.
+    return store.load();
   },
   async save(items) {
     await ensureMigration();
@@ -73,27 +75,30 @@ export async function mettreEnAttente(
     await ensureMigration();
     const origin = await identiteScannerCourante();
     if (!origin) return { kind: "session_expiree" };
-    const items = await encryptedStore.load();
-    const sameOrigin = (item: FileItem) =>
-      item.origin?.userId === origin.userId &&
-      item.origin?.schoolSlug === origin.schoolSlug;
-    const coursId = selection?.coursId ?? "";
-    if (dejaEnAttente(items.filter(sameOrigin), codeQr, coursId || undefined)) {
-      return { kind: "deja_en_attente" };
-    }
 
-    const entry: FileItem = {
-      ...nouvelleEntree(uid(), {
-        code_qr: codeQr,
-        cours: coursId,
-        salle: selection?.salle,
-        at: new Date().toISOString(),
-      }, origin),
-      cours_nom: selection?.coursNom,
-    };
-    await encryptedStore.save([...items, entry]);
+    const coursId = selection?.coursId ?? "";
+    const result = await ajouterEntree(encryptedStore, (items) => {
+      const ownItems = items.filter(
+        (item) =>
+          item.origin?.userId === origin.userId &&
+          item.origin?.schoolSlug === origin.schoolSlug
+      );
+      if (dejaEnAttente(ownItems, codeQr, coursId || undefined)) return null;
+
+      return {
+        ...nouvelleEntree(uid(), {
+          code_qr: codeQr,
+          cours: coursId,
+          salle: selection?.salle,
+          at: new Date().toISOString(),
+        }, origin),
+        cours_nom: selection?.coursNom,
+      };
+    });
+
+    if (!result.entry) return { kind: "deja_en_attente" };
     emitChange();
-    return { kind: "hors_ligne", fileId: entry.id };
+    return { kind: "hors_ligne", fileId: result.entry.id };
   });
 }
 
