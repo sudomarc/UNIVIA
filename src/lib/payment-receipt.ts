@@ -47,7 +47,11 @@ export function receiptLines(content: PaymentReceiptContent): string[] {
 
 /** Construit un PDF 1 page valide (offsets xref exacts). */
 export function buildReceiptPdf(content: PaymentReceiptContent): Uint8Array {
-  const lines = receiptLines(content);
+  return buildTextPdf(receiptLines(content));
+}
+
+/** PDF texte 1 page déterministe (réutilisé par les documents officiels). */
+export function buildTextPdf(lines: readonly string[]): Uint8Array {
   const textOps = lines
     .map((line, index) => {
       const y = 760 - index * 28;
