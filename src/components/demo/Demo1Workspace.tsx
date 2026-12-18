@@ -147,6 +147,7 @@ function readParityState(): Demo1ParityState {
     const parsed = JSON.parse(raw) as Partial<Demo1ParityState>;
     return {
       actionDecisions: parsed.actionDecisions ?? {},
+      studentRequests: Array.isArray(parsed.studentRequests) ? parsed.studentRequests : [],
       paymentDecisions: parsed.paymentDecisions ?? {},
       scholarshipDecisions: parsed.scholarshipDecisions ?? {},
       candidateDecisions: parsed.candidateDecisions ?? {},
@@ -281,6 +282,12 @@ export default function Demo1Workspace() {
   }
 
   const parityHandlers: Demo1ParityHandlers = {
+    onStudentRequest: (label) => {
+      commitParityState((current) => ({
+        ...current,
+        studentRequests: [...current.studentRequests, label],
+      }));
+    },
     onActionDecision: (itemId, decision) => {
       commitParityState((current) => ({
         ...current,
@@ -962,7 +969,7 @@ export default function Demo1Workspace() {
               assignedCourseNames={assignedCourses.map((course) => course.name)}
             />
           )}
-          {selectedSection === "student-portal" && <Demo1StudentPortalSection />}
+          {selectedSection === "student-portal" && <Demo1StudentPortalSection state={parityState} handlers={parityHandlers} />}
           {selectedSection === "reporting" && <Demo1ReportingSection role={activeRole} />}
           {selectedSection === "platform" && <Demo1PlatformSection />}
           {selectedSection === "dormant-modules" && <Demo1DormantModulesSection />}

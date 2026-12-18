@@ -52,6 +52,7 @@ import styles from "./Demo1Workspace.module.css";
 
 export type Demo1ParityHandlers = {
   onActionDecision: (itemId: string, decision: Demo1ActionDecision) => void;
+  onStudentRequest: (label: string) => void;
   onPaymentDecision: (paymentId: string, decision: Demo1PaymentDecision) => void;
   onScholarshipDecision: (requestId: string, decision: Demo1ScholarshipDecision) => void;
   onCandidateDecision: (candidateId: string, decision: Demo1CandidateDecision) => void;
@@ -481,7 +482,13 @@ export function Demo1TeachingSection({
   );
 }
 
-export function Demo1StudentPortalSection() {
+export function Demo1StudentPortalSection({
+  state,
+  handlers,
+}: {
+  state: Demo1ParityState;
+  handlers: Demo1ParityHandlers;
+}) {
   const portal = DEMO1_STUDENT_PORTAL;
   return (
     <>
@@ -495,6 +502,21 @@ export function Demo1StudentPortalSection() {
         <article className={styles.metric}><span>Présence</span><strong>{portal.attendanceRate}</strong><small>Registre fictif</small></article>
         <article className={styles.metric}><span>Solde restant fictif</span><strong>{gnf(portal.balanceGnf)}</strong><small>{portal.nextDue}</small></article>
       </div>
+      <Panel title="Agir, pas seulement regarder" subtitle="Demandes fictives routées vers la scolarité ou la comptabilité (simulation locale).">
+        <div className={styles.activityList}>
+          {["Demander une attestation", "Justifier une absence", "Déclarer un paiement", "Contester une note", "Prendre rendez-vous avec la scolarité"].map((label) => (
+            <div key={label}>
+              <strong>{label}</strong>
+              <button type="button" onClick={() => handlers.onStudentRequest(label + " — en attente de traitement (simulation locale)")}>
+                Envoyer la demande
+              </button>
+            </div>
+          ))}
+          {state.studentRequests.map((request, index) => (
+            <div key={index}><strong>{request}</strong><span>Visible dans la boîte d’actions du rôle traitant</span></div>
+          ))}
+        </div>
+      </Panel>
       <Panel title="Mes notes publiées" subtitle="Seules les notes publiées par la scolarité sont visibles de l’élève.">
         <div className={styles.activityList}>
           {portal.grades.map((grade) => (
