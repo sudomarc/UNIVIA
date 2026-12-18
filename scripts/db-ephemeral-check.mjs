@@ -1,0 +1,317 @@
+#!/usr/bin/env node
+/**
+ * Harnais PostgreSQL éphémère reproductible (boucle UNIVIA, 2026-12-18).
+ *
+ * Applique `supabase/schema.sql` puis toutes les migrations dans l'ordre
+ * sur une base PostgreSQL jetable locale (PGlite, WASM, devDependency
+ * uniquement — jamais dans le bundle production), avec des stubs
+ * `auth`/`storage`/rôles et des données 100 % fictives. Vérifie ensuite
+ * l'inventaire RLS et des assertions d'isolation deux tenants.
+ *
+ * Usage : npm run db:check:ephemeral
+ * Sortie non nulle et bruyante si une migration casse ou si une
+ * assertion RLS échoue. Commande séparée de `npm test` (durée ~1 min).
+ *
+ * Limites honnêtes : stubs Auth/Storage, pas d'advisors Supabase, pas de
+ * données ni volumes réels. Ce harnais ne remplace ni l'application
+ * Production autorisée ni une recette métier.
+ */
+import { PGlite } from "@electric-sql/pglite";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const MIGRATIONS_DIR = path.join(ROOT, "supabase", "migrations");
+const SCHEMA_SQL = path.join(ROOT, "supabase", "schema.sql");
+
+/**
+ * Échecs tolérés et documentés : ces deux migrations recréent des objets
+ * déjà présents dans le snapshot `schema.sql`. Toute autre erreur, ou
+ * une erreur différente sur ces fichiers, fait échouer le harnais.
+ */
+const KNOWN_DUPLICATES = new Map([
+  [
+    "20261125020535_academic_management_dev_roles.sql",
+    'policy "users can read own application role" for table "app_user_roles" already exists',
+  ],
+  [
+    "20261130090000_teacher_class_attendance.sql",
+    'constraint "teacher_activity_session_check" for relation "teacher_activities" already exists',
+  ],
+]);
+
+const STUBS = `
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin bypassrls;
+create schema auth;
+create schema storage;
+create schema extensions;
+create schema private;
+create table auth.users (
+  id uuid primary key default gen_random_uuid(),
+  email text,
+  raw_user_meta_data jsonb default '{}',
+  raw_app_meta_data jsonb default '{}',
+  aud text,
+  role text,
+  created_at timestamptz default now()
+);
+create or replace function auth.uid() returns uuid language sql stable as
+  $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+create or replace function auth.role() returns text language sql stable as
+  $$ select nullif(current_setting('request.jwt.claim.role', true), '') $$;
+create or replace function auth.jwt() returns jsonb language sql stable as
+  $$ select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb) $$;
+create table storage.buckets (
+  id text primary key, name text, public boolean default false,
+  file_size_limit bigint, allowed_mime_types text[],
+  created_at timestamptz default now(), updated_at timestamptz default now()
+);
+create table storage.objects (
+  id uuid primary key default gen_random_uuid(),
+  bucket_id text references storage.buckets(id), name text, owner uuid,
+  metadata jsonb default '{}',
+  created_at timestamptz default now(), updated_at timestamptz default now()
+);
+alter table storage.objects enable row level security;
+create or replace function storage.foldername(name text) returns text[]
+  language sql immutable as
+  $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+create or replace function storage.filename(name text) returns text
+  language sql immutable as
+  $$ select (string_to_array(name, '/'))[array_length(string_to_array(name, '/'), 1)] $$;
+create or replace function storage.extension(name text) returns text
+  language sql immutable as
+  $$ select split_part((string_to_array(name, '/'))[array_length(string_to_array(name, '/'), 1)], '.', 2) $$;
+grant usage on schema public, auth, storage to anon, authenticated, service_role;
+grant all on all tables in schema auth, storage to service_role;
+grant select on auth.users to authenticated;
+`;
+
+let failures = 0;
+function check(name, condition, detail = "") {
+  if (condition) {
+    console.log(`  ok   ${name}`);
+  } else {
+    failures += 1;
+    console.error(`  FAIL ${name}${detail ? ` :: ${detail}` : ""}`);
+  }
+}
+
+const db = new PGlite();
+
+console.log("[1/4] Stubs auth/storage/rôles");
+await db.exec(STUBS);
+
+console.log("[2/4] schema.sql + migrations dans l'ordre");
+await db.exec(fs.readFileSync(SCHEMA_SQL, "utf8"));
+const files = fs
+  .readdirSync(MIGRATIONS_DIR)
+  .filter((f) => f.endsWith(".sql") && !f.startsWith("_"))
+  .sort();
+let applied = 0;
+const tolerated = [];
+for (const file of files) {
+  const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), "utf8");
+  try {
+    await db.exec(sql);
+    applied += 1;
+  } catch (error) {
+    try {
+      await db.exec("rollback");
+    } catch {
+      /* aucune transaction ouverte */
+    }
+    const message = String(error?.message ?? error);
+    if (KNOWN_DUPLICATES.get(file) === message) {
+      tolerated.push(file);
+    } else {
+      failures += 1;
+      console.error(`  FAIL migration ${file} :: ${message.slice(0, 300)}`);
+    }
+  }
+}
+console.log(
+  `  migrations appliquées : ${applied}/${files.length}` +
+    (tolerated.length
+      ? ` (doublons snapshot tolérés : ${tolerated.join(", ")})`
+      : "")
+);
+check("toutes les migrations s'appliquent (hors doublons documentés)",
+  applied + tolerated.length === files.length);
+
+console.log("[3/4] Inventaire RLS");
+const inventory = (
+  await db.query(`
+    select
+      (select count(*) from pg_tables where schemaname = 'public') as tables,
+      (select count(*) from pg_tables where schemaname = 'public' and rowsecurity) as rls_tables,
+      (select count(*) from pg_policies where schemaname = 'public') as policies
+  `)
+).rows[0];
+console.log(
+  `  tables publiques=${inventory.tables} avec RLS=${inventory.rls_tables} policies=${inventory.policies}`
+);
+check("toutes les tables publiques ont RLS activé",
+  Number(inventory.tables) > 0 &&
+    Number(inventory.tables) === Number(inventory.rls_tables));
+check("des policies RLS existent", Number(inventory.policies) > 0);
+
+console.log("[4/4] Assertions RLS deux tenants (données fictives)");
+const A = "11111111-1111-1111-1111-111111111111";
+const B = "22222222-2222-2222-2222-222222222222";
+const dirA = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+const accA = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+const dirB = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+const stuA = "a1111111-1111-1111-1111-111111111111";
+const stuB = "b2222222-2222-2222-2222-222222222222";
+const classA = "c1111111-1111-1111-1111-111111111111";
+const classB = "c2222222-2222-2222-2222-222222222222";
+const feeA = "f1111111-1111-1111-1111-111111111111";
+const feeB = "f2222222-2222-2222-2222-222222222222";
+
+await db.exec(`
+  insert into auth.users(id, email) values
+    ('${dirA}', 'dir-a@fictif.test'),
+    ('${accA}', 'acc-a@fictif.test'),
+    ('${dirB}', 'dir-b@fictif.test');
+  insert into public.schools(id, name, slug) values
+    ('${A}', 'École fictive A', 'fictive-a'),
+    ('${B}', 'École fictive B', 'fictive-b');
+  insert into public.school_memberships(school_id, user_id, role, status) values
+    ('${A}', '${dirA}', 'director', 'active'),
+    ('${A}', '${accA}', 'accountant', 'active'),
+    ('${B}', '${dirB}', 'director', 'active');
+  select set_config('request.jwt.claim.sub', '${dirA}', false);
+  insert into public.classes(id, nom, school_id) values ('${classA}', 'Classe fictive A', '${A}');
+  insert into public.students(id, nom, prenom, school_id, classe_id)
+    values ('${stuA}', 'FictifA', 'Test', '${A}', '${classA}');
+  insert into public.fees(id, classe_id, libelle, annee_scolaire, montant_gnf, school_id)
+    values ('${feeA}', '${classA}', 'Frais fictif', '2026-2027', 1000, '${A}');
+  insert into public.payments(student_id, fee_id, school_id, montant_gnf, validation_status)
+    values ('${stuA}', '${feeA}', '${A}', 1000, 'pending');
+  select set_config('request.jwt.claim.sub', '${dirB}', false);
+  insert into public.classes(id, nom, school_id) values ('${classB}', 'Classe fictive B', '${B}');
+  insert into public.students(id, nom, prenom, school_id, classe_id)
+    values ('${stuB}', 'FictifB', 'Test', '${B}', '${classB}');
+  insert into public.fees(id, classe_id, libelle, annee_scolaire, montant_gnf, school_id)
+    values ('${feeB}', '${classB}', 'Frais fictif', '2026-2027', 2000, '${B}');
+  insert into public.payments(student_id, fee_id, school_id, montant_gnf, validation_status)
+    values ('${stuB}', '${feeB}', '${B}', 2000, 'pending');
+`);
+
+// Grants DML ajoutés par le harnais pour isoler le comportement RLS des
+// privilèges de table (les policies restent celles des migrations).
+await db.exec(`
+  grant select, insert, update, delete
+    on public.students, public.payments, public.school_memberships, public.attendance
+    to authenticated;
+`);
+
+async function asUser(uid, sql) {
+  await db.exec(
+    `reset role; select set_config('request.jwt.claim.sub', '${uid}', false); set role authenticated;`
+  );
+  try {
+    const result = await db.query(sql);
+    await db.exec("reset role;");
+    return { rows: result.rows, error: null };
+  } catch (error) {
+    try {
+      await db.exec("rollback");
+    } catch {
+      /* rien à annuler */
+    }
+    await db.exec("reset role;");
+    return { rows: [], error: String(error?.message ?? error) };
+  }
+}
+
+const names = (rows) => rows.map((r) => r.nom).join(",");
+check("directeur A ne voit que l'élève A",
+  names((await asUser(dirA, "select nom from public.students order by nom")).rows) === "FictifA");
+check("directeur B ne voit que l'élève B",
+  names((await asUser(dirB, "select nom from public.students order by nom")).rows) === "FictifB");
+check("comptable A voit le paiement A seul",
+  (await asUser(accA, "select montant_gnf from public.payments order by montant_gnf"))
+    .rows.map((r) => Number(r.montant_gnf)).join(",") === "1000");
+check("directeur A ne voit aucun paiement (comptable seul, #302/#304)",
+  (await asUser(dirA, "select montant_gnf from public.payments")).rows.length === 0);
+const crossInsert = await asUser(
+  dirA,
+  `insert into public.students(nom, school_id, classe_id)
+   values ('Intrus', '${B}', '${classB}') returning nom`
+);
+check("insert croisé chez l'autre tenant refusé par RLS", crossInsert.error !== null,
+  crossInsert.error ?? "aucune erreur");
+const crossUpdate = await asUser(
+  dirA,
+  `update public.students set nom = 'Pirate' where id = '${stuB}' returning nom`
+);
+check("update croisé = 0 ligne", crossUpdate.rows.length === 0);
+const intact = await db.query(`select nom from public.students where id = '${stuB}'`);
+check("élève B intact après tentatives croisées", intact.rows[0]?.nom === "FictifB");
+const memberships = await asUser(
+  dirA,
+  "select role, school_id from public.school_memberships"
+);
+check("directeur A ne voit que sa propre membership",
+  memberships.rows.length === 1 && memberships.rows[0].school_id === A);
+
+// Trigger #302 : un paiement naît pending/legacy, jamais validé d'emblée,
+// et les transitions terminales sont gardées côté base.
+async function expectRefused(name, sql, needle) {
+  try {
+    await db.exec(sql);
+    check(name, false, "aucune erreur levée");
+  } catch (error) {
+    try {
+      await db.exec("rollback");
+    } catch {
+      /* rien à annuler */
+    }
+    check(name, String(error?.message ?? error).includes(needle),
+      String(error?.message ?? error).slice(0, 200));
+  }
+}
+await expectRefused(
+  "insert paiement déjà validé refusé (payment_must_start_pending)",
+  `insert into public.payments(student_id, fee_id, school_id, montant_gnf, validation_status)
+   values ('${stuA}', '${feeA}', '${A}', 500, 'validated')`,
+  "payment_must_start_pending"
+);
+await expectRefused(
+  "validation sans acteur refusée (payment_validation_actor_required)",
+  `update public.payments set validation_status = 'validated'
+   where school_id = '${A}' and validation_status = 'pending'`,
+  "payment_validation_actor_required"
+);
+await db.exec(
+  `update public.payments
+   set validation_status = 'validated', validated_by = '${accA}'
+   where school_id = '${A}' and validation_status = 'pending'`
+);
+const validated = await db.query(
+  `select validation_status, validated_at is not null as stamped
+   from public.payments where school_id = '${A}'`
+);
+check("validation attribuée et horodatée acceptée",
+  validated.rows[0]?.validation_status === "validated" && validated.rows[0]?.stamped === true);
+await expectRefused(
+  "rejet après validation refusé (état terminal)",
+  `update public.payments
+   set validation_status = 'rejected', validated_by = '${accA}',
+       rejection_reason = 'motif fictif'
+   where school_id = '${A}'`,
+  "payment_validation_transition_forbidden"
+);
+
+await db.close();
+
+if (failures > 0) {
+  console.error(`\nÉCHEC harnais PG éphémère : ${failures} problème(s).`);
+  process.exit(1);
+}
+console.log("\nHarnais PG éphémère : tout est vert.");
