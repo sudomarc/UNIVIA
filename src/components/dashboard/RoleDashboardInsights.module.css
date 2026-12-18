@@ -1,51 +1,68 @@
-.stack { display: grid; gap: 18px; min-width: 0; }
-.panel { min-width: 0; overflow: hidden; border: 1px solid var(--univia-border); border-radius: 8px; background: var(--univia-surface); box-shadow: none; }
-.panelHeader { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 15px 18px; border-bottom: 1px solid var(--univia-border); background: #F8FAFC; }
-.eyebrow { margin: 0 0 6px; color: var(--univia-blue); font-size: 10px; font-weight: 800; letter-spacing: .12em; }
-.panelTitle { margin: 0; color: var(--univia-navy); font-size: 15px; font-weight: 760; }
-.panelHint { margin: 5px 0 0; color: var(--univia-ink-muted); font-size: 10px; line-height: 1.5; }
-.total, .periodTotal { color: var(--univia-navy); font-size: 11px; font-weight: 750; white-space: nowrap; }
-.distribution { display: grid; gap: 13px; padding: 18px 20px; }
-.distributionRow { display: grid; grid-template-columns: minmax(100px, 180px) minmax(90px, 1fr) 50px; align-items: center; gap: 12px; }
-.distributionLabel { overflow: hidden; color: #405369; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.distributionTrack, .rateTrack, .barTrack { display: block; height: 8px; overflow: hidden; border-radius: 999px; background: #E9EEF4; }
-.distributionFill { display: block; height: 100%; border-radius: inherit; background: #477EAF; transition: width 240ms ease; }
-.distributionValue { color: var(--univia-navy); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
-.attendanceTotals { display: flex; flex-wrap: wrap; gap: 12px; color: var(--univia-ink-muted); font-size: 10px; }
-.attendanceTotals strong { color: var(--univia-navy); font-size: 13px; font-variant-numeric: tabular-nums; }
-.tableScroll { width: 100%; overflow-x: auto; }
-.table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 11px; }
-.table th { padding: 11px 13px; background: #F1F5FA; color: var(--univia-ink-muted); font-size: 9px; font-weight: 800; letter-spacing: .06em; text-align: left; text-transform: uppercase; white-space: nowrap; }
-.table td { padding: 12px 13px; border-top: 1px solid #EDF1F5; color: #405369; vertical-align: middle; }
-.course { color: #263E59 !important; font-weight: 700; }
-.time { color: var(--univia-navy) !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.present { color: #23714D; font-variant-numeric: tabular-nums; }
-.absent { color: #B14B4B; font-variant-numeric: tabular-nums; }
-.muted { color: var(--univia-ink-muted); font-size: 10px; }
-.rateCell { display: flex; align-items: center; gap: 8px; color: #53677D; font-size: 10px; white-space: nowrap; }
-.rateTrack { width: 82px; height: 6px; }
-.rateFill { display: block; height: 100%; border-radius: inherit; background: #2B8A60; }
-.legend { display: flex; gap: 16px; padding: 14px 20px 0; color: var(--univia-ink-muted); font-size: 10px; }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
-.legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
-.collectedDot, .collectedBar { background: #2E8A63; }
-.expenseDot, .expenseBar { background: #C47A49; }
-.financeRows { display: grid; gap: 15px; padding: 18px 20px; }
-.financeRow { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 14px; align-items: start; }
-.month { padding-top: 3px; color: #405369; font-size: 11px; font-weight: 700; text-transform: capitalize; }
-.financeBars { display: grid; gap: 8px; }
-.financeBarLine { display: grid; grid-template-columns: 54px minmax(90px, 1fr) minmax(90px, auto); align-items: center; gap: 9px; }
-.barLabel { color: var(--univia-ink-muted); font-size: 9px; }
-.barTrack { height: 7px; }
-.collectedBar, .expenseBar { display: block; height: 100%; border-radius: inherit; }
-.financeBarLine strong { color: #405369; font-size: 10px; font-variant-numeric: tabular-nums; text-align: right; }
-.empty { margin: 0; padding: 26px 20px; color: var(--univia-ink-muted); font-size: 11px; text-align: center; }
-.footnote { margin: 0; padding: 12px 19px 14px; border-top: 1px solid #EDF1F5; color: var(--univia-ink-muted); font-size: 9px; line-height: 1.55; }
-@media (max-width: 680px) {
-  .panelHeader { align-items: flex-start; flex-direction: column; }
-  .distributionRow { grid-template-columns: minmax(90px, 130px) minmax(65px, 1fr) 35px; gap: 8px; }
-  .financeBarLine { grid-template-columns: 43px minmax(70px, 1fr); }
-  .financeBarLine strong { grid-column: 2; }
-  .financeRows { padding: 14px; }
+/* Panneaux groupés partagés (direction, rôles, analyses) */
+.panel {
+  background: var(--univia-surface); border-radius: var(--vc-radius-lg);
+  box-shadow: var(--univia-shadow-sm); overflow: hidden;
 }
-@media (prefers-reduced-motion: reduce) { .distributionFill { transition: none; } }
+.panelHeader {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 20px 22px 8px;
+}
+.panelTitle { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.015em; color: var(--univia-ink); }
+.panelEyebrow, .eyebrow, .panelHint, .panelDescription, .footnote { display: none; }
+.empty { margin: 0; padding: 20px 22px 24px; font-size: 15px; color: var(--univia-ink-soft); }
+.legend { display: flex; gap: 18px; padding: 4px 22px 8px; font-size: 13px; color: var(--univia-ink-soft); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.collectedDot, .expenseDot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
+.collectedDot { background: var(--univia-success); }
+.expenseDot { background: var(--univia-accent); }
+.financeRows { display: flex; flex-direction: column; padding: 4px 0 14px; }
+.financeRow { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center; padding: 9px 22px; }
+.financeRow + .financeRow { box-shadow: inset 0 .5px 0 var(--univia-separator); }
+.month { font-size: 13px; font-weight: 600; color: var(--univia-ink-soft); text-transform: capitalize; }
+.financeBars { display: flex; flex-direction: column; gap: 5px; }
+.financeBarLine { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; }
+.barLabel { font-size: 12px; color: var(--univia-ink-muted); }
+.barTrack { height: 8px; border-radius: 999px; background: var(--univia-fill); overflow: hidden; }
+.collectedBar, .expenseBar { display: block; height: 100%; border-radius: 999px; transition: width .4s ease; }
+.collectedBar { background: var(--univia-success); }
+.expenseBar { background: var(--univia-accent); }
+.financeBarLine strong { font-size: 13px; font-weight: 600; color: var(--univia-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stack { display: flex; flex-direction: column; gap: 24px; }
+.total, .periodTotal {
+  padding: 4px 12px; border-radius: 999px; background: var(--univia-fill);
+  font-size: 13px; font-weight: 600; color: var(--univia-ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.distribution { display: flex; flex-direction: column; padding: 4px 0 14px; }
+.distributionRow { display: grid; grid-template-columns: minmax(110px, 1fr) 2fr auto; gap: 14px; align-items: center; padding: 9px 22px; }
+.distributionRow + .distributionRow { box-shadow: inset 0 .5px 0 var(--univia-separator); }
+.distributionLabel { font-size: 14px; font-weight: 500; color: var(--univia-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.distributionTrack { height: 8px; border-radius: 999px; background: var(--univia-fill); overflow: hidden; }
+.distributionFill { display: block; height: 100%; border-radius: 999px; background: var(--univia-navy); transition: width .4s ease; }
+.distributionValue { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--univia-ink); }
+.attendanceTotals { display: flex; gap: 8px; }
+.attendanceTotals span {
+  padding: 4px 12px; border-radius: 999px; background: var(--univia-fill);
+  font-size: 13px; color: var(--univia-ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.attendanceTotals strong { color: var(--univia-ink); }
+.tableScroll { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; }
+.table th {
+  padding: 12px 22px 10px; text-align: left; font-size: 12px; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--univia-ink-muted); white-space: nowrap;
+}
+.table td { padding: 13px 22px; font-size: 15px; color: var(--univia-ink); box-shadow: inset 0 .5px 0 var(--univia-separator); }
+.table tbody tr:hover { background: var(--univia-fill); }
+.course { font-weight: 600; }
+.time { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--univia-ink-soft); }
+.present { color: var(--univia-success); font-variant-numeric: tabular-nums; }
+.absent { color: var(--univia-danger); font-variant-numeric: tabular-nums; }
+.muted { color: var(--univia-ink-muted); }
+.rateCell { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.rateTrack { width: 72px; height: 8px; border-radius: 999px; background: var(--univia-fill); overflow: hidden; }
+.rateFill { display: block; height: 100%; border-radius: 999px; background: var(--univia-success); }
+@media (max-width: 700px) {
+  .distributionRow { grid-template-columns: 1fr auto; }
+  .distributionTrack { display: none; }
+  .financeRow { grid-template-columns: 48px 1fr; }
+}

@@ -9,33 +9,37 @@ import { isDashboardViewEnabled, isDashboardViewVisible, isDeveloperView, type D
 
 type Vue = DashboardView;
 
+/** Navigation groupée par intention : ce que je fais, pas l'organigramme. */
 const NAV_SECTIONS: {
   label: string;
   developerOnly?: boolean;
   items: { id: Vue; label: string }[];
 }[] = [
   {
-    label: "Pilotage",
-    items: [
-      { id: "general", label: "Vue générale" },
-    ],
+    label: "Aujourd'hui",
+    items: [{ id: "general", label: "Vue générale" }],
   },
   {
-    label: "Académique",
+    label: "Élèves",
     items: [
+      { id: "gestion-eleves", label: "Élèves" },
       { id: "classes", label: "Classes" },
-      { id: "cours", label: "Cours" },
-      { id: "qr", label: "QR" },
-      { id: "gestion-eleves", label: "Gestion des élèves" },
-      { id: "gestion-cours", label: "Gestion des cours" },
+      { id: "qr", label: "Cartes QR" },
     ],
   },
   {
-    label: "Vie universitaire",
+    label: "Enseignement",
     items: [
+      { id: "cours", label: "Cours" },
+      { id: "gestion-cours", label: "Programmes" },
+      { id: "enseignants", label: "Enseignants" },
+    ],
+  },
+  {
+    label: "Présences",
+    items: [
+      { id: "presences", label: "Appel" },
       { id: "absences", label: "Absences" },
-      { id: "presences", label: "Saisie des présences" },
-      { id: "enseignants", label: "Enseignants et salaires" },
     ],
   },
   {
@@ -46,14 +50,14 @@ const NAV_SECTIONS: {
     ],
   },
   {
-    label: "Administration technique DEV",
+    label: "Développeur",
     developerOnly: true,
     items: [
-      { id: "developpeur", label: "Espace développeur" },
-      { id: "utilisateurs", label: "Comptes et rôles" },
-      { id: "jeux-test", label: "Jeux de test" },
-      { id: "journal", label: "Journal d’audit détaillé" },
-      { id: "parametres", label: "Paramètres de l’application" },
+      { id: "developpeur", label: "Espace DEV" },
+      { id: "utilisateurs", label: "Comptes" },
+      { id: "jeux-test", label: "Données de test" },
+      { id: "journal", label: "Journal" },
+      { id: "parametres", label: "Paramètres" },
     ],
   },
 ];
@@ -180,6 +184,9 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
   // The desktop sidebar is always visible; this state only controls the
   // off-canvas navigation on narrow viewports.
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [pending, setPending] = useState<{ vue: Vue; from: Vue } | null>(null);
+  const pendingVue = pending && pending.from === vue ? pending.vue : null;
+  const activeVue = pendingVue ?? vue;
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountTriggerRef = useRef<HTMLButtonElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
@@ -252,10 +259,11 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
 
   const choisirVue = useCallback((id: Vue) => {
     if (!isDashboardViewEnabled(id) || (isDeveloperView(id) && role !== "dev")) return;
+    setPending({ vue: id, from: vue });
     onViewChange(id);
     setSidebarOpen(false);
     setAccountMenuOpen(false);
-  }, [onViewChange, role]);
+  }, [onViewChange, role, vue]);
 
   return (
     <div className={styles.shell}>
@@ -266,10 +274,7 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
       >
         <div className={styles.sidebarHead}>
           <span className={styles.logoMark} aria-hidden="true">U</span>
-          <div>
-            <div className={styles.logoText}>UNIVIA</div>
-            <div className={styles.logoSub}>Gestion scolaire</div>
-          </div>
+          <div className={styles.logoText}>UNIVIA</div>
         </div>
 
         <div className={styles.nav}>
@@ -287,11 +292,11 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
                   <button
                     key={v.id}
                     type="button"
-                    className={`${styles.navItem} ${vue === v.id ? styles.active : ""} ${!isDashboardViewEnabled(v.id) ? styles.disabled : ""}`}
+                    className={`${styles.navItem} ${activeVue === v.id ? styles.active : ""} ${pendingVue === v.id ? styles.pending : ""} ${!isDashboardViewEnabled(v.id) ? styles.disabled : ""}`}
                     onClick={() => choisirVue(v.id)}
                     disabled={!isDashboardViewEnabled(v.id)}
                     title={!isDashboardViewEnabled(v.id) ? "Section indisponible" : undefined}
-                    aria-current={vue === v.id ? "page" : undefined}
+                    aria-current={activeVue === v.id ? "page" : undefined}
                   >
                     <Icon id={v.id} />
                     <span>{v.label}</span>
@@ -303,7 +308,7 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
           {role === "dev" ? (
             <section className={styles.navSection} aria-label="Plateforme">
               <div className={styles.navHeading}>Plateforme</div>
-              <Link className={styles.navItem} href="/platform/schools">
+              <Link className={styles.navItem} href="/platform/schools" prefetch>
                 <span className={styles.icon} aria-hidden="true">▦</span>
                 <span>Établissements</span>
               </Link>
@@ -311,20 +316,6 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
           ) : null}
         </div>
 
-        <div className={styles.sidebarFoot}>
-          <div className={styles.schoolIdentity}>
-            <span className={styles.schoolGlyph} aria-hidden="true">
-              <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="m3 9 9-6 9 6M5 10v9m4-9v9m6-9v9m4-9v9M3 21h18M2 10h20" />
-              </svg>
-            </span>
-            <span className={styles.schoolCopy}>
-              <strong>UNIVIA</strong>
-              <small>ESPACE ADMINISTRATIF HISTORIQUE</small>
-            </span>
-          </div>
-          <span className={styles.version}>TABLEAU DE BORD 2.0</span>
-        </div>
       </nav>
 
       <div className={styles.body}>
@@ -361,8 +352,6 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
             </button>
 
             <div className={styles.topbarLeft}>
-              <span className={styles.topbarBrand}>UNIVIA</span>
-              <span className={styles.topbarDivider} aria-hidden="true" />
               <span className={styles.topbarSection}>{currentView}</span>
             </div>
 
@@ -401,8 +390,7 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
                       onKeyDown={gererClavierMenuCompte}
                     >
                       <div className={styles.accountMenuHeading}>
-                        <strong>Mon compte</strong>
-                        <span>{role === "dev" ? "Compte DEV" : "Compte ADMIN"}</span>
+                        <strong>{role === "dev" ? "Développeur" : "Administration"}</strong>
                       </div>
                       <button
                         type="button"
@@ -414,7 +402,7 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
                         }}
                       >
                         <span className={styles.menuItemIcon} aria-hidden="true">♙</span>
-                        <span><strong>Gérer mon compte</strong><small>Mot de passe et sécurité</small></span>
+                        <span>Mot de passe</span>
                       </button>
                       <div className={styles.accountMenuDivider} />
                       <button
@@ -424,7 +412,7 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
                         onClick={() => { fermerMenuCompte(false); void deconnexion(); }}
                       >
                         <span className={styles.menuItemIcon} aria-hidden="true">↪</span>
-                        <span><strong>Se déconnecter</strong><small>Quitter cette session</small></span>
+                        <span>Se déconnecter</span>
                       </button>
                     </div>
                   </>
@@ -434,7 +422,7 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
           </div>
         </header>
 
-        <main className={styles.main}>{children}</main>
+        <main className={styles.main}><div key={vue} className={styles.view}>{children}</div></main>
       </div>
     </div>
   );

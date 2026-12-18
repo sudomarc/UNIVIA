@@ -1,0 +1,15 @@
+.skeleton {
+  display: block;
+  background: linear-gradient(100deg, var(--univia-fill) 40%, var(--univia-fill-strong) 50%, var(--univia-fill) 60%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer { from { background-position: 120% 0; } to { background-position: -80% 0; } }
+.screen { display: flex; flex-direction: column; gap: 14px; max-width: 880px; }
+.group {
+  margin-top: 14px; overflow: hidden;
+  background: var(--univia-surface); border-radius: var(--vc-radius-lg);
+  box-shadow: var(--univia-shadow-sm);
+}
+.group > * + * { box-shadow: inset 0 .5px 0 var(--univia-separator); }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }

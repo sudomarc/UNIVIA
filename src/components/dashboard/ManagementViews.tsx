@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import styles from "./Management.module.css";
+import { Modal } from "@/components/ui/Modal";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type ClassOption = { id: string; nom: string; is_demo?: boolean };
 type SharedProps = {
@@ -232,6 +234,8 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
   const [editingId, setEditingId] = useState("");
   const [form, setForm] = useState({ nom: "", prenom: "", code_qr: "", classe_id: "", email: "", telephone: "" });
   const [busy, setBusy] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [csvPreview, setCsvPreview] = useState<Array<{ row: number; data: Record<string, string>; error: string }>>([]);
   const [csvFileName, setCsvFileName] = useState("");
 
@@ -263,6 +267,7 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
 
   const resetForm = () => {
     setEditingId("");
+    setFormOpen(false);
     setForm({ nom: "", prenom: "", code_qr: "", classe_id: "", email: "", telephone: "" });
   };
 
@@ -399,8 +404,8 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
     <section className={styles.manager}>
       <div className={styles.toolbar}>
         <label className={styles.field}>
-          Recherche étudiant
-          <input className={styles.input} value={q} onChange={(e) => { setPage(1); setQ(e.target.value); }} placeholder="Nom, prénom, matricule ou e-mail" />
+          Rechercher
+          <input className={styles.input} value={q} onChange={(e) => { setPage(1); setQ(e.target.value); }} placeholder="Nom, matricule, e-mail…" />
         </label>
         <label className={styles.field} style={{ maxWidth: 230 }}>
           Classe
@@ -412,15 +417,22 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
         <label className={styles.field} style={{ maxWidth: 190 }}>
           Affichage
           <select className={styles.select} value={archived ? "archived" : "active"} onChange={(e) => { setPage(1); setArchived(e.target.value === "archived"); }}>
-            <option value="active">Étudiants actifs</option>
-            <option value="archived">Étudiants archivés</option>
+            <option value="active">Actifs</option>
+            <option value="archived">Archivés</option>
           </select>
         </label>
-        <button className={styles.buttonSecondary} type="button" onClick={() => void load()}>Actualiser</button>
+        <div className={styles.actions}>
+          <button className={styles.buttonSecondary} type="button" onClick={() => setImportOpen((open) => !open)} aria-expanded={importOpen}>Importer</button>
+          <button className={styles.button} type="button" onClick={() => { resetForm(); setFormOpen(true); }}>Ajouter un élève</button>
+        </div>
       </div>
 
-      <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>{editingId ? "Modifier un étudiant" : "Ajouter un étudiant"}</h2>
+      <Modal
+        isOpen={formOpen || Boolean(editingId)}
+        onClose={resetForm}
+        title={editingId ? "Modifier l’élève" : "Ajouter un élève"}
+        size="md"
+      >
         <form onSubmit={submitStudent}>
           <div className={styles.formGrid}>
             <label className={styles.field}>Nom *
@@ -430,11 +442,11 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
               <input className={styles.input} maxLength={100} value={form.prenom} onChange={(e) => setForm({ ...form, prenom: e.target.value })} />
             </label>
             <label className={styles.field}>Matricule / code QR
-              <input className={styles.input} maxLength={64} placeholder="Généré automatiquement si vide" value={form.code_qr} onChange={(e) => setForm({ ...form, code_qr: e.target.value })} />
+              <input className={styles.input} maxLength={64} placeholder="Automatique si vide" value={form.code_qr} onChange={(e) => setForm({ ...form, code_qr: e.target.value })} />
             </label>
             <label className={styles.field}>Classe *
               <select className={styles.select} required value={form.classe_id} onChange={(e) => setForm({ ...form, classe_id: e.target.value })}>
-                <option value="">Sélectionner une classe</option>
+                <option value="">Choisir…</option>
                 {classes.filter((c) => Boolean(c.is_demo) === demoMode).map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
               </select>
             </label>
@@ -445,22 +457,25 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
               <input className={styles.input} maxLength={32} value={form.telephone} onChange={(e) => setForm({ ...form, telephone: e.target.value })} />
             </label>
           </div>
-          <div className={styles.actions} style={{ marginTop: 12 }}>
-            <button className={styles.button} type="submit" disabled={busy}>{busy ? "Enregistrement…" : editingId ? "Enregistrer les changements" : "Ajouter l'étudiant"}</button>
-            {editingId && <button className={styles.buttonSecondary} type="button" onClick={resetForm}>Annuler</button>}
+          {error && <p className={styles.error} role="alert" style={{ marginTop: 14 }}>{errorLabel(error)}</p>}
+          <div className={styles.actions} style={{ marginTop: 18, justifyContent: "flex-end" }}>
+            <button className={styles.buttonSecondary} type="button" onClick={resetForm}>Annuler</button>
+            <button className={styles.button} type="submit" disabled={busy}>{busy ? "Enregistrement…" : editingId ? "Enregistrer" : "Ajouter"}</button>
           </div>
         </form>
-      </div>
+      </Modal>
 
+      {importOpen && (
       <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>Importation CSV</h2>
+        <div className={styles.panelHeader}><h2 className={styles.panelTitle}>Importer des élèves</h2></div>
+        <div className={styles.panelBody}>
         <div className={styles.toolbar}>
-          <label className={styles.field}>Fichier CSV ou XLSX (max. 5 Mo)
+          <label className={styles.field}>Fichier CSV ou XLSX
             <input className={styles.input} type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => void previewCsv(e.target.files?.[0])} />
           </label>
-          <span className={styles.hint}>Colonnes reconnues : nom, prénom, matricule, classe (nom ou ID), e-mail, téléphone.</span>
+          <span className={styles.hint}>Colonnes : nom, prénom, matricule, classe, e-mail, téléphone.</span>
         </div>
-        <p className={styles.hint}>L’importation est atomique : aucune ligne n’est ajoutée tant qu’une erreur ou un doublon n’a pas été corrigé. Pour conserver les matricules avec des zéros initiaux, formate cette colonne en texte dans Excel avant l’export.</p>
+        <p className={styles.hint}>Tout ou rien : une erreur bloque l’import. Matricules en texte dans Excel pour garder les zéros.</p>
         {csvPreview.length > 0 && (
           <>
             <p className={styles.hint}>{csvFileName} · {csvPreview.length} ligne(s) · {csvPreview.filter((r) => !r.error).length} valide(s) · {csvPreview.filter((r) => r.error).length} erreur(s)</p>
@@ -475,14 +490,16 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
               ))}
             </div>
             <div className={styles.actions}>
-              <button className={styles.button} type="button" disabled={busy || csvPreview.some((r) => r.error)} onClick={() => void importCsv()}>Importer {csvPreview.length} ligne(s)</button>
-              <button className={styles.buttonSecondary} type="button" onClick={() => setCsvPreview([])}>Effacer l’aperçu</button>
+              <button className={styles.button} type="button" disabled={busy || csvPreview.some((r) => r.error)} onClick={() => void importCsv()}>Importer {csvPreview.length} lignes</button>
+              <button className={styles.buttonSecondary} type="button" onClick={() => setCsvPreview([])}>Effacer</button>
             </div>
           </>
         )}
+        </div>
       </div>
+      )}
 
-      {error && <p className={styles.error} role="alert">{errorLabel(error)}</p>}
+      {error && !formOpen && !editingId && <p className={styles.error} role="alert">{errorLabel(error)}</p>}
       {notice && <p className={styles.success} role="status">{notice}</p>}
       <div className={styles.tableWrap}>
         <table className={styles.table}>
@@ -501,24 +518,23 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
                 <td>{student.code_qr}</td>
                 <td>{classes.find((c) => c.id === student.classe_id)?.nom ?? "—"}</td>
                 <td>{student.email || student.telephone || "—"}</td>
-                <td><div className={styles.actions}>
-                  <button className={styles.buttonSecondary} type="button" onClick={() => {
+                <td><ActionMenu label={`Actions pour ${student.nom}`} items={[
+                  { label: "Modifier", onSelect: () => {
                     setEditingId(student.id);
                     setForm({ nom: student.nom, prenom: student.prenom ?? "", code_qr: student.code_qr, classe_id: student.classe_id, email: student.email ?? "", telephone: student.telephone ?? "" });
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}>Modifier</button>
-                  <button className={styles.buttonSecondary} type="button" onClick={() => void archiveStudent(student)}>{student.archived_at ? "Réactiver" : "Archiver"}</button>
-                  <button className={styles.buttonDanger} type="button" onClick={() => void deleteStudent(student)}>Supprimer</button>
-                </div></td>
+                  } },
+                  { label: student.archived_at ? "Réactiver" : "Archiver", onSelect: () => void archiveStudent(student) },
+                  { label: "Supprimer", danger: true, onSelect: () => void deleteStudent(student) },
+                ]} /></td>
               </tr>
             ))}
-            {!loading && students.length === 0 && <tr><td colSpan={5} className={styles.empty}>Aucun étudiant pour ces filtres.</td></tr>}
+            {!loading && students.length === 0 && <tr><td colSpan={5} className={styles.empty}>Aucun élève.</td></tr>}
           </tbody>
         </table>
       </div>
-      {loading && <p className={styles.hint}>Chargement des étudiants…</p>}
+      {loading && <p className={styles.loading}>Chargement…</p>}
       <div className={styles.pagination}>
-        <span>{total} résultat(s) · page {page}</span>
+        <span>{total} élèves · page {page}</span>
         <div className={styles.actions}>
           <button className={styles.buttonSecondary} type="button" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>Précédent</button>
           <button className={styles.buttonSecondary} type="button" disabled={page * 50 >= total || loading} onClick={() => setPage((p) => p + 1)}>Suivant</button>
@@ -541,6 +557,7 @@ export function CoursesManager({ demoMode, classes, onChanged }: SharedProps) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState("");
+  const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState({ nom: "", classe_id: "", teacher_id: "", enseignant: "", salle: "", jour_semaine: String(new Date().getDay()), heure_debut: "08:00", heure_fin: "09:00" });
 
   const loadTeachers = useCallback(async () => {
@@ -577,6 +594,7 @@ export function CoursesManager({ demoMode, classes, onChanged }: SharedProps) {
 
   const reset = () => {
     setEditingId("");
+    setFormOpen(false);
     setForm({ nom: "", classe_id: "", teacher_id: "", enseignant: "", salle: "", jour_semaine: String(new Date().getDay()), heure_debut: "08:00", heure_fin: "09:00" });
   };
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -629,19 +647,20 @@ export function CoursesManager({ demoMode, classes, onChanged }: SharedProps) {
         </label>
         <label className={styles.field} style={{ maxWidth: 170 }}>Jour
           <select className={styles.select} value={dayFilter} onChange={(e) => { setPage(1); setDayFilter(e.target.value); }}>
-            <option value="">Toute la semaine</option>
+            <option value="">Tous les jours</option>
             {DAYS.map((day, i) => <option key={day} value={i}>{day}</option>)}
           </select>
         </label>
         <label className={styles.field} style={{ maxWidth: 190 }}>Affichage
           <select className={styles.select} value={archived ? "archived" : "active"} onChange={(e) => { setPage(1); setArchived(e.target.value === "archived"); }}>
-            <option value="active">Cours actifs</option><option value="archived">Cours archivés</option>
+            <option value="active">Actifs</option><option value="archived">Archivés</option>
           </select>
         </label>
-        <button className={styles.buttonSecondary} type="button" onClick={() => void load()}>Actualiser</button>
+        <div className={styles.actions}>
+          <button className={styles.button} type="button" onClick={() => { reset(); setFormOpen(true); }}>Ajouter un cours</button>
+        </div>
       </div>
-      <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>{editingId ? "Modifier un cours" : "Créer un cours"}</h2>
+      <Modal isOpen={formOpen || Boolean(editingId)} onClose={reset} title={editingId ? "Modifier le cours" : "Ajouter un cours"} size="md">
         <form onSubmit={submit}>
           <div className={styles.formGrid}>
             <label className={styles.field}>Nom du cours *
@@ -680,13 +699,12 @@ export function CoursesManager({ demoMode, classes, onChanged }: SharedProps) {
             </label>
           </div>
           <div className={styles.actions} style={{ marginTop: 12 }}>
-            <button className={styles.button} type="submit" disabled={busy}>{busy ? "Enregistrement…" : editingId ? "Enregistrer le cours" : "Créer le cours"}</button>
-            {editingId && <button className={styles.buttonSecondary} type="button" onClick={reset}>Annuler</button>}
+            <button className={styles.buttonSecondary} type="button" onClick={reset}>Annuler</button>
+            <button className={styles.button} type="submit" disabled={busy}>{busy ? "Enregistrement…" : editingId ? "Enregistrer" : "Ajouter"}</button>
           </div>
         </form>
-        <p className={styles.hint}>Les chevauchements de classe, d’enseignant et de salle sont vérifiés côté serveur avant l’enregistrement.</p>
-      </div>
-      {error && <p className={styles.error} role="alert">{errorLabel(error)}</p>}
+      </Modal>
+      {error && !formOpen && !editingId && <p className={styles.error} role="alert">{errorLabel(error)}</p>}
       {notice && <p className={styles.success} role="status">{notice}</p>}
       <div className={styles.tableWrap}>
         <table className={styles.table}>
@@ -700,18 +718,17 @@ export function CoursesManager({ demoMode, classes, onChanged }: SharedProps) {
                 <td>{course.enseignant ?? "—"}</td>
                 <td>{course.heure_debut.slice(0, 5)}–{course.heure_fin.slice(0, 5)}</td>
                 <td>{course.salle ?? "—"}</td>
-                <td><div className={styles.actions}>
-                  <button className={styles.buttonSecondary} type="button" onClick={() => {
+                <td><ActionMenu label={`Actions pour ${course.nom}`} items={[
+                  { label: "Modifier", onSelect: () => {
                     setEditingId(course.id);
                     setForm({ nom: course.nom, classe_id: course.classe_id, teacher_id: course.teacher_id ?? "", enseignant: course.teacher_id ? "" : course.enseignant ?? "", salle: course.salle ?? "", jour_semaine: String(course.jour_semaine), heure_debut: course.heure_debut.slice(0, 5), heure_fin: course.heure_fin.slice(0, 5) });
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}>Modifier</button>
-                  <button className={styles.buttonSecondary} type="button" onClick={() => void toggleArchive(course)}>{course.archived_at ? "Réactiver" : "Archiver"}</button>
-                  <button className={styles.buttonDanger} type="button" onClick={() => void deleteCourse(course)}>Supprimer</button>
-                </div></td>
+                  } },
+                  { label: course.archived_at ? "Réactiver" : "Archiver", onSelect: () => void toggleArchive(course) },
+                  { label: "Supprimer", danger: true, onSelect: () => void deleteCourse(course) },
+                ]} /></td>
               </tr>
             ))}
-            {courses.length === 0 && <tr><td colSpan={7} className={styles.empty}>Aucun cours pour ces filtres.</td></tr>}
+            {courses.length === 0 && <tr><td colSpan={7} className={styles.empty}>Aucun cours.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -828,7 +845,7 @@ export function AttendanceManager({ demoMode, classes, onChanged }: SharedProps)
   return (
     <section className={styles.manager}>
       <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>Saisie manuelle d’une présence</h2>
+        <h2 className={styles.panelTitle}>Pointer une présence</h2>
         <form onSubmit={submit}>
           <div className={styles.formGrid}>
             <label className={styles.field}>Rechercher un étudiant
@@ -839,7 +856,7 @@ export function AttendanceManager({ demoMode, classes, onChanged }: SharedProps)
                 <option value="">Sélectionner un étudiant</option>
                 {students.filter((student) => Boolean(student.is_demo) === demoMode).map((student) => <option key={student.id} value={student.id}>{student.prenom ? student.prenom + " " : ""}{student.nom} — {classes.find((c) => c.id === student.classe_id)?.nom ?? "—"}</option>)}
               </select>
-              <span className={styles.hint}>{students.length} résultat(s) chargés · recherche serveur, 50 par page de résultats</span>
+              <span className={styles.hint}>{students.length} élèves</span>
             </label>
             <label className={styles.field}>Cours *
               <select className={styles.select} required value={courseId} onChange={(e) => setCourseId(e.target.value)}>
@@ -961,39 +978,21 @@ export function DeveloperWorkspace({
 }: {
   onNavigate: (view: DeveloperSection) => void;
 }) {
+  const tools: Array<{ view: DeveloperSection; label: string }> = [
+    { view: "utilisateurs", label: "Comptes" },
+    { view: "jeux-test", label: "Données de test" },
+    { view: "journal", label: "Journal" },
+    { view: "parametres", label: "Configuration" },
+  ];
   return (
-    <section className={styles.manager} aria-label="Vue d’ensemble DEV">
+    <section className={styles.manager} aria-label="Outils DEV">
       <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>Administration technique</h2>
-        <p className={styles.hint}>
-          Le compte DEV conserve toutes les fonctions ADMIN — suivi, gestion des élèves,
-          classes, cours et présences — et ajoute les outils techniques réservés au développeur.
-        </p>
-      </div>
-      <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>Fonctionnalités supplémentaires DEV</h2>
-        <div className={styles.manager}>
-          <div>
-            <strong>Comptes et rôles</strong>
-            <p className={styles.hint}>Inviter des utilisateurs, attribuer ADMIN ou DEV, activer/désactiver les comptes et envoyer une réinitialisation de mot de passe. Le dernier DEV actif est protégé.</p>
-            <button className={styles.button} type="button" onClick={() => onNavigate("utilisateurs")}>Ouvrir la gestion des comptes</button>
-          </div>
-          <div>
-            <strong>Jeux de test et démonstration</strong>
-            <p className={styles.hint}>Basculer entre les données réelles et le jeu de démonstration isolé, sans mélanger les deux environnements.</p>
-            <button className={styles.buttonSecondary} type="button" onClick={() => onNavigate("jeux-test")}>Gérer les jeux de test</button>
-          </div>
-          <div>
-            <strong>Journal d’audit détaillé</strong>
-            <p className={styles.hint}>Consulter les changements, leurs auteurs, les anciennes et nouvelles valeurs, et filtrer les événements.</p>
-            <button className={styles.buttonSecondary} type="button" onClick={() => onNavigate("journal")}>Ouvrir le journal détaillé</button>
-          </div>
-          <div>
-            <strong>Paramètres de l’application</strong>
-            <p className={styles.hint}>Consulter l’environnement et l’état de configuration des services côté serveur. Les secrets ne sont jamais exposés dans le navigateur.</p>
-            <button className={styles.buttonSecondary} type="button" onClick={() => onNavigate("parametres")}>Consulter les paramètres</button>
-          </div>
-        </div>
+        {tools.map((tool) => (
+          <button key={tool.view} type="button" className={styles.listRowButton} onClick={() => onNavigate(tool.view)}>
+            <span className={styles.primaryText}>{tool.label}</span>
+            <span style={{ marginLeft: "auto", color: "var(--univia-ink-muted)", fontSize: 20 }} aria-hidden="true">›</span>
+          </button>
+        ))}
       </div>
     </section>
   );
@@ -1009,12 +1008,8 @@ export function DemoDataManager({
   return (
     <section className={styles.manager} aria-label="Jeux de test et démonstration">
       <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>Environnement de démonstration</h2>
-        <p className={styles.hint}>
-          Les données de test sont séparées des données réelles par le champ
-          <code> is_demo </code>. Elles ne sont visibles que par DEV et ne sont jamais
-          fusionnées aux dossiers académiques de production.
-        </p>
+        <h2 className={styles.panelTitle}>Données de test</h2>
+        <p className={styles.hint}>Séparées des données réelles, visibles par DEV seul.</p>
         <div className={styles.actions} style={{ marginTop: 14 }}>
           <span className={styles.status}>{demoMode ? "JEU DE TEST ACTIF" : "DONNÉES RÉELLES ACTIVES"}</span>
           <button className={demoMode ? styles.buttonSecondary : styles.button} type="button" onClick={onToggleDemo}>
@@ -1023,7 +1018,7 @@ export function DemoDataManager({
         </div>
       </div>
       <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>Règles de sécurité du jeu de test</h2>
+        <h2 className={styles.panelTitle}>Garde-fous</h2>
         <ul>
           <li>Les enregistrements de démonstration sont identifiés explicitement comme données de test.</li>
           <li>Les comptes ADMIN ne peuvent pas consulter ces enregistrements.</li>
@@ -1063,17 +1058,13 @@ export function DeveloperSettings() {
     <section className={styles.manager} aria-label="Paramètres de l’application">
       <div className={styles.panel}>
         <div className={styles.actions} style={{ justifyContent: "space-between" }}>
-          <h2 className={styles.panelTitle} style={{ marginBottom: 0 }}>État de configuration</h2>
+          <h2 className={styles.panelTitle} style={{ marginBottom: 0 }}>Configuration</h2>
           <button className={styles.buttonSecondary} type="button" onClick={() => void loadDiagnostics()} disabled={loading}>
             Actualiser
           </button>
         </div>
-        <p className={styles.hint} style={{ marginTop: 8 }}>
-          Cette section est actuellement en consultation : elle vérifie les prérequis
-          serveur et indique les éléments configurés. Les secrets et leurs valeurs ne sont
-          jamais affichés ni modifiables depuis le navigateur ; leur gestion reste dans Vercel et Supabase.
-        </p>
-        {loading && <p className={styles.hint} role="status" style={{ marginTop: 12 }}>Vérification de la configuration…</p>}
+        <p className={styles.hint} style={{ marginTop: 8 }}>Lecture seule. Les secrets restent hors du navigateur.</p>
+        {loading && <p className={styles.hint} role="status" style={{ marginTop: 12 }}>Vérification…</p>}
         {error && <p className={styles.error} role="alert">{error}</p>}
         {diagnostics && (
           <>
@@ -1153,7 +1144,7 @@ export function UsersManager() {
   return (
     <section className={styles.manager}>
       <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>Inviter un utilisateur</h2>
+        <h2 className={styles.panelTitle}>Inviter</h2>
         <form onSubmit={invite}>
           <div className={styles.formGrid}>
             <label className={styles.field}>Nom complet *
@@ -1343,8 +1334,8 @@ export function PasswordManager() {
   return (
     <section className={styles.manager}>
       <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>Sécurité du compte</h2>
-        <p className={styles.hint}>Change ton mot de passe sans intervention d’un développeur. Le mot de passe actuel est vérifié avant la modification.</p>
+        <h2 className={styles.panelTitle}>Mot de passe</h2>
+        
         <form onSubmit={submit}>
           <div className={styles.formGrid}>
             <label className={styles.field}>Mot de passe actuel *

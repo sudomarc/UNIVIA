@@ -221,6 +221,9 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
     return () => window.removeEventListener("keydown", handleShortcut);
   }, []);
 
+  const [pending, setPending] = useState<{ href: string; from: string } | null>(null);
+  const pendingHref = pending && pending.from === pathname ? pending.href : null;
+  const setPendingHref = (href: string) => setPending({ href, from: pathname });
   const navigation = getSchoolNavigation(slug, role);
   const sections = getSchoolNavigationSections(slug, role);
   const current = navigation.find((item) => isSchoolNavigationItemActive(pathname, item.href)) ?? navigation[0];
@@ -247,7 +250,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
       }
       setNotificationRows(payload.notifications);
     } catch {
-      setNotificationError("Les notifications ne sont pas disponibles pour le moment.");
+      setNotificationError("Notifications indisponibles.");
     } finally {
       setNotificationLoading(false);
     }
@@ -276,7 +279,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
       if (!response.ok) throw new Error("action_impossible");
       setNotificationRows((items) => items?.map((item) => item.id === id ? { ...item, status: "read" } : item) ?? null);
     } catch {
-      setNotificationError("Impossible de marquer cette notification comme lue.");
+      setNotificationError("Action impossible.");
     } finally {
       setNotificationBusyId(null);
     }
@@ -307,7 +310,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
       router.replace("/login");
       router.refresh();
     } catch {
-      setLogoutError("La déconnexion a échoué. Vérifiez votre connexion puis réessayez.");
+      setLogoutError("Déconnexion impossible. Réessayez.");
       setLoggingOut(false);
     }
   }
@@ -333,14 +336,11 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
           <span className={styles.brandMark} aria-hidden="true">U</span>
           <span className={styles.brandCopy}>
             <strong>UNIVIA</strong>
-            <small>GESTION UNIVERSITAIRE</small>
           </span>
         </Link>
 
         <div className={styles.schoolBlock}>
-          <span className={styles.schoolEyebrow}>ÉTABLISSEMENT ACTIF</span>
           <strong>{schoolName}</strong>
-          <span>/{slug}</span>
         </div>
 
         <nav className={styles.navigation} aria-label="Navigation de l'établissement">
@@ -348,14 +348,14 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
             <div className={styles.navSection} key={section.label}>
               <span className={styles.navHeading}>{section.label}</span>
               {section.items.map((item) => {
-                const active = !item.disabled && isSchoolNavigationItemActive(pathname, item.href);
+                const active = !item.disabled && (pendingHref ? pendingHref === item.href : isSchoolNavigationItemActive(pathname, item.href));
                 const className = item.disabled
                   ? `${styles.navItem} ${styles.navItemDisabled}`
                   : active
                   ? `${styles.navItem} ${styles.navItemActive}`
                   : styles.navItem;
                 return item.disabled ? (
-                  <div key={item.href} className={className} aria-disabled="true" title="Fonctionnalité non disponible pour le moment">
+                  <div key={item.href} className={className} aria-disabled="true" title="Bientôt disponible">
                     <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span>
                     <span>{item.label}</span>
                     <span className={styles.navComingSoon}>Bientôt</span>
@@ -364,9 +364,10 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch
                     className={className}
                     aria-current={active ? "page" : undefined}
-                    onClick={() => setMobileNavOpen(false)}
+                    onClick={() => { setPendingHref(item.href); setMobileNavOpen(false); }}
                   >
                     <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span>
                     <span>{item.label}</span>
@@ -379,7 +380,6 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
         </nav>
 
         <div className={styles.sidebarFooter}>
-          <span className={styles.roleLabel}>SESSION ACTIVE</span>
           <strong>{ROLE_LABEL[role]}</strong>
           <span>{email ?? "Compte connecté"}</span>
         </div>
@@ -397,11 +397,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
             >
               <NavigationIcon name="menu" />
             </button>
-            <div className={styles.breadcrumb} aria-label="Fil d'Ariane">
-              <span>UNIVIA</span>
-              <span aria-hidden="true">/</span>
-              <strong>{schoolName}</strong>
-              <span aria-hidden="true">/</span>
+            <div className={styles.breadcrumb}>
               <strong aria-current="page">{currentLabel}</strong>
             </div>
           </div>
@@ -446,14 +442,14 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
                   <header className={styles.popoverHeader}>
                     <div>
                       <strong>Notifications</strong>
-                      <span>{unreadPreviewCount} non lue{unreadPreviewCount > 1 ? "s" : ""} parmi les plus récentes</span>
+                      <span>{unreadPreviewCount} non lue{unreadPreviewCount > 1 ? "s" : ""}</span>
                     </div>
                     <button type="button" className={styles.popoverClose} onClick={() => setNotificationsOpen(false)} aria-label="Fermer les notifications">×</button>
                   </header>
-                  {notificationLoading ? <p className={styles.popoverMessage}>Chargement des notifications…</p> : null}
+                  {notificationLoading ? <p className={styles.popoverMessage}>Chargement…</p> : null}
                   {notificationError ? <p className={styles.popoverError} role="alert">{notificationError}</p> : null}
                   {!notificationLoading && !notificationError && notificationRows?.length === 0 ? (
-                    <p className={styles.popoverMessage}>Aucune notification pour le moment.</p>
+                    <p className={styles.popoverMessage}>Rien pour le moment.</p>
                   ) : null}
                   <div className={styles.notificationPreviewList}>
                     {notificationRows?.slice(0, 5).map((notification) => (
@@ -481,7 +477,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
                     ))}
                   </div>
                   <footer className={styles.popoverFooter}>
-                    <Link href={`/${slug}/notifications`} onClick={() => setNotificationsOpen(false)}>Voir toutes les notifications</Link>
+                    <Link href={`/${slug}/notifications`} prefetch onClick={() => setNotificationsOpen(false)}>Tout voir</Link>
                   </footer>
                 </section>
               )}
@@ -517,9 +513,9 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
                     <span><strong>{ROLE_LABEL[role]}</strong><small>{email ?? "Compte connecté"}</small></span>
                   </div>
                   <div className={styles.accountPopoverLinks}>
-                    {canManageAccounts && <Link role="menuitem" href={`/${slug}/team`} onClick={() => setAccountMenuOpen(false)}>Comptes</Link>}
-                    {canManageSettings && <Link role="menuitem" href={`/${slug}/settings`} onClick={() => setAccountMenuOpen(false)}>Paramètres</Link>}
-                    {canViewSubscription && <Link role="menuitem" href={`/${slug}/subscription`} onClick={() => setAccountMenuOpen(false)}>Abonnement</Link>}
+                    {canManageAccounts && <Link role="menuitem" href={`/${slug}/team`} prefetch onClick={() => setAccountMenuOpen(false)}>Comptes</Link>}
+                    {canManageSettings && <Link role="menuitem" href={`/${slug}/settings`} prefetch onClick={() => setAccountMenuOpen(false)}>Paramètres</Link>}
+                    {canViewSubscription && <Link role="menuitem" href={`/${slug}/subscription`} prefetch onClick={() => setAccountMenuOpen(false)}>Abonnement</Link>}
                   </div>
                   <div className={styles.accountPopoverFooter}>
                     <Button variant="danger" size="sm" onClick={() => void handleLogout()} disabled={loggingOut} fullWidth>
@@ -557,7 +553,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
                   type="search"
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Rechercher une page..."
+                  placeholder="Rechercher…"
                   aria-label="Rechercher dans les pages accessibles"
                 />
                 <kbd>ESC</kbd>
@@ -567,21 +563,21 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch
                     className={styles.searchResult}
-                    onClick={() => setSearchOpen(false)}
+                    onClick={() => { setPendingHref(item.href); setSearchOpen(false); }}
                   >
                     <span>{item.label}</span>
-                    <span aria-hidden="true">↗</span>
+                    <span aria-hidden="true">›</span>
                   </Link>
                 ))}
-                {!searchResults.length ? <p className={styles.searchEmpty}>Aucune page accessible ne correspond à cette recherche.</p> : null}
+                {!searchResults.length ? <p className={styles.searchEmpty}>Aucun résultat.</p> : null}
               </div>
-              <p className={styles.searchFooter}>La recherche porte sur les pages accessibles à votre rôle.</p>
             </section>
           </>
         )}
         {logoutError && <p className={styles.logoutError} role="alert">{logoutError}</p>}
-        <main className={styles.content}>{children}</main>
+        <main className={styles.content}><div key={pathname} className={styles.view}>{children}</div></main>
       </div>
     </div>
   );

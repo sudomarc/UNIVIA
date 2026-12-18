@@ -12,6 +12,7 @@ import { StudentsManager, CoursesManager, AttendanceManager, UsersManager, Audit
 import { TeachersManager } from "./TeachersManager";
 import styles from "./Dashboard.module.css";
 import Shell from "./Shell";
+import { ScreenSkeleton } from "@/components/ui/Skeleton";
 
 /**
  * Dashboard direction — données RÉELLES via GET /api/dashboard.
@@ -72,24 +73,24 @@ type DashboardData = {
 
 type Vue = DashboardView;
 
-const PAGE_META: Record<Vue, { title: string; description: string }> = {
-  general: { title: "Vue générale", description: "Suivi des présences en temps réel" },
-  absences: { title: "Absences", description: "Élèves absents dans les cours terminés" },
-  classes: { title: "Classes", description: "Effectifs et activité par classe" },
-  cours: { title: "Cours", description: "Planning et pointages des cours" },
-  qr: { title: "QR", description: "Liste des élèves et codes QR" },
-  "gestion-eleves": { title: "Gestion des élèves", description: "Créer, modifier, archiver et importer les fiches" },
-  "gestion-cours": { title: "Gestion des cours", description: "Gérer les cours, enseignants et horaires" },
-  enseignants: { title: "Gestion des enseignants", description: "Fiches, matières, emploi du temps, activités validées et salaires mensuels" },
-  presences: { title: "Gestion des présences", description: "Enregistrer et corriger les présences" },
-  developpeur: { title: "Espace développeur", description: "Outils techniques et configuration de VerifyCheck" },
-  utilisateurs: { title: "Comptes utilisateurs", description: "Gérer les accès ADMIN et DEV" },
-  journal: { title: "Journal d'audit détaillé", description: "Consulter les traces et les changements détaillés" },
-  "jeux-test": { title: "Jeux de test", description: "Gérer l'environnement de démonstration isolé" },
-  parametres: { title: "Paramètres de l'application", description: "Consulter l'état de configuration des services" },
-  securite: { title: "Sécurité du compte", description: "Mettre à jour ton mot de passe" },
-  scolarite: { title: "Scolarité", description: "Suivi des frais de scolarité" },
-  comptabilite: { title: "Comptabilité", description: "Recettes, dépenses et soldes de l'établissement" },
+const PAGE_META: Record<Vue, { title: string }> = {
+  general: { title: "Vue générale" },
+  absences: { title: "Absences" },
+  classes: { title: "Classes" },
+  cours: { title: "Cours" },
+  qr: { title: "Cartes QR" },
+  "gestion-eleves": { title: "Élèves" },
+  "gestion-cours": { title: "Programmes" },
+  enseignants: { title: "Enseignants" },
+  presences: { title: "Appel" },
+  developpeur: { title: "Espace DEV" },
+  utilisateurs: { title: "Comptes" },
+  journal: { title: "Journal" },
+  "jeux-test": { title: "Données de test" },
+  parametres: { title: "Paramètres" },
+  securite: { title: "Mot de passe" },
+  scolarite: { title: "Scolarité" },
+  comptabilite: { title: "Comptabilité" },
 };
 
 type StatutFrais = "regle" | "partiel" | "impaye" | "sans-frais";
@@ -494,7 +495,7 @@ export default function DashboardClient() {
       } catch {
         if (!cancelled) {
           setActivity([]);
-          setActivityError("Journal d’activité indisponible. Vérifie que la migration VerifyCheck 2.0 est appliquée.");
+          setActivityError("Activité indisponible.");
         }
       }
     })();
@@ -522,11 +523,9 @@ export default function DashboardClient() {
       <header className={styles.pageHeader}>
         <div>
           <h1 className={styles.pageTitle}>{PAGE_META[vue].title}</h1>
-          <p className={styles.pageDescription}>
-            {viewFilters.includes("date") && vue !== "general"
-              ? `${PAGE_META[vue].description} · ${dateLabel}`
-              : PAGE_META[vue].description}
-          </p>
+          {viewFilters.includes("date") ? (
+            <p className={styles.pageDescription}>{dateLabel}</p>
+          ) : null}
         </div>
       </header>
 
@@ -579,7 +578,7 @@ export default function DashboardClient() {
           )}
           {role === "dev" && (
             <label>
-              <span>Jeu de données</span>
+              <span>Données</span>
               <select
                 value={demoMode ? "demo" : "production"}
                 onChange={(e) => { setDemoMode(e.target.value === "demo"); setClasse(""); setCours(""); }}
@@ -609,13 +608,45 @@ export default function DashboardClient() {
           </button>
         </p>
       )}
-      {loading && <p className={styles.loading}>Chargement des données réelles…</p>}
+      {loading && !data ? <ScreenSkeleton /> : null}
 
       {data && !loading && (
         <div className={styles.content}>
           {/* ---------------------------------------------- VUE GÉNÉRALE */}
           {vue === "general" && (
             <>
+              <section className={styles.actionBox} aria-labelledby="today-actions-title">
+                <h2 id="today-actions-title" className={styles.actionBoxTitle}>Aujourd’hui</h2>
+                <div className={styles.actionList}>
+                  {data.alerts.length > 0 && (
+                    <button type="button" className={styles.actionRow} onClick={() => changementVue("gestion-cours")}>
+                      <span className={styles.actionDot} data-tone="danger" aria-hidden="true" />
+                      <span className={styles.actionText}><strong>Résoudre les conflits d’horaire</strong><small>{data.alerts.length} conflit{data.alerts.length > 1 ? "s" : ""}</small></span>
+                      <span className={styles.actionChevron} aria-hidden="true">›</span>
+                    </button>
+                  )}
+                  {currentCourses.length > 0 && (
+                    <button type="button" className={styles.actionRow} onClick={() => changementVue("presences")}>
+                      <span className={styles.actionDot} data-tone="info" aria-hidden="true" />
+                      <span className={styles.actionText}><strong>Faire l’appel</strong><small>{currentCourses.length} cours en cours</small></span>
+                      <span className={styles.actionChevron} aria-hidden="true">›</span>
+                    </button>
+                  )}
+                  {absences.length > 0 && (
+                    <button type="button" className={styles.actionRow} onClick={() => changementVue("absences")}>
+                      <span className={styles.actionDot} data-tone="warning" aria-hidden="true" />
+                      <span className={styles.actionText}><strong>Vérifier les absences</strong><small>{absences.length} aujourd’hui</small></span>
+                      <span className={styles.actionChevron} aria-hidden="true">›</span>
+                    </button>
+                  )}
+                  {data.alerts.length === 0 && currentCourses.length === 0 && absences.length === 0 && (
+                    <p className={styles.actionEmpty}>
+                      Rien à traiter.{upcomingCourses[0] ? ` Prochain cours à ${upcomingCourses[0].heure_debut.slice(0, 5)}.` : ""}
+                    </p>
+                  )}
+                </div>
+              </section>
+
               <section className={styles.metricGrid} aria-label="Indicateurs de présence">
                 <article className={`${styles.metricCard} ${styles.metricEffectif}`}>
                   <span className={styles.metricIcon} aria-hidden="true">
@@ -626,8 +657,7 @@ export default function DashboardClient() {
                   <div className={styles.metricBody}>
                     <span className={styles.metricLabel}>Cours en cours</span>
                     <strong className={styles.kpi}>{currentCourses.length}</strong>
-                    <span className={styles.metricDetail}>selon l’heure locale de Conakry</span>
-                  </div>
+                                      </div>
                 </article>
 
                 <article className={`${styles.metricCard} ${styles.metricPresence}`}>
@@ -639,7 +669,7 @@ export default function DashboardClient() {
                   <div className={styles.metricBody}>
                     <span className={styles.metricLabel}>Prochains cours</span>
                     <strong className={styles.kpi}>{upcomingCourses.length}</strong>
-                    <span className={styles.metricDetail}>{upcomingCourses[0] ? `Prochain : ${upcomingCourses[0].heure_debut.slice(0, 5)}` : "Aucun autre cours aujourd'hui"}</span>
+                    <span className={styles.metricDetail}>{upcomingCourses[0] ? `à ${upcomingCourses[0].heure_debut.slice(0, 5)}` : "—"}</span>
                   </div>
                 </article>
 
@@ -652,7 +682,7 @@ export default function DashboardClient() {
                   <div className={styles.metricBody}>
                     <span className={styles.metricLabel}>Présences enregistrées</span>
                     <strong className={styles.kpi}>{data.presences_enregistrees}</strong>
-                    <span className={styles.metricDetail}>{data.scans} scan(s) serveur confirmé(s)</span>
+                    <span className={styles.metricDetail}>{data.scans} scans</span>
                   </div>
                 </article>
 
@@ -665,8 +695,7 @@ export default function DashboardClient() {
                   <div className={styles.metricBody}>
                     <span className={styles.metricLabel}>Absences</span>
                     <strong className={styles.kpi}>{absences.length}</strong>
-                    <span className={styles.metricDetail}>cours terminé ou saisie manuelle</span>
-                  </div>
+                                      </div>
                 </article>
               </section>
 
@@ -674,7 +703,7 @@ export default function DashboardClient() {
                 <section className={styles.alertPanel} aria-labelledby="schedule-alerts-title">
                   <div className={styles.tablePanelHeader}>
                     <h2 id="schedule-alerts-title" className={styles.tablePanelTitle}>Alertes de planning</h2>
-                    <span className={styles.alertCount}>{data.alerts.length} conflit(s) détecté(s)</span>
+                    <span className={styles.alertCount}>{data.alerts.length}</span>
                   </div>
                   <div className={styles.alertList}>
                     {data.alerts.slice(0, 8).map((alert) => (
@@ -686,16 +715,16 @@ export default function DashboardClient() {
                         </div>
                       </div>
                     ))}
-                    {data.alerts.length > 8 && <p className={styles.summaryLine}>8 premiers conflits affichés sur {data.alerts.length}. Consulte la gestion des cours pour les autres.</p>}
+                    {data.alerts.length > 8 && <p className={styles.summaryLine}>+{data.alerts.length - 8} autres dans Programmes.</p>}
                   </div>
                 </section>
               )}
-              {!isSelectedToday && <p className={styles.summaryLine}>Le planning en temps réel est affiché uniquement pour la date du jour ; cette date historique reste consultable dans le registre.</p>}
+              {!isSelectedToday && <p className={styles.summaryLine}>Date passée — registre seul.</p>}
               <div className={styles.scheduleGrid}>
                 <section className={styles.tablePanel} aria-labelledby="current-courses-title">
                   <div className={styles.tablePanelHeader}>
                     <h2 id="current-courses-title" className={styles.tablePanelTitle}>Cours en cours</h2>
-                    <span className={styles.metricDetail}>{currentCourses.length} session(s)</span>
+                    <span className={styles.metricDetail}>{currentCourses.length}</span>
                   </div>
                   <div className={styles.scheduleList}>
                     {currentCourses.map((course) => (
@@ -704,13 +733,13 @@ export default function DashboardClient() {
                         <span>{course.heure_debut.slice(0, 5)}–{course.heure_fin.slice(0, 5)}</span>
                       </div>
                     ))}
-                    {currentCourses.length === 0 && <p className={styles.empty}>Aucun cours en cours à cette heure.</p>}
+                    {currentCourses.length === 0 && <p className={styles.empty}>Aucun cours en cours.</p>}
                   </div>
                 </section>
                 <section className={styles.tablePanel} aria-labelledby="upcoming-courses-title">
                   <div className={styles.tablePanelHeader}>
                     <h2 id="upcoming-courses-title" className={styles.tablePanelTitle}>Prochains cours</h2>
-                    <span className={styles.metricDetail}>{upcomingCourses.length} à venir</span>
+                    <span className={styles.metricDetail}>{upcomingCourses.length}</span>
                   </div>
                   <div className={styles.scheduleList}>
                     {upcomingCourses.slice(0, 5).map((course) => (
@@ -719,7 +748,7 @@ export default function DashboardClient() {
                         <span>{course.heure_debut.slice(0, 5)}</span>
                       </div>
                     ))}
-                    {upcomingCourses.length === 0 && <p className={styles.empty}>Aucun cours à venir aujourd’hui.</p>}
+                    {upcomingCourses.length === 0 && <p className={styles.empty}>Aucun cours à venir.</p>}
                   </div>
                 </section>
               </div>
@@ -730,7 +759,7 @@ export default function DashboardClient() {
                     Registre de présence
                   </h2>
                   <a className={styles.buttonOutline} href={exportUrl}>
-                    Exporter CSV
+                    Exporter
                   </a>
                 </div>
                 <div className={styles.tableWrap}>
@@ -775,7 +804,7 @@ export default function DashboardClient() {
                       {data.cours_prevus.length === 0 && (
                         <tr>
                           <td colSpan={6} className={styles.empty}>
-                            Aucun cours prévu pour ces filtres.
+                            Aucun cours prévu.
                           </td>
                         </tr>
                       )}
@@ -787,7 +816,7 @@ export default function DashboardClient() {
               <section className={styles.tablePanel} aria-labelledby="recent-activity-title">
                 <div className={styles.tablePanelHeader}>
                   <h2 id="recent-activity-title" className={styles.tablePanelTitle}>Activité récente</h2>
-                  {role === "dev" && <button className={styles.buttonOutline} type="button" onClick={() => changementVue("journal")}>Journal complet</button>}
+                  {role === "dev" && <button className={styles.buttonOutline} type="button" onClick={() => changementVue("journal")}>Tout voir</button>}
                 </div>
                 {activityError ? <p className={styles.error}>{activityError}</p> : (
                   <div className={styles.scheduleList}>
@@ -800,14 +829,14 @@ export default function DashboardClient() {
                         <span>{new Intl.DateTimeFormat("fr-FR", { timeZone: TIME_ZONE, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(event.created_at))}</span>
                       </div>
                     ))}
-                    {activity.length === 0 && <p className={styles.empty}>Aucune opération récente.</p>}
+                    {activity.length === 0 && <p className={styles.empty}>Rien pour le moment.</p>}
                   </div>
                 )}
               </section>
 
               <div className={styles.actionsRow}>
                 <button className={styles.buttonOutline} onClick={() => window.print()}>
-                  Imprimer le registre
+                  Imprimer
                 </button>
               </div>
             </>
@@ -818,10 +847,10 @@ export default function DashboardClient() {
             <>
               <div className={styles.actionsRow}>
                 <a className={styles.button} href={exportUrl}>
-                  Exporter en CSV
+                  Exporter
                 </a>
                 <button className={styles.buttonOutline} onClick={() => window.print()}>
-                  Imprimer la liste
+                  Imprimer
                 </button>
               </div>
 
@@ -861,7 +890,7 @@ export default function DashboardClient() {
                   {absences.length === 0 && (
                     <tr>
                       <td colSpan={5} className={styles.empty}>
-                        Aucune absence déclarée pour ces filtres.
+                        Aucune absence.
                       </td>
                     </tr>
                   )}
@@ -940,7 +969,7 @@ export default function DashboardClient() {
                   {data.cours_semaine.length === 0 && (
                     <tr>
                       <td colSpan={6} className={styles.empty}>
-                        Aucun cours programmé pour ces filtres.
+                        Aucun cours programmé.
                       </td>
                     </tr>
                   )}
@@ -952,7 +981,7 @@ export default function DashboardClient() {
           {/* -------------------------------------------------- QR */}
           {vue === "qr" && (
             <div className={styles.qrView}>
-              <p className={styles.hint}>La section QR est disponible dans l&apos;espace établissement de chaque école.</p>
+              <p className={styles.hint}>Les cartes QR vivent dans l&apos;espace de chaque établissement.</p>
             </div>
           )}
 
@@ -997,7 +1026,7 @@ export default function DashboardClient() {
                   </select>
                 </div>
                 <a className={styles.button} href={scolariteExportUrl}>
-                  Exporter en CSV
+                  Exporter
                 </a>
                 <button className={styles.buttonOutline} onClick={() => window.print()}>
                   Imprimer
@@ -1012,7 +1041,7 @@ export default function DashboardClient() {
                   </button>
                 </p>
               )}
-              {scolariteLoading && <p className={styles.loading}>Chargement de la scolarité…</p>}
+              {scolariteLoading && <p className={styles.loading}>Chargement…</p>}
 
               {scolarite && !scolariteLoading && (
                 <>
@@ -1126,7 +1155,7 @@ export default function DashboardClient() {
                   />
                 </div>
                 <a className={styles.button} href={comptabiliteExportUrl}>
-                  Exporter en CSV
+                  Exporter
                 </a>
                 <button className={styles.buttonOutline} onClick={() => window.print()}>
                   Imprimer
@@ -1141,7 +1170,7 @@ export default function DashboardClient() {
                   </button>
                 </p>
               )}
-              {comptabiliteLoading && <p className={styles.loading}>Chargement de la comptabilité…</p>}
+              {comptabiliteLoading && <p className={styles.loading}>Chargement…</p>}
 
               {comptabilite && !comptabiliteLoading && (
                 <>

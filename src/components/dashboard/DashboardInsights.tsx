@@ -33,7 +33,7 @@ type RoleInsight = {
 
 const ROLE_INSIGHTS: Record<DashboardRole, RoleInsight> = {
   school_admin: {
-    title: 'Lecture institutionnelle',
+    title: 'Vue d’ensemble',
     description: 'Tendances de présence et répartition des effectifs par formation.',
     chartTitle: 'Taux de présence',
     chartDescription: 'Évolution synthétique sur les périodes de démonstration.',
@@ -69,7 +69,7 @@ const ROLE_INSIGHTS: Record<DashboardRole, RoleInsight> = {
     ],
   },
   registrar: {
-    title: 'Traitement de la scolarité',
+    title: 'Scolarité',
     description: 'Suivi du traitement des dossiers et des inscriptions.',
     chartTitle: 'Dossiers traités',
     chartDescription: 'Volume traité par période dans cet échantillon fictif.',
@@ -104,7 +104,7 @@ const ROLE_INSIGHTS: Record<DashboardRole, RoleInsight> = {
     ],
   },
   accountant: {
-    title: 'Suivi financier opérationnel',
+    title: 'Finances',
     description: 'Encaissements, validations manuelles et suivi des échéances.',
     chartTitle: 'Encaissements déclarés',
     chartDescription: 'Montants agrégés fictifs, en millions de GNF.',
@@ -140,7 +140,7 @@ const ROLE_INSIGHTS: Record<DashboardRole, RoleInsight> = {
     ],
   },
   attendance_agent: {
-    title: 'Suivi des opérations de pointage',
+    title: 'Pointages',
     description: 'Volume des scans et état de la file locale de synchronisation.',
     chartTitle: 'Scans enregistrés dans la démo',
     chartDescription: 'Répartition quotidienne des scans simulés.',
@@ -176,7 +176,7 @@ const ROLE_INSIGHTS: Record<DashboardRole, RoleInsight> = {
     ],
   },
   platform_admin: {
-    title: 'Supervision du service SaaS',
+    title: 'Plateforme',
     description: 'Portefeuille d’établissements, abonnements et activité plateforme.',
     chartTitle: 'Établissements suivis',
     chartDescription: 'Évolution fictive du portefeuille dans la maquette.',
@@ -395,9 +395,7 @@ export function DashboardInsights({ role }: { role: DashboardRole }) {
     <section className={styles.insights} aria-label={'Analyses et actions : ' + insight.title}>
       <div className={styles.insightsHeading}>
         <div>
-          <p className={styles.eyebrow}>ANALYSE & ACTIONS</p>
           <h2>{insight.title}</h2>
-          <p>{insight.description}</p>
         </div>
         <div className={styles.periodControl} role="group" aria-label="Période des graphiques">
           <button type="button" className={period === '7 jours' ? styles.periodActive : ''} aria-pressed={period === '7 jours'} onClick={() => setPeriod('7 jours')}>7 jours</button>
@@ -410,8 +408,7 @@ export function DashboardInsights({ role }: { role: DashboardRole }) {
           <div className={styles.panelHeading}>
             <div>
               <h3>{insight.chartTitle}</h3>
-              <p>{insight.chartDescription}</p>
-            </div>
+              </div>
             <span className={styles.demoTag}>DÉMO</span>
           </div>
           <LineChart key={period} points={points} primaryLabel={insight.primaryLabel} secondaryLabel={insight.secondaryLabel} suffix={insight.suffix} />
@@ -420,8 +417,8 @@ export function DashboardInsights({ role }: { role: DashboardRole }) {
         <section className={styles.panel + ' ' + styles.actionPanel}>
           <div className={styles.panelHeading}>
             <div>
-              <h3>Priorités du moment</h3>
-              <p>{completedCount} sur {insight.actions.length} traitées dans cette session</p>
+              <h3>À traiter</h3>
+              <p>{completedCount}/{insight.actions.length} traitées</p>
             </div>
             <span className={styles.actionCount}>{insight.actions.length - completedCount}</span>
           </div>
@@ -437,13 +434,13 @@ export function DashboardInsights({ role }: { role: DashboardRole }) {
                   <h4>{action.title}</h4>
                   <p>{action.detail}</p>
                   <button type="button" className={styles.actionButton} aria-pressed={completed} onClick={() => toggleAction(action.id)}>
-                    {completed ? 'Annuler le marquage' : 'Marquer comme traité'}
+                    {completed ? 'Annuler' : 'Traité'}
                   </button>
                 </article>
               );
             })}
           </div>
-          <p className={styles.simulationNote}>Simulation locale : aucun dossier ni paiement réel n’est modifié.</p>
+          <p className={styles.simulationNote}>Simulation — rien de réel n’est modifié.</p>
         </section>
       </div>
 
@@ -453,8 +450,7 @@ export function DashboardInsights({ role }: { role: DashboardRole }) {
           <div className={styles.panelHeading}>
             <div>
               <h3>Activité récente</h3>
-              <p>Historique synthétique du profil actif</p>
-            </div>
+              </div>
             <span className={styles.demoTag}>LOCAL</span>
           </div>
           <ol className={styles.activityList}>

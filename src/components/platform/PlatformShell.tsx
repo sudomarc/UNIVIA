@@ -73,6 +73,9 @@ export default function PlatformShell({ children, fullName, email }: Props) {
     return () => window.removeEventListener("keydown", handleShortcut);
   }, []);
 
+  const [pending, setPending] = useState<{ href: string; from: string } | null>(null);
+  const pendingHref = pending && pending.from === pathname ? pending.href : null;
+  const setPendingHref = (href: string) => setPending({ href, from: pathname });
   const navigation = getPlatformNavigation();
   const current = getCurrentPlatformNavigationItem(pathname);
   const searchResults = navigation.filter((item) =>
@@ -111,25 +114,25 @@ export default function PlatformShell({ children, fullName, email }: Props) {
       )}
 
       <aside className={`${styles.sidebar} ${mobileNavOpen ? styles.sidebarOpen : ""}`}>
-        <Link href="/platform/schools" className={styles.brand} onClick={() => setMobileNavOpen(false)}>
+        <Link href="/platform/schools" prefetch className={styles.brand} onClick={() => setMobileNavOpen(false)}>
           <span className={styles.brandMark} aria-hidden="true">U</span>
           <span className={styles.brandCopy}>
             <span className={styles.brandName}>UNIVIA</span>
-            <span className={styles.brandCaption}>PLATFORM CONTROL</span>
           </span>
         </Link>
 
         <nav className={styles.nav} aria-label="Navigation Super Admin">
-          <span className={styles.navLabel}>Administration centrale</span>
+          <span className={styles.navLabel}>Plateforme</span>
           {navigation.map((item) => {
-            const active = item.href === current.href;
+            const active = pendingHref ? pendingHref === item.href : item.href === current.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch
                 className={active ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem}
                 aria-current={item.href === current.href ? "page" : undefined}
-                onClick={() => setMobileNavOpen(false)}
+                onClick={() => { setPendingHref(item.href); setMobileNavOpen(false); }}
               >
                 <span className={styles.navIcon}><PlatformIcon href={item.href} /></span>
                 <span>{item.label}</span>
@@ -140,10 +143,8 @@ export default function PlatformShell({ children, fullName, email }: Props) {
         </nav>
 
         <div className={styles.sidebarFooter}>
-          <div className={styles.accountLabel}>Compte plateforme</div>
           <div className={styles.accountName}>{fullName || "Super Administrateur"}</div>
           <div className={styles.accountEmail}>{email}</div>
-          <span className={styles.roleTag}>SUPER ADMINISTRATEUR</span>
         </div>
       </aside>
 
@@ -161,9 +162,7 @@ export default function PlatformShell({ children, fullName, email }: Props) {
                 <path d="M4 6h16M4 12h16M4 18h16"/>
               </svg>
             </button>
-            <div className={styles.breadcrumb} aria-label="Fil d'Ariane">
-              <span>UNIVIA</span>
-              <span aria-hidden="true">/</span>
+            <div className={styles.breadcrumb}>
               <strong className={styles.currentPage} aria-current="page">{current.label}</strong>
             </div>
           </div>
@@ -213,7 +212,7 @@ export default function PlatformShell({ children, fullName, email }: Props) {
                   type="search"
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Rechercher une page..."
+                  placeholder="Rechercher…"
                   aria-label="Rechercher dans les pages de la plateforme"
                 />
                 <kbd>ESC</kbd>
@@ -223,21 +222,21 @@ export default function PlatformShell({ children, fullName, email }: Props) {
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch
                     className={styles.searchResult}
-                    onClick={() => setSearchOpen(false)}
+                    onClick={() => { setPendingHref(item.href); setSearchOpen(false); }}
                   >
                     <span>{item.label}</span>
-                    <span aria-hidden="true">↗</span>
+                    <span aria-hidden="true">›</span>
                   </Link>
                 ))}
-                {!searchResults.length ? <p className={styles.searchEmpty}>Aucune page ne correspond à cette recherche.</p> : null}
+                {!searchResults.length ? <p className={styles.searchEmpty}>Aucun résultat.</p> : null}
               </div>
-              <p className={styles.searchFooter}>La recherche porte sur les rubriques de l&apos;administration centrale.</p>
             </section>
           </>
         )}
         {logoutError && <p className={styles.logoutError} role="alert">{logoutError}</p>}
-        <main className={styles.content}>{children}</main>
+        <main className={styles.content}><div key={pathname} className={styles.view}>{children}</div></main>
       </div>
     </div>
   );

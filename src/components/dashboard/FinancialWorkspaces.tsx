@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { formatGnf } from "@/lib/scolarite";
 import { CATEGORIES_DEPENSE, CATEGORIE_DEPENSE_LABEL } from "@/lib/comptabilite";
 import styles from "./Dashboard.module.css";
+import { Modal } from "@/components/ui/Modal";
 
 type ClassOption = { id: string; nom: string };
 type StudentOption = { id: string; nom: string; classe_id: string };
@@ -62,6 +63,8 @@ export function ScolariteWorkspace({
   const [feeMessage, setFeeMessage] = useState("");
   const [paymentMessage, setPaymentMessage] = useState("");
   const [historyError, setHistoryError] = useState("");
+  const [feeOpen, setFeeOpen] = useState(false);
+  const [paymentOpen, setPaymentOpen] = useState(false);
 
   const visibleStudents = useMemo(() => {
     const search = studentSearch.trim().toLocaleLowerCase("fr");
@@ -153,6 +156,7 @@ export function ScolariteWorkspace({
         setFeeMessage(await readError(response));
       } else {
         setFeeMessage("Frais enregistré.");
+        setFeeOpen(false);
         setFeeAmount("");
         setFeeDueDate("");
         await loadFees();
@@ -197,6 +201,7 @@ export function ScolariteWorkspace({
         );
         setPaymentAmount("");
         setPaymentNote("");
+        setPaymentOpen(false);
         await loadPaymentHistory(studentId);
         onChanged();
       }
@@ -209,60 +214,69 @@ export function ScolariteWorkspace({
   }
 
   return (
-    <section aria-label="Gestion des frais et des règlements">
+    <section aria-label="Frais et règlements">
       <div className={styles.actionsRow}>
         <label className={styles.inlineFilter}>
-          <span>Année scolaire (AAAA-AAAA)</span>
-          <input required pattern="[0-9]{4}-[0-9]{4}" value={schoolYear} onChange={(event) => onSchoolYearChange(event.target.value)} />
+          <span>Année</span>
+          <input required pattern="[0-9]{4}-[0-9]{4}" value={schoolYear} onChange={(event) => onSchoolYearChange(event.target.value)} aria-label="Année scolaire" />
         </label>
-        <div className={styles.inlineFilter}>
-          <span>Classe pour les nouveaux frais</span>
-          <select value={feeClassId} onChange={(event) => setFeeClassId(event.target.value)} required>
-            <option value="">Sélectionner</option>
-            {classes.map((item) => <option key={item.id} value={item.id}>{item.nom}</option>)}
-          </select>
-        </div>
+        <button className={styles.buttonOutline} type="button" onClick={() => setFeeOpen(true)}>Nouveau frais</button>
+        <button className={styles.button} type="button" onClick={() => setPaymentOpen(true)}>Enregistrer un règlement</button>
       </div>
+      {feeMessage && <p className={styles.summaryLine} role="status" style={{ marginTop: 12 }}>{feeMessage}</p>}
+      {paymentMessage && <p className={styles.summaryLine} role="status" style={{ marginTop: 12 }}>{paymentMessage}</p>}
+      {loading && <p className={styles.loading}>Chargement…</p>}
 
-      <h2 className={styles.printTitle}>Créer un frais de scolarité</h2>
-      <form className={styles.filters} onSubmit={createFee}>
-        <label><span>Libellé</span><input required minLength={2} maxLength={120} value={feeLabel} onChange={(event) => setFeeLabel(event.target.value)} /></label>
-        <label><span>Montant (GNF)</span><input required type="number" min="1" max="2147483647" step="1" value={feeAmount} onChange={(event) => setFeeAmount(event.target.value)} /></label>
-        <label><span>Échéance</span><input type="date" value={feeDueDate} onChange={(event) => setFeeDueDate(event.target.value)} /></label>
-        <div><button className={styles.button} type="submit" disabled={submittingFee || !feeClassId}>{submittingFee ? "Enregistrement…" : "Créer le frais"}</button></div>
-      </form>
-      {feeMessage && <p className={styles.summaryLine} role="status">{feeMessage}</p>}
-      {loading && <p className={styles.loading}>Chargement des frais…</p>}
+      <Modal isOpen={feeOpen} onClose={() => setFeeOpen(false)} title="Nouveau frais" size="sm">
+        <form className={styles.modalForm} onSubmit={createFee}>
+          <label><span>Classe</span>
+            <select value={feeClassId} onChange={(event) => setFeeClassId(event.target.value)} required>
+              <option value="">Choisir…</option>
+              {classes.map((item) => <option key={item.id} value={item.id}>{item.nom}</option>)}
+            </select>
+          </label>
+          <label><span>Libellé</span><input required minLength={2} maxLength={120} value={feeLabel} onChange={(event) => setFeeLabel(event.target.value)} /></label>
+          <label><span>Montant (GNF)</span><input required type="number" min="1" max="2147483647" step="1" value={feeAmount} onChange={(event) => setFeeAmount(event.target.value)} /></label>
+          <label><span>Échéance</span><input type="date" value={feeDueDate} onChange={(event) => setFeeDueDate(event.target.value)} /></label>
+          <div className={styles.actionsRow} style={{ justifyContent: "flex-end" }}>
+            <button className={styles.buttonOutline} type="button" onClick={() => setFeeOpen(false)}>Annuler</button>
+            <button className={styles.button} type="submit" disabled={submittingFee || !feeClassId}>{submittingFee ? "Enregistrement…" : "Créer"}</button>
+          </div>
+        </form>
+      </Modal>
 
-      <h2 className={styles.printTitle}>Enregistrer un règlement</h2>
-      <form className={styles.filters} onSubmit={createPayment}>
-        <label>
-          <span>Rechercher un élève</span>
-          <input value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Nom de l'élève" />
-        </label>
-        <label>
-          <span>Élève</span>
-          <select required value={studentId} onChange={(event) => setStudentId(event.target.value)}>
-            <option value="">Sélectionner</option>
-            {visibleStudents.map((student) => <option key={student.id} value={student.id}>{student.nom}</option>)}
-          </select>
-        </label>
-        <label>
-          <span>Frais</span>
-          <select required value={effectiveFeeId} onChange={(event) => setFeeId(event.target.value)} disabled={!selectedStudent}>
-            <option value="">Sélectionner</option>
-            {availablePaymentFees.map((fee) => <option key={fee.id} value={fee.id}>{fee.libelle} — {fee.annee_scolaire} ({formatGnf(fee.montant_gnf)})</option>)}
-          </select>
-        </label>
-        <label><span>Montant reçu (GNF)</span><input required type="number" min="1" max="2147483647" step="1" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} /></label>
-        <label><span>Date du règlement</span><input required type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></label>
-        <label><span>Note (facultative)</span><input maxLength={500} value={paymentNote} onChange={(event) => setPaymentNote(event.target.value)} /></label>
-        <div><button className={styles.button} type="submit" disabled={submittingPayment || !studentId || !effectiveFeeId}>{submittingPayment ? "Enregistrement…" : "Enregistrer le règlement"}</button></div>
-      </form>
-      {paymentMessage && <p className={styles.summaryLine} role="status">{paymentMessage}</p>}
-      {!availablePaymentFees.length && studentId && <p className={styles.error}>Aucun frais n&apos;est configuré pour la classe de cet élève.</p>}
+      <Modal isOpen={paymentOpen} onClose={() => setPaymentOpen(false)} title="Enregistrer un règlement" size="sm">
+        <form className={styles.modalForm} onSubmit={createPayment}>
+          <label>
+            <span>Rechercher</span>
+            <input value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Nom de l’élève" />
+          </label>
+          <label>
+            <span>Élève</span>
+            <select required value={studentId} onChange={(event) => setStudentId(event.target.value)}>
+              <option value="">Choisir…</option>
+              {visibleStudents.map((student) => <option key={student.id} value={student.id}>{student.nom}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Frais</span>
+            <select required value={effectiveFeeId} onChange={(event) => setFeeId(event.target.value)} disabled={!selectedStudent}>
+              <option value="">Choisir…</option>
+              {availablePaymentFees.map((fee) => <option key={fee.id} value={fee.id}>{fee.libelle} — {fee.annee_scolaire} ({formatGnf(fee.montant_gnf)})</option>)}
+            </select>
+          </label>
+          <label><span>Montant reçu (GNF)</span><input required type="number" min="1" max="2147483647" step="1" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} /></label>
+          <label><span>Date</span><input required type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></label>
+          <label><span>Note</span><input maxLength={500} value={paymentNote} onChange={(event) => setPaymentNote(event.target.value)} placeholder="Facultative" /></label>
+          {!availablePaymentFees.length && studentId && <p className={styles.error}>Aucun frais pour la classe de cet élève.</p>}
+          <div className={styles.actionsRow} style={{ justifyContent: "flex-end" }}>
+            <button className={styles.buttonOutline} type="button" onClick={() => setPaymentOpen(false)}>Annuler</button>
+            <button className={styles.button} type="submit" disabled={submittingPayment || !studentId || !effectiveFeeId}>{submittingPayment ? "Enregistrement…" : "Enregistrer"}</button>
+          </div>
+        </form>
+      </Modal>
 
-      <h2 className={styles.printTitle}>Historique des règlements</h2>
+      <h2 className={styles.printTitle} style={{ marginTop: 28 }}>Règlements{selectedStudent ? ` — ${selectedStudent.nom}` : ""}</h2>
       {historyError && <p className={styles.error} role="alert">{historyError}</p>}
       {studentId && (
         <table className={styles.table}>
@@ -276,7 +290,7 @@ export function ScolariteWorkspace({
                 <td>{payment.note || "—"}</td>
               </tr>
             ))}
-            {payments.length === 0 && <tr><td colSpan={4} className={styles.empty}>Aucun règlement pour cet élève.</td></tr>}
+            {payments.length === 0 && <tr><td colSpan={4} className={styles.empty}>Aucun règlement.</td></tr>}
           </tbody>
         </table>
       )}
@@ -292,6 +306,7 @@ export function ComptabiliteWorkspace({ onChanged }: { onChanged: () => void }) 
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [expenseOpen, setExpenseOpen] = useState(false);
 
   async function createExpense(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -314,6 +329,7 @@ export function ComptabiliteWorkspace({ onChanged }: { onChanged: () => void }) 
         setMessage(await readError(response));
       } else {
         setMessage("Dépense enregistrée.");
+        setExpenseOpen(false);
         setLibelle("");
         setMontant("");
         setNote("");
@@ -327,22 +343,29 @@ export function ComptabiliteWorkspace({ onChanged }: { onChanged: () => void }) 
   }
 
   return (
-    <section aria-label="Saisie d'une dépense">
-      <h2 className={styles.printTitle}>Enregistrer une dépense</h2>
-      <form className={styles.filters} onSubmit={createExpense}>
-        <label><span>Libellé</span><input required minLength={2} maxLength={120} value={libelle} onChange={(event) => setLibelle(event.target.value)} /></label>
-        <label>
-          <span>Catégorie</span>
-          <select value={categorie} onChange={(event) => setCategorie(event.target.value as (typeof CATEGORIES_DEPENSE)[number])}>
-            {CATEGORIES_DEPENSE.map((item) => <option key={item} value={item}>{CATEGORIE_DEPENSE_LABEL[item]}</option>)}
-          </select>
-        </label>
-        <label><span>Montant (GNF)</span><input required type="number" min="1" max="2147483647" step="1" value={montant} onChange={(event) => setMontant(event.target.value)} /></label>
-        <label><span>Date</span><input required type="date" value={dateDepense} onChange={(event) => setDateDepense(event.target.value)} /></label>
-        <label><span>Note (facultative)</span><input maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></label>
-        <div><button className={styles.button} type="submit" disabled={submitting}>{submitting ? "Enregistrement…" : "Enregistrer la dépense"}</button></div>
-      </form>
-      {message && <p className={styles.summaryLine} role="status">{message}</p>}
+    <section aria-label="Dépenses">
+      <div className={styles.actionsRow}>
+        <button className={styles.button} type="button" onClick={() => setExpenseOpen(true)}>Nouvelle dépense</button>
+      </div>
+      {message && <p className={styles.summaryLine} role="status" style={{ marginTop: 12 }}>{message}</p>}
+      <Modal isOpen={expenseOpen} onClose={() => setExpenseOpen(false)} title="Nouvelle dépense" size="sm">
+        <form className={styles.modalForm} onSubmit={createExpense}>
+          <label><span>Libellé</span><input required minLength={2} maxLength={120} value={libelle} onChange={(event) => setLibelle(event.target.value)} /></label>
+          <label>
+            <span>Catégorie</span>
+            <select value={categorie} onChange={(event) => setCategorie(event.target.value as (typeof CATEGORIES_DEPENSE)[number])}>
+              {CATEGORIES_DEPENSE.map((item) => <option key={item} value={item}>{CATEGORIE_DEPENSE_LABEL[item]}</option>)}
+            </select>
+          </label>
+          <label><span>Montant (GNF)</span><input required type="number" min="1" max="2147483647" step="1" value={montant} onChange={(event) => setMontant(event.target.value)} /></label>
+          <label><span>Date</span><input required type="date" value={dateDepense} onChange={(event) => setDateDepense(event.target.value)} /></label>
+          <label><span>Note</span><input maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Facultative" /></label>
+          <div className={styles.actionsRow} style={{ justifyContent: "flex-end" }}>
+            <button className={styles.buttonOutline} type="button" onClick={() => setExpenseOpen(false)}>Annuler</button>
+            <button className={styles.button} type="submit" disabled={submitting}>{submitting ? "Enregistrement…" : "Enregistrer"}</button>
+          </div>
+        </form>
+      </Modal>
     </section>
   );
 }

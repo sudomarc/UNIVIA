@@ -1,41 +1,47 @@
 /**
- * UNIVIA — Design system institutionnel.
- * Les tokens restent compatibles avec les composants historiques (préfixe vc).
+ * UNIVIA — Design system.
+ * Clarté, déférence, profondeur : le contenu d'abord, le chrome s'efface.
+ * Surfaces groupées sur fond neutre, séparateurs fins, grands titres,
+ * actions en pilules, une action principale par écran.
+ * Les tokens vc-* restent compatibles avec les feuilles historiques.
  */
 
 :root {
   color-scheme: light;
 
   /* Identité */
-  --univia-navy: #173B68;
-  --univia-navy-deep: #122B49;
-  --univia-navy-hover: #102F55;
-  --univia-blue: #3978B8;
-  --univia-blue-soft: #EAF1F8;
-  --univia-accent: #D9A441;
+  --univia-navy: #173b68;
+  --univia-navy-deep: #122b49;
+  --univia-navy-hover: #102f55;
+  --univia-blue: #2f6fb4;
+  --univia-blue-soft: #e8f0f9;
+  --univia-accent: #d9a441;
 
-  /* Surfaces */
-  --univia-canvas: #F4F6F9;
-  --univia-surface: #FFFFFF;
-  --univia-surface-muted: #F0F3F7;
-  --univia-border: #E1E7EF;
-  --univia-border-strong: #D2DBE6;
+  /* Surfaces groupées : fond neutre, groupes blancs, remplissages sobres */
+  --univia-canvas: #f2f4f7;
+  --univia-surface: #ffffff;
+  --univia-surface-muted: #eceff3;
+  --univia-fill: rgba(23, 59, 104, 0.06);
+  --univia-fill-strong: rgba(23, 59, 104, 0.1);
+  --univia-separator: rgba(29, 43, 58, 0.1);
+  --univia-border: rgba(29, 43, 58, 0.1);
+  --univia-border-strong: rgba(29, 43, 58, 0.18);
 
-  /* Texte */
-  --univia-ink: #1D2B3A;
-  --univia-ink-soft: #5D6D7F;
-  --univia-ink-muted: #8592A1;
-  --univia-on-primary: #FFFFFF;
+  /* Texte : trois niveaux, pas plus */
+  --univia-ink: #16222e;
+  --univia-ink-soft: #55636f;
+  --univia-ink-muted: #8a95a1;
+  --univia-on-primary: #ffffff;
 
   /* États */
-  --univia-success: #247A55;
-  --univia-success-bg: #EAF5EE;
-  --univia-warning: #9A6818;
-  --univia-warning-bg: #FFF6E6;
-  --univia-danger: #A33C3C;
-  --univia-danger-bg: #FCEEEE;
-  --univia-info: #315F91;
-  --univia-info-bg: #EDF4FB;
+  --univia-success: #1e7a4c;
+  --univia-success-bg: #e7f4ec;
+  --univia-warning: #96650f;
+  --univia-warning-bg: #fdf3e0;
+  --univia-danger: #c0362c;
+  --univia-danger-bg: #fdecea;
+  --univia-info: #2f6fb4;
+  --univia-info-bg: #e8f0f9;
 
   /* Compatibilité avec les feuilles de style existantes */
   --vc-bg: var(--univia-canvas);
@@ -49,46 +55,57 @@
   --vc-primary-hover: var(--univia-navy-hover);
   --vc-primary-soft: var(--univia-blue-soft);
   --vc-secondary: var(--univia-blue);
-  --vc-secondary-hover: #2D639A;
+  --vc-secondary-hover: #2d639a;
   --vc-secondary-soft: var(--univia-blue-soft);
   --vc-success: var(--univia-success);
-  --vc-success-ink: #17583C;
+  --vc-success-ink: #17583c;
   --vc-success-bg: var(--univia-success-bg);
   --vc-warn: var(--univia-accent);
   --vc-warn-ink: var(--univia-warning);
   --vc-warn-bg: var(--univia-warning-bg);
-  --vc-danger: #BD4545;
+  --vc-danger: #c0362c;
   --vc-danger-ink: var(--univia-danger);
   --vc-danger-bg: var(--univia-danger-bg);
   --vc-line: var(--univia-border);
-  --vc-line-soft: var(--univia-border-strong);
+  --vc-line-soft: var(--univia-separator);
+  --vc-line-strong: var(--univia-border-strong);
   --vc-focus: var(--univia-blue);
 
-  /* Élévation, rythme et formes */
-  --univia-shadow-sm: 0 1px 2px rgba(19, 43, 72, 0.04);
-  --univia-shadow-md: 0 5px 18px rgba(19, 43, 72, 0.07);
+  /* Profondeur : ombres larges et très douces, jamais de bordure lourde */
+  --univia-shadow-sm: 0 1px 2px rgba(18, 43, 73, 0.04), 0 4px 16px rgba(18, 43, 73, 0.04);
+  --univia-shadow-md: 0 8px 32px rgba(18, 43, 73, 0.1), 0 2px 8px rgba(18, 43, 73, 0.05);
+  --univia-shadow-lg: 0 24px 64px rgba(18, 43, 73, 0.16), 0 4px 16px rgba(18, 43, 73, 0.06);
   --vc-shadow: var(--univia-shadow-sm);
   --vc-shadow-lg: var(--univia-shadow-md);
+
+  /* Rythme : espacements généreux, grille 4 pt */
   --vc-space-xs: 4px;
   --vc-space-sm: 8px;
-  --vc-space-md: 12px;
-  --vc-space-lg: 16px;
-  --vc-space-xl: 24px;
-  --vc-space-2xl: 32px;
-  --vc-radius-sm: 6px;
-  --vc-radius: 10px;
-  --vc-radius-lg: 14px;
+  --vc-space-md: 16px;
+  --vc-space-lg: 24px;
+  --vc-space-xl: 32px;
+  --vc-space-2xl: 48px;
 
-  /* Typographie */
-  --vc-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Formes : grands rayons, pilules pour les actions */
+  --vc-radius-sm: 10px;
+  --vc-radius: 14px;
+  --vc-radius-lg: 20px;
+  --univia-radius-xl: 28px;
+  --univia-radius-pill: 999px;
+
+  /* Typographie : grands titres resserrés, corps lisible, rien de minuscule */
+  --vc-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, ui-sans-serif,
+    system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --vc-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --vc-type-xs: 12px;
   --vc-type-sm: 13px;
-  --vc-type-base: 14px;
-  --vc-type-lg: 18px;
-  --vc-type-xl: 28px;
+  --vc-type-base: 15px;
+  --vc-type-lg: 17px;
+  --vc-type-xl: 22px;
+  --univia-type-title: 28px;
+  --univia-type-large-title: 34px;
   --vc-weight-regular: 400;
+  --vc-weight-medium: 500;
   --vc-weight-semibold: 600;
   --vc-weight-bold: 700;
   --vc-touch: 44px;
@@ -112,7 +129,8 @@ body {
   font-family: var(--vc-font);
   font-size: var(--vc-type-base);
   font-weight: var(--vc-weight-regular);
-  line-height: 1.5;
+  line-height: 1.47;
+  letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -122,14 +140,16 @@ input,
 select,
 textarea {
   font: inherit;
+  letter-spacing: inherit;
 }
 
 button {
   color: inherit;
+  -webkit-tap-highlight-color: transparent;
 }
 
 a {
-  color: var(--univia-navy);
+  color: var(--univia-blue);
   text-decoration: none;
 }
 
@@ -145,6 +165,85 @@ a:hover {
 ::selection {
   color: var(--univia-on-primary);
   background: var(--univia-navy);
+}
+
+/* --- Primitives partagées (listes groupées type réglages) --- */
+
+.u-large-title {
+  margin: 0;
+  font-size: var(--univia-type-large-title);
+  font-weight: var(--vc-weight-bold);
+  letter-spacing: -0.022em;
+  line-height: 1.12;
+  color: var(--univia-ink);
+}
+
+.u-title {
+  margin: 0;
+  font-size: var(--univia-type-title);
+  font-weight: var(--vc-weight-bold);
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+  color: var(--univia-ink);
+}
+
+.u-section-title {
+  margin: 0 0 8px;
+  padding: 0 4px;
+  font-size: var(--vc-type-sm);
+  font-weight: var(--vc-weight-semibold);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--univia-ink-muted);
+}
+
+.u-group {
+  background: var(--univia-surface);
+  border-radius: var(--vc-radius-lg);
+  box-shadow: var(--univia-shadow-sm);
+  overflow: hidden;
+}
+
+.u-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 20px;
+  border: 0;
+  background: transparent;
+  color: var(--univia-ink);
+  font-size: var(--vc-type-base);
+  text-align: left;
+}
+
+.u-row + .u-row {
+  box-shadow: inset 0 0.5px 0 var(--univia-separator);
+}
+
+button.u-row,
+a.u-row {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+button.u-row:hover,
+a.u-row:hover {
+  background: var(--univia-fill);
+  text-decoration: none;
+}
+
+.u-row-chevron {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--univia-ink-muted);
+}
+
+.u-row-value {
+  margin-left: auto;
+  color: var(--univia-ink-soft);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Utilitaires partagés */

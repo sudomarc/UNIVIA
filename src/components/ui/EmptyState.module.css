@@ -1,7 +1,13 @@
+/* État vide : un titre, une phrase au plus, une action. */
 .root {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
-  padding: 40px 24px; text-align: center;
+  padding: 56px 32px; text-align: center;
 }
-.title { margin: 0; font-size: 15px; font-weight: 650; color: var(--univia-ink); }
-.description { margin: 0; max-width: 420px; font-size: 13px; color: var(--univia-ink-soft); }
-.action { margin-top: 12px; }
+.icon {
+  display: flex; align-items: center; justify-content: center;
+  width: 64px; height: 64px; margin-bottom: 10px; border-radius: 999px;
+  background: var(--univia-fill); color: var(--univia-ink-muted);
+}
+.title { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--univia-ink); }
+.description { margin: 0; max-width: 400px; font-size: 14px; line-height: 1.45; color: var(--univia-ink-soft); }
+.action { margin-top: 16px; }
