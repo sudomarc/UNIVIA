@@ -3,9 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   ACCOUNTING_OUT_OF_SCOPE,
+  PAYMENT_QUEUE_LABELS,
   accountingActionsForRole,
   buildAccountingQueues,
   canAccessAccountingWorkspace,
+  groupPaymentsByQueue,
+  paymentValidationErrorLabel,
+  type PaymentQueueItem,
 } from "../src/lib/accounting-workspace.ts";
 import { getSchoolNavigation } from "../src/lib/school-navigation.ts";
 
@@ -73,4 +77,71 @@ test("navigation shows accounting to the accountant only", () => {
       role
     );
   }
+});
+
+/**
+ * #302/#202 — écran de traitement de la validation comptable : files
+ * pending/legacy/rejected, décision via l'API existante, motif de rejet
+ * obligatoire, états vide/erreur/permission, repli non déployé.
+ */
+
+const queueItem = (
+  id: string,
+  status: PaymentQueueItem["status"],
+  receivedOn: string
+): PaymentQueueItem => ({
+  id,
+  studentName: "Étudiant fictif",
+  feeLabel: "Frais fictifs · 2026-2027",
+  amountGnf: 1000,
+  receivedOn,
+  status,
+  rejectionReason: status === "rejected" ? "motif fictif" : null,
+});
+
+test("validation queues group by status, newest first, without mutating input", () => {
+  const items = [
+    queueItem("a", "pending", "2026-12-01"),
+    queueItem("b", "pending", "2026-12-10"),
+    queueItem("c", "legacy", "2026-11-01"),
+    queueItem("d", "rejected", "2026-12-05"),
+  ];
+  const queues = groupPaymentsByQueue(items);
+  assert.deepEqual(queues.pending.map((item) => item.id), ["b", "a"]);
+  assert.deepEqual(queues.legacy.map((item) => item.id), ["c"]);
+  assert.deepEqual(queues.rejected.map((item) => item.id), ["d"]);
+  assert.deepEqual(items.map((item) => item.id), ["a", "b", "c", "d"]);
+  assert.equal(PAYMENT_QUEUE_LABELS.pending.decidable, true);
+  assert.equal(PAYMENT_QUEUE_LABELS.legacy.decidable, true);
+  assert.equal(PAYMENT_QUEUE_LABELS.rejected.decidable, false);
+});
+
+test("validation error codes get honest French labels", () => {
+  assert.match(paymentValidationErrorLabel("permission_finance_requise"), /comptabilité/);
+  assert.match(paymentValidationErrorLabel("paiement_deja_decide"), /déjà été décidé/);
+  assert.match(paymentValidationErrorLabel("motif_rejet_requis"), /motif/);
+  assert.match(paymentValidationErrorLabel("code_inconnu"), /erreur/);
+});
+
+test("validation screen decides through the existing API with a mandatory rejection reason", () => {
+  const component = readFileSync(
+    "src/components/schools/PaymentValidationQueue.tsx",
+    "utf8"
+  );
+  assert.match(component, /\/accounting\/payments\/\$\{encodeURIComponent\(item\.id\)\}\/validation/);
+  assert.match(component, /method: "PATCH"/);
+  assert.match(component, /parsePaymentDecision/);
+  assert.match(component, /Motif obligatoire pour rejeter/);
+  assert.match(component, /permissionDenied/);
+  assert.match(component, /PAYMENT_QUEUE_LABELS\[activeQueue\]\.empty/);
+  assert.match(component, /Fonctionnalité non déployée/);
+  assert.match(component, /credit_created_gnf/);
+});
+
+test("accounting page loads tenant-scoped validation queues with a clean fallback", () => {
+  const page = readFileSync("src/app/[slug]/accounting/page.tsx", "utf8");
+  assert.match(page, /PaymentValidationQueue/);
+  assert.match(page, /in\("validation_status", \["pending", "legacy", "rejected"\]\)/);
+  assert.match(page, /validationAvailable = !queueResult\.error/);
+  assert.match(page, /available=\{validationAvailable\}/);
 });
