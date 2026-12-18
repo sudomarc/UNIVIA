@@ -121,3 +121,59 @@ test("route is director-only, secrets hashed, subscriptions disabled", () => {
   const doc = readFileSync("docs/API_PARTENAIRES.md", "utf8");
   assert.match(doc, /aucune intégration externe active/);
 });
+
+test("endpoints partenaires scopés : ressource, scope, Bearer strict", async () => {
+  const {
+    PARTNER_READ_RESOURCES,
+    parsePartnerBearer,
+    partnerReadResource,
+    partnerKeyAuthorized,
+  } = await import("../src/lib/partner-api.ts");
+  assert.equal(partnerReadResource("students")?.scope, "students:read");
+  assert.equal(partnerReadResource("enrollments")?.scope, "enrollments:read");
+  assert.equal(partnerReadResource("attendance")?.scope, "attendance:read");
+  assert.equal(partnerReadResource("catalogue")?.scope, "catalogue:read");
+  assert.equal(partnerReadResource("payments"), null);
+  // Projection minimale : jamais e-mail, téléphone ni photo.
+  for (const definition of Object.values(PARTNER_READ_RESOURCES)) {
+    assert.doesNotMatch(definition.columns, /email|telephone|photo|code_qr/);
+  }
+  assert.equal(
+    parsePartnerBearer("Bearer univia_abcdefghijklmnopqrstuvwxyz0123456789"),
+    "univia_abcdefghijklmnopqrstuvwxyz0123456789"
+  );
+  assert.equal(parsePartnerBearer("Bearer autre_secret"), null);
+  assert.equal(parsePartnerBearer(null), null);
+  const key = {
+    school_id: "school-a",
+    scopes: ["students:read"],
+    status: "active" as const,
+    expires_at: null,
+  };
+  assert.equal(
+    partnerKeyAuthorized(key, "school-a", "students:read", "2026-12-18T00:00:00Z"),
+    true
+  );
+  assert.equal(
+    partnerKeyAuthorized(key, "school-b", "students:read", "2026-12-18T00:00:00Z"),
+    false
+  );
+  assert.equal(
+    partnerKeyAuthorized(key, "school-a", "attendance:read", "2026-12-18T00:00:00Z"),
+    false
+  );
+});
+
+test("route partenaire : tenant dérivé de la clé, webhooks dormants", async () => {
+  const { readFileSync } = await import("node:fs");
+  const route = readFileSync(
+    "src/app/api/partner/v1/[resource]/route.ts",
+    "utf8"
+  );
+  assert.match(route, /hashPartnerSecret\(secret\)/);
+  assert.match(route, /\.eq\("school_id", record\.school_id\)/);
+  assert.match(route, /scope_non_autorise/);
+  assert.match(route, /fonctionnalite_non_deployee/);
+  // Aucun envoi sortant, aucune écriture métier.
+  assert.doesNotMatch(route, /fetch\(|\.insert\(|\.delete\(/);
+});

@@ -178,3 +178,56 @@ export function checkExternalMapping(
   if (!linked) return "create";
   return linked === userId ? "same" : "conflict";
 }
+
+/**
+ * Endpoints de lecture partenaires scopés (#435) : une ressource = un
+ * scope, projection liste blanche minimale, tenant toujours dérivé de
+ * la clé (jamais d'un paramètre client). Lecture seule ; les webhooks
+ * restent dormants désactivés par défaut.
+ */
+export const PARTNER_READ_RESOURCES = {
+  students: {
+    scope: "students:read",
+    table: "students",
+    columns: "id,nom,prenom,classe_id",
+    orderBy: "nom",
+  },
+  enrollments: {
+    scope: "enrollments:read",
+    table: "administrative_enrollments",
+    columns: "id,student_id,program_id,academic_year_id,enrollment_number,status",
+    orderBy: "enrollment_number",
+  },
+  attendance: {
+    scope: "attendance:read",
+    table: "attendance",
+    columns: "id,student_id,course_id,scanned_at,statut,source",
+    orderBy: "scanned_at",
+  },
+  catalogue: {
+    scope: "catalogue:read",
+    table: "programs",
+    columns: "id,code,name,degree_type,is_active",
+    orderBy: "code",
+  },
+} as const satisfies Record<
+  string,
+  { scope: PartnerScope; table: string; columns: string; orderBy: string }
+>;
+
+export type PartnerReadResource = keyof typeof PARTNER_READ_RESOURCES;
+
+export function partnerReadResource(
+  resource: string
+): (typeof PARTNER_READ_RESOURCES)[PartnerReadResource] | null {
+  return resource in PARTNER_READ_RESOURCES
+    ? PARTNER_READ_RESOURCES[resource as PartnerReadResource]
+    : null;
+}
+
+/** Secret Bearer partenaire : format strict, jamais journalisé. */
+export function parsePartnerBearer(header: string | null): string | null {
+  if (!header) return null;
+  const match = /^Bearer (univia_[A-Za-z0-9_-]{20,200})$/.exec(header.trim());
+  return match ? match[1] : null;
+}
