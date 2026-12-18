@@ -8,6 +8,7 @@ const PLATFORM_NAVIGATION: readonly PlatformNavigationItem[] = [
   { href: "/platform/establishments", label: "Établissements" },
   { href: "/platform/accounts", label: "Comptes utilisateurs" },
   { href: "/platform/plans", label: "Forfaits et modules" },
+  { href: "/platform/operations", label: "Abonnements et provisionnement" },
   { href: "/platform/activity", label: "Activité et sécurité" },
 ];
 
