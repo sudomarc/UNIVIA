@@ -10,8 +10,10 @@ import {
   buildAccountingQueues,
   canAccessAccountingWorkspace,
   type AccountingCounts,
+  type PaymentQueueItem,
 } from "@/lib/accounting-workspace";
 import AccountingWorkspace from "@/components/schools/AccountingWorkspace";
+import PaymentValidationQueue from "@/components/schools/PaymentValidationQueue";
 import SchoolShell from "@/components/schools/SchoolShell";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
@@ -86,6 +88,68 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
     payments_legacy: await countByStatus("legacy"),
   };
   const queues = buildAccountingQueues(queueCounts);
+
+  // Écran de traitement (#302/#202) : files pending/legacy/rejected du
+  // tenant avec étudiant et frais, pour décision explicite du comptable.
+  // Repli propre si la migration de validation n'est pas encore appliquée.
+  type QueuePaymentRow = {
+    id: string;
+    student_id: string;
+    fee_id: string;
+    montant_gnf: number | string | null;
+    recu_le: string;
+    validation_status: "pending" | "legacy" | "rejected";
+    rejection_reason: string | null;
+  };
+  const queueResult = await access.supabase
+    .from("payments")
+    .select("id,student_id,fee_id,montant_gnf,recu_le,validation_status,rejection_reason")
+    .eq("school_id", access.school.id)
+    .in("validation_status", ["pending", "legacy", "rejected"])
+    .order("recu_le", { ascending: false })
+    .limit(100);
+  const validationAvailable = !queueResult.error;
+  const queuePayments = (queueResult.data ?? []) as QueuePaymentRow[];
+  const studentIds = [...new Set(queuePayments.map((payment) => payment.student_id))];
+  const feeIds = [...new Set(queuePayments.map((payment) => payment.fee_id))];
+  const [queueStudents, queueFees] = await Promise.all([
+    studentIds.length
+      ? access.supabase
+          .from("students")
+          .select("id,nom,prenom")
+          .eq("school_id", access.school.id)
+          .in("id", studentIds)
+      : Promise.resolve({ data: [], error: null }),
+    feeIds.length
+      ? access.supabase
+          .from("fees")
+          .select("id,libelle,annee_scolaire")
+          .eq("school_id", access.school.id)
+          .in("id", feeIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (queueStudents.error || queueFees.error) {
+    throw new Error("Impossible de charger les files de validation comptable.");
+  }
+  const studentNameById = new Map(
+    ((queueStudents.data ?? []) as { id: string; nom: string; prenom: string | null }[]).map(
+      (student) => [student.id, [student.prenom, student.nom].filter(Boolean).join(" ")]
+    )
+  );
+  const feeLabelById = new Map(
+    ((queueFees.data ?? []) as { id: string; libelle: string; annee_scolaire: string }[]).map(
+      (fee) => [fee.id, `${fee.libelle} · ${fee.annee_scolaire}`]
+    )
+  );
+  const validationItems: PaymentQueueItem[] = queuePayments.map((payment) => ({
+    id: payment.id,
+    studentName: studentNameById.get(payment.student_id) ?? "Étudiant introuvable",
+    feeLabel: feeLabelById.get(payment.fee_id) ?? "Frais introuvables",
+    amountGnf: Number(payment.montant_gnf ?? 0),
+    receivedOn: payment.recu_le,
+    status: payment.validation_status,
+    rejectionReason: payment.rejection_reason,
+  }));
 
   const payments = (paymentsResult.data ?? []) as PaymentRow[];
   const expenses = (expensesResult.data ?? []) as ExpenseRow[];
@@ -206,6 +270,14 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
               Hors périmètre de cet espace : {ACCOUNTING_OUT_OF_SCOPE.join(" · ")}.
             </p>
           </div>
+        </section>
+
+        <section className={styles.sectionStack} aria-label="Validation comptable">
+          <PaymentValidationQueue
+            slug={slug}
+            items={validationItems}
+            available={validationAvailable}
+          />
         </section>
 
         <section className={styles.sectionStack} aria-label="Opérations comptables">
