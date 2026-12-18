@@ -8,7 +8,7 @@ test('Demo 1 clearly separates the synthetic workspace from real UNIVIA data', a
 
   await page.goto('/demo/etablissement-1');
 
-  await expect(page.getByRole('heading', { name: 'Vue générale' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible();
   await expect(page.getByText('Environnement fictif — Demo 1')).toBeVisible();
   await expect(page.getByText('Aucun compte Auth', { exact: false })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Élèves inscrits' })).toHaveCount(0);
@@ -34,7 +34,7 @@ test('the director can add a synthetic student and the change survives reload', 
 
 test('a director can create a simulated team profile without provisioning Auth', async ({ page }) => {
   await page.goto('/demo/etablissement-1');
-  await page.getByRole('button', { name: 'Équipe & profils' }).click();
+  await page.getByRole('button', { name: 'Équipe' }).click();
   await page.getByRole('button', { name: 'Créer un profil' }).click();
   await page.getByLabel('Nom complet').fill('Awa Test');
   await page.getByLabel('Rôle').selectOption('registrar');
@@ -72,7 +72,7 @@ test('the login page exposes Demo 1 without requiring credentials', async ({ pag
   await expect(demoLink).toHaveAttribute('href', '/demo');
   await demoLink.click();
   await expect(page).toHaveURL(/\/demo\/etablissement-1$/);
-  await expect(page.getByRole('heading', { name: 'Vue générale' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible();
 });
 
 
@@ -82,11 +82,11 @@ test('accounting is isolated from academic screens and sees individual finance d
 
   await expect(page.getByRole('heading', { name: 'Comptabilité' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Comptabilité', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Vue générale', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Aujourd’hui', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Élèves', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Classes & cours', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Présences', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Équipe & profils', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Équipe', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Réinitialiser', exact: true })).toHaveCount(0);
   await expect(page.getByText('Règlements individuels')).toBeVisible();
   await expect(page.getByText('Mamadou Diallo')).toBeVisible();
@@ -101,7 +101,7 @@ test('registrar can operate school records but cannot access team or finance', a
   await expect(page.getByRole('button', { name: 'Classes & cours', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Présences', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cartes QR', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Équipe & profils', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Équipe', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Comptabilité', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Réinitialiser', exact: true })).toHaveCount(0);
 });
@@ -114,7 +114,7 @@ test('teacher sees only courses and attendance associated with the assigned clas
   await expect(page.getByText('4 élèves suivis')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Élèves', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Cartes QR', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Équipe & profils', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Équipe', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Comptabilité', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Réinitialiser', exact: true })).toHaveCount(0);
 
@@ -135,7 +135,7 @@ test('teacher sees only courses and attendance associated with the assigned clas
 test('admin cannot create or remove Director/Admin profiles', async ({ page }) => {
   await page.goto('/demo/etablissement-1');
   await page.getByLabel('Profil simulé').selectOption('admin');
-  await page.getByRole('button', { name: 'Équipe & profils' }).click();
+  await page.getByRole('button', { name: 'Équipe' }).click();
   await page.getByRole('button', { name: 'Créer un profil' }).click();
 
   const roleOptions = page.getByLabel('Rôle').locator('option');

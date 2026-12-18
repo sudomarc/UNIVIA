@@ -29,7 +29,7 @@ test('parcours pilote mocké : login fictif, carte QR, pointage, présence, vue 
   await page.goto('/login');
   await page.getByRole('link', { name: /Explorer Demo 1/ }).click();
   await expect(page).toHaveURL(/\/demo\/etablissement-1$/);
-  await expect(page.getByRole('heading', { name: 'Vue générale' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible();
   await expect(page.getByText('Environnement fictif — Demo 1')).toBeVisible();
 
   // 2. Carte QR fictive d'un élève synthétique.
@@ -47,14 +47,14 @@ test('parcours pilote mocké : login fictif, carte QR, pointage, présence, vue 
   if ((await markPresent.count()) > 0) {
     await markPresent.click();
     await expect(
-      page.getByText('Aucune présence serveur n’a été écrite.', { exact: false })
+      page.getByText(/Présence mise à jour/)
     ).toBeVisible();
   }
   await expect(page.getByText('Présent', { exact: true }).first()).toBeVisible();
 
   // 4. Vue direction : retour à la vue générale, présence du jour visible.
-  await page.getByRole('button', { name: 'Vue générale', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Vue générale' })).toBeVisible();
+  await page.getByRole('button', { name: /^Aujourd’hui/ }).click();
+  await expect(page.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible();
   await expect(page.getByText(/présents · .* absents/).first()).toBeVisible();
 
   expect(supabaseRequests).toEqual([]);
