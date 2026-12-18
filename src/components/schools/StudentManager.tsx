@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import styles from "@/components/dashboard/Management.module.css";
+import { ActionMenu } from "@/components/ui/ActionMenu";
+import { Button } from "@/components/ui/Button";
 
 type ClassItem = { id: string; nom: string };
 type Student = {
@@ -56,6 +58,8 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
 
   const className = useMemo(() => new Map(classes.map((item) => [item.id, item.nom])), [classes]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -153,8 +157,11 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
             <h2 className={styles.panelTitle}>Ajouter un étudiant</h2>
             <p className={styles.hint}>Les fiches et matricules sont rattachés à cet établissement.</p>
           </div>
-          <span className={styles.muted}>Nouveau dossier</span>
+          <Button size="sm" onClick={() => setShowCreateForm((value) => !value)} aria-expanded={showCreateForm}>
+            {showCreateForm ? "Fermer" : "Nouvel étudiant"}
+          </Button>
         </div>
+        {showCreateForm ? (
         <form onSubmit={createStudent} className={styles.manager} style={{ marginTop: 16 }}>
           <div className={styles.formGrid}>
             <label className={styles.field}>Nom *
@@ -182,6 +189,7 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
             </button>
           </div>
         </form>
+        ) : null}
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
         {notice ? <p className={styles.success} role="status">{notice}</p> : null}
       </div>
@@ -205,6 +213,11 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
               placeholder="Nom, prénom ou matricule"
             />
           </label>
+          <button className={styles.buttonSecondary} type="button" aria-expanded={showFilters} onClick={() => setShowFilters((value) => !value)}>
+            {showFilters ? "Masquer les filtres" : "Filtres"}
+          </button>
+          {showFilters ? (
+          <>
           <label className={styles.field}>
             Classe
             <select className={styles.select} value={classFilter} onChange={(event) => { setClassFilter(event.target.value); setPage(1); }}>
@@ -219,6 +232,8 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
               <option value="archived">Archivés</option>
             </select>
           </label>
+          </>
+          ) : null}
         </div>
 
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
@@ -241,7 +256,12 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
                     <td><span className={styles.muted}>{student.matricule ?? "À attribuer (dossier historique)"}</span></td>
                     <td>{student.telephone ?? student.email ?? "—"}</td>
                     <td><span className={statusFilter === "archived" ? styles.status : styles.statusSuccess}>{statusFilter === "archived" ? "Archivé" : "Actif"}</span></td>
-                    <td>{statusFilter === "active" ? <button className={styles.buttonSecondary} type="button" onClick={() => void rotateQr(student.id)} disabled={busy}>Renouveler</button> : "—"}</td>
+                    <td>{statusFilter === "active" ? (
+                      <ActionMenu
+                        label={"Actions pour " + fullName}
+                        items={[{ label: "Renouveler le QR", disabled: busy, onSelect: () => void rotateQr(student.id) }]}
+                      />
+                    ) : "—"}</td>
                   </tr>
                 );
               })}
