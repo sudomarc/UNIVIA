@@ -1,4 +1,4 @@
-import { type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import {
   authorizeAcademicRequestAny,
   readObjectBody,
@@ -11,6 +11,8 @@ import {
   exportScopeFingerprint,
   validateExportRequest,
 } from "@/lib/reporting";
+import { buildReportCsv, buildReportPdf } from "@/lib/reporting-kpi";
+import { computeKpiValues } from "@/lib/reporting-kpi-server";
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -27,6 +29,48 @@ export async function GET(request: NextRequest, context: Context) {
   ]);
   if (!auth.ok) return auth.response;
   const { access } = auth;
+  // Valeurs calculées (#434) : ?kpi_codes=a,b&period_start=...&period_end=...
+  const kpiCodes = (request.nextUrl.searchParams.get("kpi_codes") ?? "")
+    .split(",")
+    .map((c) => c.trim())
+    .filter(Boolean);
+  if (kpiCodes.length > 0) {
+    const periodStart = request.nextUrl.searchParams.get("period_start") ?? "";
+    const periodEnd = request.nextUrl.searchParams.get("period_end") ?? "";
+    const rulesValidated =
+      request.nextUrl.searchParams.get("rules_validated") === "true";
+    const validated = validateExportRequest(access.role, {
+      kpi_codes: kpiCodes,
+      period_start: periodStart,
+      period_end: periodEnd,
+      format: "csv",
+      rules_validated: rulesValidated,
+    });
+    if (!validated.ok) {
+      return tenantJson(access, { error: validated.error }, { status: 403 });
+    }
+    const values = await computeKpiValues({
+      schoolId: access.school.id,
+      role: access.role,
+      kpiCodes,
+      periodStart,
+      periodEnd,
+      rulesValidated,
+    });
+    return tenantJson(access, {
+      values,
+      period_start: periodStart,
+      period_end: periodEnd,
+      computed_at: new Date().toISOString(),
+      scope_fingerprint: exportScopeFingerprint({
+        schoolId: access.school.id,
+        kpiCodes,
+        periodStart,
+        periodEnd,
+        filters: {},
+      }),
+    });
+  }
   return tenantJson(access, {
     kpis: definitionsForRole(access.role),
     role: access.role,
@@ -119,7 +163,44 @@ export async function POST(request: NextRequest, context: Context) {
         { status: missing ? 503 : 500 }
       );
     }
-    return tenantJson(access, { export_journal: data }, { status: 201 });
+    // Export journalisé puis généré depuis les mêmes sources (#434).
+    const values = await computeKpiValues({
+      schoolId: access.school.id,
+      role: access.role,
+      kpiCodes,
+      periodStart,
+      periodEnd,
+      rulesValidated: body.rules_validated === true,
+    });
+    const computedAt = new Date().toISOString();
+    if (format === "pdf") {
+      const pdf = buildReportPdf({
+        schoolName: access.school.name,
+        periodStart,
+        periodEnd,
+        fingerprint,
+        computedAt,
+        values,
+      });
+      return new NextResponse(Buffer.from(pdf), {
+        status: 201,
+        headers: {
+          "content-type": "application/pdf",
+          "content-disposition": `attachment; filename="univia-rapport-${fingerprint}.pdf"`,
+          "x-export-journal-id": String(data.id),
+          "x-scope-fingerprint": fingerprint,
+        },
+      });
+    }
+    return new NextResponse(buildReportCsv(values), {
+      status: 201,
+      headers: {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": `attachment; filename="univia-rapport-${fingerprint}.csv"`,
+        "x-export-journal-id": String(data.id),
+        "x-scope-fingerprint": fingerprint,
+      },
+    });
   } catch {
     return tenantJson(access, { error: "journal_indisponible" }, { status: 500 });
   }
