@@ -13,6 +13,12 @@ import {
   planImport,
   type ImportDomain,
 } from "@/lib/data-import";
+import {
+  MAX_IMPORT_FILE_BYTES,
+  applyColumnMapping,
+  parseImportCsv,
+  parseImportXlsx,
+} from "@/lib/data-import-parse";
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -64,15 +70,54 @@ export async function POST(request: NextRequest, context: Context) {
   if (!isValidImportIdempotencyKey(idempotencyKey)) {
     return tenantJson(access, { error: "cle_idempotence_invalide" }, { status: 400 });
   }
-  if (!Array.isArray(body.rows) || body.rows.length < 1 || body.rows.length > MAX_ROWS) {
-    return tenantJson(access, { error: "limite_import_2000" }, { status: 400 });
-  }
-  const rows = body.rows.filter(
-    (row): row is Record<string, unknown> =>
-      Boolean(row) && typeof row === "object" && !Array.isArray(row)
-  );
-  if (rows.length !== body.rows.length) {
+  // Deux entrées : lignes JSON, ou fichier CSV/XLSX en base64 parsé
+  // côté serveur (#438). Le parsing ne produit que des lignes texte
+  // pour le même plan dry-run ; aucune écriture métier.
+  let rows: Record<string, unknown>[];
+  if (body.format === "csv" || body.format === "xlsx") {
+    const content =
+      typeof body.content_base64 === "string" ? body.content_base64 : "";
+    const buffer = Buffer.from(content, "base64");
+    if (buffer.length === 0 || buffer.length > MAX_IMPORT_FILE_BYTES) {
+      return tenantJson(access, { error: "fichier_trop_volumineux" }, { status: 400 });
+    }
+    const parsed =
+      body.format === "csv"
+        ? parseImportCsv(buffer.toString("utf8"))
+        : parseImportXlsx(buffer);
+    if (parsed.errors.length > 0) {
+      return tenantJson(
+        access,
+        { error: "fichier_invalide", parse_errors: parsed.errors.slice(0, 20) },
+        { status: 400 }
+      );
+    }
+    const mapping: Record<string, string> = {};
+    if (
+      body.column_mapping &&
+      typeof body.column_mapping === "object" &&
+      !Array.isArray(body.column_mapping)
+    ) {
+      for (const [source, target] of Object.entries(body.column_mapping)) {
+        if (typeof target === "string" && source.length <= 60 && target.length <= 60) {
+          mapping[source.trim().toLowerCase()] = target.trim().toLowerCase();
+        }
+      }
+    }
+    rows = applyColumnMapping(parsed.rows, mapping);
+  } else if (Array.isArray(body.rows)) {
+    rows = body.rows.filter(
+      (row): row is Record<string, unknown> =>
+        Boolean(row) && typeof row === "object" && !Array.isArray(row)
+    );
+    if (rows.length !== body.rows.length) {
+      return tenantJson(access, { error: "lignes_invalides" }, { status: 400 });
+    }
+  } else {
     return tenantJson(access, { error: "lignes_invalides" }, { status: 400 });
+  }
+  if (rows.length < 1 || rows.length > MAX_ROWS) {
+    return tenantJson(access, { error: "limite_import_2000" }, { status: 400 });
   }
 
   try {
