@@ -1,0 +1,278 @@
+"use client";
+
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import {
+  PORTAL_DECISION_LABELS,
+  PORTAL_DOCUMENT_TYPE_LABELS,
+  formatGnf,
+  resolveStudentPortalViewState,
+} from "@/lib/student-portal";
+import styles from "./StudentPortal.module.css";
+
+/**
+ * Page mobile du portail Étudiant (#203) : dossier strictement
+ * personnel renvoyé par l'API tenant, identité résolue côté serveur
+ * par le lien compte ↔ étudiant. Résultats publiés, documents valides
+ * et solde personnel uniquement ; aucun identifiant client n'est
+ * envoyé. Conçue mobile d'abord, réseau limité toléré (états
+ * chargement / hors ligne / réessai explicites).
+ */
+
+type PortalData = {
+  school: { name: string; slug: string };
+  profile: {
+    nom: string;
+    prenom: string | null;
+    matricule: string | null;
+    email: string | null;
+  };
+  results: {
+    id: string;
+    average: number | string | null;
+    credits_earned: number | null;
+    decision: string | null;
+    published_at: string | null;
+  }[];
+  documents: {
+    id: string;
+    document_type: string;
+    reference: string;
+    issued_at: string | null;
+  }[];
+  finance: {
+    collected_gnf: number;
+    payments: {
+      id: string;
+      montant_gnf: number;
+      recu_le: string | null;
+    }[];
+  };
+};
+
+function formatDate(value: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? ""
+    : date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+}
+
+export default function StudentPortal({ slug }: { slug: string }) {
+  const [data, setData] = useState<PortalData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [httpStatus, setHttpStatus] = useState<number | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const online = useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener("online", onChange);
+      window.addEventListener("offline", onChange);
+      return () => {
+        window.removeEventListener("online", onChange);
+        window.removeEventListener("offline", onChange);
+      };
+    },
+    () => navigator.onLine,
+    () => true
+  );
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setErrorCode(null);
+    setHttpStatus(null);
+    try {
+      const response = await fetch(
+        `/api/schools/${encodeURIComponent(slug)}/student-portal`,
+        { credentials: "same-origin", cache: "no-store" }
+      );
+      const body = (await response.json().catch(() => ({}))) as
+        | PortalData
+        | { error?: string };
+      if (!response.ok) {
+        setHttpStatus(response.status);
+        setErrorCode("error" in body ? (body.error ?? null) : null);
+        setData(null);
+        return;
+      }
+      setData(body as PortalData);
+    } catch {
+      setHttpStatus(null);
+      setErrorCode("reseau");
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [slug]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Load the personal dossier from the tenant API on mount.
+    void load();
+  }, [load]);
+
+  const state = resolveStudentPortalViewState({
+    loading,
+    httpStatus,
+    errorCode,
+    online,
+    hasData: data !== null,
+  });
+
+  if (state !== "ready" || !data) {
+    const messages: Record<string, { title: string; text: string }> = {
+      loading: {
+        title: "Mon dossier étudiant",
+        text: "Chargement de ton dossier…",
+      },
+      "session-required": {
+        title: "Connexion requise",
+        text: "Connecte-toi avec le compte que ton établissement a associé à ton dossier étudiant.",
+      },
+      "not-linked": {
+        title: "Compte non associé",
+        text: "Ton compte n'est pas encore associé à un dossier étudiant par l'établissement. Contacte la scolarité : aucun dossier n'est affiché sans cette association.",
+      },
+      "not-deployed": {
+        title: "Portail non déployé",
+        text: "Le portail étudiant n'est pas encore activé sur cet environnement. Réessaie plus tard ou contacte la scolarité.",
+      },
+      "permission-denied": {
+        title: "Accès refusé",
+        text: "Ce dossier ne t'appartient pas : chaque étudiant ne voit que ses propres informations.",
+      },
+      offline: {
+        title: "Hors ligne",
+        text: "Pas de connexion pour le moment. Ton dossier se chargera dès le retour du réseau.",
+      },
+      error: {
+        title: "Dossier indisponible",
+        text: "Impossible de charger ton dossier pour le moment. Réessaie dans un instant.",
+      },
+    };
+    const message = messages[state] ?? messages.error;
+    return (
+      <main className={styles.page}>
+        <section className={styles.card} aria-live="polite">
+          <p className={styles.eyebrow}>PORTAIL ÉTUDIANT</p>
+          <h1 className={styles.title}>{message.title}</h1>
+          <p className={styles.text}>{message.text}</p>
+          {state === "session-required" ? (
+            <Link className={styles.button} href="/login">
+              Se connecter
+            </Link>
+          ) : state !== "loading" ? (
+            <button type="button" className={styles.button} onClick={() => void load()}>
+              Réessayer
+            </button>
+          ) : null}
+        </section>
+      </main>
+    );
+  }
+
+  const fullName = [data.profile.prenom, data.profile.nom].filter(Boolean).join(" ");
+  return (
+    <main className={styles.page}>
+      <header className={styles.header}>
+        <p className={styles.eyebrow}>{data.school.name}</p>
+        <h1 className={styles.title}>{fullName}</h1>
+        <p className={styles.text}>
+          {data.profile.matricule ? `Matricule ${data.profile.matricule}` : "Mon dossier étudiant"}
+          {data.profile.email ? ` · ${data.profile.email}` : ""}
+        </p>
+        {!online ? (
+          <p className={styles.offline} role="status">
+            Hors ligne : informations affichées depuis le dernier chargement.
+          </p>
+        ) : null}
+      </header>
+
+      <section className={styles.card} aria-label="Résultats publiés">
+        <h2 className={styles.cardTitle}>Résultats publiés</h2>
+        {data.results.length === 0 ? (
+          <p className={styles.text}>
+            Aucun résultat publié pour le moment. Les résultats provisoires ne
+            sont pas affichés.
+          </p>
+        ) : (
+          <ul className={styles.list}>
+            {data.results.map((result) => (
+              <li key={result.id} className={styles.row}>
+                <span>
+                  {result.decision
+                    ? (PORTAL_DECISION_LABELS[result.decision] ?? result.decision)
+                    : "Résultat publié"}
+                  {result.published_at ? (
+                    <span className={styles.meta}>
+                      {" "}
+                      · publié le {formatDate(result.published_at)}
+                    </span>
+                  ) : null}
+                </span>
+                <strong>
+                  {result.average !== null ? `Moyenne ${result.average}` : ""}
+                  {result.credits_earned !== null
+                    ? ` · ${result.credits_earned} crédits`
+                    : ""}
+                </strong>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className={styles.card} aria-label="Mes paiements">
+        <h2 className={styles.cardTitle}>Mes paiements validés</h2>
+        <p className={styles.total}>{formatGnf(data.finance.collected_gnf)}</p>
+        {data.finance.payments.length === 0 ? (
+          <p className={styles.text}>Aucun paiement validé enregistré.</p>
+        ) : (
+          <ul className={styles.list}>
+            {data.finance.payments.map((payment) => (
+              <li key={payment.id} className={styles.row}>
+                <span>
+                  Paiement
+                  {payment.recu_le ? (
+                    <span className={styles.meta}>
+                      {" "}
+                      · {formatDate(payment.recu_le)}
+                    </span>
+                  ) : null}
+                </span>
+                <strong>{formatGnf(payment.montant_gnf)}</strong>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className={styles.card} aria-label="Mes documents">
+        <h2 className={styles.cardTitle}>Mes documents valides</h2>
+        {data.documents.length === 0 ? (
+          <p className={styles.text}>Aucun document officiel valide pour le moment.</p>
+        ) : (
+          <ul className={styles.list}>
+            {data.documents.map((document) => (
+              <li key={document.id} className={styles.row}>
+                <span>
+                  {PORTAL_DOCUMENT_TYPE_LABELS[document.document_type] ??
+                    document.document_type}
+                  {document.issued_at ? (
+                    <span className={styles.meta}>
+                      {" "}
+                      · {formatDate(document.issued_at)}
+                    </span>
+                  ) : null}
+                </span>
+                <strong>{document.reference}</strong>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className={styles.meta}>
+          Présente la référence à la scolarité pour récupérer le document ;
+          le téléchargement signé arrive avec l&apos;activation du portail.
+        </p>
+      </section>
+    </main>
+  );
+}

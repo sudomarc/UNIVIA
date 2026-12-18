@@ -96,3 +96,59 @@ export function portalCollectedTotal(
     )
     .reduce((sum, payment) => sum + payment.montant_gnf, 0);
 }
+
+/**
+ * Page mobile du portail (#203) : états d'interface et libellés.
+ * L'identité reste résolue côté serveur par le lien compte ↔ étudiant ;
+ * la page ne reçoit que le dossier personnel renvoyé par l'API.
+ */
+
+export type StudentPortalViewState =
+  | "loading"
+  | "session-required"
+  | "not-linked"
+  | "not-deployed"
+  | "permission-denied"
+  | "offline"
+  | "error"
+  | "ready";
+
+export function resolveStudentPortalViewState(input: {
+  loading: boolean;
+  httpStatus: number | null;
+  errorCode: string | null;
+  online: boolean;
+  hasData: boolean;
+}): StudentPortalViewState {
+  if (input.loading) return "loading";
+  if (input.hasData) return "ready";
+  if (input.httpStatus === 401) return "session-required";
+  if (input.errorCode === "fonctionnalite_non_deployee" || input.httpStatus === 503) {
+    return "not-deployed";
+  }
+  if (input.errorCode === "portail_etudiant_non_associe") return "not-linked";
+  if (input.httpStatus === 403) return "permission-denied";
+  if (!input.online) return "offline";
+  return "error";
+}
+
+export function formatGnf(amount: number): string {
+  const rounded = Math.round(Number.isFinite(amount) ? amount : 0);
+  return `${rounded.toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g, " ")} GNF`;
+}
+
+export const PORTAL_DECISION_LABELS: Record<string, string> = {
+  admitted: "Admis",
+  repeating: "Redoublement",
+  deferred: "Ajourné",
+  graduated: "Diplômé",
+  withdrawn: "Retrait",
+};
+
+export const PORTAL_DOCUMENT_TYPE_LABELS: Record<string, string> = {
+  attestation_scolarite: "Attestation de scolarité",
+  attestation_admission: "Attestation d'admission",
+  releve_notes: "Relevé de notes",
+  proces_verbal: "Procès-verbal",
+  recu_paiement: "Reçu de paiement",
+};
