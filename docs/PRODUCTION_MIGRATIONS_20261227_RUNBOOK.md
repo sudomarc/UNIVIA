@@ -168,3 +168,17 @@ Texte à valider explicitement, sans raccourci :
 > #162/#304/#308/#315, qui restent des décisions séparées. »
 
 Sans cette phrase (ou équivalent sans ambiguïté), rien n'est appliqué.
+
+## 9. Suite après application du 2026-12-18
+
+Les 42 migrations ci-dessus ont été appliquées en Production le
+2026-12-18 après export logique vérifié (historique 92, 150 tables
+RLS, comptages inchangés), avec la chaîne intermédiaire réconciliée.
+
+Nouvelles migrations additives en attente, **non appliquées**,
+application uniquement après autorisation explicite, sauvegarde
+vérifiée et revue humaine (#130) :
+
+| # | Fichier | Issue |
+|---|---|---|
+| 43 | `20261228000000_action_requests.sql` | #533 moteur demandes/approbations |

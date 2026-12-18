@@ -25,6 +25,7 @@ import {
   type Demo1ParityState,
 } from "@/lib/demo1-parity";
 import {
+  Demo1ActionInboxSection,
   Demo1AdmissionsSection,
   Demo1DormantModulesSection,
   Demo1FinanceParity,
@@ -145,6 +146,7 @@ function readParityState(): Demo1ParityState {
     if (!raw) return DEMO1_PARITY_INITIAL_STATE;
     const parsed = JSON.parse(raw) as Partial<Demo1ParityState>;
     return {
+      actionDecisions: parsed.actionDecisions ?? {},
       paymentDecisions: parsed.paymentDecisions ?? {},
       scholarshipDecisions: parsed.scholarshipDecisions ?? {},
       candidateDecisions: parsed.candidateDecisions ?? {},
@@ -279,6 +281,12 @@ export default function Demo1Workspace() {
   }
 
   const parityHandlers: Demo1ParityHandlers = {
+    onActionDecision: (itemId, decision) => {
+      commitParityState((current) => ({
+        ...current,
+        actionDecisions: { ...current.actionDecisions, [itemId]: decision },
+      }));
+    },
     onPaymentDecision: (paymentId, decision) => {
       commitParityState((current) => ({
         ...current,
@@ -638,6 +646,7 @@ export default function Demo1Workspace() {
                 title="Vue générale"
                 description="Suivi synthétique des élèves, de l’organisation académique et des présences fictives."
               />
+              <Demo1ActionInboxSection role={activeRole} state={parityState} handlers={parityHandlers} />
               <div className={styles.metrics}>
                 {activeRole === "teacher" ? (
                   <>
