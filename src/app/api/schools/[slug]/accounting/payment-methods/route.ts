@@ -39,7 +39,16 @@ export async function GET(request: NextRequest, context: Context) {
     .select("id,name,type,is_active,created_at,updated_at")
     .eq("school_id", access.school.id)
     .order("name");
-  if (error) return NextResponse.json({ error: "moyens_paiement_indisponibles" }, { status: 500 });
+  if (error) {
+    const code = (error as { code?: string }).code;
+    if (code === "42P01" || code === "PGRST205" || code === "42703") {
+      return NextResponse.json(
+        { error: "fonctionnalite_non_deployee" },
+        { status: 503 }
+      );
+    }
+    return NextResponse.json({ error: "moyens_paiement_indisponibles" }, { status: 500 });
+  }
 
   const response = NextResponse.json({ payment_methods: data ?? [] });
   if (access.session) setSessionCookies(response, access.session);

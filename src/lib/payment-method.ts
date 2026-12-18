@@ -122,3 +122,43 @@ export function installmentPlanBalance(
   const remaining = total - Math.max(0, collectedGnf);
   return { total_gnf: total, remaining_gnf: remaining, settled: remaining <= 0 };
 }
+
+/** Configuration des moyens : Direction/admin. Comptabilité lit seulement. */
+export function canManagePaymentMethods(role: string): boolean {
+  return role === "director" || role === "admin";
+}
+
+export function canReadPaymentMethods(role: string): boolean {
+  return canManagePaymentMethods(role) || role === "accountant";
+}
+
+/**
+ * Bascule activation/désactivation (#313). Désactiver ne supprime rien :
+ * l'historique des paiements garde moyen/référence/preuve, et le trigger
+ * base refuse tout nouveau paiement sur un moyen désactivé.
+ */
+export function parsePaymentMethodActivation(input: {
+  is_active?: unknown;
+}): { ok: true; isActive: boolean } | { ok: false; error: string } {
+  if (typeof input.is_active !== "boolean") {
+    return { ok: false, error: "activation_moyen_paiement_invalide" };
+  }
+  return { ok: true, isActive: input.is_active };
+}
+
+const PAYMENT_METHOD_ERROR_LABEL: Record<string, string> = {
+  permission_moyens_paiement_requise:
+    "Accès refusé : l'activation des moyens de paiement est réservée à la Direction et à l'administration.",
+  moyen_paiement_introuvable: "Moyen de paiement introuvable dans cet établissement.",
+  activation_moyen_paiement_invalide:
+    "Indiquez explicitement si le moyen doit être activé ou désactivé.",
+  fonctionnalite_non_deployee:
+    "Fonctionnalité non déployée : les moyens de paiement ne sont pas encore disponibles sur cet environnement.",
+};
+
+export function paymentMethodErrorLabel(code: string): string {
+  return (
+    PAYMENT_METHOD_ERROR_LABEL[code] ??
+    "Les moyens de paiement sont momentanément indisponibles."
+  );
+}

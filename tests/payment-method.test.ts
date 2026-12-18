@@ -104,3 +104,73 @@ test("routes: methods configured by leadership, plans by accounting, payment car
   assert.match(payments, /payment_method_id/);
   assert.match(payments, /provider_reference: providerReference\.reference/);
 });
+
+import {
+  canManagePaymentMethods,
+  canReadPaymentMethods,
+  parsePaymentMethodActivation,
+} from "../src/lib/payment-method.ts";
+
+test("payment method toggle is director/admin only, accountant reads", () => {
+  assert.equal(canManagePaymentMethods("director"), true);
+  assert.equal(canManagePaymentMethods("admin"), true);
+  assert.equal(canManagePaymentMethods("accountant"), false);
+  assert.equal(canManagePaymentMethods("registrar"), false);
+  assert.equal(canReadPaymentMethods("accountant"), true);
+  assert.equal(canReadPaymentMethods("teacher"), false);
+  assert.deepEqual(parsePaymentMethodActivation({ is_active: false }), {
+    ok: true,
+    isActive: false,
+  });
+  assert.equal(parsePaymentMethodActivation({}).ok, false);
+  assert.equal(parsePaymentMethodActivation({ is_active: "non" }).ok, false);
+});
+
+test("toggle route preserves history and database guard refuses new payments", () => {
+  const route = readFileSync(
+    new URL(
+      "../src/app/api/schools/[slug]/accounting/payment-methods/[id]/route.ts",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const guard = readFileSync(
+    new URL(
+      "../supabase/migrations/20261227000003_payment_methods_installments.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  assert.match(route, /canManagePaymentMethods\(access\.role\)/);
+  assert.match(route, /\.eq\("school_id", access\.school\.id\)/);
+  assert.match(route, /unchanged: true/);
+  assert.doesNotMatch(route, /\.delete\(|from\("payments"\)/);
+  // Garde base existante : nouveau paiement/changement de moyen refusé si
+  // moyen désactivé ou autre tenant ; paiements existants intacts.
+  assert.match(guard, /guard_payment_method_scope/);
+  assert.match(guard, /payment_method_not_active_in_school/);
+  assert.match(guard, /before insert or update of payment_method_id/);
+});
+
+test("toggle screen exposes deactivate/reactivate and explicit states", () => {
+  const component = readFileSync(
+    new URL("../src/components/schools/PaymentMethodAdmin.tsx", import.meta.url),
+    "utf8"
+  );
+  const schoolLife = readFileSync(
+    new URL("../src/app/[slug]/school-life/page.tsx", import.meta.url),
+    "utf8"
+  );
+  const accounting = readFileSync(
+    new URL("../src/app/[slug]/accounting/page.tsx", import.meta.url),
+    "utf8"
+  );
+  assert.match(component, /Désactiver/);
+  assert.match(component, /Réactiver/);
+  assert.match(component, /historique est préservé/);
+  assert.match(component, /Fonctionnalité non déployée/);
+  assert.match(component, /Accès refusé/);
+  assert.match(component, /Aucun moyen de paiement configuré/);
+  assert.match(schoolLife, /PaymentMethodAdmin/);
+  assert.match(accounting, /PaymentMethodAdmin/);
+});
