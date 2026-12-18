@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import FeeManager from "@/components/schools/FeeManager";
+import PaymentMethodAdmin from "@/components/schools/PaymentMethodAdmin";
 import StudentManager from "@/components/schools/StudentManager";
 import AttendanceWorkspace from "@/components/schools/AttendanceWorkspace";
 import AcademicStructureManager from "@/components/schools/AcademicStructureManager";
@@ -62,6 +63,9 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
             slug={slug}
             classes={(classesResult.data ?? []).map((item) => ({ id: item.id, nom: item.nom }))}
           />
+          {access.role === "director" || access.role === "admin" ? (
+            <PaymentMethodAdmin slug={slug} role={access.role} />
+          ) : null}
         </div>
       </SchoolShell>
     );
