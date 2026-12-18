@@ -4,6 +4,8 @@ import {
   assignmentCoversDate,
   canManageSessions,
   checkSessionInput,
+  checkSessionRecurrence,
+  expandSessionRecurrence,
   findSessionConflict,
   type SessionSlot,
 } from "@/lib/teaching-assignment";
@@ -17,10 +19,15 @@ import {
 type Context = { params: Promise<{ slug: string }> };
 
 const COLUMNS =
-  "id,teaching_assignment_id,teacher_id,student_group_id,room,room_capacity,starts_at,ends_at,status,cancelled_at,cancel_reason,created_at";
+  "id,teaching_assignment_id,teacher_id,student_group_id,room,room_capacity,starts_at,ends_at,status,cancelled_at,cancel_reason,created_at,recurrence_key,recurrence_index,recurrence_rule";
+
+const RECURRENCE_KEY_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 
 function isMissingTable(code: string | undefined): boolean {
-  return code === "42P01" || code === "PGRST205";
+  // Table ou colonnes de récurrence absentes : migration non appliquée.
+  return (
+    code === "42P01" || code === "PGRST205" || code === "42703" || code === "PGRST204"
+  );
 }
 
 /**
@@ -30,8 +37,12 @@ function isMissingTable(code: string | undefined): boolean {
  *         active couvrant la date ; enseignant et groupe dérivés de
  *         l'affectation, jamais du client. Conflit enseignant/groupe/
  *         salle/capacité détecté avant enregistrement, adjacence acceptée.
- * PATCH : annulation motivée, jamais de suppression.
- * Repli 503 tant que la migration 20261227000037 n'est pas appliquée.
+ *         Récurrence hebdomadaire bornée optionnelle : génération
+ *         tout-ou-rien, idempotente par recurrence_key, chaque
+ *         occurrence revérifiée (période d'affectation + conflits).
+ * PATCH : annulation motivée d'une séance ou d'une occurrence, jamais
+ *         de suppression.
+ * Repli 503 tant que les migrations 20261227000037/39 ne sont pas appliquées.
  */
 export async function GET(request: NextRequest, context: Context) {
   const { slug } = await context.params;
@@ -131,6 +142,167 @@ export async function POST(request: NextRequest, context: Context) {
       .eq("group_id", assignment.student_group_id);
     if (countError) return tenantJson(access, { error: "erreur_base" }, { status: 500 });
     groupSize = count ?? 0;
+  }
+
+  // Récurrence hebdomadaire bornée : génération tout-ou-rien, idempotente.
+  if (body.recurrence !== undefined && body.recurrence !== null) {
+    if (typeof body.recurrence !== "object" || Array.isArray(body.recurrence)) {
+      return tenantJson(access, { error: "recurrence_invalide" }, { status: 400 });
+    }
+    const rule = checkSessionRecurrence(
+      body.recurrence as Record<string, unknown>
+    );
+    if (!rule.ok) return tenantJson(access, { error: rule.error }, { status: 400 });
+    const recurrenceKey =
+      typeof body.recurrence_key === "string" ? body.recurrence_key : "";
+    if (!RECURRENCE_KEY_PATTERN.test(recurrenceKey)) {
+      return tenantJson(access, { error: "recurrence_key_invalide" }, { status: 400 });
+    }
+
+    // Rejeu idempotent : même clé dans ce tenant = mêmes occurrences.
+    const { data: replay, error: replayError } = await access.supabase
+      .from("teaching_sessions")
+      .select(COLUMNS)
+      .eq("school_id", access.school.id)
+      .eq("recurrence_key", recurrenceKey)
+      .order("recurrence_index", { ascending: true });
+    if (replayError) {
+      const missing = isMissingTable(replayError.code);
+      return tenantJson(
+        access,
+        { error: missing ? "fonctionnalite_non_deployee" : "erreur_base" },
+        { status: missing ? 503 : 500 }
+      );
+    }
+    if (replay && replay.length > 0) {
+      const sameAssignment = replay.every(
+        (row) => row.teaching_assignment_id === assignment.id
+      );
+      if (!sameAssignment) {
+        return tenantJson(
+          access,
+          { error: "recurrence_key_conflit" },
+          { status: 409 }
+        );
+      }
+      return tenantJson(access, {
+        teaching_sessions: replay,
+        idempotent_replay: true,
+      });
+    }
+
+    const occurrences = expandSessionRecurrence(input, rule.value);
+    for (const occurrence of occurrences) {
+      if (!assignmentCoversDate(assignment, occurrence.starts_at.slice(0, 10))) {
+        return tenantJson(
+          access,
+          {
+            error: "affectation_hors_periode",
+            occurrence_starts_at: occurrence.starts_at,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    const last = occurrences[occurrences.length - 1];
+    const { data: existing, error: existingError } = await access.supabase
+      .from("teaching_sessions")
+      .select("id,teacher_id,student_group_id,room,starts_at,ends_at")
+      .eq("school_id", access.school.id)
+      .eq("status", "scheduled")
+      .lt("starts_at", last.ends_at)
+      .gt("ends_at", occurrences[0].starts_at)
+      .limit(2000);
+    if (existingError) {
+      const missing = isMissingTable(existingError.code);
+      return tenantJson(
+        access,
+        { error: missing ? "fonctionnalite_non_deployee" : "erreur_base" },
+        { status: missing ? 503 : 500 }
+      );
+    }
+    const existingSlots = (existing ?? []).map((row) => ({
+      id: row.id as string,
+      teacher_id: row.teacher_id as string,
+      group_id: row.student_group_id as string | null,
+      room: row.room as string | null,
+      starts_at: row.starts_at as string,
+      ends_at: row.ends_at as string,
+    }));
+    for (const occurrence of occurrences) {
+      const conflict = findSessionConflict(
+        {
+          teacher_id: assignment.teacher_id,
+          group_id: assignment.student_group_id,
+          room: input.room,
+          room_capacity: input.room_capacity,
+          group_size: groupSize,
+          starts_at: occurrence.starts_at,
+          ends_at: occurrence.ends_at,
+        },
+        existingSlots
+      );
+      if (conflict) {
+        return tenantJson(
+          access,
+          {
+            error: conflict.message,
+            conflict_kind: conflict.kind,
+            occurrence_starts_at: occurrence.starts_at,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    const { data, error } = await access.supabase
+      .from("teaching_sessions")
+      .insert(
+        occurrences.map((occurrence) => ({
+          school_id: access.school.id,
+          teaching_assignment_id: assignment.id,
+          teacher_id: assignment.teacher_id,
+          student_group_id: assignment.student_group_id,
+          room: input.room,
+          room_capacity: input.room_capacity,
+          starts_at: occurrence.starts_at,
+          ends_at: occurrence.ends_at,
+          created_by: access.userId,
+          recurrence_key: recurrenceKey,
+          recurrence_index: occurrence.index,
+          recurrence_rule: rule.value,
+        }))
+      )
+      .select(COLUMNS);
+    if (error) {
+      if (error.code === "23505") {
+        // Course entre deux générations de même clé : relire le rejeu.
+        const { data: raced } = await access.supabase
+          .from("teaching_sessions")
+          .select(COLUMNS)
+          .eq("school_id", access.school.id)
+          .eq("recurrence_key", recurrenceKey)
+          .order("recurrence_index", { ascending: true });
+        if (raced && raced.length > 0) {
+          return tenantJson(access, {
+            teaching_sessions: raced,
+            idempotent_replay: true,
+          });
+        }
+      }
+      const missing = isMissingTable(error.code);
+      return tenantJson(
+        access,
+        { error: missing ? "fonctionnalite_non_deployee" : "creation_seance_impossible" },
+        { status: missing ? 503 : 500 }
+      );
+    }
+    return tenantJson(
+      access,
+      { teaching_sessions: data ?? [], recurrence_rule: rule.value },
+      { status: 201 }
+    );
   }
 
   const candidate: SessionSlot = {

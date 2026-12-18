@@ -134,6 +134,84 @@ export type SessionInput = {
   room_capacity: number | null;
 };
 
+export type SessionRecurrenceRule = {
+  frequency: "weekly";
+  interval_weeks: number;
+  /** Nombre total d'occurrences, première comprise. Borne explicite. */
+  occurrences: number;
+};
+
+export type SessionOccurrence = {
+  index: number;
+  starts_at: string;
+  ends_at: string;
+};
+
+/** Garde-fous de génération : jamais plus d'un an de séances hebdomadaires. */
+export const MAX_SESSION_OCCURRENCES = 52;
+export const MAX_RECURRENCE_INTERVAL_WEEKS = 4;
+
+/**
+ * Validation d'une règle de récurrence explicite (#182).
+ * Une seule fréquence est supportée (hebdomadaire, toutes les 1 à 4
+ * semaines) avec un nombre d'occurrences borné : aucune séance n'est
+ * inventée hors de la règle fournie par l'établissement.
+ */
+export function checkSessionRecurrence(input: {
+  frequency?: unknown;
+  interval_weeks?: unknown;
+  occurrences?: unknown;
+}): { ok: true; value: SessionRecurrenceRule } | { ok: false; error: string } {
+  if (input.frequency !== "weekly") {
+    return { ok: false, error: "recurrence_frequence_invalide" };
+  }
+  const interval = Number(input.interval_weeks ?? 1);
+  if (
+    !Number.isInteger(interval) ||
+    interval < 1 ||
+    interval > MAX_RECURRENCE_INTERVAL_WEEKS
+  ) {
+    return { ok: false, error: "recurrence_intervalle_invalide" };
+  }
+  const occurrences = Number(input.occurrences);
+  if (
+    !Number.isInteger(occurrences) ||
+    occurrences < 2 ||
+    occurrences > MAX_SESSION_OCCURRENCES
+  ) {
+    return { ok: false, error: "recurrence_occurrences_invalides" };
+  }
+  return {
+    ok: true,
+    value: { frequency: "weekly", interval_weeks: interval, occurrences },
+  };
+}
+
+/**
+ * Expansion déterministe d'une récurrence hebdomadaire à partir du
+ * premier créneau. L'ajout de semaines entières préserve l'heure
+ * locale dans les fuseaux sans changement d'heure (dont
+ * Africa/Conakry). Aucune occurrence hors règle n'est produite.
+ */
+export function expandSessionRecurrence(
+  first: { starts_at: string; ends_at: string },
+  rule: SessionRecurrenceRule
+): SessionOccurrence[] {
+  const start = Date.parse(first.starts_at);
+  const end = Date.parse(first.ends_at);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return [];
+  const stepMs = rule.interval_weeks * 7 * 24 * 60 * 60 * 1000;
+  const occurrences: SessionOccurrence[] = [];
+  for (let index = 0; index < rule.occurrences; index += 1) {
+    occurrences.push({
+      index,
+      starts_at: new Date(start + index * stepMs).toISOString(),
+      ends_at: new Date(end + index * stepMs).toISOString(),
+    });
+  }
+  return occurrences;
+}
+
 /** Validation d'entrée d'une séance datée (avant contrôle de conflit). */
 export function checkSessionInput(input: {
   starts_at?: unknown;
