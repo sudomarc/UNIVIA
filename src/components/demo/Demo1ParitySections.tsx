@@ -53,6 +53,7 @@ import styles from "./Demo1Workspace.module.css";
 export type Demo1ParityHandlers = {
   onActionDecision: (itemId: string, decision: Demo1ActionDecision) => void;
   onStudentRequest: (label: string) => void;
+  onAnnouncement: (title: string) => void;
   onPaymentDecision: (paymentId: string, decision: Demo1PaymentDecision) => void;
   onScholarshipDecision: (requestId: string, decision: Demo1ScholarshipDecision) => void;
   onCandidateDecision: (candidateId: string, decision: Demo1CandidateDecision) => void;
@@ -664,6 +665,19 @@ export function Demo1ActionInboxSection({
         </div>
       )}
       <p className={styles.helper}>Simulation locale : aucune décision réelle, aucune notification envoyée.</p>
+      {(role === "director" || role === "admin") && (
+        <div className={styles.activityList}>
+          <div>
+            <strong>Publier une annonce école (fictive)</strong>
+            <button type="button" onClick={() => handlers.onAnnouncement("Annonce fictive publiée à toute l’école (simulation locale)")}>
+              Publier
+            </button>
+          </div>
+          {state.announcements.map((announcement, index) => (
+            <div key={index}><strong>{announcement}</strong><span>Visible par le personnel</span></div>
+          ))}
+        </div>
+      )}
     </Panel>
   );
 }

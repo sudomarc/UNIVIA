@@ -182,3 +182,4 @@ vérifiée et revue humaine (#130) :
 | # | Fichier | Issue |
 |---|---|---|
 | 43 | `20261228000000_action_requests.sql` | #533 moteur demandes/approbations |
+| 44 | `20261228000001_school_announcements.sql` | #534 annonces Direction |
