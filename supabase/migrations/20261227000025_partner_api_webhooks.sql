@@ -28,7 +28,7 @@ create table if not exists public.partner_api_keys (
   check (status <> 'revoked' or revoked_at is not null)
 );
 
-create table if not exists public.webhook_subscriptions (
+create table if not exists public.partner_webhook_subscriptions (
   id uuid primary key default gen_random_uuid(),
   school_id uuid not null references public.schools(id) on delete restrict,
   url text not null check (url ~ '^https://' and length(url) <= 500),
@@ -45,10 +45,10 @@ create table if not exists public.webhook_subscriptions (
   updated_at timestamptz not null default now()
 );
 
-create table if not exists public.webhook_deliveries (
+create table if not exists public.partner_webhook_deliveries (
   id uuid primary key default gen_random_uuid(),
   subscription_id uuid not null
-    references public.webhook_subscriptions(id) on delete restrict,
+    references public.partner_webhook_subscriptions(id) on delete restrict,
   event_id text not null
     check (length(btrim(event_id)) between 8 and 200),
   event_type text not null
@@ -69,18 +69,18 @@ create table if not exists public.webhook_deliveries (
 
 create index if not exists partner_api_keys_school_idx
   on public.partner_api_keys (school_id, status);
-create index if not exists webhook_subscriptions_school_idx
-  on public.webhook_subscriptions (school_id, status);
-create index if not exists webhook_deliveries_queue_idx
-  on public.webhook_deliveries (status, next_attempt_at)
+create index if not exists partner_webhook_subscriptions_school_idx
+  on public.partner_webhook_subscriptions (school_id, status);
+create index if not exists partner_webhook_deliveries_queue_idx
+  on public.partner_webhook_deliveries (status, next_attempt_at)
   where status in ('queued', 'failed');
 
 alter table public.partner_api_keys enable row level security;
-alter table public.webhook_subscriptions enable row level security;
-alter table public.webhook_deliveries enable row level security;
-revoke all on public.partner_api_keys, public.webhook_subscriptions,
-  public.webhook_deliveries from anon, authenticated;
-grant all on public.partner_api_keys, public.webhook_subscriptions,
-  public.webhook_deliveries to service_role;
+alter table public.partner_webhook_subscriptions enable row level security;
+alter table public.partner_webhook_deliveries enable row level security;
+revoke all on public.partner_api_keys, public.partner_webhook_subscriptions,
+  public.partner_webhook_deliveries from anon, authenticated;
+grant all on public.partner_api_keys, public.partner_webhook_subscriptions,
+  public.partner_webhook_deliveries to service_role;
 
 commit;

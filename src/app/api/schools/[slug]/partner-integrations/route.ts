@@ -44,7 +44,7 @@ export async function GET(request: NextRequest, context: Context) {
         .eq("school_id", access.school.id)
         .order("created_at", { ascending: false }),
       admin
-        .from("webhook_subscriptions")
+        .from("partner_webhook_subscriptions")
         .select("id,url,event_types,status,integration_name,created_at")
         .eq("school_id", access.school.id)
         .order("created_at", { ascending: false }),
@@ -149,7 +149,7 @@ export async function POST(request: NextRequest, context: Context) {
       }
       const secret = randomBytes(32).toString("base64url");
       const { data, error } = await admin
-        .from("webhook_subscriptions")
+        .from("partner_webhook_subscriptions")
         .insert({
           school_id: access.school.id,
           url,
