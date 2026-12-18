@@ -116,6 +116,13 @@ Harnais PostgreSQL éphémère (base jetable locale PGlite, données fictives, s
 npm run db:check:ephemeral
 ```
 
+E2E parcours pilote synthétique mocké (login fictif Demo 1 → carte QR → pointage → présence → vue direction, données 100 % fictives, aucune requête Supabase) : commande séparée de `npm test`, navigateur à installer une fois. Elle complète et ne remplace pas l'UAT Android réel (#420 : caméra, carte imprimée, hors-ligne, resynchronisation). Sans navigateur, le harnais léger `tests/e2e-pilot-mocked.test.ts` (dans `npm test`) couvre la même logique sur les fixtures.
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
 Vérifier les scripts réels dans les manifests avant de les exécuter. La CI de pull request exécute les contrôles définis dans `.github/workflows/ci.yml`. Un build, des tests unitaires ou une validation de configuration E2E ne remplacent pas une recette métier complète, un test RLS réel ou un essai de scan sur un appareil Android.
 
 ## Déploiement
