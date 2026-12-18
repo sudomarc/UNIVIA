@@ -4,6 +4,7 @@ import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import FeeManager from "@/components/schools/FeeManager";
 import PaymentMethodAdmin from "@/components/schools/PaymentMethodAdmin";
+import ScholarshipDocuments from "@/components/schools/ScholarshipDocuments";
 import StudentManager from "@/components/schools/StudentManager";
 import AttendanceWorkspace from "@/components/schools/AttendanceWorkspace";
 import AcademicStructureManager from "@/components/schools/AcademicStructureManager";
@@ -65,6 +66,9 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
           />
           {access.role === "director" || access.role === "admin" ? (
             <PaymentMethodAdmin slug={slug} role={access.role} />
+          ) : null}
+          {access.role === "director" ? (
+            <ScholarshipDocuments slug={slug} role={access.role} />
           ) : null}
         </div>
       </SchoolShell>
