@@ -63,6 +63,7 @@ type ApplicationDetail = {
   decision_reason: string | null;
   submitted_at: string | null;
   converted_at: string | null;
+  additional_docs_deadline?: string | null;
   admission_programs: { required_documents: unknown } | null;
   application_documents: ApplicationDocument[];
   application_events: ApplicationEvent[];
@@ -582,7 +583,7 @@ export default function CandidatePortal() {
 
           {detail.decision_reason ? <p className={styles.decision}>Motif de la décision : {detail.decision_reason}</p> : null}
           {detail.status === "additional_docs_requested" ? (
-            <p className={styles.warning}>Des pièces complémentaires ont été demandées. Ajoutez-les puis soumettez à nouveau le dossier.</p>
+            <p className={styles.warning}>Des pièces complémentaires ont été demandées. Ajoutez-les puis soumettez à nouveau le dossier.{detail.additional_docs_deadline ? ` Délai : ${detail.additional_docs_deadline}.` : ""}</p>
           ) : null}
 
           <h3>Pièces justificatives</h3>

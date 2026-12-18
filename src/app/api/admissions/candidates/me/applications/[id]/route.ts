@@ -46,7 +46,21 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   if (error) return candidateJson(auth, { error: "erreur_base" }, { status: 500 });
   if (!application) return candidateJson(auth, { error: "candidature_introuvable" }, { status: 404 });
 
-  return candidateJson(auth, { application });
+  // Délai de pièces complémentaires (#320), lecture tolérante : la
+  // colonne n'existe qu'après application autorisée de la migration.
+  const { data: deadlineRow } = await supabaseAdmin.from("applications")
+    .select("additional_docs_deadline")
+    .eq("id", id)
+    .eq("candidate_id", user.id)
+    .maybeSingle();
+  return candidateJson(auth, {
+    application: {
+      ...application,
+      additional_docs_deadline:
+        (deadlineRow as { additional_docs_deadline?: string | null } | null)
+          ?.additional_docs_deadline ?? null,
+    },
+  });
 }
 
 /**
