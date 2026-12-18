@@ -192,7 +192,7 @@ export const DEMO1_PLATFORM = {
 
 /** Dormant modules, disabled by default (#486, #495-#503, #527, #530). */
 export const DEMO1_DORMANT_MODULES = [
-  { id: "guardian", label: "Portail parent / tuteur", preview: "Liens dormants, consentement et révocation prévus." },
+  { id: "guardian", label: "Portail parent / tuteur", preview: "Justifier une absence, déclarer un paiement, autoriser une sortie, écrire à l’école — désactivé tant que l’école ne l’active pas, consentement et lien validé exigés." },
   { id: "multi-campus", label: "Multi-campus", preview: "Délégations locales et transferts tracés, modèle dormant." },
   { id: "library", label: "Bibliothèque", preview: "Prêts et licences, module dormant." },
   { id: "campus-services", label: "Services de campus", preview: "Résidence, transport, restauration à capacité bornée, dormant." },
