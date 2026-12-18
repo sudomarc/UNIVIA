@@ -150,6 +150,7 @@ function readParityState(): Demo1ParityState {
       studentRequests: Array.isArray(parsed.studentRequests) ? parsed.studentRequests : [],
       announcements: Array.isArray(parsed.announcements) ? parsed.announcements : [],
       scolariteActions: Array.isArray(parsed.scolariteActions) ? parsed.scolariteActions : [],
+      cashClosure: typeof parsed.cashClosure === "string" ? parsed.cashClosure : null,
       paymentDecisions: parsed.paymentDecisions ?? {},
       scholarshipDecisions: parsed.scholarshipDecisions ?? {},
       candidateDecisions: parsed.candidateDecisions ?? {},
@@ -284,6 +285,12 @@ export default function Demo1Workspace() {
   }
 
   const parityHandlers: Demo1ParityHandlers = {
+    onCashClosure: () => {
+      commitParityState((current) => ({
+        ...current,
+        cashClosure: "Journée clôturée (simulation locale) — écart 0 GNF",
+      }));
+    },
     onScolariteAction: (label) => {
       commitParityState((current) => ({
         ...current,

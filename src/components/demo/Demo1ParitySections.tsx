@@ -55,6 +55,7 @@ export type Demo1ParityHandlers = {
   onStudentRequest: (label: string) => void;
   onAnnouncement: (title: string) => void;
   onScolariteAction: (label: string) => void;
+  onCashClosure: () => void;
   onPaymentDecision: (paymentId: string, decision: Demo1PaymentDecision) => void;
   onScholarshipDecision: (requestId: string, decision: Demo1ScholarshipDecision) => void;
   onCandidateDecision: (candidateId: string, decision: Demo1CandidateDecision) => void;
@@ -117,6 +118,18 @@ export function Demo1FinanceParity({
   const details = demo1CanReadFinanceDetails(role);
   return (
     <>
+      <Panel title="Clôture de journée" subtitle="Espèces comptées contre espèces attendues, écart explicite (simulation locale).">
+        <div className={styles.activityList}>
+          <div>
+            <strong>{state.cashClosure ?? "Journée non clôturée (fictive)"}</strong>
+            {canValidate && !state.cashClosure ? (
+              <button type="button" onClick={() => handlers.onCashClosure()}>Clôturer la journée</button>
+            ) : (
+              <span className={styles.helper}>{canValidate ? "Clôture locale enregistrée" : "Clôture réservée à Comptabilité"}</span>
+            )}
+          </div>
+        </div>
+      </Panel>
       <Panel
         title="Validation comptable des paiements déclarés"
         subtitle={
