@@ -5,23 +5,39 @@ import {
   demo1AssignableRoles,
   demo1AssignedCourses,
   demo1CanAccessSection,
+  demo1CanDecideScholarship,
   demo1CanManageProfile,
   demo1CanPerform,
   demo1CanReadFinanceDetails,
   demo1CanReadFinanceSummary,
   demo1CanUpdateAttendance,
+  demo1CanValidatePayment,
+  demo1CanViewPlatformPreview,
 } from "../src/lib/demo1-permissions.ts";
 import { DEMO1_INITIAL_COURSES } from "../src/lib/demo1-fixtures.ts";
 
 test("each Demo 1 role receives only its documented sections", () => {
-  assert.deepEqual(DEMO1_SECTIONS_BY_ROLE.director, ["overview", "students", "academic", "attendance", "cards", "team", "finance"]);
-  assert.deepEqual(DEMO1_SECTIONS_BY_ROLE.admin, ["overview", "students", "academic", "attendance", "cards", "team", "finance"]);
-  assert.deepEqual(DEMO1_SECTIONS_BY_ROLE.registrar, ["overview", "students", "academic", "attendance", "cards"]);
-  assert.deepEqual(DEMO1_SECTIONS_BY_ROLE.accountant, ["finance"]);
-  assert.deepEqual(DEMO1_SECTIONS_BY_ROLE.teacher, ["overview", "academic", "attendance"]);
+  assert.deepEqual(DEMO1_SECTIONS_BY_ROLE.director, [
+    "overview", "students", "academic", "attendance", "cards", "team", "finance",
+    "admissions", "scolarite", "student-portal", "reporting", "platform", "dormant-modules",
+  ]);
+  assert.deepEqual(DEMO1_SECTIONS_BY_ROLE.admin, [
+    "overview", "students", "academic", "attendance", "cards", "team", "finance",
+    "admissions", "scolarite", "student-portal", "reporting", "dormant-modules",
+  ]);
+  assert.deepEqual(DEMO1_SECTIONS_BY_ROLE.registrar, [
+    "overview", "students", "academic", "attendance", "cards",
+    "admissions", "scolarite", "student-portal",
+  ]);
+  assert.deepEqual(DEMO1_SECTIONS_BY_ROLE.accountant, ["finance", "reporting"]);
+  assert.deepEqual(DEMO1_SECTIONS_BY_ROLE.teacher, ["overview", "academic", "attendance", "teaching", "student-portal"]);
 
+  const allSections = [
+    "overview", "students", "academic", "attendance", "cards", "team", "finance",
+    "admissions", "scolarite", "teaching", "student-portal", "reporting", "platform", "dormant-modules",
+  ] as const;
   for (const [role, sections] of Object.entries(DEMO1_SECTIONS_BY_ROLE)) {
-    for (const section of ["overview", "students", "academic", "attendance", "cards", "team", "finance"] as const) {
+    for (const section of allSections) {
       assert.equal(demo1CanAccessSection(role as keyof typeof DEMO1_SECTIONS_BY_ROLE, section), sections.includes(section));
     }
   }
@@ -91,4 +107,39 @@ test("teachers can update attendance only for an assigned course", () => {
   assert.equal(demo1CanUpdateAttendance("teacher", { courseId: "" }, ["demo1-course-economie-1"]), false);
   assert.equal(demo1CanUpdateAttendance("accountant", { courseId: "demo1-course-economie-1" }), false);
   assert.equal(demo1CanUpdateAttendance("registrar", { courseId: "demo1-course-economie-1" }), true);
+});
+
+test("parity actions follow the merged-module role rules", () => {
+  // Payment validation is Accounting only; leadership sees aggregates.
+  assert.equal(demo1CanValidatePayment("accountant"), true);
+  for (const role of ["director", "admin", "registrar", "teacher"] as const) {
+    assert.equal(demo1CanValidatePayment(role), false);
+  }
+  // Scholarships are decided by Direction only.
+  assert.equal(demo1CanDecideScholarship("director"), true);
+  for (const role of ["admin", "registrar", "accountant", "teacher"] as const) {
+    assert.equal(demo1CanDecideScholarship(role), false);
+  }
+  // Candidate decisions: Direction and Scolarité.
+  assert.equal(demo1CanPerform("director", "candidate_decide"), true);
+  assert.equal(demo1CanPerform("registrar", "candidate_decide"), true);
+  assert.equal(demo1CanPerform("admin", "candidate_decide"), false);
+  assert.equal(demo1CanPerform("accountant", "candidate_decide"), false);
+  assert.equal(demo1CanPerform("teacher", "candidate_decide"), false);
+  // Grade entry and logbook: teacher (own courses) and scolarité for grades.
+  assert.equal(demo1CanPerform("teacher", "grade_enter"), true);
+  assert.equal(demo1CanPerform("teacher", "logbook_write"), true);
+  assert.equal(demo1CanPerform("registrar", "grade_enter"), true);
+  assert.equal(demo1CanPerform("accountant", "grade_enter"), false);
+  // Platform preview is a Direction-only operator demonstration.
+  assert.equal(demo1CanViewPlatformPreview("director"), true);
+  for (const role of ["admin", "registrar", "accountant", "teacher"] as const) {
+    assert.equal(demo1CanViewPlatformPreview(role), false);
+  }
+  // Dormant modules and reporting stay out of teacher/registrar scope as documented.
+  assert.equal(demo1CanAccessSection("teacher", "dormant-modules"), false);
+  assert.equal(demo1CanAccessSection("registrar", "reporting"), false);
+  assert.equal(demo1CanAccessSection("accountant", "reporting"), true);
+  assert.equal(demo1CanAccessSection("teacher", "teaching"), true);
+  assert.equal(demo1CanAccessSection("registrar", "teaching"), false);
 });

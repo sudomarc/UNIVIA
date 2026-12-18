@@ -20,6 +20,22 @@ import {
   type Demo1User,
 } from "@/lib/demo1-fixtures";
 import {
+  DEMO1_PARITY_INITIAL_STATE,
+  DEMO1_PARITY_STORAGE_KEY,
+  type Demo1ParityState,
+} from "@/lib/demo1-parity";
+import {
+  Demo1AdmissionsSection,
+  Demo1DormantModulesSection,
+  Demo1FinanceParity,
+  Demo1PlatformSection,
+  Demo1ReportingSection,
+  Demo1ScolariteSection,
+  Demo1StudentPortalSection,
+  Demo1TeachingSection,
+  type Demo1ParityHandlers,
+} from "./Demo1ParitySections";
+import {
   demo1AssignableRoles,
   demo1AssignedCourses,
   demo1CanAccessSection,
@@ -28,10 +44,11 @@ import {
   demo1CanReadFinanceDetails,
   demo1CanReadFinanceSummary,
   demo1CanUpdateAttendance,
+  type Demo1Section,
 } from "@/lib/demo1-permissions";
 import styles from "./Demo1Workspace.module.css";
 
-type Section = "overview" | "students" | "academic" | "attendance" | "cards" | "team" | "finance";
+type Section = Demo1Section;
 type AcademicTab = "classes" | "courses";
 type StudentPhoto = "/students/verifycheck-student-boy.png" | "/students/verifycheck-student-girl.png";
 
@@ -43,6 +60,13 @@ const NAV_ITEMS: Array<{ id: Section; label: string }> = [
   { id: "cards", label: "Cartes QR" },
   { id: "team", label: "Équipe & profils" },
   { id: "finance", label: "Comptabilité" },
+  { id: "admissions", label: "Admissions" },
+  { id: "scolarite", label: "Scolarité" },
+  { id: "teaching", label: "Mes séances" },
+  { id: "student-portal", label: "Portail Étudiant" },
+  { id: "reporting", label: "Reporting KPI" },
+  { id: "platform", label: "Plateforme SaaS (démo)" },
+  { id: "dormant-modules", label: "Modules dormants" },
 ];
 
 function readDemoState(): Demo1State {
@@ -108,6 +132,64 @@ function updateDemo1Snapshot(updater: (current: Demo1State) => Demo1State): bool
     persisted = false;
   }
   demo1Subscribers.forEach((listener) => listener());
+  return persisted;
+}
+
+let paritySnapshot: Demo1ParityState | null = null;
+const paritySubscribers = new Set<() => void>();
+
+function readParityState(): Demo1ParityState {
+  if (typeof window === "undefined") return DEMO1_PARITY_INITIAL_STATE;
+  try {
+    const raw = window.localStorage.getItem(DEMO1_PARITY_STORAGE_KEY);
+    if (!raw) return DEMO1_PARITY_INITIAL_STATE;
+    const parsed = JSON.parse(raw) as Partial<Demo1ParityState>;
+    return {
+      paymentDecisions: parsed.paymentDecisions ?? {},
+      scholarshipDecisions: parsed.scholarshipDecisions ?? {},
+      candidateDecisions: parsed.candidateDecisions ?? {},
+      gradeEntries: parsed.gradeEntries ?? {},
+      sessionLogEntries: Array.isArray(parsed.sessionLogEntries) ? parsed.sessionLogEntries : [],
+    };
+  } catch {
+    // A damaged local parity snapshot must not prevent the demo from opening.
+    return DEMO1_PARITY_INITIAL_STATE;
+  }
+}
+
+function getParitySnapshot(): Demo1ParityState {
+  if (typeof window === "undefined") return DEMO1_PARITY_INITIAL_STATE;
+  if (paritySnapshot === null) paritySnapshot = readParityState();
+  return paritySnapshot;
+}
+
+function getParityServerSnapshot(): Demo1ParityState {
+  return DEMO1_PARITY_INITIAL_STATE;
+}
+
+function subscribeParity(listener: () => void) {
+  paritySubscribers.add(listener);
+  const handleStorage = () => {
+    paritySnapshot = null;
+    listener();
+  };
+  window.addEventListener("storage", handleStorage);
+  return () => {
+    paritySubscribers.delete(listener);
+    window.removeEventListener("storage", handleStorage);
+  };
+}
+
+function updateParitySnapshot(updater: (current: Demo1ParityState) => Demo1ParityState): boolean {
+  const next = updater(getParitySnapshot());
+  paritySnapshot = next;
+  let persisted = true;
+  try {
+    window.localStorage.setItem(DEMO1_PARITY_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    persisted = false;
+  }
+  paritySubscribers.forEach((listener) => listener());
   return persisted;
 }
 
@@ -190,6 +272,49 @@ export default function Demo1Workspace() {
   const [qrCodes, setQrCodes] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   const [storageAvailable, setStorageAvailable] = useState(true);
+  const parityState = useSyncExternalStore(subscribeParity, getParitySnapshot, getParityServerSnapshot);
+
+  function commitParityState(updater: (current: Demo1ParityState) => Demo1ParityState) {
+    setStorageAvailable(updateParitySnapshot(updater));
+  }
+
+  const parityHandlers: Demo1ParityHandlers = {
+    onPaymentDecision: (paymentId, decision) => {
+      commitParityState((current) => ({
+        ...current,
+        paymentDecisions: { ...current.paymentDecisions, [paymentId]: decision },
+      }));
+      setNotice("Décision comptable simulée localement. Aucun encaissement réel n’a été enregistré.");
+    },
+    onScholarshipDecision: (requestId, decision) => {
+      commitParityState((current) => ({
+        ...current,
+        scholarshipDecisions: { ...current.scholarshipDecisions, [requestId]: decision },
+      }));
+      setNotice("Décision de bourse simulée localement par la Direction. Aucun avoir réel n’a été créé.");
+    },
+    onCandidateDecision: (candidateId, decision) => {
+      commitParityState((current) => ({
+        ...current,
+        candidateDecisions: { ...current.candidateDecisions, [candidateId]: decision },
+      }));
+      setNotice("Décision d’admission simulée localement. Aucune candidature réelle n’est traitée.");
+    },
+    onGradeEntry: (rowId, score) => {
+      commitParityState((current) => ({
+        ...current,
+        gradeEntries: { ...current.gradeEntries, [rowId]: score },
+      }));
+      setNotice("Note saisie en simulation locale. Aucune note serveur n’a été écrite.");
+    },
+    onLogbookEntry: (entry) => {
+      commitParityState((current) => ({
+        ...current,
+        sessionLogEntries: [...current.sessionLogEntries, entry],
+      }));
+      setNotice("Entrée de cahier de texte ajoutée localement, sans écriture serveur.");
+    },
+  };
 
   function commitDemoState(updater: (current: Demo1State) => Demo1State) {
     setStorageAvailable(updateDemo1Snapshot(updater));
@@ -276,6 +401,7 @@ export default function Demo1Workspace() {
       return;
     }
     commitDemoState(() => DEMO1_INITIAL_STATE);
+    commitParityState(() => DEMO1_PARITY_INITIAL_STATE);
     setStudentSearch("");
     setNotice("Demo 1 a été réinitialisé sur les données fictives initiales.");
   }
@@ -808,10 +934,29 @@ export default function Demo1Workspace() {
                   <p className={styles.helper}>Les règlements individuels, les matricules et les dépenses détaillées ne sont pas exposés à ce rôle. Ils restent réservés à Comptabilité.</p>
                 </section>
               )}
-              <p className={styles.helper}>Démo en lecture seule : aucun paiement, remboursement, export ou mouvement de caisse n’est réellement enregistré.</p>
+              <Demo1FinanceParity role={activeRole} state={parityState} handlers={parityHandlers} />
+              <p className={styles.helper}>Simulation locale : aucun paiement, remboursement, export ou mouvement de caisse n’est réellement enregistré.</p>
             </>
           )}
 
+          {selectedSection === "admissions" && (
+            <Demo1AdmissionsSection role={activeRole} state={parityState} handlers={parityHandlers} />
+          )}
+          {selectedSection === "scolarite" && (
+            <Demo1ScolariteSection role={activeRole} state={parityState} handlers={parityHandlers} />
+          )}
+          {selectedSection === "teaching" && (
+            <Demo1TeachingSection
+              role={activeRole}
+              state={parityState}
+              handlers={parityHandlers}
+              assignedCourseNames={assignedCourses.map((course) => course.name)}
+            />
+          )}
+          {selectedSection === "student-portal" && <Demo1StudentPortalSection />}
+          {selectedSection === "reporting" && <Demo1ReportingSection role={activeRole} />}
+          {selectedSection === "platform" && <Demo1PlatformSection />}
+          {selectedSection === "dormant-modules" && <Demo1DormantModulesSection />}
         </main>
       </div>
     </div>
