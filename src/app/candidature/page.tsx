@@ -3,8 +3,7 @@ import CandidatePortal from "@/components/admissions/CandidatePortal";
 
 export const metadata: Metadata = {
   title: "Candidature",
-  description:
-    "Consultez les formations ouvertes, déposez votre dossier de candidature et suivez chaque étape jusqu'à la décision institutionnelle.",
+  description: "Formations ouvertes et suivi de candidature.",
   robots: { index: false, follow: false },
 };
 

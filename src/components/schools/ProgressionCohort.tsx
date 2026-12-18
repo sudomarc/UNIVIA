@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { EmptyState } from "@/components/ui/EmptyState";
 import {
   PROGRESSION_OUTCOMES,
   type ProgressionOutcome,
@@ -44,6 +45,7 @@ export default function ProgressionCohort({
   );
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(25);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [permissionDenied, setPermissionDenied] = useState(false);
@@ -109,14 +111,13 @@ export default function ProgressionCohort({
   }
 
   return (
-    <article className={styles.panel} aria-label="Cohorte de progression">
-      <h2 className={styles.panelTitle}>Progression de la cohorte</h2>
-      <p className={styles.hint}>
-        Proposition dérivée du résultat validé et de sa règle institutionnelle
-        active. Sans règle validée, aucune proposition automatique : la
-        décision reste manuelle, motivée et tracée.
-      </p>
-
+    <section className={styles.manager} aria-label="Cohorte de progression">
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Progression</h2>
+          <p className={styles.lead}>{rows.length} décision{rows.length > 1 ? "s" : ""} en attente</p>
+        </div>
+      </div>
       {permissionDenied ? (
         <p role="alert" className={styles.error}>
           Accès refusé pour ton rôle sur cette décision.
@@ -134,16 +135,11 @@ export default function ProgressionCohort({
       ) : null}
 
       {notDeployed ? (
-        <p className={styles.hint} role="status">
-          Fonctionnalité non déployée : les tables de progression ne sont pas
-          encore disponibles sur cet environnement (migration non appliquée).
-        </p>
+        <div className={styles.panel}><EmptyState title="Fonctionnalité non déployée" description="La progression n'est pas encore activée." /></div>
       ) : rows.length === 0 ? (
-        <div className={styles.empty}>
-          Aucun résultat validé ou publié en attente de décision de progression.
-        </div>
+        <div className={styles.panel}><EmptyState title="Rien à décider" description="Aucun résultat en attente de décision." /></div>
       ) : (
-        <div className={styles.tableWrap}>
+        <div className={styles.panel}><div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead>
               <tr>
@@ -154,7 +150,7 @@ export default function ProgressionCohort({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => {
+              {rows.slice(0, visibleCount).map((row) => {
                 const proposal = cohortProposal(row);
                 const outcome = outcomes[row.resultId] ?? "";
                 const isDeviation =
@@ -179,7 +175,7 @@ export default function ProgressionCohort({
                         <>
                           {PROGRESSION_OUTCOME_LABELS[proposal.outcome]}
                           {proposal.makeup_eligible
-                            ? " · rattrapage éligible selon la règle"
+                            ? " · rattrapage éligible"
                             : ""}
                           <div className={styles.hint}>
                             {proposal.reasons
@@ -258,7 +254,7 @@ export default function ProgressionCohort({
                           >
                             {busyId === row.resultId
                               ? "Enregistrement…"
-                              : "Enregistrer la décision"}
+                              : "Décider"}
                           </button>
                         </div>
                       )}
@@ -268,8 +264,14 @@ export default function ProgressionCohort({
               })}
             </tbody>
           </table>
-        </div>
+        </div></div>
       )}
-    </article>
+      {rows.length > visibleCount ? (
+        <div className={styles.pagination}>
+          <span className={styles.hint}>{visibleCount} sur {rows.length}</span>
+          <button type="button" className={styles.buttonSecondary} onClick={() => setVisibleCount((value) => value + 25)}>Afficher plus</button>
+        </div>
+      ) : null}
+    </section>
   );
 }

@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { Modal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 import {
   canReadScholarshipDocuments,
   canUploadScholarshipDocument,
@@ -64,6 +67,7 @@ export default function ScholarshipDocuments({
   const [documents, setDocuments] = useState<ScholarshipDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [notDeployed, setNotDeployed] = useState(false);
@@ -126,13 +130,11 @@ export default function ScholarshipDocuments({
 
   if (!canReadScholarshipDocuments(role)) {
     return (
-      <article className={styles.panel} aria-label="Justificatifs de bourse">
-        <h2 className={styles.panelTitle}>Justificatifs de bourse</h2>
-        <p role="alert" className={styles.error}>
-          Accès refusé : les justificatifs de bourse sont réservés à la
-          Direction et à la comptabilité.
-        </p>
-      </article>
+      <section className={styles.manager} aria-label="Justificatifs de bourse">
+        <div className={styles.panel}>
+          <EmptyState title="Accès refusé" description="Réservé à la Direction et à la comptabilité." />
+        </div>
+      </section>
     );
   }
 
@@ -170,7 +172,8 @@ export default function ScholarshipDocuments({
           body,
         })
       );
-      setNotice("Justificatif déposé. Il fait partie de l'historique de la décision.");
+      setNotice("Justificatif déposé.");
+      setShowUpload(false);
       form.reset();
       await loadDocuments(selectedId);
     } catch (cause) {
@@ -197,31 +200,21 @@ export default function ScholarshipDocuments({
   }
 
   return (
-    <article className={styles.panel} aria-label="Justificatifs de bourse">
-      <div className={styles.pagination}>
-        <div>
-          <h2 className={styles.panelTitle}>Justificatifs de bourse</h2>
-          <p className={styles.hint}>
-            {canUpload
-              ? "Déposez les pièces qui fondent votre décision (PDF, JPEG, PNG ou WebP, 10 Mo maximum). Historique non modifiable."
-              : "Lecture seule : seul le directeur dépose les pièces ; vous pouvez les consulter pour appliquer la décision."}
-          </p>
+      <section className={styles.manager} aria-label="Justificatifs de bourse">
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Bourses</h2>
+          <p className={styles.lead}>{scholarships.length} décision{scholarships.length > 1 ? "s" : ""}</p>
         </div>
-        <button
-          type="button"
-          className={styles.buttonSecondary}
-          onClick={() => void load()}
-          disabled={loading}
-        >
-          Actualiser
-        </button>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
+          {canUpload && selectedId ? (
+            <button type="button" className={styles.button} onClick={() => setShowUpload(true)}>Déposer le justificatif</button>
+          ) : null}
+        </div>
       </div>
-
       {notDeployed ? (
-        <p role="status" className={styles.hint}>
-          Fonctionnalité non déployée : la migration des justificatifs de
-          bourse n&apos;est pas encore appliquée sur cet environnement.
-        </p>
+        <div className={styles.panel}><EmptyState title="Fonctionnalité non déployée" description="Les justificatifs de bourse ne sont pas encore activés." /></div>
       ) : null}
       {permissionDenied ? (
         <p role="alert" className={styles.error}>
@@ -239,7 +232,7 @@ export default function ScholarshipDocuments({
           {notice}
         </p>
       ) : null}
-      {loading ? <p className={styles.hint}>Chargement des décisions…</p> : null}
+      {loading ? <div className={styles.panel}><div className={styles.skeletonList} aria-hidden="true"><div className={styles.skeletonRow}><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div></div></div> : null}
 
       {!loading && !notDeployed ? (
         <>
@@ -263,13 +256,11 @@ export default function ScholarshipDocuments({
           </div>
 
           {!scholarships.length ? (
-            <p className={styles.empty}>
-              Aucune décision de bourse pour le moment.
-            </p>
+            <div className={styles.panel}><EmptyState title="Aucune décision" description="Les décisions de bourse apparaîtront ici." /></div>
           ) : null}
 
           {selectedId ? (
-            <div className={styles.tableWrap} style={{ marginTop: 14 }}>
+            <div className={styles.panel}><div className={styles.tableWrap}>
               <table className={styles.table}>
                 <thead>
                   <tr>
@@ -305,22 +296,21 @@ export default function ScholarshipDocuments({
                       </td>
                     </tr>
                   ))}
-                  {!documents.length ? (
-                    <tr>
-                      <td colSpan={5} className={styles.empty}>
-                        Aucun justificatif déposé pour cette décision.
-                      </td>
-                    </tr>
-                  ) : null}
                 </tbody>
               </table>
+            </div>
+            {!documents.length ? (
+              <EmptyState title="Aucun justificatif déposé" description={canUpload ? "Dépose le premier justificatif." : undefined} action={canUpload ? <button type="button" className={styles.button} onClick={() => setShowUpload(true)}>Déposer le justificatif</button> : undefined} />
+            ) : null}
             </div>
           ) : null}
 
           {canUpload && selectedId ? (
-            <form onSubmit={upload} className={styles.manager} style={{ marginTop: 16 }}>
+            <Modal isOpen={showUpload} onClose={() => setShowUpload(false)} title="Déposer le justificatif" size="sm">
+            <form onSubmit={upload} className={styles.manager}>
+              <p className={styles.hint}>PDF, JPEG, PNG ou WebP · 10 Mo maximum</p>
               <label className={styles.field}>
-                Nouveau justificatif
+                Fichier
                 <input
                   className={styles.input}
                   type="file"
@@ -330,14 +320,16 @@ export default function ScholarshipDocuments({
                 />
               </label>
               <div className={styles.actions}>
+                <button type="button" className={styles.buttonSecondary} onClick={() => setShowUpload(false)}>Annuler</button>
                 <button type="submit" className={styles.button} disabled={uploading}>
-                  {uploading ? "Dépôt…" : "Déposer le justificatif"}
+                  {uploading ? "Dépôt…" : "Déposer"}
                 </button>
               </div>
             </form>
+            </Modal>
           ) : null}
         </>
       ) : null}
-    </article>
+    </section>
   );
 }

@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 import {
   SCOLARITE_TASK_LABELS,
   scolariteTaskActions,
@@ -83,6 +85,7 @@ export default function ScolariteTreatment({
   const [activeKind, setActiveKind] = useState<ScolariteTaskKind>("enrollment");
   const [references, setReferences] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(25);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [permissionDenied, setPermissionDenied] = useState(false);
@@ -103,6 +106,17 @@ export default function ScolariteTreatment({
     setBusyId(item.id);
     setError("");
     setNotice("");
+    const snapshot = items;
+    const applyLocally = () => setItems((current) =>
+      current.flatMap((entry) => {
+        if (entry.id !== item.id) return [entry];
+        if (entry.kind === "enrollment" && action.apiValue === "pending") return [{ ...entry, status: "pending" }];
+        if (entry.kind === "enrollment" && action.apiValue === "draft") return [{ ...entry, status: "draft" }];
+        if (entry.kind === "result" && action.apiValue === "validate") return [{ ...entry, status: "validated" }];
+        return [];
+      })
+    );
+    applyLocally();
     try {
       const { url, init } = requestFor(slug, item, action, references[item.id] ?? "");
       const response = await fetch(url, {
@@ -122,28 +136,16 @@ export default function ScolariteTreatment({
           setItems((current) => current.filter((entry) => entry.id !== item.id));
           router.refresh();
         }
+        if (!["inscription_deja_modifiee", "note_deja_traitee", "resultat_deja_traite"].includes(code)) {
+          setItems(snapshot);
+        }
         setError(scolariteTreatmentErrorLabel(code));
         return;
       }
-      // Après l'action, la tâche sort de la file ou change d'état visible.
-      setItems((current) =>
-        current.flatMap((entry) => {
-          if (entry.id !== item.id) return [entry];
-          if (entry.kind === "enrollment" && action.apiValue === "pending") {
-            return [{ ...entry, status: "pending" }];
-          }
-          if (entry.kind === "enrollment" && action.apiValue === "draft") {
-            return [{ ...entry, status: "draft" }];
-          }
-          if (entry.kind === "result" && action.apiValue === "validate") {
-            return [{ ...entry, status: "validated" }];
-          }
-          return [];
-        })
-      );
       setNotice(`${action.label} : fait pour ${item.studentName}.`);
       router.refresh();
     } catch {
+      setItems(snapshot);
       setError("Réseau indisponible. L'action n'a pas été envoyée, réessaie.");
     } finally {
       setBusyId(null);
@@ -151,13 +153,13 @@ export default function ScolariteTreatment({
   }
 
   return (
-    <article className={styles.panel} aria-label="Traitement Scolarité">
-      <h2 className={styles.panelTitle}>Traitement des files en attente</h2>
-      <p className={styles.hint}>
-        Saisie, validation et publication restent séparées : la Scolarité
-        valide, seule la Direction publie les résultats.
-      </p>
-
+    <section className={styles.manager} aria-label="Traitement Scolarité">
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>À traiter</h2>
+          <p className={styles.lead}>{items.length} tâche{items.length > 1 ? "s" : ""} en attente</p>
+        </div>
+      </div>
       <div className={styles.tabList} role="tablist" aria-label="Files Scolarité">
         {KIND_ORDER.map((kind) => (
           <button
@@ -166,7 +168,7 @@ export default function ScolariteTreatment({
             role="tab"
             aria-selected={activeKind === kind}
             className={activeKind === kind ? styles.tabActive : styles.tab}
-            onClick={() => setActiveKind(kind)}
+            onClick={() => { setActiveKind(kind); setVisibleCount(25); }}
           >
             {SCOLARITE_TASK_LABELS[kind].title}
             <span className={styles.tabCount}>{byKind[kind].length}</span>
@@ -191,14 +193,11 @@ export default function ScolariteTreatment({
       ) : null}
 
       {unavailable ? (
-        <p className={styles.hint} role="status">
-          Fonctionnalité non déployée : cette file n&apos;est pas encore
-          disponible sur cet environnement (migration non appliquée).
-        </p>
+        <div className={styles.panel}><EmptyState title="Fonctionnalité non déployée" description="Cette file n'est pas encore activée." /></div>
       ) : visible.length === 0 ? (
-        <div className={styles.empty}>{SCOLARITE_TASK_LABELS[activeKind].empty}</div>
+        <div className={styles.panel}><EmptyState title={SCOLARITE_TASK_LABELS[activeKind].empty} /></div>
       ) : (
-        <div className={styles.tableWrap}>
+        <div className={styles.panel}><div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead>
               <tr>
@@ -209,7 +208,7 @@ export default function ScolariteTreatment({
               </tr>
             </thead>
             <tbody>
-              {visible.map((item) => {
+              {visible.slice(0, visibleCount).map((item) => {
                 const actions = scolariteTaskActions(item, role);
                 return (
                   <tr key={item.id}>
@@ -240,21 +239,27 @@ export default function ScolariteTreatment({
                               />
                             </label>
                           ) : null}
-                          {actions.map((action) => (
+                          {actions.slice(0, 1).map((action) => (
                             <button
                               key={action.key}
                               type="button"
-                              className={
-                                action.key === "return"
-                                  ? styles.buttonSecondary
-                                  : styles.button
-                              }
+                              className={action.key === "return" ? styles.buttonSecondary : styles.button}
                               disabled={busyId !== null}
                               onClick={() => void act(item, action)}
                             >
                               {busyId === item.id ? "Traitement…" : action.label}
                             </button>
                           ))}
+                          {actions.length > 1 ? (
+                            <ActionMenu
+                              label={"Plus d'actions pour " + item.studentName}
+                              items={actions.slice(1).map((action) => ({
+                                label: action.label,
+                                disabled: busyId !== null,
+                                onSelect: () => void act(item, action),
+                              }))}
+                            />
+                          ) : null}
                         </div>
                       )}
                     </td>
@@ -263,8 +268,14 @@ export default function ScolariteTreatment({
               })}
             </tbody>
           </table>
-        </div>
+        </div></div>
       )}
-    </article>
+      {visible.length > visibleCount ? (
+        <div className={styles.pagination}>
+          <span className={styles.hint}>{visibleCount} sur {visible.length}</span>
+          <button type="button" className={styles.buttonSecondary} onClick={() => setVisibleCount((value) => value + 25)}>Afficher plus</button>
+        </div>
+      ) : null}
+    </section>
   );
 }

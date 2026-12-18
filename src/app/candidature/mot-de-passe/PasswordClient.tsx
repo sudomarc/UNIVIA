@@ -35,7 +35,7 @@ export default function PasswordClient() {
           : "La demande n'a pas pu être enregistrée. Vérifiez l'adresse saisie.");
         return;
       }
-      setNotice("Si cette adresse correspond à un compte candidat, une instruction de récupération sera envoyée.");
+      setNotice("Si un compte existe, un lien vient d’être envoyé.");
     } catch {
       setError("Le service est momentanément indisponible.");
     } finally {
@@ -62,7 +62,7 @@ export default function PasswordClient() {
           : "Le mot de passe n'a pas pu être mis à jour.");
         return;
       }
-      setNotice("Mot de passe mis à jour. Vous pouvez vous connecter.");
+      setNotice("Mot de passe mis à jour.");
       setPassword("");
     } catch {
       setError("Le service est momentanément indisponible.");
@@ -74,15 +74,14 @@ export default function PasswordClient() {
   return (
     <main className={styles.page}>
       <section className={styles.card}>
-        <p className={styles.eyebrow}>PORTAIL CANDIDAT</p>
-        <h1>{hasRecoveryToken ? "Choisir un nouveau mot de passe" : "Mot de passe oublié"}</h1>
+        <h1>{hasRecoveryToken ? "Nouveau mot de passe" : "Mot de passe oublié"}</h1>
 
         {error ? <p role="alert" className={styles.error}>{error}</p> : null}
         {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
 
         {hasRecoveryToken ? (
           <form className={styles.form} onSubmit={resetPassword}>
-            <label className={styles.field}>Nouveau mot de passe (8 caractères minimum)
+            <label className={styles.field}>Nouveau mot de passe
               <input
                 className={styles.input}
                 type="password"
@@ -93,15 +92,16 @@ export default function PasswordClient() {
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
+              <span className={styles.muted}>8 caractères minimum</span>
             </label>
             <div className={styles.actions}>
-              <button type="submit" className={styles.primary} disabled={busy}>Mettre à jour</button>
-              <Link className={styles.secondary} href="/candidature">Retour à la connexion</Link>
+              <button type="submit" className={styles.primary} disabled={busy}>{busy ? "Mise à jour…" : "Mettre à jour"}</button>
+              <Link className={styles.secondary} href="/candidature">Connexion</Link>
             </div>
           </form>
         ) : (
           <form className={styles.form} onSubmit={requestReset}>
-            <label className={styles.field}>Adresse e-mail du compte candidat
+            <label className={styles.field}>E-mail
               <input
                 className={styles.input}
                 type="email"
@@ -112,8 +112,8 @@ export default function PasswordClient() {
               />
             </label>
             <div className={styles.actions}>
-              <button type="submit" className={styles.primary} disabled={busy}>Demander un lien</button>
-              <Link className={styles.secondary} href="/candidature">Retour à la connexion</Link>
+              <button type="submit" className={styles.primary} disabled={busy}>{busy ? "Envoi…" : "Recevoir un lien"}</button>
+              <Link className={styles.secondary} href="/candidature">Connexion</Link>
             </div>
           </form>
         )}

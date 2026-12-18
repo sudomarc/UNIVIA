@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { Modal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/EmptyState";
 import {
   LESSON_LOG_STATUS_LABELS,
   resolveTeacherWorkspaceState,
@@ -66,6 +68,8 @@ export default function TeacherWorkspace({
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [notDeployed, setNotDeployed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [showLogForm, setShowLogForm] = useState(false);
+  const [visibleLogs, setVisibleLogs] = useState(25);
   const [notice, setNotice] = useState("");
   const [form, setForm] = useState({
     assignmentId: "",
@@ -188,7 +192,8 @@ export default function TeacherWorkspace({
         resourceTitle: "",
         resourceUrl: "",
       }));
-      setNotice("Entrée du cahier de texte enregistrée.");
+      setShowLogForm(false);
+      setNotice("Séance enregistrée.");
     } catch {
       setLogsError("Réseau indisponible : l'entrée n'a pas été envoyée.");
     } finally {
@@ -201,75 +206,68 @@ export default function TeacherWorkspace({
     "Affectation";
 
   return (
-    <>
+    <section className={styles.manager}>
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Mes cours</h2>
+          <p className={styles.lead}>{current.length} affectation{current.length > 1 ? "s" : ""} en cours</p>
+        </div>
+        <div className={styles.headerActions}>
+          <Link className={styles.button} href={`/${slug}/grades`}>Saisir les notes</Link>
+        </div>
+      </div>
       <article className={styles.panel} aria-label="Mes affectations">
-        <h2 className={styles.panelTitle}>Mes affectations pédagogiques</h2>
-        <p className={styles.hint}>
-          Uniquement tes affectations dans cet établissement. Notes et
-          présences restent limitées à ce périmètre.
-        </p>
         {assignmentsUnavailable ? (
-          <p className={styles.hint} role="status">
-            Fonctionnalité non déployée : les affectations datées ne sont pas
-            encore disponibles sur cet environnement.
-          </p>
+          <EmptyState title="Bientôt disponible" description="Les affectations datées ne sont pas encore activées." />
         ) : assignments.length === 0 ? (
-          <div className={styles.empty}>
-            Aucune affectation pédagogique rattachée à ta fiche enseignant.
-          </div>
+          <EmptyState title="Aucune affectation" description="Aucun cours rattaché à ta fiche enseignant." />
         ) : (
           <>
-            <h3 className={styles.panelTitle}>Actuelles</h3>
+            <h3 className={styles.groupTitle}>En cours</h3>
             {current.length === 0 ? (
-              <div className={styles.empty}>
-                Aucune affectation active couvrant la date du jour.
-              </div>
+              <EmptyState title="Rien en cours" description="Aucune affectation active aujourd'hui." />
             ) : (
-              <ul>
+              <div>
                 {current.map((assignment) => (
-                  <li key={assignment.id}>
-                    {assignment.label}
-                    {assignment.groupLabel ? ` · ${assignment.groupLabel}` : ""}
-                    {assignment.startsOn || assignment.endsOn
-                      ? ` · ${assignment.startsOn ?? "…"} → ${assignment.endsOn ?? "…"}`
-                      : ""}
-                  </li>
+                  <div key={assignment.id} className={styles.listRow}>
+                    <span className={styles.rowMain}>
+                      <span className={styles.rowTitle}>{assignment.label}</span>
+                      <span className={styles.rowMeta}>
+                        {[assignment.groupLabel, assignment.startsOn || assignment.endsOn ? `${assignment.startsOn ?? "…"} → ${assignment.endsOn ?? "…"}` : null].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
             {historical.length > 0 ? (
               <>
-                <h3 className={styles.panelTitle}>Historiques / hors période</h3>
-                <ul>
+                <h3 className={styles.groupTitle}>Passées</h3>
+                <div>
                   {historical.map((assignment) => (
-                    <li key={assignment.id}>
-                      {assignment.label}
-                      {assignment.groupLabel ? ` · ${assignment.groupLabel}` : ""}
-                      {assignment.closedAt
-                        ? " · clôturée"
-                        : assignment.isActive
-                          ? " · hors période"
-                          : " · inactive"}
-                    </li>
+                    <div key={assignment.id} className={styles.listRow}>
+                      <span className={styles.rowMain}>
+                        <span className={styles.rowTitle}>{assignment.label}</span>
+                        <span className={styles.rowMeta}>
+                          {[assignment.groupLabel, assignment.closedAt ? "Clôturée" : assignment.isActive ? "Hors période" : "Inactive"].filter(Boolean).join(" · ")}
+                        </span>
+                      </span>
+                    </div>
                   ))}
-                </ul>
+                </div>
               </>
             ) : null}
           </>
         )}
-        <div className={styles.actions}>
-          <Link className={styles.buttonSecondary} href={`/${slug}/grades`}>
-            Saisir les notes de mes évaluations
-          </Link>
-        </div>
       </article>
 
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}><h2 className={styles.title}>Cahier de texte</h2></div>
+        <div className={styles.headerActions}>
+          <button type="button" className={styles.button} disabled={current.length === 0} onClick={() => setShowLogForm(true)}>Nouvelle séance</button>
+        </div>
+      </div>
       <article className={styles.panel} aria-label="Cahier de texte">
-        <h2 className={styles.panelTitle}>Cahier de texte</h2>
-        <p className={styles.hint}>
-          Séances, contenu réalisé et progression du syllabus, historisés.
-          Ressources partagées en HTTPS uniquement.
-        </p>
 
         {!online ? (
           <p role="status" className={styles.error}>
@@ -299,7 +297,8 @@ export default function TeacherWorkspace({
           </p>
         ) : (
           <>
-            <div className={styles.formGrid}>
+            <Modal isOpen={showLogForm} onClose={() => setShowLogForm(false)} title="Nouvelle séance" size="md">
+            <div className={styles.manager}><div className={styles.formGrid}>
               <label className={styles.field}>
                 Affectation
                 <select
@@ -413,25 +412,28 @@ export default function TeacherWorkspace({
                 </select>
               </label>
             </div>
+            </div>
             <div className={styles.actions}>
+              <button type="button" className={styles.buttonSecondary} onClick={() => setShowLogForm(false)}>Annuler</button>
               <button
                 type="button"
                 className={styles.button}
                 disabled={busy || !online || current.length === 0}
                 onClick={() => void createLog()}
               >
-                {busy ? "Enregistrement…" : "Enregistrer la séance"}
+                {busy ? "Enregistrement…" : "Enregistrer"}
               </button>
             </div>
+            </Modal>
 
-            {logsState === "loading" ? (
-              <p className={styles.hint} role="status">
-                Chargement du cahier de texte…
-              </p>
-            ) : logs.length === 0 ? (
-              <div className={styles.empty}>
-                Aucune entrée dans ton cahier de texte pour le moment.
+            {logsState === "loading" && logs.length === 0 ? (
+              <div className={styles.skeletonList} aria-hidden="true">
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+                ))}
               </div>
+            ) : logs.length === 0 ? (
+              <EmptyState title="Aucune séance" description="Enregistre ta première séance." action={<button type="button" className={styles.button} disabled={current.length === 0} onClick={() => setShowLogForm(true)}>Nouvelle séance</button>} />
             ) : (
               <div className={styles.tableWrap}>
                 <table className={styles.table}>
@@ -444,7 +446,7 @@ export default function TeacherWorkspace({
                     </tr>
                   </thead>
                   <tbody>
-                    {logs.map((log) => (
+                    {logs.slice(0, visibleLogs).map((log) => (
                       <tr key={log.id}>
                         <td>{log.session_date}</td>
                         <td>
@@ -471,9 +473,15 @@ export default function TeacherWorkspace({
                 </table>
               </div>
             )}
+            {logs.length > visibleLogs ? (
+              <div className={styles.pagination} style={{ padding: "12px 20px" }}>
+                <span className={styles.hint}>{visibleLogs} sur {logs.length}</span>
+                <button type="button" className={styles.buttonSecondary} onClick={() => setVisibleLogs((value) => value + 25)}>Afficher plus</button>
+              </div>
+            ) : null}
           </>
         )}
       </article>
-    </>
+    </section>
   );
 }

@@ -1,7 +1,7 @@
 /* Portail Étudiant (#203) : mobile d'abord, une colonne, zones tactiles larges. */
 .page {
   display: grid;
-  gap: 14px;
+  gap: 18px;
   width: min(100%, 640px);
   margin: 0 auto;
   padding: 18px 14px 36px;
@@ -16,18 +16,20 @@
 
 .eyebrow {
   margin: 0;
-  color: var(--univia-blue);
+  color: var(--univia-ink-muted);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .title {
   margin: 0;
-  color: var(--univia-navy);
-  font-size: 24px;
-  line-height: 1.2;
+  color: var(--univia-ink);
+  font-size: 32px;
+  font-weight: 720;
+  letter-spacing: -.028em;
+  line-height: 1.08;
 }
 
 .text {
@@ -40,7 +42,7 @@
 .offline {
   margin: 6px 0 0;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--univia-warning-bg);
   color: var(--univia-warning);
   font-size: 12px;
@@ -49,24 +51,28 @@
 
 .card {
   display: grid;
-  gap: 10px;
-  padding: 16px;
+  gap: 8px;
+  padding: 20px;
   border: 1px solid var(--univia-border);
-  border-radius: 14px;
+  border-radius: 18px;
   background: var(--univia-surface);
 }
 
 .cardTitle {
   margin: 0;
-  color: var(--univia-navy);
-  font-size: 16px;
+  color: var(--univia-ink);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -.015em;
 }
 
 .total {
   margin: 0;
-  color: var(--univia-navy);
-  font-size: 26px;
-  font-weight: 800;
+  color: var(--univia-ink);
+  font-size: 32px;
+  font-weight: 720;
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
 }
 
 .list {
@@ -82,8 +88,8 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--univia-border);
+  padding: 13px 0;
+  border-top: 1px solid #EEF1F5;
   color: var(--univia-ink);
   font-size: 14px;
 }
@@ -105,7 +111,7 @@
   min-height: 48px;
   padding: 0 18px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 999px;
   background: var(--univia-navy);
   color: var(--univia-on-primary);
   font-size: 15px;
@@ -120,6 +126,10 @@
   }
 
   .title {
-    font-size: 30px;
+    font-size: 36px;
   }
 }
+
+.button:active { transform: scale(.97); }
+.button { transition: transform .1s ease, background .15s ease; }
+@media (prefers-reduced-motion: reduce) { .button { transition: none; } .button:active { transform: none; } }

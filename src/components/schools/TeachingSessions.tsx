@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { Modal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 
 /**
  * Écran des séances datées (#182) : liste tenant-scopée, création
@@ -81,6 +84,10 @@ export default function TeachingSessions({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [recurring, setRecurring] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const [cancelling, setCancelling] = useState<SessionRow | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [visibleCount, setVisibleCount] = useState(25);
   // Clé d'idempotence stable pour ce formulaire : un double envoi ou un
   // rejeu après erreur réseau ne crée pas de doublons côté serveur.
   const [recurrenceKey, setRecurrenceKey] = useState(() =>
@@ -137,6 +144,7 @@ export default function TeachingSessions({
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) throw new Error(body?.error ?? "creation_seance_impossible");
       await refresh();
+      setShowForm(false);
       event.currentTarget.reset();
       setRecurring(false);
       setRecurrenceKey(
@@ -152,7 +160,7 @@ export default function TeachingSessions({
   }
 
   async function cancel(session: SessionRow) {
-    const reason = window.prompt("Motif d’annulation de la séance :")?.trim() ?? "";
+    const reason = cancelReason.trim();
     if (reason.length < 3) {
       setError(label("motif_requis"));
       return;
@@ -168,6 +176,8 @@ export default function TeachingSessions({
       });
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) throw new Error(body?.error ?? "annulation_impossible");
+      setCancelling(null);
+      setCancelReason("");
       await refresh();
     } catch (err) {
       setError(label(err instanceof Error ? err.message : ""));
@@ -178,18 +188,31 @@ export default function TeachingSessions({
 
   if (unavailable) {
     return (
-      <div className={styles.empty}>
-        Fonctionnalité non déployée : la migration des séances n’est pas encore
-        appliquée. Aucune séance n’est simulée.
-      </div>
+      <div className={styles.panel}><EmptyState title="Bientôt disponible" description="Les séances datées ne sont pas encore activées." /></div>
     );
   }
 
   return (
     <div className={styles.manager}>
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Séances</h2>
+          <p className={styles.lead}>{sessions.length} séance{sessions.length > 1 ? "s" : ""}</p>
+        </div>
+        {canManage ? (
+          <div className={styles.headerActions}>
+            <button type="button" className={styles.button} disabled={assignments.length === 0} onClick={() => setShowForm(true)}>Nouvelle séance</button>
+          </div>
+        ) : null}
+      </div>
       {error && <p className={styles.error}>{error}</p>}
+      {canManage && assignments.length === 0 ? (
+        <div className={styles.panel}><EmptyState title="Aucune affectation" description="Crée d'abord une affectation pour planifier des séances." /></div>
+      ) : null}
       {canManage && (
-        <form className={styles.formGrid} onSubmit={create}>
+        <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Nouvelle séance" size="md">
+        <form className={styles.manager} onSubmit={create}>
+        <div className={styles.formGrid}>
           <label className={styles.field}>
             Affectation
             <select name="teaching_assignment_id" required className={styles.input}>
@@ -223,7 +246,7 @@ export default function TeachingSessions({
                 checked={recurring}
                 onChange={(event) => setRecurring(event.currentTarget.checked)}
               />{" "}
-              Répéter chaque semaine (récurrence bornée)
+              Répéter chaque semaine
             </span>
           </label>
           {recurring && (
@@ -238,7 +261,7 @@ export default function TeachingSessions({
                 </select>
               </label>
               <label className={styles.field}>
-                Nombre d’occurrences (2 à 52, première comprise)
+                Occurrences (2 à 52)
                 <input
                   name="occurrences"
                   type="number"
@@ -248,30 +271,23 @@ export default function TeachingSessions({
                   className={styles.input}
                 />
               </label>
-              <p className={styles.hint}>
-                Génération tout-ou-rien : si une occurrence sort de la période
-                d’affectation ou entre en conflit, aucune séance n’est créée.
-                Chaque occurrence pourra ensuite être annulée seule, avec motif.
-              </p>
             </>
           )}
-          <button type="submit" className={styles.button} disabled={busy || assignments.length === 0}>
-            {busy
-              ? "Enregistrement…"
-              : recurring
-                ? "Générer les séances"
-                : "Créer la séance"}
-          </button>
-          {assignments.length === 0 && (
-            <p className={styles.hint}>Aucune affectation active : créez d’abord une affectation.</p>
-          )}
+        </div>
+          <div className={styles.actions}>
+            <button type="button" className={styles.buttonSecondary} onClick={() => setShowForm(false)}>Annuler</button>
+            <button type="submit" className={styles.button} disabled={busy || assignments.length === 0}>
+              {busy ? "Enregistrement…" : recurring ? "Générer" : "Créer"}
+            </button>
+          </div>
         </form>
+        </Modal>
       )}
       {sessions.length === 0 ? (
-        <div className={styles.empty}>Aucune séance datée pour le moment.</div>
+        <div className={styles.panel}><EmptyState title="Aucune séance" description={canManage ? "Planifie la première séance." : undefined} action={canManage && assignments.length ? <button type="button" className={styles.button} onClick={() => setShowForm(true)}>Nouvelle séance</button> : undefined} /></div>
       ) : (
-        <ul className={styles.moduleList}>
-          {sessions.map((session) => (
+        <div className={styles.panel}><ul className={styles.moduleList} style={{ margin: 0, padding: 0, listStyle: "none" }}>
+          {sessions.slice(0, visibleCount).map((session) => (
             <li key={session.id} className={styles.listRow}>
               <span>
                 <strong>{when(session.starts_at)}</strong> → {when(session.ends_at)}
@@ -284,19 +300,34 @@ export default function TeachingSessions({
                   : ""}
               </span>
               {canManage && session.status === "scheduled" && (
-                <button
-                  type="button"
-                  className={styles.buttonSecondary}
-                  disabled={busy}
-                  onClick={() => cancel(session)}
-                >
-                  Annuler
-                </button>
+                <ActionMenu
+                  label="Actions de la séance"
+                  items={[{ label: "Annuler la séance…", danger: true, disabled: busy, onSelect: () => setCancelling(session) }]}
+                />
               )}
             </li>
           ))}
-        </ul>
+        </ul></div>
       )}
+      {sessions.length > visibleCount ? (
+        <div className={styles.pagination}>
+          <span className={styles.hint}>{visibleCount} sur {sessions.length}</span>
+          <button type="button" className={styles.buttonSecondary} onClick={() => setVisibleCount((value) => value + 25)}>Afficher plus</button>
+        </div>
+      ) : null}
+      <Modal isOpen={cancelling !== null} onClose={() => setCancelling(null)} title="Annuler la séance" size="sm">
+        {cancelling ? (
+          <form className={styles.manager} onSubmit={(event) => { event.preventDefault(); void cancel(cancelling); }}>
+            <label className={styles.field}>Motif
+              <input className={styles.input} required minLength={3} maxLength={500} autoFocus value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder="Motif d'annulation" />
+            </label>
+            <div className={styles.actions}>
+              <button type="button" className={styles.buttonSecondary} onClick={() => setCancelling(null)}>Retour</button>
+              <button type="submit" className={styles.buttonDanger} disabled={busy}>Annuler la séance</button>
+            </div>
+          </form>
+        ) : null}
+      </Modal>
     </div>
   );
 }

@@ -3,6 +3,9 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import styles from "./PlatformConsole.module.css";
+import { ConfirmModal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type PlatformAccount = {
   user_id: string;
@@ -65,6 +68,10 @@ function dateLabel(value: string | null): string {
 
 export default function PlatformAccountsManager() {
   const [accounts, setAccounts] = useState<PlatformAccount[]>([]);
+  const [showFilters, setShowFilters] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(25);
+  const [confirmStatus, setConfirmStatus] = useState<PlatformAccount | null>(null);
+  const [confirmPasswordFor, setConfirmPasswordFor] = useState<PlatformAccount | null>(null);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -138,8 +145,8 @@ export default function PlatformAccountsManager() {
     setNotice("");
   }
 
-  async function saveAccount(event: FormEvent<HTMLFormElement>, account: PlatformAccount) {
-    event.preventDefault();
+  async function saveAccount(event: FormEvent<HTMLFormElement> | null, account: PlatformAccount) {
+    event?.preventDefault();
     setRowError("");
     setNotice("");
 
@@ -162,9 +169,11 @@ export default function PlatformAccountsManager() {
       setRowError("aucune_modification");
       return;
     }
-    if (password && !window.confirm(
-      "Confirmer le remplacement du mot de passe de " + account.email + " ? Le mot de passe actuel ne sera pas consultable."
-    )) return;
+    if (password && confirmPasswordFor?.user_id !== account.user_id) {
+      setConfirmPasswordFor(account);
+      return;
+    }
+    setConfirmPasswordFor(null);
 
     setSaving(true);
     try {
@@ -195,14 +204,12 @@ export default function PlatformAccountsManager() {
 
   async function changeStatus(account: PlatformAccount) {
     const nextStatus = account.membership_status === "active" ? "suspended" : "active";
-    const operation = nextStatus === "suspended" ? "suspendre" : "réactiver";
-    if (!window.confirm(
-      "Confirmer l’action : " + operation + " le compte " + account.email + " pour " + account.school_name + " ?"
-    )) return;
-
+    setConfirmStatus(null);
     setError("");
     setNotice("");
     setStatusBusyId(account.user_id);
+    const snapshot = accounts;
+    setAccounts((current) => current.map((entry) => entry.user_id === account.user_id ? { ...entry, membership_status: nextStatus } : entry));
     try {
       const result = await readJson<{ audit_warning?: boolean }>(
         await fetch("/api/platform/accounts/" + encodeURIComponent(account.user_id), {
@@ -213,10 +220,10 @@ export default function PlatformAccountsManager() {
         })
       );
       setNotice(result.audit_warning
-        ? "Statut modifié, mais l’enregistrement dans le journal d’audit a échoué."
+        ? "Statut modifié (journal d’audit indisponible)."
         : nextStatus === "suspended" ? "Compte suspendu." : "Compte réactivé.");
-      await load();
     } catch (cause) {
+      setAccounts(snapshot);
       const code = cause instanceof Error ? cause.message : "configuration_admin_indisponible";
       setError(ERROR_LABEL[code] ?? "Le changement de statut a échoué.");
     } finally {
@@ -228,35 +235,22 @@ export default function PlatformAccountsManager() {
     <div className={styles.page}>
       <header className={styles.pageHeader}>
         <div>
-          <p className={styles.eyebrow}>Administration des accès</p>
-          <h1 className={styles.title}>Comptes utilisateurs</h1>
-          <p className={styles.lead}>Consultez les comptes rattachés aux écoles, leur rôle et leur état. Les adresses e-mail sont en lecture seule.</p>
+          <h1 className={styles.title}>Comptes</h1>
+          <p className={styles.lead}>{accounts.length} compte{accounts.length > 1 ? "s" : ""} d’établissement</p>
         </div>
-        <button type="button" className={styles.buttonSecondary} onClick={() => void load()} disabled={loading}>
-          {loading ? "Actualisation…" : "Actualiser"}
-        </button>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
+        </div>
       </header>
 
       <section className={styles.metrics} aria-label="Indicateurs des comptes">
         <article className={styles.metric}>
-          <div className={styles.metricLabel}>Comptes d’établissement</div>
-          <div className={styles.metricValue}>{loading || error ? "—" : accounts.length}</div>
-          <div className={styles.metricHint}>Comptes rattachés à une école</div>
-        </article>
-        <article className={styles.metric}>
-          <div className={styles.metricLabel}>Accès actifs</div>
+          <div className={styles.metricLabel}>Actifs</div>
           <div className={styles.metricValue}>{loading || error ? "—" : activeCount}</div>
-          <div className={styles.metricHint}>Adhésions au statut actif</div>
         </article>
         <article className={styles.metric}>
-          <div className={styles.metricLabel}>Accès suspendus</div>
+          <div className={styles.metricLabel}>Suspendus</div>
           <div className={styles.metricValue}>{loading || error ? "—" : suspendedCount}</div>
-          <div className={styles.metricHint}>Adhésions au statut suspendu</div>
-        </article>
-        <article className={styles.metric}>
-          <div className={styles.metricLabel}>Résultats filtrés</div>
-          <div className={styles.metricValue}>{loading || error ? "—" : filtered.length}</div>
-          <div className={styles.metricHint}>Correspondances actuelles</div>
         </article>
       </section>
 
@@ -264,13 +258,13 @@ export default function PlatformAccountsManager() {
       {error ? <p className={styles.error} role="alert">{error}</p> : null}
       {rowError ? <p className={styles.error} role="alert">{ERROR_LABEL[rowError] ?? rowError}</p> : null}
 
-      <section className={styles.panel}>
-        <div className={styles.panelBody}>
-          <div className={styles.toolbar}>
-            <label className={styles.field + " " + styles.fieldWide}>
-              Rechercher un nom, un e-mail ou un établissement
-              <input className={styles.input} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Ex. directeur@ucao.edu" />
-            </label>
+      <div className={styles.toolbar}>
+        <label className={styles.searchBar}>
+          <input className={styles.input} type="search" value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(25); }} placeholder="Rechercher un compte…" aria-label="Rechercher un nom, un e-mail ou un établissement" />
+        </label>
+        <button type="button" className={styles.buttonSecondary} aria-expanded={showFilters} onClick={() => setShowFilters((value) => !value)}>Filtres</button>
+        {showFilters ? (
+          <>
             <label className={styles.field}>
               Rôle
               <select className={styles.select} value={roleFilter} onChange={(event) => setRoleFilter(event.target.value as RoleFilter)}>
@@ -284,22 +278,30 @@ export default function PlatformAccountsManager() {
               </select>
             </label>
             <label className={styles.field}>
-              État du compte
+              État
               <select className={styles.select} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}>
                 <option value="all">Tous les états</option>
                 <option value="active">Actif</option>
                 <option value="suspended">Suspendu</option>
               </select>
             </label>
-          </div>
-        </div>
+          </>
+        ) : null}
+      </div>
 
-        {loading ? <p className={styles.empty} role="status">Chargement des comptes…</p> : null}
+      <section className={styles.panel}>
+        {loading && !accounts.length ? (
+          <div className={styles.skeletonList} aria-hidden="true">
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+            ))}
+          </div>
+        ) : null}
         {!loading && !error && filtered.length === 0 ? (
-          <p className={styles.empty}>{accounts.length ? "Aucun compte ne correspond aux filtres." : "Aucun compte d’établissement trouvé."}</p>
+          <EmptyState title={accounts.length ? "Aucun résultat" : "Aucun compte"} description={accounts.length ? "Essaie un autre terme ou retire les filtres." : undefined} />
         ) : null}
 
-        {!loading && filtered.length > 0 ? (
+        {filtered.length > 0 ? (
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
@@ -313,7 +315,7 @@ export default function PlatformAccountsManager() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((account) => (
+                {filtered.slice(0, visibleCount).map((account) => (
                   <Fragment key={account.user_id}>
                     <tr>
                       <td>
@@ -333,19 +335,13 @@ export default function PlatformAccountsManager() {
                       </td>
                       <td>{dateLabel(account.last_sign_in_at)}</td>
                       <td>
-                        <div className={styles.actions}>
-                          <button type="button" className={styles.buttonSecondary} onClick={() => openEditor(account)}>
-                            {editingId === account.user_id ? "Édition ouverte" : "Modifier"}
-                          </button>
-                          <button
-                            type="button"
-                            className={account.membership_status === "active" ? styles.buttonDanger : styles.buttonSecondary}
-                            onClick={() => void changeStatus(account)}
-                            disabled={statusBusyId !== null}
-                          >
-                            {statusBusyId === account.user_id ? "Traitement…" : account.membership_status === "active" ? "Suspendre" : "Réactiver"}
-                          </button>
-                        </div>
+                        <ActionMenu
+                          label={"Actions pour " + (account.full_name || account.email)}
+                          items={[
+                            { label: editingId === account.user_id ? "Fermer l'édition" : "Modifier…", onSelect: () => openEditor(account) },
+                            { label: account.membership_status === "active" ? "Suspendre…" : "Réactiver…", danger: account.membership_status === "active", disabled: statusBusyId !== null, onSelect: () => setConfirmStatus(account) },
+                          ]}
+                        />
                       </td>
                     </tr>
                     {editingId === account.user_id ? (
@@ -366,9 +362,7 @@ export default function PlatformAccountsManager() {
                                 <input className={styles.input} type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} minLength={12} placeholder="Répéter le nouveau mot de passe" />
                               </label>
                             </div>
-                            <p className={styles.muted}>
-                              L’adresse e-mail et le rôle restent inchangés dans cette rubrique. Le mot de passe actuel n’est jamais affiché. Limite du nouveau mot de passe : 72 octets UTF-8.
-                            </p>
+                            <p className={styles.muted}>E-mail et rôle inchangés. Mot de passe : 12 caractères minimum.</p>
                             {rowError ? <p className={styles.error} role="alert">{ERROR_LABEL[rowError] ?? rowError}</p> : null}
                             <div className={styles.actions}>
                               <button className={styles.button} type="submit" disabled={saving || (password !== "" && password !== confirmPassword)}>
@@ -392,6 +386,35 @@ export default function PlatformAccountsManager() {
           </div>
         ) : null}
       </section>
+      {filtered.length > visibleCount ? (
+        <div className={styles.pagination}>
+          <span className={styles.hint}>{visibleCount} sur {filtered.length}</span>
+          <button type="button" className={styles.buttonSecondary} onClick={() => setVisibleCount((value) => value + 25)}>Afficher plus</button>
+        </div>
+      ) : null}
+      <ConfirmModal
+        isOpen={confirmStatus !== null}
+        onClose={() => setConfirmStatus(null)}
+        onConfirm={() => { if (confirmStatus) void changeStatus(confirmStatus); }}
+        title={confirmStatus?.membership_status === "active" ? "Suspendre le compte" : "Réactiver le compte"}
+        message={confirmStatus ? `${confirmStatus.email} · ${confirmStatus.school_name}` : ""}
+        confirmLabel={confirmStatus?.membership_status === "active" ? "Suspendre" : "Réactiver"}
+        variant={confirmStatus?.membership_status === "active" ? "danger" : "primary"}
+        confirmLoading={statusBusyId !== null}
+      />
+      <ConfirmModal
+        isOpen={confirmPasswordFor !== null}
+        onClose={() => setConfirmPasswordFor(null)}
+        onConfirm={() => {
+          const account = confirmPasswordFor;
+          if (account) void saveAccount(null, account);
+        }}
+        title="Remplacer le mot de passe"
+        message={confirmPasswordFor ? `Le mot de passe actuel de ${confirmPasswordFor.email} ne sera plus valable.` : ""}
+        confirmLabel="Remplacer"
+        variant="danger"
+        confirmLoading={saving}
+      />
     </div>
   );
 }

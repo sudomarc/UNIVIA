@@ -13,14 +13,15 @@ import {
 import { PROVISIONING_STEPS, type ProvisioningStep } from "@/lib/provisioning";
 import type { SubscriptionStatus } from "@/lib/subscription-lifecycle";
 import styles from "./PlatformConsole.module.css";
+import { Modal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 /**
  * Écran opérateur plateforme (#210/#213), dev uniquement (layout
  * serveur + routes revérifiées). Transitions d'abonnement et
  * avancement de provisionnement via les routes plateforme existantes :
  * motif obligatoire pour suspendre/résilier, étapes manuelles
- * (invitation Directeur, acceptation) jamais exécutées ici, aucun
- * e-mail réel. Un tenant n'a pas accès à cet écran ni à ces routes.
+ * (invitation Directeur, acceptation) jamais exécutées ici : aucun e-mail réel. Un tenant n'a pas accès à cet écran ni à ces routes.
  */
 
 type Subscription = {
@@ -91,6 +92,8 @@ export default function PlatformOperationsManager() {
   const [busy, setBusy] = useState(false);
   const [selectedSchoolId, setSelectedSchoolId] = useState("");
   const [toStatus, setToStatus] = useState("");
+  const [showTransition, setShowTransition] = useState(false);
+  const [visibleRuns, setVisibleRuns] = useState(10);
   const requestVersion = useRef(0);
 
   const load = useCallback(async () => {
@@ -207,38 +210,29 @@ export default function PlatformOperationsManager() {
     <div className={styles.page}>
       <header className={styles.pageHeader}>
         <div>
-          <p className={styles.eyebrow}>Super Admin · Opérateur plateforme</p>
-          <h1 className={styles.title}>Abonnements et provisionnement</h1>
-          <p className={styles.lead}>
-            Transitions d’abonnement tracées avec motif et avancement
-            idempotent des provisionnements. Réservé à l’opérateur
-            plateforme : un établissement ne peut ni s’activer, ni se
-            suspendre, ni se résilier lui-même.
-          </p>
+          <h1 className={styles.title}>Opérations</h1>
+          <p className={styles.lead}>{runs.length} provisionnement{runs.length > 1 ? "s" : ""}</p>
+        </div>
+        <div className={styles.headerActions}>
+          <button type="button" className={styles.button} disabled={schools.length === 0} onClick={() => setShowTransition(true)}>Transition d’abonnement</button>
         </div>
       </header>
 
       {error && <p className={styles.error}>{error}</p>}
       {notice && <p className={styles.notice}>{notice}</p>}
       {loading ? (
-        <div className={styles.empty}>Chargement des opérations plateforme…</div>
+        <div className={styles.panel}><div className={styles.skeletonList} aria-hidden="true">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+          ))}
+        </div></div>
       ) : (
         <>
-          <section className={styles.panel}>
-            <div className={styles.panelHeader}>
-              <div>
-                <h2 className={styles.panelTitle}>Transition d’abonnement</h2>
-                <p className={styles.panelHint}>
-                  Motif obligatoire pour suspendre ou résilier. Aucune
-                  suspension automatique sans règle contractuelle validée.
-                </p>
-              </div>
-            </div>
-            <div className={styles.panelBody}>
+          <Modal isOpen={showTransition} onClose={() => setShowTransition(false)} title="Transition d’abonnement" size="md">
               {schools.length === 0 ? (
-                <div className={styles.empty}>Aucun établissement pour le moment.</div>
+                <EmptyState title="Aucun établissement" />
               ) : (
-                <form className={styles.toolbar} onSubmit={transition}>
+                <form className={styles.editor} onSubmit={transition}>
                   <label className={styles.field}>
                     Établissement
                     <select
@@ -262,10 +256,7 @@ export default function PlatformOperationsManager() {
                     </select>
                   </label>
                   {selected && !selected.subscription && (
-                    <p className={styles.muted}>
-                      Aucun abonnement : il se crée via le provisionnement,
-                      pas depuis cet écran.
-                    </p>
+                    <p className={styles.muted}>Sans abonnement — il se crée via le provisionnement.</p>
                   )}
                   {selected?.subscription && (
                     <>
@@ -294,41 +285,34 @@ export default function PlatformOperationsManager() {
                           required={transitionReasonRequired(toStatus)}
                         />
                       </label>
-                      <button
-                        type="submit"
-                        className={styles.button}
-                        disabled={busy || transitions.length === 0}
-                      >
-                        {busy ? "Transition…" : "Appliquer la transition"}
-                      </button>
+                      <div className={styles.actions}>
+                        <button type="button" className={styles.buttonSecondary} onClick={() => setShowTransition(false)}>Annuler</button>
+                        <button
+                          type="submit"
+                          className={styles.button}
+                          disabled={busy || transitions.length === 0}
+                        >
+                          {busy ? "Transition…" : "Appliquer"}
+                        </button>
+                      </div>
                       {transitions.length === 0 && (
-                        <p className={styles.muted}>
-                          État terminal : aucune transition possible.
-                        </p>
+                        <p className={styles.muted}>État terminal.</p>
                       )}
                     </>
                   )}
                 </form>
               )}
-            </div>
-          </section>
+          </Modal>
 
           <section className={styles.panel}>
             <div className={styles.panelHeader}>
-              <div>
-                <h2 className={styles.panelTitle}>Provisionnements</h2>
-                <p className={styles.panelHint}>
-                  Étapes serveur idempotentes et journalisées. Invitation du
-                  Directeur et porte d’acceptation restent manuelles selon
-                  le runbook : aucun e-mail réel n’est envoyé ici.
-                </p>
-              </div>
+              <div><h2 className={styles.panelTitle}>Provisionnements</h2><p className={styles.panelHint}>Étapes manuelles : aucun e-mail réel envoyé ici.</p></div>
             </div>
             <div className={styles.panelBody}>
               {runs.length === 0 ? (
-                <div className={styles.empty}>Aucun provisionnement en cours.</div>
+                <EmptyState title="Aucun provisionnement" />
               ) : (
-                runs.map((run) => {
+                runs.slice(0, visibleRuns).map((run) => {
                   const statuses = Object.fromEntries(
                     run.steps.map((step) => [step.step, step.status])
                   ) as Partial<Record<ProvisioningStep, string>>;
@@ -350,7 +334,7 @@ export default function PlatformOperationsManager() {
                                   {" "}
                                   — {row?.status ?? "pending"}
                                   {row?.detail ? ` · ${row.detail}` : ""}
-                                  {manual ? " · à faire selon le runbook" : ""}
+                                  {manual ? " · manuel" : ""}
                                 </span>
                               </span>
                               {actionable && step !== "create_subscription" && (
@@ -378,7 +362,7 @@ export default function PlatformOperationsManager() {
                                   }}
                                 >
                                   <label className={styles.field}>
-                                    Fin de période (opérateur)
+                                    Fin de période
                                     <input
                                       name="period_end"
                                       type="date"
@@ -403,6 +387,12 @@ export default function PlatformOperationsManager() {
                   );
                 })
               )}
+              {runs.length > visibleRuns ? (
+                <div className={styles.pagination}>
+                  <span className={styles.hint}>{visibleRuns} sur {runs.length}</span>
+                  <button type="button" className={styles.buttonSecondary} onClick={() => setVisibleRuns((value) => value + 10)}>Afficher plus</button>
+                </div>
+              ) : null}
             </div>
           </section>
         </>

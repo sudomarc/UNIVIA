@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 type Overview = {
   school: { name: string; slug: string; isDemo: boolean };
@@ -108,43 +108,33 @@ export default function ReportsWorkspace({
 
   return (
     <section className={styles.manager} aria-label="Rapports et analyses">
+      <div className={styles.pageHeader}><div className={styles.pageIntro}><h2 className={styles.title}>Rapports</h2></div></div>
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
-      {loading ? <article className={styles.panel}><p className={styles.empty}>Chargement des indicateurs disponibles…</p></article> : null}
+      {loading ? (
+        <div className={styles.metrics} aria-hidden="true">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className={styles.metric}><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+          ))}
+        </div>
+      ) : null}
 
       {!loading && overview ? (
         <div className={styles.manager}>
           {canAcademic && overview.metrics ? (
-            <section className={styles.panel}>
-              <div className={styles.pagination}>
-                <div><h2 className={styles.panelTitle}>Synthèse académique</h2><p className={styles.hint}>Effectifs et ressources actifs de l&apos;établissement.</p></div>
-                <span className={styles.status}>Données réelles</span>
-              </div>
-              <div className={styles.editorGrid} style={{ marginTop: 14 }}>
-                <div><span className={styles.muted}>Étudiants actifs</span><strong className={styles.planQuotaValue}>{new Intl.NumberFormat("fr-FR").format(overview.metrics.students)}</strong></div>
-                <div><span className={styles.muted}>Classes actives</span><strong className={styles.planQuotaValue}>{new Intl.NumberFormat("fr-FR").format(overview.metrics.classes)}</strong></div>
-                <div><span className={styles.muted}>Enseignants actifs</span><strong className={styles.planQuotaValue}>{new Intl.NumberFormat("fr-FR").format(overview.metrics.teachers)}</strong></div>
-              </div>
-            </section>
+            <div className={styles.metrics}>
+              <article className={styles.metric}><span className={styles.metricLabel}>Étudiants actifs</span><strong className={styles.metricValue}>{new Intl.NumberFormat("fr-FR").format(overview.metrics.students)}</strong></article>
+              <article className={styles.metric}><span className={styles.metricLabel}>Classes actives</span><strong className={styles.metricValue}>{new Intl.NumberFormat("fr-FR").format(overview.metrics.classes)}</strong></article>
+              <article className={styles.metric}><span className={styles.metricLabel}>Enseignants actifs</span><strong className={styles.metricValue}>{new Intl.NumberFormat("fr-FR").format(overview.metrics.teachers)}</strong></article>
+            </div>
           ) : null}
 
           {canFinance && overview.finance ? (
-            <section className={styles.panel}>
-              <div className={styles.pagination}>
-                <div><h2 className={styles.panelTitle}>Synthèse financière</h2><p className={styles.hint}>Totaux consolidés fournis par le backend.</p></div>
-                <span className={styles.status}>Données réelles</span>
-              </div>
-              <div className={styles.editorGrid} style={{ marginTop: 14 }}>
-                <div><span className={styles.muted}>Encaissements</span><strong className={styles.planQuotaValue}>{money(overview.finance.collected)}</strong></div>
-                <div><span className={styles.muted}>Dépenses</span><strong className={styles.planQuotaValue}>{money(overview.finance.expenses)}</strong></div>
-                <div><span className={styles.muted}>Règlements comptés</span><strong className={styles.planQuotaValue}>{new Intl.NumberFormat("fr-FR").format(overview.finance.paymentsCount)}</strong></div>
-              </div>
-              <p className={styles.hint} style={{ marginTop: 12 }}>Le solde calculé n&apos;est pas assimilé aux créances ou aux impayés.</p>
-              <div style={{ marginTop: 12 }}>
-                <strong>Solde net calculé</strong>
-                <div className={styles.planQuotaValue}>{money(overview.finance.collected - overview.finance.expenses)}</div>
-              </div>
-            </section>
+            <div className={styles.metrics}>
+              <article className={styles.metric}><span className={styles.metricLabel}>Encaissements</span><strong className={styles.metricValue}>{money(overview.finance.collected)}</strong></article>
+              <article className={styles.metric}><span className={styles.metricLabel}>Dépenses</span><strong className={styles.metricValue}>{money(overview.finance.expenses)}</strong></article>
+              <article className={styles.metric}><span className={styles.metricLabel}>Solde net</span><strong className={styles.metricValue}>{money(overview.finance.collected - overview.finance.expenses)}</strong><span className={styles.metricHint}>{new Intl.NumberFormat("fr-FR").format(overview.finance.paymentsCount)} règlements</span></article>
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -152,7 +142,7 @@ export default function ReportsWorkspace({
       {canAcademic ? (
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
-            <div><h2 className={styles.panelTitle}>Exporter les présences</h2><p className={styles.panelHint}>Téléchargez le registre des pointages de la journée sélectionnée au format CSV.</p></div>
+            <div><h2 className={styles.panelTitle}>Présences du jour</h2></div>
           </div>
           <div className={styles.panelBody}>
             <div className={styles.toolbar}>
@@ -160,7 +150,7 @@ export default function ReportsWorkspace({
                 <input className={styles.input} type="date" value={date} onChange={(event) => setDate(event.target.value)} max={initialDate} />
               </label>
               <button type="button" className={styles.button} onClick={() => void exportAttendance()} disabled={exporting || !date}>
-                {exporting ? "Préparation…" : "Télécharger le CSV"}
+                {exporting ? "Préparation…" : "Exporter en CSV"}
               </button>
             </div>
           </div>
@@ -169,24 +159,21 @@ export default function ReportsWorkspace({
 
       <section className={styles.panel}>
         <div className={styles.panelHeader}>
-          <div><h2 className={styles.panelTitle}>Catalogue des rapports</h2><p className={styles.panelHint}>Les rapports sans source de données dédiée ne sont pas calculés artificiellement.</p></div>
+          <div><h2 className={styles.panelTitle}>Tous les rapports</h2></div>
         </div>
         <div className={styles.moduleList}>
           {[
-            ["Effectifs et organisation académique", canAcademic, "Indicateurs actifs disponibles."],
-            ["Présences quotidiennes", canAcademic, "Export CSV disponible par date."],
-            ["Recettes et dépenses", canFinance, "Totaux consolidés disponibles."],
-            ["Résultats et taux de réussite", false, "Aucune API de notes / résultats n'est actuellement exposée."],
-            ["Admissions par programme", false, "Le workflow admissions existe ; les rapports agrégés ne sont pas exposés."],
-            ["Paie et activités des enseignants", false, "Les données de paie ne sont pas disponibles dans une API de reporting dédiée."],
-            ["Exports PDF personnalisés", false, "Le backend ne fournit pas encore de générateur PDF pour ces rapports."],
-          ].map(([title, available, description]) => (
+            ["Effectifs", canAcademic, ""],
+            ["Présences quotidiennes", canAcademic, ""],
+            ["Recettes et dépenses", canFinance, ""],
+            ["Résultats et taux de réussite", false, ""],
+            ["Admissions par programme", false, ""],
+            ["Paie des enseignants", false, ""],
+            ["Exports PDF", false, ""],
+          ].map(([title, available]) => (
             <div className={styles.moduleRow} key={String(title)}>
-              <div>
-                <strong>{title}</strong>
-                <p className={styles.hint}>{description}</p>
-              </div>
-              <span className={available ? styles.statusSuccess : styles.statusWarning}>{available ? "Disponible" : "À développer"}</span>
+              <strong>{title}</strong>
+              <span className={available ? styles.statusSuccess : styles.status}>{available ? "Disponible" : "Bientôt"}</span>
             </div>
           ))}
         </div>

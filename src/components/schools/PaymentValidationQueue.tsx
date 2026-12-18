@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
 import {
   PAYMENT_QUEUE_LABELS,
   groupPaymentsByQueue,
@@ -11,6 +11,11 @@ import {
   type PaymentQueueStatus,
 } from "@/lib/accounting-workspace";
 import { parsePaymentDecision } from "@/lib/payment-validation";
+import { ActionMenu } from "@/components/ui/ActionMenu";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
+
+const PAGE_SIZE = 25;
 
 /**
  * Écran de traitement de la validation comptable (#302/#202).
@@ -46,6 +51,8 @@ export default function PaymentValidationQueue({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [permissionDenied, setPermissionDenied] = useState(false);
+  const [rejecting, setRejecting] = useState<PaymentQueueItem | null>(null);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const queues = useMemo(() => groupPaymentsByQueue(items), [items]);
   const visible = queues[activeQueue];
@@ -63,6 +70,14 @@ export default function PaymentValidationQueue({
     setBusyId(item.id);
     setError("");
     setNotice("");
+    // Optimiste : la ligne disparaît au clic, rollback si le serveur refuse.
+    const snapshot = items;
+    if (action === "validate") {
+      setItems((current) => current.filter((entry) => entry.id !== item.id));
+    } else {
+      setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, status: "rejected" as const, rejectionReason: decision.reason } : entry));
+      setRejecting(null);
+    }
     try {
       const response = await fetch(
         `/api/schools/${encodeURIComponent(slug)}/accounting/payments/${encodeURIComponent(item.id)}/validation`,
@@ -85,6 +100,7 @@ export default function PaymentValidationQueue({
       if (!response.ok) {
         const code = body.error ?? "decision_impossible";
         if (response.status === 403) setPermissionDenied(true);
+        if (code !== "paiement_deja_decide") setItems(snapshot);
         if (code === "paiement_deja_decide") {
           // Décision concurrente : la file locale est périmée, on retire
           // la ligne et on resynchronise depuis le serveur.
@@ -114,6 +130,7 @@ export default function PaymentValidationQueue({
       }
       router.refresh();
     } catch {
+      setItems(snapshot);
       setError("Réseau indisponible. La décision n'a pas été envoyée, réessaie.");
     } finally {
       setBusyId(null);
@@ -134,13 +151,13 @@ export default function PaymentValidationQueue({
   }
 
   return (
-    <article className={styles.panel} aria-label="Validation comptable">
-      <h2 className={styles.panelTitle}>Validation comptable des paiements</h2>
-      <p className={styles.hint}>
-        Un paiement ne compte dans les encaissés et ne donne droit à un reçu
-        qu&apos;après validation explicite de la comptabilité. Le rejet exige
-        un motif tracé.
-      </p>
+    <section className={styles.manager} aria-label="Validation comptable">
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Validation</h2>
+          <p className={styles.lead}>{queues.pending.length} paiement{queues.pending.length > 1 ? "s" : ""} à valider</p>
+        </div>
+      </div>
 
       <div className={styles.tabList} role="tablist" aria-label="Files de validation">
         {QUEUE_ORDER.map((status) => (
@@ -150,7 +167,7 @@ export default function PaymentValidationQueue({
             role="tab"
             aria-selected={activeQueue === status}
             className={activeQueue === status ? styles.tabActive : styles.tab}
-            onClick={() => setActiveQueue(status)}
+            onClick={() => { setActiveQueue(status); setVisibleCount(PAGE_SIZE); }}
           >
             {PAYMENT_QUEUE_LABELS[status].title}
             <span className={styles.tabCount}>{queues[status].length}</span>
@@ -175,9 +192,9 @@ export default function PaymentValidationQueue({
       ) : null}
 
       {visible.length === 0 ? (
-        <div className={styles.empty}>{PAYMENT_QUEUE_LABELS[activeQueue].empty}</div>
+        <div className={styles.panel}><EmptyState title={PAYMENT_QUEUE_LABELS[activeQueue].empty} /></div>
       ) : (
-        <div className={styles.tableWrap}>
+        <div className={styles.panel}><div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead>
               <tr>
@@ -189,7 +206,7 @@ export default function PaymentValidationQueue({
               </tr>
             </thead>
             <tbody>
-              {visible.map((item) => (
+              {visible.slice(0, visibleCount).map((item) => (
                 <tr key={item.id}>
                   <td>{item.studentName}</td>
                   <td>{item.feeLabel}</td>
@@ -206,30 +223,10 @@ export default function PaymentValidationQueue({
                         >
                           {busyId === item.id ? "Traitement…" : "Valider"}
                         </button>
-                        <label className={styles.field}>
-                          Motif de rejet
-                          <input
-                            className={styles.input}
-                            minLength={3}
-                            maxLength={500}
-                            value={reasons[item.id] ?? ""}
-                            onChange={(event) =>
-                              setReasons((current) => ({
-                                ...current,
-                                [item.id]: event.target.value,
-                              }))
-                            }
-                            placeholder="Motif obligatoire pour rejeter"
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          className={styles.buttonDanger}
-                          disabled={busyId !== null}
-                          onClick={() => void decide(item, "reject")}
-                        >
-                          Rejeter
-                        </button>
+                        <ActionMenu
+                          label={"Plus d'actions pour " + item.studentName}
+                          items={[{ label: "Rejeter…", danger: true, disabled: busyId !== null, onSelect: () => setRejecting(item) }]}
+                        />
                       </div>
                     ) : (
                       (item.rejectionReason ?? "—")
@@ -239,8 +236,40 @@ export default function PaymentValidationQueue({
               ))}
             </tbody>
           </table>
-        </div>
+        </div></div>
       )}
-    </article>
+      {visible.length > visibleCount ? (
+        <div className={styles.pagination}>
+          <span className={styles.hint}>{visibleCount} sur {visible.length}</span>
+          <button type="button" className={styles.buttonSecondary} onClick={() => setVisibleCount((value) => value + PAGE_SIZE)}>Afficher plus</button>
+        </div>
+      ) : null}
+      <Modal isOpen={rejecting !== null} onClose={() => setRejecting(null)} title="Rejeter le paiement" size="sm">
+        {rejecting ? (
+          <form
+            className={styles.manager}
+            onSubmit={(event) => { event.preventDefault(); void decide(rejecting, "reject"); }}
+          >
+            <p className={styles.hint}>{rejecting.studentName} · {MONEY(rejecting.amountGnf)}</p>
+            <label className={styles.field}>Motif obligatoire pour rejeter
+              <input
+                className={styles.input}
+                required
+                minLength={3}
+                maxLength={500}
+                autoFocus
+                value={reasons[rejecting.id] ?? ""}
+                onChange={(event) => setReasons((current) => ({ ...current, [rejecting.id]: event.target.value }))}
+                placeholder="Motif tracé, communiqué à l'étudiant"
+              />
+            </label>
+            <div className={styles.actions}>
+              <button type="button" className={styles.buttonSecondary} onClick={() => setRejecting(null)}>Annuler</button>
+              <button type="submit" className={styles.buttonDanger} disabled={busyId !== null}>Rejeter</button>
+            </div>
+          </form>
+        ) : null}
+      </Modal>
+    </section>
   );
 }

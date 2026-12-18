@@ -1,8 +1,8 @@
 .page { display: grid; gap: 20px; min-width: 0; }
 .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .eyebrow { margin: 0 0 7px; color: var(--univia-blue); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-.title { margin: 0; color: #172D48; font-size: clamp(25px, 3vw, 32px); line-height: 1.15; letter-spacing: -.035em; font-weight: 760; }
-.lead { max-width: 720px; margin: 8px 0 0; color: var(--univia-ink-soft); font-size: 13px; line-height: 1.65; }
+.title { margin: 0; color: var(--univia-ink); font-size: clamp(28px, 3.4vw, 36px); line-height: 1.08; letter-spacing: -.028em; font-weight: 720; }
+.lead { margin: 4px 0 0; color: var(--univia-ink-soft); font-size: 14px; }
 .school {
   max-width: 260px;
   padding: 9px 12px;
@@ -19,18 +19,18 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  padding: 15px;
+  padding: 14px 16px;
   border: 1px solid var(--univia-border);
-  border-radius: 6px;
+  border-radius: 18px;
   background: #fff;
   box-shadow: none;
 }
 .filter { display: grid; gap: 6px; min-width: min(100%, 280px); color: var(--univia-ink-soft); font-size: 11px; font-weight: 650; }
 .filter select {
-  min-height: 42px;
-  padding: 8px 11px;
+  min-height: 44px;
+  padding: 10px 14px;
   border: 1px solid var(--univia-border-strong);
-  border-radius: 8px;
+  border-radius: 12px;
   background: #fff;
   color: var(--univia-ink);
   font: inherit;
@@ -39,14 +39,14 @@
 .count { color: var(--univia-ink-soft); font-size: 12px; font-variant-numeric: tabular-nums; }
 .printButton {
   min-height: 42px;
-  padding: 0 15px;
+  padding: 0 20px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--univia-navy);
   color: #fff;
   font: inherit;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 650;
   cursor: pointer;
 }
 .printButton:hover:not(:disabled) { background: var(--univia-navy-hover); }

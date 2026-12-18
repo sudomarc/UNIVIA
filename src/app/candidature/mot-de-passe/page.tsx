@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import PasswordClient from "./PasswordClient";
+import styles from "../candidate-auth.module.css";
 
 export const metadata: Metadata = {
   title: "Mot de passe candidat",
@@ -9,7 +10,16 @@ export const metadata: Metadata = {
 
 export default function CandidatePasswordPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={(
+      <main className={styles.page} aria-hidden="true">
+        <section className={styles.card}>
+          <div className={styles.skeletonList}>
+            <span className={styles.skeletonLine} />
+            <span className={styles.skeletonLineShort} />
+          </div>
+        </section>
+      </main>
+    )}>
       <PasswordClient />
     </Suspense>
   );

@@ -3,6 +3,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./PlatformConsole.module.css";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type EventRow = {
   id: string;
@@ -37,6 +39,9 @@ export default function PlatformActivityManager() {
   const [action, setAction] = useState<ActionFilter>("all");
   const [entity, setEntity] = useState("all");
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [showFilters, setShowFilters] = useState(false);
   const [error, setError] = useState("");
   const requestVersion = useRef(0);
 
@@ -44,7 +49,7 @@ export default function PlatformActivityManager() {
     const requestId = ++requestVersion.current;
     setLoading(true);
     setError("");
-    const params = new URLSearchParams({ page: "1", perPage: "100", scope: "platform" });
+    const params = new URLSearchParams({ page: String(page), perPage: "25", scope: "platform" });
     if (action !== "all") params.set("action", action);
     if (entity !== "all") params.set("entity", entity);
     try {
@@ -52,15 +57,15 @@ export default function PlatformActivityManager() {
         credentials: "same-origin",
         cache: "no-store",
       });
-      const body = await response.json().catch(() => ({})) as { error?: string; events?: EventRow[] };
+      const body = await response.json().catch(() => ({})) as { error?: string; events?: EventRow[]; total?: number };
       if (!response.ok) throw new Error(body.error ?? "journal_indisponible");
-      if (requestId === requestVersion.current) setEvents(body.events ?? []);
+      if (requestId === requestVersion.current) { setEvents(body.events ?? []); setTotal(body.total ?? 0); }
     } catch {
       if (requestId === requestVersion.current) setError("Le journal d’audit est indisponible. Réessayez.");
     } finally {
       if (requestId === requestVersion.current) setLoading(false);
     }
-  }, [action, entity]);
+  }, [action, entity, page]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void load(); }, 0);
@@ -79,21 +84,21 @@ export default function PlatformActivityManager() {
     <div className={styles.page}>
       <header className={styles.pageHeader}>
         <div>
-          <p className={styles.eyebrow}>Traçabilité et contrôle</p>
-          <h1 className={styles.title}>Activité et sécurité</h1>
-          <p className={styles.lead}>Historique des opérations administratives enregistrées par le backend. Les mots de passe et autres secrets ne sont pas affichés.</p>
+          <h1 className={styles.title}>Activité</h1>
+          <p className={styles.lead}>{total.toLocaleString("fr-FR")} opération{total > 1 ? "s" : ""}</p>
         </div>
-        <button type="button" className={styles.buttonSecondary} onClick={() => void load()} disabled={loading}>
-          {loading ? "Actualisation…" : "Actualiser le journal"}
-        </button>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
+        </div>
       </header>
 
-      <section className={styles.panel}>
-        <div className={styles.panelBody}>
-          <div className={styles.toolbar}>
+      <div className={styles.toolbar}>
+        <button type="button" className={styles.buttonSecondary} aria-expanded={showFilters} onClick={() => setShowFilters((value) => !value)}>Filtres</button>
+        {showFilters ? (
+          <>
             <label className={styles.field}>
               Opération
-              <select className={styles.select} value={action} onChange={(event) => setAction(event.target.value as ActionFilter)}>
+              <select className={styles.select} value={action} onChange={(event) => { setAction(event.target.value as ActionFilter); setPage(1); }}>
                 <option value="all">Toutes les opérations</option>
                 <option value="INSERT">Création</option>
                 <option value="UPDATE">Modification</option>
@@ -105,19 +110,27 @@ export default function PlatformActivityManager() {
               </select>
             </label>
             <label className={styles.field}>
-              Type d’entité
-              <select className={styles.select} value={entity} onChange={(event) => setEntity(event.target.value)}>
+              Entité
+              <select className={styles.select} value={entity} onChange={(event) => { setEntity(event.target.value); setPage(1); }}>
                 <option value="all">Toutes les entités</option>
                 {entityOptions.map((value) => <option key={value} value={value}>{value}</option>)}
               </select>
             </label>
-            <span className={styles.muted}>{loading ? "Chargement…" : events.length + " opération(s) affichée(s)"}</span>
-          </div>
-        </div>
+          </>
+        ) : null}
+      </div>
+
+      <section className={styles.panel}>
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
-        {loading ? <p className={styles.empty} role="status">Chargement du journal…</p> : null}
-        {!loading && !error && events.length === 0 ? <p className={styles.empty}>Aucune opération ne correspond à ces filtres.</p> : null}
-        {!loading && events.length > 0 ? (
+        {loading && !events.length ? (
+          <div className={styles.skeletonList} aria-hidden="true">
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+            ))}
+          </div>
+        ) : null}
+        {!loading && !error && events.length === 0 ? <EmptyState title="Aucune opération" description="Rien ne correspond à ces filtres." /> : null}
+        {events.length > 0 ? (
           <div className={styles.activityList}>
             {events.map((event) => (
               <article className={styles.activityRow} key={event.id}>
@@ -136,6 +149,13 @@ export default function PlatformActivityManager() {
           </div>
         ) : null}
       </section>
+      <div className={styles.pagination}>
+        <span className={styles.hint}>Page {page} sur {Math.max(1, Math.ceil(total / 25))}</span>
+        <div className={styles.actions}>
+          <button type="button" className={styles.buttonSecondary} disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>Précédent</button>
+          <button type="button" className={styles.buttonSecondary} disabled={page * 25 >= total || loading} onClick={() => setPage((value) => value + 1)}>Suivant</button>
+        </div>
+      </div>
     </div>
   );
 }

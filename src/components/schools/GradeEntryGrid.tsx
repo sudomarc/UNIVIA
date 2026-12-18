@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 import { GRADE_STATES, type GradeState } from "@/lib/grade-lifecycle";
 import {
   ASSESSMENT_TYPE_LABELS,
@@ -197,29 +199,16 @@ export default function GradeEntryGrid({
 
   if (notDeployed) {
     return (
-      <article className={styles.panel} aria-label="Grille de saisie des notes">
-        <h2 className={styles.panelTitle}>Saisie des notes</h2>
-        <p className={styles.hint} role="status">
-          Fonctionnalité non déployée : les tables d&apos;évaluation ne sont
-          pas encore disponibles sur cet environnement (migration non
-          appliquée).
-        </p>
-      </article>
+      <section className={styles.manager} aria-label="Grille de saisie des notes">
+        <div className={styles.pageHeader}><div className={styles.pageIntro}><h2 className={styles.title}>Notes</h2></div></div>
+        <div className={styles.panel}><EmptyState title="Fonctionnalité non déployée" description="La saisie des notes n'est pas encore activée sur cet environnement." /></div>
+      </section>
     );
   }
 
   return (
-    <article className={styles.panel} aria-label="Grille de saisie des notes">
-      <h2 className={styles.panelTitle}>Saisie des notes</h2>
-      <p className={styles.hint}>
-        {role === "teacher"
-          ? "Uniquement les évaluations de tes affectations actives. "
-          : ""}
-        Absence, dispense et note manquante sont des états explicites, jamais
-        un zéro. Brouillon et soumission restent séparés de la validation
-        Scolarité/Direction.
-      </p>
-
+    <section className={styles.manager} aria-label="Grille de saisie des notes">
+      <div className={styles.pageHeader}><div className={styles.pageIntro}><h2 className={styles.title}>Notes</h2></div></div>
       {permissionDenied ? (
         <p role="alert" className={styles.error}>
           Accès refusé : cette saisie est hors de ton périmètre autorisé.
@@ -237,11 +226,7 @@ export default function GradeEntryGrid({
       ) : null}
 
       {components.length === 0 ? (
-        <div className={styles.empty}>
-          {role === "teacher"
-            ? "Aucune évaluation dans tes affectations actives à ce jour."
-            : "Aucune évaluation active configurée pour cet établissement."}
-        </div>
+        <div className={styles.panel}><EmptyState title="Aucune évaluation" description={role === "teacher" ? "Rien à saisir dans tes affectations actives." : "Configure une évaluation pour commencer la saisie."} /></div>
       ) : (
         <>
           <div className={styles.toolbar}>
@@ -265,12 +250,10 @@ export default function GradeEntryGrid({
           </div>
 
           {component && rows.length === 0 ? (
-            <div className={styles.empty}>
-              Aucun étudiant inscrit validé sur l&apos;UE de cette évaluation.
-            </div>
+            <div className={styles.panel}><EmptyState title="Aucun étudiant" description="Aucun inscrit validé sur l'UE de cette évaluation." /></div>
           ) : component ? (
             <>
-              <div className={styles.tableWrap}>
+              <div className={styles.panel}><div className={styles.tableWrap}>
                 <table className={styles.table}>
                   <thead>
                     <tr>
@@ -358,19 +341,15 @@ export default function GradeEntryGrid({
                     })}
                   </tbody>
                 </table>
-              </div>
+              </div></div>
               <div className={styles.actions}>
                 <span className={styles.hint}>
-                  {changedRows.length} ligne(s) modifiée(s)
+                  {changedRows.length} modification{changedRows.length > 1 ? "s" : ""}
                 </span>
-                <button
-                  type="button"
-                  className={styles.buttonSecondary}
-                  disabled={busy !== null || changedRows.length === 0}
-                  onClick={() => void save("draft")}
-                >
-                  {busy === "draft" ? "Enregistrement…" : "Enregistrer en brouillon"}
-                </button>
+                <ActionMenu
+                  label="Plus d'actions"
+                  items={[{ label: busy === "draft" ? "Enregistrement…" : "Enregistrer en brouillon", disabled: busy !== null || changedRows.length === 0, onSelect: () => void save("draft") }]}
+                />
                 <button
                   type="button"
                   className={styles.button}
@@ -386,6 +365,6 @@ export default function GradeEntryGrid({
           ) : null}
         </>
       )}
-    </article>
+    </section>
   );
 }

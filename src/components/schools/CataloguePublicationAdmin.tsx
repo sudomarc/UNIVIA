@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { Modal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 import {
   canAdministerCatalogue,
   catalogueAdminErrorLabel,
@@ -88,6 +91,7 @@ export default function CataloguePublicationAdmin({
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [notDeployed, setNotDeployed] = useState(false);
@@ -177,7 +181,8 @@ export default function CataloguePublicationAdmin({
           }),
         })
       );
-      setNotice("Entrée créée non publiée. Publiez-la explicitement pour la rendre visible des candidats.");
+      setShowForm(false);
+      setNotice("Entrée créée, non publiée.");
       await load();
     } catch (cause) {
       const code = (cause as { code?: string }).code;
@@ -228,30 +233,19 @@ export default function CataloguePublicationAdmin({
 
   return (
     <article className={styles.panel} aria-label="Publication du catalogue">
-      <div className={styles.pagination}>
+      <div className={styles.panelHeader}>
         <div>
-          <h2 className={styles.panelTitle}>Catalogue public des formations</h2>
-          <p className={styles.hint}>
-            Seuls les programmes publiés et dans leur période d&apos;ouverture sont
-            visibles des candidats, sans compte. Chaque publication crée une
-            nouvelle version identifiable.
-          </p>
+          <h2 className={styles.panelTitle}>Catalogue public</h2>
+          <p className={styles.panelHint}>{entries.filter((entry) => entry.is_published).length} formation{entries.filter((entry) => entry.is_published).length > 1 ? "s" : ""} publiée{entries.filter((entry) => entry.is_published).length > 1 ? "s" : ""}</p>
         </div>
-        <button
-          type="button"
-          className={styles.buttonSecondary}
-          onClick={() => void load()}
-          disabled={loading}
-        >
-          Actualiser
-        </button>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
+          <button type="button" className={styles.button} onClick={() => setShowForm(true)}>Nouvelle entrée</button>
+        </div>
       </div>
 
       {notDeployed ? (
-        <p role="status" className={styles.hint}>
-          Fonctionnalité non déployée : la migration d&apos;administration du
-          catalogue n&apos;est pas encore appliquée sur cet environnement.
-        </p>
+        <EmptyState title="Fonctionnalité non déployée" description="Le catalogue public n'est pas encore activé." />
       ) : null}
       {permissionDenied ? (
         <p role="alert" className={styles.error}>
@@ -268,11 +262,11 @@ export default function CataloguePublicationAdmin({
           {notice}
         </p>
       ) : null}
-      {loading ? <p className={styles.hint}>Chargement du catalogue…</p> : null}
+      {loading ? <div className={styles.skeletonList} role="status" aria-label="Chargement du catalogue"><div className={styles.skeletonRow}><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div></div> : null}
 
       {!loading && !notDeployed ? (
         <>
-          <div className={styles.tableWrap} style={{ marginTop: 14 }}>
+          <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
                 <tr>
@@ -312,44 +306,28 @@ export default function CataloguePublicationAdmin({
                             {busyId === entry.id ? "Traitement…" : "Publier"}
                           </button>
                         ) : null}
-                        {entry.is_published ? (
-                          <button
-                            type="button"
-                            className={styles.buttonSecondary}
-                            disabled={busyId !== null}
-                            onClick={() => void act(entry, "unpublish")}
-                          >
-                            Dépublier
-                          </button>
-                        ) : null}
-                        {entry.etat !== "archive" ? (
-                          <button
-                            type="button"
-                            className={styles.buttonDanger}
-                            disabled={busyId !== null}
-                            onClick={() => void act(entry, "archive")}
-                          >
-                            Archiver
-                          </button>
+                        {(entry.is_published || entry.etat !== "archive") ? (
+                          <ActionMenu
+                            label={"Plus d'actions : " + (entry.program?.name ?? "formation")}
+                            items={[
+                              ...(entry.is_published ? [{ label: "Dépublier", disabled: busyId !== null, onSelect: () => void act(entry, "unpublish") }] : []),
+                              ...(entry.etat !== "archive" ? [{ label: "Archiver", danger: true, disabled: busyId !== null, onSelect: () => void act(entry, "archive") }] : []),
+                            ]}
+                          />
                         ) : null}
                       </div>
                     </td>
                   </tr>
                 ))}
-                {!entries.length ? (
-                  <tr>
-                    <td colSpan={6} className={styles.empty}>
-                      Aucune entrée de catalogue. Créez-en une ci-dessous, elle restera
-                      non publiée jusqu&apos;à publication explicite.
-                    </td>
-                  </tr>
-                ) : null}
               </tbody>
             </table>
           </div>
+          {!entries.length ? (
+            <EmptyState title="Aucune entrée de catalogue" description="Crée une première entrée, publiée quand tu le décides." action={<button type="button" className={styles.button} onClick={() => setShowForm(true)}>Nouvelle entrée</button>} />
+          ) : null}
 
-          <form onSubmit={createEntry} className={styles.manager} style={{ marginTop: 20 }}>
-            <h3 className={styles.panelTitle}>Nouvelle entrée (non publiée)</h3>
+          <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Nouvelle entrée" size="lg">
+          <form onSubmit={createEntry} className={styles.manager}>
             <div className={styles.formGrid}>
               <label className={styles.field}>
                 Formation
@@ -414,7 +392,7 @@ export default function CataloguePublicationAdmin({
                 />
               </label>
               <label className={styles.field}>
-                Capacité maximale (interne, jamais publique)
+                Capacité maximale (interne)
                 <input
                   className={styles.input}
                   type="number"
@@ -461,15 +439,17 @@ export default function CataloguePublicationAdmin({
               </label>
             </div>
             <div className={styles.actions}>
+              <button type="button" className={styles.buttonSecondary} onClick={() => setShowForm(false)}>Annuler</button>
               <button
                 type="submit"
                 className={styles.button}
                 disabled={creating || !programId || !yearId}
               >
-                {creating ? "Création…" : "Créer non publié"}
+                {creating ? "Création…" : "Créer"}
               </button>
             </div>
           </form>
+          </Modal>
         </>
       ) : null}
     </article>

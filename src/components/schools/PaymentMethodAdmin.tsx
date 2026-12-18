@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 import {
   canManagePaymentMethods,
   canReadPaymentMethods,
@@ -99,13 +101,10 @@ export default function PaymentMethodAdmin({
 
   if (!canReadPaymentMethods(role)) {
     return (
-      <article className={styles.panel} aria-label="Moyens de paiement">
-        <h2 className={styles.panelTitle}>Moyens de paiement</h2>
-        <p role="alert" className={styles.error}>
-          Accès refusé : les moyens de paiement sont réservés à la Direction,
-          à l&apos;administration et à la comptabilité.
-        </p>
-      </article>
+      <section className={styles.manager} aria-label="Moyens de paiement">
+        <div className={styles.pageHeader}><div className={styles.pageIntro}><h2 className={styles.title}>Paiements</h2></div></div>
+        <p role="alert" className={styles.error}>Accès réservé à la Direction, à l&apos;administration et à la comptabilité.</p>
+      </section>
     );
   }
 
@@ -114,6 +113,8 @@ export default function PaymentMethodAdmin({
     setBusyId(method.id);
     setError("");
     setNotice("");
+    const snapshot = methods;
+    setMethods((current) => current.map((entry) => entry.id === method.id ? { ...entry, is_active: !entry.is_active } : entry));
     try {
       const result = await readJson<{
         payment_method: PaymentMethod;
@@ -130,11 +131,11 @@ export default function PaymentMethodAdmin({
         result.unchanged
           ? "Aucun changement : cet état était déjà atteint."
           : result.payment_method.is_active
-            ? `${result.payment_method.name} réactivé : de nouveaux paiements peuvent l'utiliser.`
-            : `${result.payment_method.name} désactivé : l'historique est préservé, tout nouveau paiement avec ce moyen sera refusé.`
+            ? `${result.payment_method.name} réactivé.`
+            : `${result.payment_method.name} désactivé.`
       );
-      await load();
     } catch (cause) {
+      setMethods(snapshot);
       const code = (cause as { code?: string }).code;
       const status = (cause as { status?: number }).status;
       if (code === "fonctionnalite_non_deployee" || status === 503) {
@@ -150,31 +151,18 @@ export default function PaymentMethodAdmin({
   }
 
   return (
-    <article className={styles.panel} aria-label="Moyens de paiement">
-      <div className={styles.pagination}>
-        <div>
-          <h2 className={styles.panelTitle}>Moyens de paiement</h2>
-          <p className={styles.hint}>
-            {canManage
-              ? "Désactiver un moyen préserve tout l'historique ; seuls les nouveaux paiements avec ce moyen sont refusés."
-              : "Lecture seule : l'activation des moyens est réservée à la Direction et à l'administration."}
-          </p>
+    <section className={styles.manager} aria-label="Moyens de paiement">
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Paiements</h2>
+          <p className={styles.lead}>{methods.filter((method) => method.is_active).length} moyen{methods.filter((method) => method.is_active).length > 1 ? "s" : ""} actif{methods.filter((method) => method.is_active).length > 1 ? "s" : ""} · l’historique est préservé</p>
         </div>
-        <button
-          type="button"
-          className={styles.buttonSecondary}
-          onClick={() => void load()}
-          disabled={loading}
-        >
-          Actualiser
-        </button>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
+        </div>
       </div>
-
       {notDeployed ? (
-        <p role="status" className={styles.hint}>
-          Fonctionnalité non déployée : les moyens de paiement ne sont pas
-          encore disponibles sur cet environnement.
-        </p>
+        <div className={styles.panel}><EmptyState title="Fonctionnalité non déployée" description="Les moyens de paiement ne sont pas encore activés." /></div>
       ) : null}
       {permissionDenied ? (
         <p role="alert" className={styles.error}>
@@ -192,10 +180,10 @@ export default function PaymentMethodAdmin({
           {notice}
         </p>
       ) : null}
-      {loading ? <p className={styles.hint}>Chargement des moyens de paiement…</p> : null}
+      {loading ? <div className={styles.panel}><div className={styles.skeletonList} aria-hidden="true"><div className={styles.skeletonRow}><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div></div></div> : null}
 
       {!loading && !notDeployed ? (
-        <div className={styles.tableWrap} style={{ marginTop: 14 }}>
+        <div className={styles.panel}><div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead>
               <tr>
@@ -223,37 +211,22 @@ export default function PaymentMethodAdmin({
                   </td>
                   <td>
                     {canManage ? (
-                      <button
-                        type="button"
-                        className={
-                          method.is_active ? styles.buttonDanger : styles.button
-                        }
-                        disabled={busyId !== null}
-                        onClick={() => void toggle(method)}
-                      >
-                        {busyId === method.id
-                          ? "Traitement…"
-                          : method.is_active
-                            ? "Désactiver"
-                            : "Réactiver"}
-                      </button>
+                      <ActionMenu
+                        label={"Actions : " + method.name}
+                        items={[{ label: method.is_active ? "Désactiver" : "Réactiver", danger: method.is_active, disabled: busyId !== null, onSelect: () => void toggle(method) }]}
+                      />
                     ) : (
-                      <span className={styles.muted}>Direction uniquement</span>
+                      <span className={styles.muted}>Lecture seule</span>
                     )}
                   </td>
                 </tr>
               ))}
-              {!methods.length ? (
-                <tr>
-                  <td colSpan={4} className={styles.empty}>
-                    Aucun moyen de paiement configuré pour cet établissement.
-                  </td>
-                </tr>
-              ) : null}
             </tbody>
           </table>
         </div>
+        {!methods.length ? <EmptyState title="Aucun moyen de paiement configuré" /> : null}
+        </div>
       ) : null}
-    </article>
+    </section>
   );
 }
