@@ -175,3 +175,73 @@ export function resolveTeacherWorkspaceState(input: {
   if (input.itemCount === 0) return "empty";
   return "ready";
 }
+
+/**
+ * Écrans Enseignant (#433) : libellés et tri des affectations.
+ * Hors ligne, aucune file locale n'est simulée pour le cahier de
+ * texte : la saisie est bloquée et dite non conservée, plutôt que
+ * présentée comme « en attente de synchronisation » sans preuve.
+ */
+
+export type TeacherAssignmentDisplay = {
+  id: string;
+  label: string;
+  groupLabel: string | null;
+  startsOn: string | null;
+  endsOn: string | null;
+  isActive: boolean;
+  closedAt: string | null;
+};
+
+export function splitTeacherAssignments(
+  assignments: readonly TeacherAssignmentDisplay[],
+  date: string
+): { current: TeacherAssignmentDisplay[]; historical: TeacherAssignmentDisplay[] } {
+  const current: TeacherAssignmentDisplay[] = [];
+  const historical: TeacherAssignmentDisplay[] = [];
+  for (const assignment of assignments) {
+    const covers = assignmentCoversDate(
+      {
+        starts_on: assignment.startsOn,
+        ends_on: assignment.endsOn,
+        is_active: assignment.isActive,
+        closed_at: assignment.closedAt,
+      },
+      date
+    );
+    (covers ? current : historical).push(assignment);
+  }
+  return { current, historical };
+}
+
+export const LESSON_LOG_STATUS_LABELS: Record<string, string> = {
+  draft: "Brouillon",
+  published: "Publié",
+};
+
+export function teacherWorkspaceErrorLabel(code: string): string {
+  const labels: Record<string, string> = {
+    enseignant_non_rattache:
+      "Ton compte n'est pas associé à une fiche enseignant.",
+    enseignant_uniquement: "Seul l'enseignant auteur peut écrire dans son cahier de texte.",
+    affectation_invalide: "Choisis une de tes affectations.",
+    affectation_hors_perimetre:
+      "Affectation hors de ton périmètre ou ne couvrant pas la date de séance.",
+    affectation_indisponible: "Affectation indisponible pour le moment.",
+    fonctionnalite_non_deployee:
+      "Fonctionnalité non déployée : le cahier de texte n'est pas encore activé sur cet environnement (migration non appliquée).",
+    date_seance_invalide: "Date de séance invalide.",
+    titre_invalide: "Titre invalide (2 à 200 caractères).",
+    contenu_invalide: "Contenu invalide (2 à 10 000 caractères).",
+    progression_invalide: "Progression du syllabus : un entier de 0 à 100.",
+    trop_de_ressources: "Trop de ressources partagées (20 maximum).",
+    ressource_invalide: "Ressource invalide : titre et lien HTTPS uniquement.",
+    statut_invalide: "Statut invalide.",
+    auteur_uniquement: "Seul l'auteur peut corriger cette entrée.",
+    motif_requis: "Un motif écrit est requis pour corriger.",
+    cahier_indisponible: "Cahier de texte indisponible pour le moment.",
+    creation_impossible: "Enregistrement impossible pour le moment. Réessaie.",
+    trop_de_requetes: "Trop de demandes. Réessaie dans une minute.",
+  };
+  return labels[code] ?? "Une erreur est survenue. Vérifie et réessaie.";
+}

@@ -7,6 +7,8 @@ import StudentManager from "@/components/schools/StudentManager";
 import AttendanceWorkspace from "@/components/schools/AttendanceWorkspace";
 import AcademicStructureManager from "@/components/schools/AcademicStructureManager";
 import SchoolShell from "@/components/schools/SchoolShell";
+import TeacherWorkspace from "@/components/schools/TeacherWorkspace";
+import type { TeacherAssignmentDisplay } from "@/lib/teacher-workspace";
 import workspace from "@/components/schools/SchoolWorkspace.module.css";
 import { schoolInstant } from "@/lib/time";
 
@@ -104,6 +106,103 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
   ]);
   if (classes.error || students.error || courses.error) {
     throw new Error("Impossible de charger les données de vie scolaire.");
+  }
+
+  // Écrans Enseignant (#433) : affectations et cahier de texte,
+  // module post-pilote — masqué pendant le pilote comme la Scolarité.
+  const pilotMode = process.env.NEXT_PUBLIC_UNIVIA_PILOT_MODE !== "off";
+  let teacherAssignments: TeacherAssignmentDisplay[] = [];
+  let assignmentsUnavailable = false;
+  if (!pilotMode && access.teacherId) {
+    let assignmentsResult = await access.supabase
+      .from("teaching_assignments")
+      .select("id,ue_id,ec_id,student_group_id,is_active,starts_on,ends_on,closed_at")
+      .eq("school_id", access.school.id)
+      .eq("teacher_id", access.teacherId)
+      .limit(100);
+    if (
+      assignmentsResult.error &&
+      (assignmentsResult.error.code === "42703" ||
+        assignmentsResult.error.code === "PGRST204")
+    ) {
+      const legacy = await access.supabase
+        .from("teaching_assignments")
+        .select("id,ue_id,ec_id,is_active")
+        .eq("school_id", access.school.id)
+        .eq("teacher_id", access.teacherId)
+        .limit(100);
+      assignmentsResult = {
+        data: (legacy.data ?? []).map((row: Record<string, unknown>) => ({
+          ...row,
+          student_group_id: null,
+          starts_on: null,
+          ends_on: null,
+          closed_at: null,
+        })),
+        error: legacy.error,
+      } as unknown as typeof assignmentsResult;
+    }
+    if (assignmentsResult.error) {
+      assignmentsUnavailable = true;
+    } else {
+      type AssignmentRow = {
+        id: string;
+        ue_id: string | null;
+        ec_id: string | null;
+        student_group_id: string | null;
+        is_active: boolean;
+        starts_on: string | null;
+        ends_on: string | null;
+        closed_at: string | null;
+      };
+      const assignmentRows = (assignmentsResult.data ?? []) as AssignmentRow[];
+      const ueIds = [...new Set(assignmentRows.map((row) => row.ue_id).filter(Boolean))] as string[];
+      const ecIds = [...new Set(assignmentRows.map((row) => row.ec_id).filter(Boolean))] as string[];
+      const groupIds = [
+        ...new Set(assignmentRows.map((row) => row.student_group_id).filter(Boolean)),
+      ] as string[];
+      const [uesResult, ecsResult, groupsResult] = await Promise.all([
+        ueIds.length
+          ? access.supabase.from("ues").select("id,code,name").in("id", ueIds)
+          : Promise.resolve({ data: [], error: null }),
+        ecIds.length
+          ? access.supabase.from("ecs").select("id,code,name").in("id", ecIds)
+          : Promise.resolve({ data: [], error: null }),
+        groupIds.length
+          ? access.supabase
+              .from("student_groups")
+              .select("id,code,name")
+              .eq("school_id", access.school.id)
+              .in("id", groupIds)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      const labelById = new Map<string, string>();
+      for (const row of [
+        ...((uesResult.data ?? []) as { id: string; code: string; name: string }[]),
+        ...((ecsResult.data ?? []) as { id: string; code: string; name: string }[]),
+      ]) {
+        labelById.set(row.id, `${row.code} ${row.name}`);
+      }
+      const groupById = new Map(
+        ((groupsResult.data ?? []) as { id: string; code: string; name: string }[]).map(
+          (group) => [group.id, `${group.code} ${group.name}`]
+        )
+      );
+      teacherAssignments = assignmentRows.map((row) => ({
+        id: row.id,
+        label:
+          (row.ec_id && labelById.get(row.ec_id)) ||
+          (row.ue_id && labelById.get(row.ue_id)) ||
+          "Affectation pédagogique",
+        groupLabel: row.student_group_id
+          ? (groupById.get(row.student_group_id) ?? null)
+          : null,
+        startsOn: row.starts_on,
+        endsOn: row.ends_on,
+        isActive: row.is_active,
+        closedAt: row.closed_at,
+      }));
+    }
   }
 
   const classNames = new Map((classes.data ?? []).map((item) => [item.id, item.nom]));
@@ -219,6 +318,17 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
             }))}
           />
         </section>
+
+        {teacherMode && !pilotMode ? (
+          <section className={workspace.sectionStack} aria-label="Affectations et cahier de texte">
+            <TeacherWorkspace
+              slug={slug}
+              assignments={teacherAssignments}
+              assignmentsUnavailable={assignmentsUnavailable}
+              today={schoolInstant().jour}
+            />
+          </section>
+        ) : null}
 
         {!teacherMode ? (
           <section id="students" className={workspace.sectionStack + " " + workspace.anchorSection}>
