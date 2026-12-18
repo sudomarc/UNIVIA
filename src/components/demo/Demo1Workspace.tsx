@@ -47,27 +47,47 @@ import {
   demo1CanUpdateAttendance,
   type Demo1Section,
 } from "@/lib/demo1-permissions";
+import { ActionMenu } from "@/components/ui/ActionMenu";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
+import { demo1ActionInboxForRole } from "@/lib/demo1-parity";
 import styles from "./Demo1Workspace.module.css";
 
 type Section = Demo1Section;
 type AcademicTab = "classes" | "courses";
 type StudentPhoto = "/students/verifycheck-student-boy.png" | "/students/verifycheck-student-girl.png";
 
-const NAV_ITEMS: Array<{ id: Section; label: string }> = [
-  { id: "overview", label: "Vue générale" },
-  { id: "students", label: "Élèves" },
-  { id: "academic", label: "Classes & cours" },
-  { id: "attendance", label: "Présences" },
-  { id: "cards", label: "Cartes QR" },
-  { id: "team", label: "Équipe & profils" },
-  { id: "finance", label: "Comptabilité" },
-  { id: "admissions", label: "Admissions" },
-  { id: "scolarite", label: "Scolarité" },
-  { id: "teaching", label: "Mes séances" },
-  { id: "student-portal", label: "Portail Étudiant" },
-  { id: "reporting", label: "Reporting KPI" },
-  { id: "platform", label: "Plateforme SaaS (démo)" },
-  { id: "dormant-modules", label: "Modules dormants" },
+const NAV_GROUPS: Array<{ title: string | null; items: Array<{ id: Section; label: string }> }> = [
+  { title: null, items: [{ id: "overview", label: "Aujourd’hui" }] },
+  {
+    title: "Établissement",
+    items: [
+      { id: "students", label: "Élèves" },
+      { id: "academic", label: "Classes & cours" },
+      { id: "attendance", label: "Présences" },
+      { id: "cards", label: "Cartes QR" },
+    ],
+  },
+  {
+    title: "Gestion",
+    items: [
+      { id: "admissions", label: "Admissions" },
+      { id: "scolarite", label: "Scolarité" },
+      { id: "teaching", label: "Mes séances" },
+      { id: "student-portal", label: "Portail" },
+      { id: "finance", label: "Comptabilité" },
+      { id: "team", label: "Équipe" },
+    ],
+  },
+  {
+    title: "Pilotage",
+    items: [
+      { id: "reporting", label: "Indicateurs" },
+      { id: "platform", label: "Plateforme" },
+      { id: "dormant-modules", label: "Modules" },
+    ],
+  },
 ];
 
 function readDemoState(): Demo1State {
@@ -214,25 +234,22 @@ function slugify(value: string) {
     .replace(/^\.+|\.+$/g, "");
 }
 
-function SectionTitle({
-  eyebrow,
+function PageHeader({
   title,
-  description,
+  subtitle,
   action,
 }: {
-  eyebrow: string;
   title: string;
-  description: string;
+  subtitle?: string;
   action?: ReactNode;
 }) {
   return (
-    <div className={styles.sectionTitle}>
+    <div className={styles.pageHeader}>
       <div>
-        <p className={styles.eyebrow}>{eyebrow}</p>
         <h1>{title}</h1>
-        <p className={styles.sectionDescription}>{description}</p>
+        {subtitle ? <p>{subtitle}</p> : null}
       </div>
-      {action ? <div className={styles.sectionAction}>{action}</div> : null}
+      {action ? <div className={styles.pageAction}>{action}</div> : null}
     </div>
   );
 }
@@ -244,25 +261,6 @@ function Metric({ label, value, detail }: { label: string; value: string | numbe
       <strong>{value}</strong>
       <small>{detail}</small>
     </article>
-  );
-}
-
-function DemoBanner({ onReset, canReset }: { onReset: () => void; canReset: boolean }) {
-  return (
-    <div className={styles.demoBanner} role="status">
-      <span className={styles.demoIndicator} />
-      <div>
-        <strong>Environnement fictif — Demo 1</strong>
-        <span>
-          Modifications conservées uniquement dans ce navigateur. Aucun compte Auth, aucune ligne Supabase et aucun fichier réel ne sont modifiés.
-        </span>
-      </div>
-      {canReset ? (
-        <button type="button" onClick={onReset}>
-          Réinitialiser la démo
-        </button>
-      ) : null}
-    </div>
   );
 }
 
@@ -334,35 +332,35 @@ export default function Demo1Workspace() {
         ...current,
         paymentDecisions: { ...current.paymentDecisions, [paymentId]: decision },
       }));
-      setNotice("Décision comptable simulée localement. Aucun encaissement réel n’a été enregistré.");
+      setNotice("Décision enregistrée (simulation).");
     },
     onScholarshipDecision: (requestId, decision) => {
       commitParityState((current) => ({
         ...current,
         scholarshipDecisions: { ...current.scholarshipDecisions, [requestId]: decision },
       }));
-      setNotice("Décision de bourse simulée localement par la Direction. Aucun avoir réel n’a été créé.");
+      setNotice("Décision de bourse enregistrée (simulation).");
     },
     onCandidateDecision: (candidateId, decision) => {
       commitParityState((current) => ({
         ...current,
         candidateDecisions: { ...current.candidateDecisions, [candidateId]: decision },
       }));
-      setNotice("Décision d’admission simulée localement. Aucune candidature réelle n’est traitée.");
+      setNotice("Décision d’admission enregistrée (simulation).");
     },
     onGradeEntry: (rowId, score) => {
       commitParityState((current) => ({
         ...current,
         gradeEntries: { ...current.gradeEntries, [rowId]: score },
       }));
-      setNotice("Note saisie en simulation locale. Aucune note serveur n’a été écrite.");
+      setNotice("Note enregistrée (simulation).");
     },
     onLogbookEntry: (entry) => {
       commitParityState((current) => ({
         ...current,
         sessionLogEntries: [...current.sessionLogEntries, entry],
       }));
-      setNotice("Entrée de cahier de texte ajoutée localement, sans écriture serveur.");
+      setNotice("Entrée ajoutée (simulation).");
     },
   };
 
@@ -407,7 +405,6 @@ export default function Demo1Workspace() {
   const canManageTeam = demo1CanPerform(activeRole, "team_manage");
   const canReset = demo1CanPerform(activeRole, "workspace_reset");
   const canPrintQr = demo1CanPerform(activeRole, "qr_print");
-  const visibleNav = NAV_ITEMS.filter((item) => demo1CanAccessSection(activeRole, item.id));
   const classById = useMemo(
     () => new Map(classes.map((schoolClass) => [schoolClass.id, schoolClass])),
     [classes],
@@ -423,7 +420,8 @@ export default function Demo1Workspace() {
   const absentCount = scopedAttendance.filter((item) => item.date === DEMO1_DATE && item.status === "absent").length;
   const pendingCount = scopedAttendance.filter((item) => item.date === DEMO1_DATE && item.status === "pending").length;
   const attendanceRate = scopedAttendance.length ? Math.round((presentCount / scopedAttendance.length) * 100) : 0;
-  const selectedSection = visibleNav.some((item) => item.id === activeSection) ? activeSection : visibleNav[0]?.id ?? "overview";
+  const accessibleSections = NAV_GROUPS.flatMap((group) => group.items).filter((item) => demo1CanAccessSection(activeRole, item.id));
+  const selectedSection = accessibleSections.some((item) => item.id === activeSection) ? activeSection : accessibleSections[0]?.id ?? "overview";
   const visibleStudents = students.filter((student) => {
     const query = studentSearch.trim().toLocaleLowerCase("fr");
     const fullName = student.firstName + " " + student.lastName;
@@ -442,7 +440,7 @@ export default function Demo1Workspace() {
     setShowClassForm(false);
     setShowCourseForm(false);
     setShowUserForm(false);
-    setNotice("Profil simulé : " + DEMO1_ROLE_LABELS[role] + ". Aucun compte de connexion n’a été créé.");
+    setNotice("Rôle : " + DEMO1_ROLE_LABELS[role] + ".");
   }
 
   function resetWorkspace() {
@@ -453,7 +451,7 @@ export default function Demo1Workspace() {
     commitDemoState(() => DEMO1_INITIAL_STATE);
     commitParityState(() => DEMO1_PARITY_INITIAL_STATE);
     setStudentSearch("");
-    setNotice("Demo 1 a été réinitialisé sur les données fictives initiales.");
+    setNotice("Démo réinitialisée.");
   }
 
   function addStudent(event: FormEvent<HTMLFormElement>) {
@@ -489,7 +487,7 @@ export default function Demo1Workspace() {
     }));
     setShowStudentForm(false);
     event.currentTarget.reset();
-    setNotice(firstName + " " + lastName + " a été ajouté à Demo 1 localement.");
+    setNotice(firstName + " " + lastName + " ajouté.");
   }
 
   function archiveStudent(student: Demo1Student) {
@@ -502,7 +500,7 @@ export default function Demo1Workspace() {
       students: current.students.filter((item) => item.id !== student.id),
       attendance: current.attendance.filter((item) => item.studentId !== student.id),
     }));
-    setNotice(student.firstName + " " + student.lastName + " a été retiré de la liste de démonstration.");
+    setNotice(student.firstName + " " + student.lastName + " retiré.");
   }
 
   function addClass(event: FormEvent<HTMLFormElement>) {
@@ -523,7 +521,7 @@ export default function Demo1Workspace() {
     }));
     setShowClassForm(false);
     event.currentTarget.reset();
-    setNotice("La classe " + name + " a été ajoutée localement.");
+    setNotice("Classe " + name + " ajoutée.");
   }
 
   function addCourse(event: FormEvent<HTMLFormElement>) {
@@ -547,7 +545,7 @@ export default function Demo1Workspace() {
     }));
     setShowCourseForm(false);
     event.currentTarget.reset();
-    setNotice("Le cours " + name + " a été ajouté localement.");
+    setNotice("Cours " + name + " ajouté.");
   }
 
   function addUser(event: FormEvent<HTMLFormElement>) {
@@ -571,7 +569,7 @@ export default function Demo1Workspace() {
     }));
     setShowUserForm(false);
     event.currentTarget.reset();
-    setNotice(name + " a été ajouté comme profil simulé. Aucun compte Auth n’a été créé.");
+    setNotice(name + " ajouté.");
   }
 
   function removeUser(user: Demo1User) {
@@ -583,7 +581,7 @@ export default function Demo1Workspace() {
       ...current,
       users: current.users.filter((item) => item.id !== user.id),
     }));
-    setNotice(user.name + " a été retiré des profils locaux.");
+    setNotice(user.name + " retiré.");
   }
 
   function updateAttendance(entry: Demo1Attendance, status: Demo1Attendance["status"]) {
@@ -598,7 +596,7 @@ export default function Demo1Workspace() {
       ...current,
       attendance: current.attendance.map((item) => item.id === entry.id ? { ...item, status, source: "manual" } : item),
     }));
-    setNotice("Présence locale mise à jour pour " + (student ? student.firstName + " " + student.lastName : "l’élève") + ". Aucune présence serveur n’a été écrite.");
+    setNotice("Présence mise à jour pour " + (student ? student.firstName + " " + student.lastName : "l’élève") + ".");
   }
 
   function printCards() {
@@ -609,291 +607,351 @@ export default function Demo1Workspace() {
     window.print();
   }
 
+  const pendingActions = demo1ActionInboxForRole(activeRole, parityState).length;
+  const todayLabel = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" }).format(new Date(DEMO1_DATE + "T12:00:00"));
+  const attendanceGroups = [
+    { title: "À pointer", entries: scopedAttendance.filter((entry) => entry.status === "pending") },
+    { title: "Pointés", entries: scopedAttendance.filter((entry) => entry.status !== "pending") },
+  ].filter((group) => group.entries.length > 0);
+
+  function goTo(section: Section) {
+    setActiveSection(section);
+    setShowStudentForm(false);
+    setShowClassForm(false);
+    setShowCourseForm(false);
+    setShowUserForm(false);
+  }
+
   return (
     <div className={styles.shell}>
       <aside className={styles.sidebar}>
-        <Link className={styles.brand} href="/demo/etablissement-1" aria-label="UNIVIA Demo 1, accueil">
+        <Link className={styles.brand} href="/demo/etablissement-1" aria-label="UNIVIA, démo">
           <span className={styles.brandMark}>U</span>
           <span className={styles.brandText}>
             <strong>UNIVIA</strong>
-            <small>Demo 1 · espace fictif</small>
+            <small>{DEMO1_SCHOOL_NAME}</small>
           </span>
         </Link>
 
-        <div className={styles.tenantBlock}>
-          <span className={styles.tenantLabel}>ÉTABLISSEMENT</span>
-          <strong>{DEMO1_SCHOOL_NAME}</strong>
-          <small>Conakry · Guinée · tenant simulé</small>
-        </div>
-
-        <nav className={styles.navigation} aria-label="Navigation de Demo 1">
-          {visibleNav.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={selectedSection === item.id ? styles.navActive : styles.navItem}
-              aria-current={selectedSection === item.id ? "page" : undefined}
-              onClick={() => {
-                setActiveSection(item.id);
-                setShowStudentForm(false);
-                setShowClassForm(false);
-                setShowCourseForm(false);
-                setShowUserForm(false);
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
+        <nav className={styles.navigation} aria-label="Navigation de la démo">
+          {NAV_GROUPS.map((group) => {
+            const items = group.items.filter((item) => demo1CanAccessSection(activeRole, item.id));
+            if (items.length === 0) return null;
+            return (
+              <div key={group.title ?? "principal"} className={styles.navGroup}>
+                {group.title ? <p className={styles.navGroupTitle}>{group.title}</p> : null}
+                {items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={selectedSection === item.id ? styles.navActive : styles.navItem}
+                    aria-current={selectedSection === item.id ? "page" : undefined}
+                    onClick={() => goTo(item.id)}
+                  >
+                    <span>{item.label}</span>
+                    {item.id === "overview" && pendingActions > 0 ? (
+                      <span className={styles.navBadge} aria-label={pendingActions + " actions en attente"}>{pendingActions}</span>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
         </nav>
 
-        <div className={styles.profileSwitcher}>
-          <label htmlFor="demo-role">Profil simulé</label>
-          <select id="demo-role" value={activeRole} onChange={(event) => switchRole(event.target.value as Demo1Role)}>
-            {Object.entries(DEMO1_ROLE_LABELS).map(([role, label]) => (
-              <option key={role} value={role}>{label}</option>
-            ))}
-          </select>
-          <small>Aucun mot de passe · pas de compte Auth</small>
-        </div>
-
         <div className={styles.sidebarFooter}>
-          <span>Mode démonstration local</span>
-          <strong>v1 · Demo 1</strong>
+          <label className={styles.roleSwitcher}>
+            <span>Rôle</span>
+            <select aria-label="Profil simulé" value={activeRole} onChange={(event) => switchRole(event.target.value as Demo1Role)}>
+              {Object.entries(DEMO1_ROLE_LABELS).map(([role, label]) => (
+                <option key={role} value={role}>{label}</option>
+              ))}
+            </select>
+          </label>
+          {canReset ? (
+            <button type="button" className={styles.resetButton} onClick={resetWorkspace}>Réinitialiser</button>
+          ) : null}
         </div>
       </aside>
 
-      <div className={styles.workspace}>
-        <header className={styles.topbar}>
-          <div>
-            <span className={styles.breadcrumb}>UNIVIA / Établissements / Demo 1</span>
-            <p>{DEMO1_ROLE_LABELS[activeRole]} · {DEMO1_SCHOOL_NAME}</p>
-          </div>
-          <div className={styles.headerActions}>
-            <span className={styles.localStatus}><span /> {storageAvailable ? "Sauvegarde locale active" : "Stockage local indisponible"}</span>
-            {canReset ? <button type="button" className={styles.resetButton} onClick={resetWorkspace}>Réinitialiser</button> : null}
-          </div>
-        </header>
+      <main className={styles.main}>
+        <p className={styles.demoStrip} role="status">
+          <span className={styles.demoDot} aria-hidden="true" />
+          Environnement fictif — Demo 1 · données locales, aucun compte Auth
+          {storageAvailable ? null : " · stockage local indisponible, changements perdus à la fermeture"}
+        </p>
+        {notice ? <p className={styles.notice} role="status">{notice}</p> : null}
+        <div key={selectedSection + "-" + activeRole} className={styles.pageEnter}>
 
-        <main className={styles.main}>
-          <DemoBanner onReset={resetWorkspace} canReset={canReset} />
-          {storageAvailable ? null : (
-            <p className={styles.warning} role="alert">Le navigateur bloque le stockage local. Les changements seront perdus à la fermeture de cette page.</p>
-          )}
-          {notice ? <p className={styles.notice} role="status">{notice}</p> : null}
-
-          {selectedSection === "overview" && (
-            <>
-              <SectionTitle
-                eyebrow="TABLEAU DE BORD · DEMO 1"
-                title="Vue générale"
-                description="Suivi synthétique des élèves, de l’organisation académique et des présences fictives."
-              />
-              <Demo1ActionInboxSection role={activeRole} state={parityState} handlers={parityHandlers} />
-              <div className={styles.metrics}>
-                {activeRole === "teacher" ? (
-                  <>
-                    <Metric label="Mes élèves" value={scopedStudents.length} detail="Élèves de mes classes affectées" />
-                    <Metric label="Mes classes" value={scopedClasses.length} detail="Classes de mes cours" />
-                    <Metric label="Mes cours" value={assignedCourses.length} detail="Affectations personnelles" />
-                    <Metric label="Présence de mes cours" value={attendanceRate + " %"} detail={presentCount + " présents · " + absentCount + " absents"} />
-                  </>
-                ) : activeRole === "registrar" ? (
-                  <>
-                    <Metric label="Élèves" value={students.length} detail="Dossiers de scolarité" />
-                    <Metric label="Classes" value={classes.length} detail="Groupes de l’établissement" />
-                    <Metric label="Cours" value={courses.length} detail="Organisation pédagogique" />
-                    <Metric label="Dossiers à compléter" value={students.filter((student) => student.status === "Dossier à compléter").length} detail="Suivi de scolarité" />
-                  </>
-                ) : (
-                  <>
-                    <Metric label="Élèves inscrits" value={students.length} detail="Dossiers synthétiques" />
-                    <Metric label="Classes" value={classes.length} detail="Groupes de démonstration" />
-                    <Metric label="Cours" value={courses.length} detail="Emplois du temps fictifs" />
-                    <Metric label="Présence du jour" value={attendanceRate + " %"} detail={presentCount + " présents · " + absentCount + " absents"} />
-                  </>
-                )}
-              </div>
-              <div className={styles.overviewGrid}>
-                <section className={styles.panel}>
-                  <div className={styles.panelHeader}>
-                    <div><h2>Registre de présence</h2><p>État local du {new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(new Date(DEMO1_DATE + "T12:00:00"))}</p></div>
-                    <button type="button" className={styles.textButton} onClick={() => setActiveSection("attendance")}>Ouvrir le registre</button>
-                  </div>
-                  <div className={styles.registerSummary}>
-                    <span><i className={styles.presentDot} />{presentCount} présents</span>
-                    <span><i className={styles.absentDot} />{absentCount} absents</span>
-                    <span><i className={styles.pendingDot} />{pendingCount} en attente</span>
-                  </div>
-                  <div className={styles.tableWrap}>
-                    <table>
-                      <thead><tr><th>Élève</th><th>Classe</th><th>Statut</th></tr></thead>
-                      <tbody>
-                        {scopedAttendance.slice(0, 6).map((entry) => {
-                          const student = students.find((item) => item.id === entry.studentId);
-                          return <tr key={entry.id}><td>{student ? student.firstName + " " + student.lastName : "Élève archivé"}</td><td>{student ? classById.get(student.classId)?.name ?? "—" : "—"}</td><td><span className={styles.status + " " + styles[entry.status]}>{entry.status === "present" ? "Présent" : entry.status === "absent" ? "Absent" : "En attente"}</span></td></tr>;
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-                <section className={styles.panel}>
-                  <div className={styles.panelHeader}><div><h2>Activité de Demo 1</h2><p>État de l’espace de démonstration</p></div></div>
-                  <div className={styles.activityList}>
-                    {activeRole === "teacher" ? (
-                      <>
-                        <div><strong>{assignedCourses.length} cours affectés</strong><span>Uniquement les enseignements attribués à ce profil.</span></div>
-                        <div><strong>{scopedStudents.length} élèves suivis</strong><span>Élèves des classes associées à ses cours.</span></div>
-                        <div><strong>{scopedAttendance.length} pointages visibles</strong><span>Registre limité aux cours qui lui sont attribués.</span></div>
-                      </>
-                    ) : activeRole === "registrar" ? (
-                      <>
-                        <div><strong>{students.length} dossiers de scolarité</strong><span>Gestion des inscriptions et des dossiers fictifs.</span></div>
-                        <div><strong>{classes.length} classes organisées</strong><span>Organisation académique de l’établissement.</span></div>
-                        <div><strong>{courses.length} cours configurés</strong><span>Emplois du temps de l’établissement.</span></div>
-                      </>
-                    ) : (
-                      <>
-                        <div><strong>{users.length} profils simulés</strong><span>Rôles scolaires de l’établissement fictif.</span></div>
-                        <div><strong>{students.filter((student) => student.photo).length} portraits de démonstration</strong><span>Images locales fictives déjà présentes dans le dépôt.</span></div>
-                        <div><strong>{courses.length} cours configurés</strong><span>Répartition par classe et enseignant fictifs.</span></div>
-                      </>
-                    )}
-                  </div>
-                  <p className={styles.helper}>Les données restent dans ce navigateur. Elles ne représentent ni l’Institut Horizon ni l’établissement principal de Production.</p>
-                </section>
-              </div>
-            </>
-          )}
-
-          {selectedSection === "students" && (
-            <>
-              <SectionTitle
-                eyebrow="GESTION DES DOSSIERS"
-                title="Élèves"
-                description="Ajoute, recherche et retire des profils fictifs. Les portraits viennent des ressources locales déjà fournies dans le dépôt."
-                action={canManageStudents ? <button type="button" className={styles.primaryButton} onClick={() => setShowStudentForm((current) => !current)}>{showStudentForm ? "Fermer le formulaire" : "Ajouter un élève"}</button> : undefined}
-              />
-              <div className={styles.metricsCompact}>
-                <Metric label="Dossiers" value={students.length} detail="Total de Demo 1" />
-                <Metric label="Classes" value={classes.length} detail="Classes fictives" />
-                <Metric label="À compléter" value={students.filter((student) => student.status === "Dossier à compléter").length} detail="Exemple de suivi" />
-              </div>
-              {showStudentForm && canManageStudents && (
-                <form className={styles.formPanel} onSubmit={addStudent}>
-                  <div className={styles.formHeading}><h2>Créer un dossier fictif</h2><p>Le matricule et le QR sont générés uniquement dans la démo.</p></div>
-                  <label>Prénom<input name="firstName" required maxLength={60} placeholder="Ex. Mariama" /></label>
-                  <label>Nom<input name="lastName" required maxLength={60} placeholder="Ex. Camara" /></label>
-                  <label>Classe<select name="classId" required defaultValue={classes[0]?.id ?? ""}>{classes.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</option>)}</select></label>
-                  <label>Portrait<select name="photo" defaultValue="/students/verifycheck-student-girl.png"><option value="/students/verifycheck-student-girl.png">Portrait fictif — A</option><option value="/students/verifycheck-student-boy.png">Portrait fictif — B</option></select></label>
-                  <button type="submit" className={styles.primaryButton}>Créer le dossier local</button>
-                </form>
+        {selectedSection === "overview" && (
+          <>
+            <PageHeader title="Aujourd’hui" subtitle={todayLabel} />
+            <Demo1ActionInboxSection role={activeRole} state={parityState} handlers={parityHandlers} />
+            <div className={styles.metrics}>
+              {activeRole === "teacher" ? (
+                <>
+                  <Metric label="Mes élèves" value={scopedStudents.length} detail="mes classes" />
+                  <Metric label="Mes classes" value={scopedClasses.length} detail="affectées" />
+                  <Metric label="Mes cours" value={assignedCourses.length} detail="affectés" />
+                  <Metric label="Présence" value={attendanceRate + " %"} detail={presentCount + " présents · " + absentCount + " absents"} />
+                </>
+              ) : activeRole === "registrar" ? (
+                <>
+                  <Metric label="Élèves" value={students.length} detail="dossiers" />
+                  <Metric label="Classes" value={classes.length} detail="groupes" />
+                  <Metric label="Cours" value={courses.length} detail="programmés" />
+                  <Metric label="À compléter" value={students.filter((student) => student.status === "Dossier à compléter").length} detail="dossiers" />
+                </>
+              ) : (
+                <>
+                  <Metric label="Élèves" value={students.length} detail="inscrits" />
+                  <Metric label="Classes" value={classes.length} detail="groupes" />
+                  <Metric label="Cours" value={courses.length} detail="programmés" />
+                  <Metric label="Présence" value={attendanceRate + " %"} detail={presentCount + " présents · " + absentCount + " absents"} />
+                </>
               )}
+            </div>
+            <div className={styles.overviewGrid}>
               <section className={styles.panel}>
-                <div className={styles.listToolbar}>
-                  <div><h2>Liste des élèves</h2><p>{visibleStudents.length} résultat(s) · recherche par nom, matricule ou classe</p></div>
-                  <input aria-label="Rechercher un élève" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Rechercher…" />
+                <div className={styles.panelHeader}>
+                  <h2>Présences du jour</h2>
+                  <button type="button" className={styles.textButton} onClick={() => goTo("attendance")}>Tout voir</button>
                 </div>
+                <p className={styles.registerSummary}>
+                  <span><i className={styles.presentDot} />{presentCount} présents</span>
+                  <span><i className={styles.absentDot} />{absentCount} absents</span>
+                  <span><i className={styles.pendingDot} />{pendingCount} en attente</span>
+                </p>
+                <ul className={styles.rows}>
+                  {scopedAttendance.slice(0, 6).map((entry) => {
+                    const student = students.find((item) => item.id === entry.studentId);
+                    return (
+                      <li key={entry.id} className={styles.row}>
+                        <span className={styles.rowMain}>
+                          <strong>{student ? student.firstName + " " + student.lastName : "Élève archivé"}</strong>
+                          <small>{student ? classById.get(student.classId)?.name ?? "—" : "—"}</small>
+                        </span>
+                        <span className={styles.status + " " + styles[entry.status]}>{entry.status === "present" ? "Présent" : entry.status === "absent" ? "Absent" : "En attente"}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+              <section className={styles.panel}>
+                <div className={styles.panelHeader}><h2>En bref</h2></div>
+                <ul className={styles.rows}>
+                  {activeRole === "teacher" ? (
+                    <>
+                      <li className={styles.row}><span className={styles.rowMain}><strong>{assignedCourses.length} cours affectés</strong></span></li>
+                      <li className={styles.row}><span className={styles.rowMain}><strong>{scopedStudents.length} élèves suivis</strong></span></li>
+                      <li className={styles.row}><span className={styles.rowMain}><strong>{scopedAttendance.length} pointages visibles</strong></span></li>
+                    </>
+                  ) : activeRole === "registrar" ? (
+                    <>
+                      <li className={styles.row}><span className={styles.rowMain}><strong>{students.length} dossiers</strong></span></li>
+                      <li className={styles.row}><span className={styles.rowMain}><strong>{classes.length} classes</strong></span></li>
+                      <li className={styles.row}><span className={styles.rowMain}><strong>{courses.length} cours</strong></span></li>
+                    </>
+                  ) : (
+                    <>
+                      <li className={styles.row}><span className={styles.rowMain}><strong>{users.length} profils</strong><small>rôles de l’établissement</small></span></li>
+                      <li className={styles.row}><span className={styles.rowMain}><strong>{students.length} cartes QR</strong><small>prêtes à imprimer</small></span></li>
+                      <li className={styles.row}><span className={styles.rowMain}><strong>{courses.length} cours</strong><small>toutes classes</small></span></li>
+                    </>
+                  )}
+                </ul>
+              </section>
+            </div>
+          </>
+        )}
+
+        {selectedSection === "students" && (
+          <>
+            <PageHeader
+              title="Élèves"
+              subtitle={students.length + " dossiers"}
+              action={canManageStudents ? <Button onClick={() => setShowStudentForm(true)}>Ajouter un élève</Button> : undefined}
+            />
+            <div className={styles.searchBar}>
+              <input aria-label="Rechercher un élève" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Rechercher un nom, un matricule, une classe…" />
+            </div>
+            <section className={styles.panel}>
+              {visibleStudents.length === 0 ? (
+                <EmptyState
+                  title="Aucun élève trouvé"
+                  description="Essaie un autre nom ou efface la recherche."
+                  action={<Button variant="secondary" size="sm" onClick={() => setStudentSearch("")}>Effacer la recherche</Button>}
+                />
+              ) : (
                 <div className={styles.tableWrap}>
                   <table>
-                    <thead><tr><th>Élève</th><th>Matricule fictif</th><th>Classe</th><th>Dossier</th><th><span className={styles.srOnly}>Actions</span></th></tr></thead>
+                    <thead><tr><th>Élève</th><th>Matricule</th><th>Classe</th><th>Dossier</th><th><span className={styles.srOnly}>Actions</span></th></tr></thead>
                     <tbody>
                       {visibleStudents.map((student) => (
                         <tr key={student.id}>
-                          <td><span className={styles.studentCell}><Image src={student.photo} width={38} height={38} alt={"Portrait fictif de " + student.firstName + " " + student.lastName} /> <strong>{student.firstName} {student.lastName}</strong></span></td>
+                          <td><span className={styles.studentCell}><Image src={student.photo} width={36} height={36} alt={"Portrait fictif de " + student.firstName + " " + student.lastName} /> <strong>{student.firstName} {student.lastName}</strong></span></td>
                           <td className={styles.mono}>{student.matricule}</td>
                           <td>{classById.get(student.classId)?.name ?? "Classe retirée"}</td>
                           <td><span className={styles.status + " " + (student.status === "Inscrit" ? styles.present : styles.pending)}>{student.status}</span></td>
-                          <td>{canManageStudents ? <button type="button" className={styles.dangerLink} onClick={() => archiveStudent(student)} aria-label={"Retirer " + student.firstName + " " + student.lastName}>Retirer</button> : <span className={styles.helper}>Lecture seule</span>}</td>
+                          <td className={styles.cellAction}>
+                            {canManageStudents ? (
+                              <ActionMenu
+                                label={"Plus d'actions pour " + student.firstName + " " + student.lastName}
+                                items={[{ label: "Retirer l’élève", danger: true, onSelect: () => archiveStudent(student) }]}
+                              />
+                            ) : null}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                  {visibleStudents.length === 0 ? <p className={styles.emptyState}>Aucun élève ne correspond à cette recherche.</p> : null}
+                </div>
+              )}
+            </section>
+            <Modal isOpen={showStudentForm && canManageStudents} onClose={() => setShowStudentForm(false)} title="Nouvel élève" size="sm">
+              <form className={styles.form} onSubmit={addStudent}>
+                <label>Prénom<input name="firstName" required maxLength={60} placeholder="Ex. Mariama" autoFocus /></label>
+                <label>Nom<input name="lastName" required maxLength={60} placeholder="Ex. Camara" /></label>
+                <label>Classe<select name="classId" required defaultValue={classes[0]?.id ?? ""}>{classes.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</option>)}</select></label>
+                <label>Portrait<select name="photo" defaultValue="/students/verifycheck-student-girl.png"><option value="/students/verifycheck-student-girl.png">Portrait fictif — A</option><option value="/students/verifycheck-student-boy.png">Portrait fictif — B</option></select></label>
+                <Button type="submit" fullWidth>Créer le dossier local</Button>
+              </form>
+            </Modal>
+          </>
+        )}
+
+        {selectedSection === "academic" && (
+          <>
+            <PageHeader
+              title="Classes & cours"
+              subtitle={scopedClasses.length + " classes · " + assignedCourses.length + " cours"}
+              action={canManageAcademics ? (
+                academicTab === "classes"
+                  ? <Button onClick={() => setShowClassForm(true)}>Ajouter une classe</Button>
+                  : <Button onClick={() => setShowCourseForm(true)}>Ajouter un cours</Button>
+              ) : undefined}
+            />
+            <div className={styles.tabs} role="tablist" aria-label="Classes ou cours">
+              <button type="button" role="tab" aria-selected={academicTab === "classes"} className={academicTab === "classes" ? styles.tabActive : ""} onClick={() => setAcademicTab("classes")}>Classes</button>
+              <button type="button" role="tab" aria-selected={academicTab === "courses"} className={academicTab === "courses" ? styles.tabActive : ""} onClick={() => setAcademicTab("courses")}>Cours</button>
+            </div>
+            {academicTab === "classes" ? (
+              scopedClasses.length === 0 ? (
+                <section className={styles.panel}><EmptyState title="Aucune classe" description="Les classes de ce rôle apparaîtront ici." /></section>
+              ) : (
+                <div className={styles.classGrid}>
+                  {scopedClasses.map((schoolClass) => (
+                    <article key={schoolClass.id} className={styles.classCard}>
+                      <span>{schoolClass.program}</span>
+                      <h3>{schoolClass.name}</h3>
+                      <p>{schoolClass.level}</p>
+                      <div><strong>{studentsByClass[schoolClass.id] ?? 0}</strong><small> / {schoolClass.capacity} élèves</small></div>
+                      <small>{assignedCourses.filter((course) => course.classId === schoolClass.id).length} cours</small>
+                    </article>
+                  ))}
+                </div>
+              )
+            ) : (
+              <section className={styles.panel}>
+                {assignedCourses.length === 0 ? (
+                  <EmptyState title="Aucun cours" description="Les cours de ce rôle apparaîtront ici." />
+                ) : (
+                  <ul className={styles.rows}>
+                    {assignedCourses.map((course) => (
+                      <li key={course.id} className={styles.row}>
+                        <span className={styles.rowMain}>
+                          <strong>{course.name}</strong>
+                          <small>{classById.get(course.classId)?.name ?? "Classe retirée"} · {course.teacher} · {course.room}</small>
+                        </span>
+                        <span className={styles.rowMeta}>{course.day} · {course.start}–{course.end}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+            <Modal isOpen={showClassForm && canManageAcademics} onClose={() => setShowClassForm(false)} title="Nouvelle classe" size="sm">
+              <form className={styles.form} onSubmit={addClass}>
+                <label>Nom<input name="name" required maxLength={80} placeholder="Licence 1 Informatique" autoFocus /></label>
+                <label>Niveau<input name="level" required maxLength={40} placeholder="Licence 1" /></label>
+                <label>Formation<input name="program" required maxLength={60} placeholder="Informatique" /></label>
+                <label>Capacité<input name="capacity" type="number" min="1" max="500" defaultValue="35" required /></label>
+                <Button type="submit" fullWidth>Ajouter la classe</Button>
+              </form>
+            </Modal>
+            <Modal isOpen={showCourseForm && canManageAcademics} onClose={() => setShowCourseForm(false)} title="Nouveau cours" size="sm">
+              <form className={styles.form} onSubmit={addCourse}>
+                <label>Intitulé<input name="name" required maxLength={100} placeholder="Méthodologie universitaire" autoFocus /></label>
+                <label>Classe<select name="classId" defaultValue={classes[0]?.id ?? ""}>{classes.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</option>)}</select></label>
+                <label>Enseignant<input name="teacher" required maxLength={80} placeholder="Prénom Nom" /></label>
+                <label>Salle<input name="room" maxLength={30} placeholder="A-204" /></label>
+                <label>Jour<select name="day" defaultValue="Lundi">{["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"].map((day) => <option key={day}>{day}</option>)}</select></label>
+                <div className={styles.formRow}>
+                  <label>Début<input name="start" type="time" required defaultValue="08:00" /></label>
+                  <label>Fin<input name="end" type="time" required defaultValue="10:00" /></label>
+                </div>
+                <Button type="submit" fullWidth>Ajouter le cours</Button>
+              </form>
+            </Modal>
+          </>
+        )}
+
+        {selectedSection === "attendance" && (
+          <>
+            <PageHeader title="Présences" subtitle={todayLabel} />
+            <p className={styles.registerSummary}>
+              <span><i className={styles.presentDot} />{presentCount} présents</span>
+              <span><i className={styles.absentDot} />{absentCount} absents</span>
+              <span><i className={styles.pendingDot} />{pendingCount} en attente</span>
+            </p>
+            {attendanceGroups.length === 0 ? (
+              <section className={styles.panel}><EmptyState title="Rien à pointer" description="Aucun pointage pour ce rôle aujourd’hui." /></section>
+            ) : attendanceGroups.map((group) => (
+              <section key={group.title} className={styles.panel}>
+                <div className={styles.panelHeader}><h2>{group.title}</h2><span className={styles.panelCount}>{group.entries.length}</span></div>
+                <div className={styles.tableWrap}>
+                  <table>
+                    <thead><tr><th>Élève</th><th>Classe</th><th>Statut</th><th><span className={styles.srOnly}>Action</span></th></tr></thead>
+                    <tbody>
+                      {group.entries.map((entry) => {
+                        const student = students.find((item) => item.id === entry.studentId);
+                        if (!student) return null;
+                        const canUpdate = demo1CanUpdateAttendance(activeRole, entry, assignedCourseIds) && (activeRole !== "teacher" || courses.find((course) => course.id === entry.courseId)?.classId === student.classId);
+                        return (
+                          <tr key={entry.id}>
+                            <td><strong>{student.firstName} {student.lastName}</strong></td>
+                            <td>{classById.get(student.classId)?.name ?? "—"}</td>
+                            <td><span className={styles.status + " " + styles[entry.status]}>{entry.status === "present" ? "Présent" : entry.status === "absent" ? "Absent" : "En attente"}</span></td>
+                            <td className={styles.cellAction}>
+                              {canUpdate ? (
+                                entry.status === "present" ? (
+                                  <ActionMenu label={"Plus d'actions pour " + student.firstName + " " + student.lastName} items={[{ label: "Retirer le pointage", onSelect: () => updateAttendance(entry, "pending") }]} />
+                                ) : (
+                                  <Button size="sm" variant="secondary" onClick={() => updateAttendance(entry, "present")}>Marquer présent</Button>
+                                )
+                              ) : null}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </section>
-            </>
-          )}
+            ))}
+          </>
+        )}
 
-          {selectedSection === "academic" && (
-            <>
-              <SectionTitle
-                eyebrow="ORGANISATION PÉDAGOGIQUE"
-                title="Classes & cours"
-                description="Organise les groupes et les enseignements de Demo 1 sans modifier la base UNIVIA."
-              />
-              <div className={styles.tabs} role="tablist" aria-label="Gestion académique">
-                <button type="button" role="tab" aria-selected={academicTab === "classes"} className={academicTab === "classes" ? styles.tabActive : ""} onClick={() => setAcademicTab("classes")}>Classes ({scopedClasses.length})</button>
-                <button type="button" role="tab" aria-selected={academicTab === "courses"} className={academicTab === "courses" ? styles.tabActive : ""} onClick={() => setAcademicTab("courses")}>Cours ({assignedCourses.length})</button>
-              </div>
-              {academicTab === "classes" ? (
-                <>
-                  <div className={styles.inlineAction}><div><h2>Classes de démonstration</h2><p>Les effectifs sont calculés depuis les dossiers fictifs.</p></div>{canManageAcademics ? <button type="button" className={styles.primaryButton} onClick={() => setShowClassForm((current) => !current)}>{showClassForm ? "Fermer" : "Ajouter une classe"}</button> : null}</div>
-                  {showClassForm && canManageAcademics && <form className={styles.formPanel} onSubmit={addClass}>
-                    <div className={styles.formHeading}><h2>Nouvelle classe</h2><p>Création locale à Demo 1.</p></div>
-                    <label>Nom de la classe<input name="name" required maxLength={80} placeholder="Licence 1 Informatique" /></label>
-                    <label>Niveau<input name="level" required maxLength={40} placeholder="Licence 1" /></label>
-                    <label>Formation<input name="program" required maxLength={60} placeholder="Informatique" /></label>
-                    <label>Capacité indicative<input name="capacity" type="number" min="1" max="500" defaultValue="35" required /></label>
-                    <button type="submit" className={styles.primaryButton}>Ajouter la classe</button>
-                  </form>}
-                  <div className={styles.classGrid}>
-                    {scopedClasses.map((schoolClass) => <article key={schoolClass.id} className={styles.classCard}>
-                      <span>{schoolClass.program}</span><h3>{schoolClass.name}</h3><p>{schoolClass.level}</p>
-                      <div><strong>{studentsByClass[schoolClass.id] ?? 0}</strong><small> / {schoolClass.capacity} élèves</small></div>
-                      <small>{assignedCourses.filter((course) => course.classId === schoolClass.id).length} cours associés</small>
-                    </article>)}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className={styles.inlineAction}><div><h2>Cours programmés</h2><p>Emploi du temps fictif, sans synchronisation serveur.</p></div>{canManageAcademics ? <button type="button" className={styles.primaryButton} onClick={() => setShowCourseForm((current) => !current)}>{showCourseForm ? "Fermer" : "Ajouter un cours"}</button> : null}</div>
-                  {showCourseForm && canManageAcademics && <form className={styles.formPanel} onSubmit={addCourse}>
-                    <div className={styles.formHeading}><h2>Nouveau cours</h2><p>Le cours sera associé à une classe de Demo 1.</p></div>
-                    <label>Intitulé<input name="name" required maxLength={100} placeholder="Méthodologie universitaire" /></label>
-                    <label>Classe<select name="classId" defaultValue={classes[0]?.id ?? ""}>{classes.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</option>)}</select></label>
-                    <label>Enseignant<input name="teacher" required maxLength={80} placeholder="Prénom Nom" /></label>
-                    <label>Salle<input name="room" maxLength={30} placeholder="A-204" /></label>
-                    <label>Jour<select name="day" defaultValue="Lundi">{["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"].map((day) => <option key={day}>{day}</option>)}</select></label>
-                    <label>Début<input name="start" type="time" required defaultValue="08:00" /></label>
-                    <label>Fin<input name="end" type="time" required defaultValue="10:00" /></label>
-                    <button type="submit" className={styles.primaryButton}>Ajouter le cours</button>
-                  </form>}
-                  <section className={styles.panel}>
-                    <div className={styles.tableWrap}><table><thead><tr><th>Cours</th><th>Classe</th><th>Enseignant fictif</th><th>Salle</th><th>Horaire</th></tr></thead><tbody>
-                      {assignedCourses.map((course) => <tr key={course.id}><td><strong>{course.name}</strong></td><td>{classById.get(course.classId)?.name ?? "Classe retirée"}</td><td>{course.teacher}</td><td>{course.room}</td><td>{course.day} · {course.start}–{course.end}</td></tr>)}
-                    </tbody></table></div>
-                  </section>
-                </>
-              )}
-            </>
-          )}
-
-          {selectedSection === "attendance" && (
-            <>
-              <SectionTitle eyebrow="SUIVI QUOTIDIEN" title="Présences" description="Pointages fictifs du registre local. Les actions ci-dessous ne confirment aucune présence en Production." />
-              <div className={styles.metricsCompact}>
-                <Metric label="Présents" value={presentCount} detail="Pointages locaux confirmés" />
-                <Metric label="Absents" value={absentCount} detail="Données de démonstration" />
-                <Metric label="En attente" value={pendingCount} detail="À simuler" />
-              </div>
-              <section className={styles.panel}>
-                <div className={styles.panelHeader}><div><h2>Registre du jour</h2><p>Les confirmations sont conservées dans le navigateur uniquement.</p></div></div>
-                <div className={styles.tableWrap}><table><thead><tr><th>Élève</th><th>Classe</th><th>Statut</th><th>Action locale</th></tr></thead><tbody>
-                  {scopedAttendance.map((entry) => {
-                    const student = students.find((item) => item.id === entry.studentId);
-                    if (!student) return null;
-                    return <tr key={entry.id}><td>{student.firstName} {student.lastName}</td><td>{classById.get(student.classId)?.name ?? "—"}</td><td><span className={styles.status + " " + styles[entry.status]}>{entry.status === "present" ? "Présent" : entry.status === "absent" ? "Absent" : "En attente"}</span></td><td>{demo1CanUpdateAttendance(activeRole, entry, assignedCourseIds) && (activeRole !== "teacher" || courses.find((course) => course.id === entry.courseId)?.classId === student.classId) ? <button type="button" className={styles.textButton} onClick={() => updateAttendance(entry, entry.status === "present" ? "pending" : "present")}>{entry.status === "present" ? "Retirer le pointage" : "Marquer présent"}</button> : <span className={styles.helper}>Lecture seule</span>}</td></tr>;
-                  })}
-                </tbody></table></div>
-              </section>
-            </>
-          )}
-
-          {selectedSection === "cards" && (
-            <>
-              <SectionTitle eyebrow="IDENTIFICATION ÉTUDIANTE" title="Cartes QR" description="QR imprimables de démonstration. Le contenu encode uniquement un identifiant fictif, pas les données personnelles." action={canPrintQr ? <button type="button" className={styles.primaryButton} onClick={printCards}>Imprimer les cartes</button> : undefined} />
-              <div className={styles.cardGrid}>
-                {students.map((student) => <article key={student.id} className={styles.printCard}>
+        {selectedSection === "cards" && (
+          <>
+            <PageHeader
+              title="Cartes QR"
+              subtitle={students.length + " cartes"}
+              action={canPrintQr ? <Button onClick={printCards}>Imprimer</Button> : undefined}
+            />
+            <div className={styles.cardGrid}>
+              {students.map((student) => (
+                <article key={student.id} className={styles.printCard}>
                   <div className={styles.printBrand}><span className={styles.brandMarkSmall}>U</span><strong>UNIVIA · DEMO 1</strong></div>
                   <div className={styles.printStudent}>
                     <Image src={student.photo} width={70} height={70} alt={"Portrait fictif de " + student.firstName + " " + student.lastName} />
@@ -901,115 +959,114 @@ export default function Demo1Workspace() {
                   </div>
                   {qrCodes[student.id] ? <Image className={styles.qrCode} src={qrCodes[student.id]} width={112} height={112} alt={"QR de démonstration " + student.matricule} unoptimized /> : <span className={styles.qrPlaceholder}>Génération du QR…</span>}
                   <small className={styles.cardFoot}>Carte fictive · non valide pour le contrôle réel</small>
-                </article>)}
-              </div>
-            </>
-          )}
+                </article>
+              ))}
+            </div>
+          </>
+        )}
 
-          {selectedSection === "team" && (
-            <>
-              <SectionTitle eyebrow="UTILISATEURS DE DÉMONSTRATION" title="Équipe & profils" description="Ces profils servent à parcourir les écrans par rôle. Ils ne sont pas des utilisateurs Supabase Auth et ne peuvent pas se connecter." action={canManageTeam ? <button type="button" className={styles.primaryButton} onClick={() => setShowUserForm((current) => !current)}>{showUserForm ? "Fermer" : "Créer un profil"}</button> : undefined} />
-              <div className={styles.profileInfo}>
-                <strong>{users.length} profils simulés</strong>
-                <span>Adresses réservées au domaine fictif <code>demo1.univia.test</code> · aucun mot de passe n’est attribué.</span>
-              </div>
-              {showUserForm && canManageTeam && <form className={styles.formPanel} onSubmit={addUser}>
-                <div className={styles.formHeading}><h2>Nouveau profil simulé</h2><p>Une adresse .test est générée automatiquement. Aucun e-mail n’est envoyé.</p></div>
-                <label>Nom complet<input name="name" required maxLength={80} placeholder="Ex. Mariama Camara" /></label>
-                <label>Rôle<select name="role" defaultValue="teacher">{demo1AssignableRoles(activeRole).map((role) => <option key={role} value={role}>{DEMO1_ROLE_LABELS[role]}</option>)}</select></label>
-                <button type="submit" className={styles.primaryButton}>Créer le profil local</button>
-              </form>}
-              <section className={styles.panel}>
-                <div className={styles.tableWrap}><table><thead><tr><th>Nom</th><th>Adresse fictive</th><th>Rôle</th><th>Connexion</th><th>Action</th></tr></thead><tbody>
-                  {users.map((user) => <tr key={user.id}><td><strong>{user.name}</strong></td><td className={styles.mono}>{user.email}</td><td>{DEMO1_ROLE_LABELS[user.role]}</td><td><span className={styles.status + " " + styles.pending}>Profil simulé</span></td><td>{canManageTeam && demo1CanManageProfile(activeRole, user.role) ? <button type="button" className={styles.dangerLink} aria-label={"Retirer le profil " + user.name} onClick={() => removeUser(user)}>Retirer</button> : <span className={styles.helper}>Protégé</span>}</td></tr>)}
-                </tbody></table></div>
-              </section>
-            </>
-          )}
-          {selectedSection === "finance" && demo1CanReadFinanceSummary(activeRole) && (
-            <>
-              <SectionTitle
-                eyebrow="SITUATION FINANCIÈRE · DONNÉES FICTIVES"
-                title="Comptabilité"
-                description="Indicateurs de démonstration. Les chiffres et écritures ci-dessous sont fictifs et ne constituent aucun état comptable réel."
-              />
-              <div className={styles.metricsCompact}>
-                <Metric label="Encaissements" value={DEMO1_FINANCE_SUMMARY.collectedGnf.toLocaleString("fr-FR") + " GNF"} detail="Total agrégé fictif" />
-                <Metric label="Dépenses" value={DEMO1_FINANCE_SUMMARY.expensesGnf.toLocaleString("fr-FR") + " GNF"} detail="Total agrégé fictif" />
-                <Metric label="Solde net" value={DEMO1_FINANCE_SUMMARY.netGnf.toLocaleString("fr-FR") + " GNF"} detail="Encaissements moins dépenses" />
-              </div>
-              {demo1CanReadFinanceDetails(activeRole) ? (
-                <>
-                  <section className={styles.panel}>
-                    <div className={styles.panelHeader}><div><h2>Règlements individuels</h2><p>Visible uniquement par le rôle Comptabilité.</p></div></div>
-                    <div className={styles.tableWrap}>
-                      <table>
-                        <thead><tr><th>Élève</th><th>Matricule fictif</th><th>Motif</th><th>Montant</th><th>Date</th><th>Statut</th></tr></thead>
-                        <tbody>
-                          {DEMO1_FINANCE_PAYMENTS.map((payment) => (
-                            <tr key={payment.id}>
-                              <td><strong>{payment.studentName}</strong></td>
-                              <td className={styles.mono}>{payment.matricule}</td>
-                              <td>{payment.label}</td>
-                              <td>{payment.amountGnf.toLocaleString("fr-FR")} GNF</td>
-                              <td>{payment.date}</td>
-                              <td><span className={styles.status + " " + styles.present}>{payment.status}</span></td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
-                  <section className={styles.panel}>
-                    <div className={styles.panelHeader}><div><h2>Dépenses de démonstration</h2><p>Détails comptables réservés à ce rôle.</p></div></div>
-                    <div className={styles.tableWrap}>
-                      <table>
-                        <thead><tr><th>Libellé</th><th>Référence fictive</th><th>Montant</th><th>Date</th></tr></thead>
-                        <tbody>
-                          {DEMO1_FINANCE_EXPENSES.map((expense) => (
-                            <tr key={expense.id}>
-                              <td><strong>{expense.label}</strong></td>
-                              <td className={styles.mono}>{expense.reference}</td>
-                              <td>{expense.amountGnf.toLocaleString("fr-FR")} GNF</td>
-                              <td>{expense.date}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
-                </>
-              ) : (
-                <section className={styles.panel}>
-                  <div className={styles.panelHeader}><div><h2>Vue financière agrégée</h2><p>Données de pilotage réservées à la Direction et à l’Administration.</p></div></div>
-                  <p className={styles.helper}>Les règlements individuels, les matricules et les dépenses détaillées ne sont pas exposés à ce rôle. Ils restent réservés à Comptabilité.</p>
-                </section>
-              )}
-              <Demo1FinanceParity role={activeRole} state={parityState} handlers={parityHandlers} />
-              <p className={styles.helper}>Simulation locale : aucun paiement, remboursement, export ou mouvement de caisse n’est réellement enregistré.</p>
-            </>
-          )}
-
-          {selectedSection === "admissions" && (
-            <Demo1AdmissionsSection role={activeRole} state={parityState} handlers={parityHandlers} />
-          )}
-          {selectedSection === "scolarite" && (
-            <Demo1ScolariteSection role={activeRole} state={parityState} handlers={parityHandlers} />
-          )}
-          {selectedSection === "teaching" && (
-            <Demo1TeachingSection
-              role={activeRole}
-              state={parityState}
-              handlers={parityHandlers}
-              assignedCourseNames={assignedCourses.map((course) => course.name)}
+        {selectedSection === "team" && (
+          <>
+            <PageHeader
+              title="Équipe"
+              subtitle={users.length + " profils · aucun mot de passe n’est attribué"}
+              action={canManageTeam ? <Button onClick={() => setShowUserForm(true)}>Créer un profil</Button> : undefined}
             />
-          )}
-          {selectedSection === "student-portal" && <Demo1StudentPortalSection state={parityState} handlers={parityHandlers} />}
-          {selectedSection === "reporting" && <Demo1ReportingSection role={activeRole} />}
-          {selectedSection === "platform" && <Demo1PlatformSection />}
-          {selectedSection === "dormant-modules" && <Demo1DormantModulesSection />}
-        </main>
-      </div>
+            <section className={styles.panel}>
+              <div className={styles.tableWrap}>
+                <table>
+                  <thead><tr><th>Nom</th><th>Adresse</th><th>Rôle</th><th><span className={styles.srOnly}>Actions</span></th></tr></thead>
+                  <tbody>
+                    {users.map((user) => (
+                      <tr key={user.id}>
+                        <td><strong>{user.name}</strong></td>
+                        <td className={styles.mono}>{user.email}</td>
+                        <td>{DEMO1_ROLE_LABELS[user.role]}</td>
+                        <td className={styles.cellAction}>
+                          {canManageTeam && demo1CanManageProfile(activeRole, user.role) ? (
+                            <ActionMenu label={"Plus d'actions pour " + user.name} items={[{ label: "Retirer le profil", danger: true, onSelect: () => removeUser(user) }]} />
+                          ) : (
+                            <span className={styles.helper}>Protégé</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+            <Modal isOpen={showUserForm && canManageTeam} onClose={() => setShowUserForm(false)} title="Nouveau profil" size="sm">
+              <form className={styles.form} onSubmit={addUser}>
+                <label>Nom complet<input name="name" required maxLength={80} placeholder="Ex. Mariama Camara" autoFocus /></label>
+                <label>Rôle<select name="role" defaultValue="teacher">{demo1AssignableRoles(activeRole).map((role) => <option key={role} value={role}>{DEMO1_ROLE_LABELS[role]}</option>)}</select></label>
+                <Button type="submit" fullWidth>Créer le profil local</Button>
+              </form>
+            </Modal>
+          </>
+        )}
+
+        {selectedSection === "finance" && demo1CanReadFinanceSummary(activeRole) && (
+          <>
+            <PageHeader title="Comptabilité" subtitle="Données fictives" />
+            <div className={styles.metricsCompact}>
+              <Metric label="Encaissements" value={DEMO1_FINANCE_SUMMARY.collectedGnf.toLocaleString("fr-FR") + " GNF"} detail="total" />
+              <Metric label="Dépenses" value={DEMO1_FINANCE_SUMMARY.expensesGnf.toLocaleString("fr-FR") + " GNF"} detail="total" />
+              <Metric label="Solde net" value={DEMO1_FINANCE_SUMMARY.netGnf.toLocaleString("fr-FR") + " GNF"} detail="encaissements − dépenses" />
+            </div>
+            {demo1CanReadFinanceDetails(activeRole) ? (
+              <>
+                <section className={styles.panel}>
+                  <div className={styles.panelHeader}><h2>Règlements individuels</h2></div>
+                  <div className={styles.tableWrap}>
+                    <table>
+                      <thead><tr><th>Élève</th><th>Matricule</th><th>Motif</th><th>Montant</th><th>Date</th><th>Statut</th></tr></thead>
+                      <tbody>
+                        {DEMO1_FINANCE_PAYMENTS.map((payment) => (
+                          <tr key={payment.id}>
+                            <td><strong>{payment.studentName}</strong></td>
+                            <td className={styles.mono}>{payment.matricule}</td>
+                            <td>{payment.label}</td>
+                            <td>{payment.amountGnf.toLocaleString("fr-FR")} GNF</td>
+                            <td>{payment.date}</td>
+                            <td><span className={styles.status + " " + styles.present}>{payment.status}</span></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+                <section className={styles.panel}>
+                  <div className={styles.panelHeader}><h2>Dépenses</h2></div>
+                  <ul className={styles.rows}>
+                    {DEMO1_FINANCE_EXPENSES.map((expense) => (
+                      <li key={expense.id} className={styles.row}>
+                        <span className={styles.rowMain}><strong>{expense.label}</strong><small>{expense.reference} · {expense.date}</small></span>
+                        <span className={styles.rowMeta}>{expense.amountGnf.toLocaleString("fr-FR")} GNF</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </>
+            ) : (
+              <section className={styles.panel}>
+                <EmptyState title="Vue d’ensemble uniquement" description="Le détail des règlements est réservé à la Comptabilité." />
+              </section>
+            )}
+            <Demo1FinanceParity role={activeRole} state={parityState} handlers={parityHandlers} />
+          </>
+        )}
+
+        {selectedSection === "admissions" && <Demo1AdmissionsSection role={activeRole} state={parityState} handlers={parityHandlers} />}
+        {selectedSection === "scolarite" && <Demo1ScolariteSection role={activeRole} state={parityState} handlers={parityHandlers} />}
+        {selectedSection === "teaching" && (
+          <Demo1TeachingSection role={activeRole} state={parityState} handlers={parityHandlers} assignedCourseNames={assignedCourses.map((course) => course.name)} />
+        )}
+        {selectedSection === "student-portal" && <Demo1StudentPortalSection state={parityState} handlers={parityHandlers} />}
+        {selectedSection === "reporting" && <Demo1ReportingSection role={activeRole} />}
+        {selectedSection === "platform" && <Demo1PlatformSection />}
+        {selectedSection === "dormant-modules" && <Demo1DormantModulesSection />}
+        </div>
+      </main>
     </div>
   );
 }
