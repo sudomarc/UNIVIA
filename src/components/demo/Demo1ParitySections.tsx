@@ -56,6 +56,7 @@ export type Demo1ParityHandlers = {
   onAnnouncement: (title: string) => void;
   onScolariteAction: (label: string) => void;
   onCashClosure: () => void;
+  onHomework: (label: string) => void;
   onPaymentDecision: (paymentId: string, decision: Demo1PaymentDecision) => void;
   onScholarshipDecision: (requestId: string, decision: Demo1ScholarshipDecision) => void;
   onCandidateDecision: (candidateId: string, decision: Demo1CandidateDecision) => void;
@@ -464,6 +465,21 @@ export function Demo1TeachingSection({
         title="Mes séances & cahier de texte"
         description="Séances datées à récurrence bornée et cahier de texte historisé, limités aux cours affectés à ce profil. Aucune écriture serveur."
       />
+      <Panel title="Donner un devoir" subtitle="Devoir fictif pour un de mes groupes, avec date de rendu (simulation locale).">
+        <div className={styles.activityList}>
+          <div>
+            <strong>Exercices chapitre 4 — rendu fictif dans 7 jours</strong>
+            {canWrite ? (
+              <button type="button" onClick={() => handlers.onHomework("Devoir fictif publié à mon groupe (simulation locale)")}>Publier le devoir</button>
+            ) : (
+              <span className={styles.helper}>Réservé à l’enseignant du groupe</span>
+            )}
+          </div>
+          {state.homework.map((item, index) => (
+            <div key={index}><strong>{item}</strong><span>Visible par le groupe</span></div>
+          ))}
+        </div>
+      </Panel>
       <Panel title="Séances programmées" subtitle="Conflits de salle et d’horaire contrôlés côté serveur dans l’app réelle ; aperçu fictif ici.">
         {sessions.length ? (
           <div className={styles.tableWrap}>

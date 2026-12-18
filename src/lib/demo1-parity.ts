@@ -16,6 +16,7 @@ export type Demo1ParityState = {
   announcements: string[];
   scolariteActions: string[];
   cashClosure: string | null;
+  homework: string[];
   paymentDecisions: Record<string, Demo1PaymentDecision>;
   scholarshipDecisions: Record<string, Demo1ScholarshipDecision>;
   candidateDecisions: Record<string, Demo1CandidateDecision>;
@@ -31,6 +32,7 @@ export const DEMO1_PARITY_INITIAL_STATE: Demo1ParityState = {
   announcements: [],
   scolariteActions: [],
   cashClosure: null,
+  homework: [],
   paymentDecisions: {},
   scholarshipDecisions: {},
   candidateDecisions: {},

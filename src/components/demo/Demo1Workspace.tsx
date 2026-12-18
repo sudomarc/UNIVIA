@@ -151,6 +151,7 @@ function readParityState(): Demo1ParityState {
       announcements: Array.isArray(parsed.announcements) ? parsed.announcements : [],
       scolariteActions: Array.isArray(parsed.scolariteActions) ? parsed.scolariteActions : [],
       cashClosure: typeof parsed.cashClosure === "string" ? parsed.cashClosure : null,
+      homework: Array.isArray(parsed.homework) ? parsed.homework : [],
       paymentDecisions: parsed.paymentDecisions ?? {},
       scholarshipDecisions: parsed.scholarshipDecisions ?? {},
       candidateDecisions: parsed.candidateDecisions ?? {},
@@ -285,6 +286,12 @@ export default function Demo1Workspace() {
   }
 
   const parityHandlers: Demo1ParityHandlers = {
+    onHomework: (label) => {
+      commitParityState((current) => ({
+        ...current,
+        homework: [...current.homework, label],
+      }));
+    },
     onCashClosure: () => {
       commitParityState((current) => ({
         ...current,

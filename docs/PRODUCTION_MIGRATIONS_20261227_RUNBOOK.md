@@ -184,3 +184,4 @@ vérifiée et revue humaine (#130) :
 | 43 | `20261228000000_action_requests.sql` | #533 moteur demandes/approbations |
 | 44 | `20261228000001_school_announcements.sql` | #534 annonces Direction |
 | 45 | `20261228000002_cash_closures.sql` | #536 clôture de journée comptable |
+| 46 | `20261228000003_course_homework.sql` | #537 devoirs enseignant |
