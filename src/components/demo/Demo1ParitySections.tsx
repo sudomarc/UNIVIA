@@ -7,6 +7,9 @@
  * simulation kept in this browser only.
  */
 import { useState, type FormEvent, type ReactNode } from "react";
+import { ActionMenu } from "@/components/ui/ActionMenu";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
 import type { Demo1Role } from "@/lib/demo1-fixtures";
 import {
   DEMO1_ACTION_INBOX,
@@ -695,7 +698,7 @@ export function Demo1ActionInboxSection({
       }
     >
       {mine.length === 0 ? (
-        <p className={styles.helper}>Ce rôle n’a pas de file de traitement dans la démo.</p>
+        <EmptyState title="Rien à traiter" description="Ce rôle n’a pas de file de traitement dans la démo." />
       ) : (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
@@ -709,10 +712,13 @@ export function Demo1ActionInboxSection({
                   <td><StatusBadge label={demo1ActionStatus(item.id, state)} /></td>
                   <td>
                     {!state.actionDecisions[item.id] && (
-                      <>
-                        <button type="button" onClick={() => handlers.onActionDecision(item.id, "approved")}>Approuver</button>{" "}
-                        <button type="button" onClick={() => handlers.onActionDecision(item.id, "rejected")}>Refuser</button>
-                      </>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        <Button size="sm" onClick={() => handlers.onActionDecision(item.id, "approved")}>Approuver</Button>
+                        <ActionMenu
+                          label={"Plus d'actions pour " + item.label}
+                          items={[{ label: "Refuser la demande", danger: true, onSelect: () => handlers.onActionDecision(item.id, "rejected") }]}
+                        />
+                      </span>
                     )}
                   </td>
                 </tr>
