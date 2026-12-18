@@ -13,6 +13,7 @@ export type Demo1ActionDecision = "approved" | "rejected" | "completed";
 export type Demo1ParityState = {
   actionDecisions: Record<string, Demo1ActionDecision>;
   studentRequests: string[];
+  announcements: string[];
   paymentDecisions: Record<string, Demo1PaymentDecision>;
   scholarshipDecisions: Record<string, Demo1ScholarshipDecision>;
   candidateDecisions: Record<string, Demo1CandidateDecision>;
@@ -25,6 +26,7 @@ export const DEMO1_PARITY_STORAGE_KEY = "univia-demo1-parity-v1";
 export const DEMO1_PARITY_INITIAL_STATE: Demo1ParityState = {
   actionDecisions: {},
   studentRequests: [],
+  announcements: [],
   paymentDecisions: {},
   scholarshipDecisions: {},
   candidateDecisions: {},
