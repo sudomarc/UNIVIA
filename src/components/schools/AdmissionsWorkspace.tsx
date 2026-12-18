@@ -7,6 +7,7 @@ import {
   DECISION_REASON_MIN_LENGTH,
   type AdmissionsActorRole,
 } from "@/lib/admissions";
+import CataloguePublicationAdmin from "@/components/schools/CataloguePublicationAdmin";
 import styles from "@/components/dashboard/Management.module.css";
 
 type Status =
@@ -294,6 +295,8 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
           <span className={styles.hint}>Décisions positives</span>
         </article>
       </div>
+
+      <CataloguePublicationAdmin slug={slug} role={role} />
 
       <div className={styles.panel}>
         <div className={styles.pagination}>
