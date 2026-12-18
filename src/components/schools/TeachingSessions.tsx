@@ -22,6 +22,8 @@ export type SessionRow = {
   ends_at: string;
   status: string;
   cancel_reason: string | null;
+  recurrence_key?: string | null;
+  recurrence_index?: number | null;
 };
 
 export type AssignmentOption = {
@@ -41,6 +43,13 @@ const ERROR_LABEL: Record<string, string> = {
     "Fonctionnalité non déployée : la migration des séances n’est pas encore appliquée.",
   permission_seances_requise: "Votre rôle ne permet pas de gérer les séances.",
   motif_requis: "Un motif d’annulation est requis.",
+  recurrence_frequence_invalide: "Récurrence invalide : seule la fréquence hebdomadaire est supportée.",
+  recurrence_intervalle_invalide: "Récurrence invalide : intervalle de 1 à 4 semaines.",
+  recurrence_occurrences_invalides:
+    "Récurrence invalide : entre 2 et 52 occurrences.",
+  recurrence_key_invalide: "Clé de génération récurrente invalide.",
+  recurrence_key_conflit:
+    "Cette clé de génération a déjà servi pour une autre affectation.",
 };
 
 function label(error: string): string {
@@ -71,6 +80,14 @@ export default function TeachingSessions({
   const [sessions, setSessions] = useState(initialSessions);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recurring, setRecurring] = useState(false);
+  // Clé d'idempotence stable pour ce formulaire : un double envoi ou un
+  // rejeu après erreur réseau ne crée pas de doublons côté serveur.
+  const [recurrenceKey, setRecurrenceKey] = useState(() =>
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `rec-${Date.now()}`
+  );
 
   async function refresh() {
     const res = await fetch(`/api/schools/${slug}/teaching-sessions`, {
@@ -105,12 +122,28 @@ export default function TeachingSessions({
           room_capacity: form.get("room_capacity")
             ? Number(form.get("room_capacity"))
             : null,
+          ...(recurring
+            ? {
+                recurrence: {
+                  frequency: "weekly",
+                  interval_weeks: Number(form.get("interval_weeks") ?? 1),
+                  occurrences: Number(form.get("occurrences") ?? 0),
+                },
+                recurrence_key: recurrenceKey,
+              }
+            : {}),
         }),
       });
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) throw new Error(body?.error ?? "creation_seance_impossible");
       await refresh();
       event.currentTarget.reset();
+      setRecurring(false);
+      setRecurrenceKey(
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `rec-${Date.now()}`
+      );
     } catch (err) {
       setError(label(err instanceof Error ? err.message : ""));
     } finally {
@@ -183,8 +216,51 @@ export default function TeachingSessions({
             Capacité de la salle
             <input name="room_capacity" type="number" min={1} className={styles.input} />
           </label>
+          <label className={styles.field}>
+            <span>
+              <input
+                type="checkbox"
+                checked={recurring}
+                onChange={(event) => setRecurring(event.currentTarget.checked)}
+              />{" "}
+              Répéter chaque semaine (récurrence bornée)
+            </span>
+          </label>
+          {recurring && (
+            <>
+              <label className={styles.field}>
+                Toutes les (semaines)
+                <select name="interval_weeks" className={styles.input} defaultValue={1}>
+                  <option value={1}>1 semaine</option>
+                  <option value={2}>2 semaines</option>
+                  <option value={3}>3 semaines</option>
+                  <option value={4}>4 semaines</option>
+                </select>
+              </label>
+              <label className={styles.field}>
+                Nombre d’occurrences (2 à 52, première comprise)
+                <input
+                  name="occurrences"
+                  type="number"
+                  min={2}
+                  max={52}
+                  required
+                  className={styles.input}
+                />
+              </label>
+              <p className={styles.hint}>
+                Génération tout-ou-rien : si une occurrence sort de la période
+                d’affectation ou entre en conflit, aucune séance n’est créée.
+                Chaque occurrence pourra ensuite être annulée seule, avec motif.
+              </p>
+            </>
+          )}
           <button type="submit" className={styles.button} disabled={busy || assignments.length === 0}>
-            {busy ? "Enregistrement…" : "Créer la séance"}
+            {busy
+              ? "Enregistrement…"
+              : recurring
+                ? "Générer les séances"
+                : "Créer la séance"}
           </button>
           {assignments.length === 0 && (
             <p className={styles.hint}>Aucune affectation active : créez d’abord une affectation.</p>
@@ -200,6 +276,9 @@ export default function TeachingSessions({
               <span>
                 <strong>{when(session.starts_at)}</strong> → {when(session.ends_at)}
                 {session.room ? ` · Salle ${session.room}` : ""}
+                {session.recurrence_key
+                  ? ` · Récurrence, occurrence ${(session.recurrence_index ?? 0) + 1}`
+                  : ""}
                 {session.status === "cancelled"
                   ? ` · Annulée (${session.cancel_reason ?? "motif non renseigné"})`
                   : ""}

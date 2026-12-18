@@ -5,6 +5,8 @@ import {
   canManageSessions,
   canReadSessions,
   checkSessionInput,
+  checkSessionRecurrence,
+  expandSessionRecurrence,
   findSessionConflict,
 } from "../src/lib/teaching-assignment.ts";
 
@@ -117,4 +119,81 @@ test("séances : migration RLS et FK composites tenant", () => {
   assert.match(migration, /teaching_sessions_group_school_fk/);
   assert.match(migration, /check \(ends_at > starts_at\)/);
   assert.match(migration, /cancel_reason is not null/);
+});
+
+test("récurrence : règle hebdomadaire bornée, rien hors règle explicite", () => {
+  assert.equal(
+    checkSessionRecurrence({ frequency: "weekly", interval_weeks: 1, occurrences: 12 }).ok,
+    true
+  );
+  assert.equal(
+    checkSessionRecurrence({ frequency: "daily", interval_weeks: 1, occurrences: 12 }).ok,
+    false
+  );
+  assert.equal(
+    checkSessionRecurrence({ frequency: "weekly", interval_weeks: 0, occurrences: 12 }).ok,
+    false
+  );
+  assert.equal(
+    checkSessionRecurrence({ frequency: "weekly", interval_weeks: 5, occurrences: 12 }).ok,
+    false
+  );
+  assert.equal(
+    checkSessionRecurrence({ frequency: "weekly", interval_weeks: 1, occurrences: 1 }).ok,
+    false
+  );
+  assert.equal(
+    checkSessionRecurrence({ frequency: "weekly", interval_weeks: 1, occurrences: 53 }).ok,
+    false
+  );
+  assert.equal(
+    checkSessionRecurrence({ frequency: "weekly", interval_weeks: 1, occurrences: 2.5 }).ok,
+    false
+  );
+});
+
+test("récurrence : expansion hebdomadaire déterministe, durée préservée", () => {
+  const occurrences = expandSessionRecurrence(
+    { starts_at: "2026-12-21T08:00:00Z", ends_at: "2026-12-21T10:00:00Z" },
+    { frequency: "weekly", interval_weeks: 2, occurrences: 3 }
+  );
+  assert.deepEqual(
+    occurrences.map((o) => [o.index, o.starts_at, o.ends_at]),
+    [
+      [0, "2026-12-21T08:00:00.000Z", "2026-12-21T10:00:00.000Z"],
+      [1, "2027-01-04T08:00:00.000Z", "2027-01-04T10:00:00.000Z"],
+      [2, "2027-01-18T08:00:00.000Z", "2027-01-18T10:00:00.000Z"],
+    ]
+  );
+  assert.deepEqual(
+    expandSessionRecurrence(
+      { starts_at: "invalide", ends_at: "2026-12-21T10:00:00Z" },
+      { frequency: "weekly", interval_weeks: 1, occurrences: 3 }
+    ),
+    []
+  );
+});
+
+test("récurrence : route tout-ou-rien, idempotente, conflits par occurrence", () => {
+  const route = read("src/app/api/schools/[slug]/teaching-sessions/route.ts");
+  assert.match(route, /checkSessionRecurrence/);
+  assert.match(route, /expandSessionRecurrence/);
+  assert.match(route, /idempotent_replay/);
+  assert.match(route, /recurrence_key_conflit/);
+  assert.match(route, /occurrence_starts_at/);
+  // Chaque occurrence revérifie la période d'affectation et les conflits.
+  assert.match(route, /assignmentCoversDate\(assignment, occurrence\.starts_at/);
+  // Annulation d'occurrence : le PATCH motivé existant cible une seule ligne.
+  assert.match(route, /action !== "cancel"/);
+  assert.match(route, /\.eq\("id", id\)/);
+});
+
+test("récurrence : migration idempotence scopée tenant et cohérence", () => {
+  const migration = read(
+    "supabase/migrations/20261227000039_teaching_session_recurrence.sql"
+  );
+  assert.match(migration, /teaching_sessions_recurrence_uidx/);
+  assert.match(migration, /\(school_id, recurrence_key, recurrence_index\)/);
+  assert.match(migration, /teaching_sessions_recurrence_coherence/);
+  assert.match(migration, /recurrence_index between 0 and 51/);
 });
