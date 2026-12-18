@@ -119,3 +119,42 @@ export function subscriptionDataAccess(status: SubscriptionStatus): {
   }
   return { read: true, export: true, write: false };
 }
+
+export const SUBSCRIPTION_STATUSES: readonly SubscriptionStatus[] = [
+  "trial",
+  "active",
+  "past_due",
+  "paused",
+  "cancelled",
+  "expired",
+];
+
+/**
+ * Validation d'entrée d'une transition plateforme (#210) : la route
+ * plateforme est manuelle uniquement — aucune transition automatique
+ * n'est acceptée par cette surface, motif obligatoire pour suspendre
+ * ou résilier (revérifié par decideSubscriptionTransition).
+ */
+export function checkPlatformTransitionInput(input: {
+  to_status?: unknown;
+  reason?: unknown;
+  automatic?: unknown;
+}):
+  | { ok: true; value: { to: SubscriptionStatus; reason: string | null } }
+  | { ok: false; error: string } {
+  if (input.automatic === true) {
+    return { ok: false, error: "transition_automatique_non_autorisee" };
+  }
+  const to = typeof input.to_status === "string" ? input.to_status : "";
+  if (!(SUBSCRIPTION_STATUSES as readonly string[]).includes(to)) {
+    return { ok: false, error: "statut_cible_invalide" };
+  }
+  const reason =
+    typeof input.reason === "string" && input.reason.trim()
+      ? input.reason.trim()
+      : null;
+  if (reason !== null && (reason.length < 3 || reason.length > 500)) {
+    return { ok: false, error: "motif_transition_requis" };
+  }
+  return { ok: true, value: { to: to as SubscriptionStatus, reason } };
+}
