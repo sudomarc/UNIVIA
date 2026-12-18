@@ -6,6 +6,12 @@ import {
   tenantJson,
   UUID_PATTERN,
 } from "@/lib/academic-route-auth";
+import {
+  checkProgressionDecision,
+  proposeProgression,
+  type ProgressionOutcome,
+  type ProgressionRule,
+} from "@/lib/progression";
 
 type Context = { params: Promise<{ slug: string }> };
 const OUTCOMES = new Set(["admitted", "repeating", "deferred", "graduated", "withdrawn"]);
@@ -78,9 +84,28 @@ export async function POST(request: NextRequest, context: Context) {
     }
   }
 
+  // Proposition dérivée du résultat validé et de sa règle (#189) :
+  // sans règle validée, aucune proposition automatique ; tout écart
+  // est une décision manuelle motivée.
+  let sourceResult: {
+    status: string;
+    decision: string | null;
+    credits_earned: number | null;
+  } | null = null;
+  let rule: ProgressionRule | null = null;
+  let academicRuleId: string | null = null;
+
   if (resultId) {
-    const { data: result, error } = await access.supabase.from("student_results")
-      .select("id,student_id,status").eq("id", resultId).eq("school_id", access.school.id).maybeSingle();
+    let { data: result, error } = await access.supabase.from("student_results")
+      .select("id,student_id,status,decision,credits_earned,academic_rule_id")
+      .eq("id", resultId).eq("school_id", access.school.id).maybeSingle();
+    if (error && (error.code === "42703" || error.code === "PGRST204")) {
+      const legacy = await access.supabase.from("student_results")
+        .select("id,student_id,status,decision,credits_earned")
+        .eq("id", resultId).eq("school_id", access.school.id).maybeSingle();
+      result = legacy.data ? { ...legacy.data, academic_rule_id: null } : null;
+      error = legacy.error;
+    }
     if (error) return tenantJson(access, { error: "erreur_base" }, { status: 500 });
     if (!result || result.student_id !== path.student_id) {
       return tenantJson(access, { error: "resultat_invalide" }, { status: 422 });
@@ -88,9 +113,49 @@ export async function POST(request: NextRequest, context: Context) {
     if (result.status !== "validated" && result.status !== "published") {
       return tenantJson(access, { error: "resultat_non_valide" }, { status: 422 });
     }
+    sourceResult = result;
+    academicRuleId = result.academic_rule_id ?? null;
+    if (academicRuleId) {
+      const { data: ruleRow, error: ruleError } = await access.supabase
+        .from("academic_rules")
+        .select("is_active,min_credits_to_progress,allow_repeat_year,max_repeat_count,allow_makeup_exams")
+        .eq("id", academicRuleId)
+        .eq("school_id", access.school.id)
+        .maybeSingle();
+      if (ruleError) return tenantJson(access, { error: "erreur_base" }, { status: 500 });
+      rule = ruleRow;
+    }
   }
 
-  const { data, error } = await access.supabase.from("student_progressions").insert({
+  const { count: repeatCount, error: repeatError } = await access.supabase
+    .from("student_progressions")
+    .select("id", { count: "exact", head: true })
+    .eq("school_id", access.school.id)
+    .eq("path_id", pathId)
+    .eq("outcome", "repeating");
+  if (repeatError) return tenantJson(access, { error: "erreur_base" }, { status: 500 });
+
+  const proposal = proposeProgression({
+    result: sourceResult,
+    rule,
+    repeatCount: repeatCount ?? 0,
+  });
+  const decisionReason =
+    typeof body.decision_reason === "string" ? body.decision_reason.trim() : notes;
+  const decisionCheck = checkProgressionDecision({
+    outcome: outcome as ProgressionOutcome,
+    proposal,
+    reason: decisionReason,
+  });
+  if (!decisionCheck.allowed) {
+    return tenantJson(
+      access,
+      { error: decisionCheck.error, proposition: proposal },
+      { status: 422 }
+    );
+  }
+
+  const basePayload = {
     school_id: access.school.id,
     path_id: pathId,
     academic_year_id: yearId,
@@ -99,7 +164,23 @@ export async function POST(request: NextRequest, context: Context) {
     decided_by: access.userId,
     result_id: resultId,
     notes,
+  };
+  let { data, error } = await access.supabase.from("student_progressions").insert({
+    ...basePayload,
+    academic_rule_id: academicRuleId,
+    proposal_outcome: proposal.state === "proposition" ? proposal.outcome : null,
+    is_manual: decisionCheck.isManual,
+    decision_reason: decisionCheck.isManual ? decisionReason : null,
+    repeat_count: repeatCount ?? 0,
   }).select("id,path_id,academic_year_id,level_id,outcome,decision_at,decided_by,result_id,notes,created_at").single();
+  if (error && (error.code === "42703" || error.code === "PGRST204")) {
+    // Migration 20261227000014 non appliquée : décision historique,
+    // la garde motif/proposition ci-dessus reste appliquée côté serveur.
+    ({ data, error } = await access.supabase.from("student_progressions")
+      .insert(basePayload)
+      .select("id,path_id,academic_year_id,level_id,outcome,decision_at,decided_by,result_id,notes,created_at")
+      .single());
+  }
 
   if (error) {
     return tenantJson(access, {
