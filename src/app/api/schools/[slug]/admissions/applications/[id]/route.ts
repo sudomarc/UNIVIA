@@ -8,6 +8,8 @@ import {
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { candidateTransitionEvent } from "@/lib/notification-emit";
+import { emitNotificationFromServer } from "@/lib/notification-outbox-server";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -163,7 +165,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   const supabase = guard.access.supabase;
 
   const { data: application, error: appError } = await supabase.from("applications")
-    .select("id, status")
+    .select("id, status, candidate_id, reference")
     .eq("id", id)
     .eq("school_id", guard.access.school.id)
     .maybeSingle();
@@ -214,7 +216,32 @@ export async function PATCH(request: NextRequest, context: Context) {
       }
     }
 
-    const response = NextResponse.json({ application: rpcData });
+    // Notification candidat après transition confirmée (#221) :
+    // émission idempotente, jamais bloquante pour la décision.
+    const appRow = application as Record<string, unknown>;
+    const event = candidateTransitionEvent({
+      applicationId: id,
+      reference: String(appRow.reference ?? ""),
+      schoolSlug: guard.access.school.slug,
+      from: currentStatus as never,
+      to: status as never,
+    });
+    const notification = event
+      ? await emitNotificationFromServer({
+          schoolId: guard.access.school.id,
+          schoolSlug: guard.access.school.slug,
+          recipientUserId: String(appRow.candidate_id ?? ""),
+          event,
+        })
+      : null;
+    const response = NextResponse.json({
+      application: rpcData,
+      notification: notification
+        ? notification.ok
+          ? "en_file"
+          : "indisponible"
+        : "aucune",
+    });
     if (guard.access.session) setSessionCookies(response, guard.access.session);
     return response;
   }

@@ -4,6 +4,8 @@ import { candidateJson, resolveCandidateSession } from "@/lib/candidate-auth";
 import { canTransitionApplication } from "@/lib/admissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { isIdempotentResubmission, missingRequiredDocuments } from "@/lib/candidate-application";
+import { candidateTransitionEvent } from "@/lib/notification-emit";
+import { emitNotificationFromServer } from "@/lib/notification-outbox-server";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -99,7 +101,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     // la candidature existante ; un dossier incomplet est refusé avant
     // la transition, avec la liste des pièces manquantes.
     const { data: current, error: currentError } = await supabaseAdmin.from("applications")
-      .select("id, reference, status, submitted_at, admission_programs!inner(required_documents), application_documents(document_type)")
+      .select("id, reference, status, submitted_at, school_id, admission_programs!inner(required_documents, schools!inner(slug)), application_documents(document_type)")
       .eq("id", id)
       .eq("candidate_id", user.id)
       .maybeSingle();
@@ -155,7 +157,35 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
             : "soumission_impossible";
       return candidateJson(auth, { error }, { status });
     }
-    return candidateJson(auth, { application: submitted });
+    // Notification après confirmation serveur (#221) : émission
+    // idempotente dans l'outbox, jamais bloquante pour la soumission.
+    const programRow = Array.isArray(current.admission_programs)
+      ? current.admission_programs[0]
+      : current.admission_programs;
+    const schoolRow = Array.isArray(programRow?.schools)
+      ? programRow.schools[0]
+      : programRow?.schools;
+    const event = schoolRow?.slug
+      ? candidateTransitionEvent({
+          applicationId: current.id,
+          reference: current.reference,
+          schoolSlug: schoolRow.slug,
+          from: current.status as never,
+          to: "submitted",
+        })
+      : null;
+    const notification = event
+      ? await emitNotificationFromServer({
+          schoolId: current.school_id,
+          schoolSlug: schoolRow.slug,
+          recipientUserId: user.id,
+          event,
+        })
+      : { ok: false as const, error: "evenement_non_catalogue" };
+    return candidateJson(auth, {
+      application: submitted,
+      notification: notification.ok ? "en_file" : "indisponible",
+    });
   }
 
   const { data: application, error: appError } = await supabaseAdmin.from("applications")
