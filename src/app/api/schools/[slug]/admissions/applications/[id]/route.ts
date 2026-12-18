@@ -10,6 +10,7 @@ import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { candidateTransitionEvent } from "@/lib/notification-emit";
 import { emitNotificationFromServer } from "@/lib/notification-outbox-server";
+import { validateAdditionalDocsDeadline } from "@/lib/admissions-deadline";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -157,6 +158,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   const status = typeof body.status === "string" ? body.status : undefined;
   const adminNotes = body.admin_notes === undefined || body.admin_notes === "" ? null : typeof body.admin_notes === "string" ? body.admin_notes.trim() : null;
   const decisionReason = typeof body.decision_reason === "string" ? body.decision_reason.trim() : "";
+  const deadlineInput = body.additional_docs_deadline;
 
   if (status === undefined && adminNotes === null) {
     return NextResponse.json({ error: "aucune_modification" }, { status: 400 });
@@ -185,6 +187,23 @@ export async function PATCH(request: NextRequest, context: Context) {
     // notes stay staff-only and are never reused as the decision reason.
     if (isDecisionStatus(status) && !isDecisionReason(decisionReason)) {
       return NextResponse.json({ error: "motif_decision_requis" }, { status: 400 });
+    }
+
+    // Délai de pièces complémentaires (#320) : seulement avec la
+    // demande de pièces, date ISO aujourd'hui ou future.
+    let additionalDocsDeadline: string | null = null;
+    if (deadlineInput !== undefined && deadlineInput !== null) {
+      if (status !== "additional_docs_requested") {
+        return NextResponse.json({ error: "delai_pieces_sans_demande" }, { status: 400 });
+      }
+      const validated = validateAdditionalDocsDeadline(
+        deadlineInput,
+        new Date().toISOString().slice(0, 10)
+      );
+      if (!validated.ok) {
+        return NextResponse.json({ error: validated.error }, { status: 400 });
+      }
+      additionalDocsDeadline = validated.deadline;
     }
 
     // The audited transition RPC runs with the caller's own JWT so that the
@@ -219,12 +238,24 @@ export async function PATCH(request: NextRequest, context: Context) {
     // Notification candidat après transition confirmée (#221) :
     // émission idempotente, jamais bloquante pour la décision.
     const appRow = application as Record<string, unknown>;
+    // Stockage du délai après transition confirmée ; colonne absente
+    // tant que la migration #320 n'est pas appliquée = signalé, jamais
+    // bloquant pour la transition déjà confirmée.
+    let deadlineStored: string | null = null;
+    if (additionalDocsDeadline) {
+      const { error: deadlineError } = await supabase.from("applications")
+        .update({ additional_docs_deadline: additionalDocsDeadline })
+        .eq("id", id)
+        .eq("school_id", guard.access.school.id);
+      deadlineStored = deadlineError ? "non_deploye" : additionalDocsDeadline;
+    }
     const event = candidateTransitionEvent({
       applicationId: id,
       reference: String(appRow.reference ?? ""),
       schoolSlug: guard.access.school.slug,
       from: currentStatus as never,
       to: status as never,
+      deadline: additionalDocsDeadline,
     });
     const notification = event
       ? await emitNotificationFromServer({
@@ -241,6 +272,7 @@ export async function PATCH(request: NextRequest, context: Context) {
           ? "en_file"
           : "indisponible"
         : "aucune",
+      additional_docs_deadline: deadlineStored,
     });
     if (guard.access.session) setSessionCookies(response, guard.access.session);
     return response;
