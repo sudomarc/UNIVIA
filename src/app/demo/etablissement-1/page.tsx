@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Demo1Workspace from "@/components/demo/Demo1Workspace";
 
 export const metadata: Metadata = {
-  title: "Demo 1 — UNIVIA",
-  description: "Environnement fictif UNIVIA : élèves, classes, cours, profils simulés et cartes QR de démonstration.",
+  title: "Démo — UNIVIA",
+  description: "Démo UNIVIA : données fictives, aucun compte réel.",
   robots: { index: false, follow: false },
 };
 

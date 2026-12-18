@@ -1,15 +1,14 @@
 "use client";
 
 /**
- * Demo 1 parity sections: browser-local, fictional previews of the modules
- * merged in PRs #465-#530. No network request, no real data, no payment and
- * no message is ever sent from here; every action is a labeled local
- * simulation kept in this browser only.
+ * Sections de parité Demo 1 : aperçus fictifs, 100 % locaux.
+ * Aucun réseau, aucune donnée réelle, aucun paiement, aucun message envoyé.
  */
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
 import type { Demo1Role } from "@/lib/demo1-fixtures";
 import {
   DEMO1_ACTION_INBOX,
@@ -72,26 +71,24 @@ function gnf(amount: number): string {
   return amount.toLocaleString("fr-FR") + " GNF";
 }
 
-function Header({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) {
+function Header({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
-    <div className={styles.sectionTitle}>
+    <div className={styles.pageHeader}>
       <div>
-        <p className={styles.eyebrow}>{eyebrow}</p>
         <h1>{title}</h1>
-        <p className={styles.sectionDescription}>{description}</p>
+        {subtitle ? <p>{subtitle}</p> : null}
       </div>
+      {action ? <div className={styles.pageAction}>{action}</div> : null}
     </div>
   );
 }
 
-function Panel({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+function Panel({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
-        <div>
-          <h2>{title}</h2>
-          <p>{subtitle}</p>
-        </div>
+        <h2>{title}</h2>
+        {count !== undefined ? <span className={styles.panelCount}>{count}</span> : null}
       </div>
       {children}
     </section>
@@ -107,7 +104,65 @@ function StatusBadge({ label }: { label: string }) {
   return <span className={styles.status + " " + tone}>{label}</span>;
 }
 
-/** Finance parity blocks rendered inside the existing Comptabilité section. */
+/** Une décision : action principale visible, alternative dans le menu « … ». */
+function Decision({
+  primaryLabel,
+  onPrimary,
+  secondaryLabel,
+  onSecondary,
+  menuLabel,
+}: {
+  primaryLabel: string;
+  onPrimary: () => void;
+  secondaryLabel: string;
+  onSecondary: () => void;
+  menuLabel: string;
+}) {
+  return (
+    <span className={styles.decision}>
+      <Button size="sm" onClick={onPrimary}>{primaryLabel}</Button>
+      <ActionMenu label={menuLabel} items={[{ label: secondaryLabel, danger: true, onSelect: onSecondary }]} />
+    </span>
+  );
+}
+
+/** Liste d'actions à envoyer + journal des envois. */
+function ActionList({
+  labels,
+  buttonLabel,
+  done,
+  onSend,
+}: {
+  labels: string[];
+  buttonLabel: string;
+  done: string[];
+  onSend: (label: string) => void;
+}) {
+  return (
+    <>
+      <ul className={styles.rows}>
+        {labels.map((label) => (
+          <li key={label} className={styles.row}>
+            <span className={styles.rowMain}><strong>{label}</strong></span>
+            <Button size="sm" variant="secondary" onClick={() => onSend(label)}>{buttonLabel}</Button>
+          </li>
+        ))}
+      </ul>
+      {done.length > 0 ? (
+        <ul className={styles.rowsDone}>
+          {done.map((item, index) => (
+            <li key={index} className={styles.row}>
+              <span className={styles.rowMain}><strong>{item}</strong></span>
+              <span className={styles.status + " " + styles.pending}>En attente</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+}
+
+/** Blocs finance rendus dans la section Comptabilité. */
 export function Demo1FinanceParity({
   role,
   state,
@@ -121,51 +176,38 @@ export function Demo1FinanceParity({
   const canValidate = demo1CanValidatePayment(role);
   const canDecide = demo1CanDecideScholarship(role);
   const details = demo1CanReadFinanceDetails(role);
+  const hiddenStudent = "Élève masqué";
   return (
     <>
-      <Panel title="Clôture de journée" subtitle="Espèces comptées contre espèces attendues, écart explicite (simulation locale).">
-        <div className={styles.activityList}>
-          <div>
-            <strong>{state.cashClosure ?? "Journée non clôturée (fictive)"}</strong>
-            {canValidate && !state.cashClosure ? (
-              <button type="button" onClick={() => handlers.onCashClosure()}>Clôturer la journée</button>
-            ) : (
-              <span className={styles.helper}>{canValidate ? "Clôture locale enregistrée" : "Clôture réservée à Comptabilité"}</span>
-            )}
-          </div>
-        </div>
-      </Panel>
-      <Panel
-        title="Validation comptable des paiements déclarés"
-        subtitle={
-          summary.pendingPayments +
-          " paiement(s) fictif(s) en attente. La validation est une simulation locale : aucun encaissement réel."
-        }
-      >
+      <Panel title="À valider" count={summary.pendingPayments}>
         <div className={styles.tableWrap}>
           <table>
             <thead>
-              <tr><th>Élève</th><th>Motif</th><th>Moyen déclaré</th><th>Montant</th><th>Statut</th><th>Action locale simulée</th></tr>
+              <tr><th>Élève</th><th>Motif</th><th>Moyen</th><th>Montant</th><th>Statut</th><th><span className={styles.srOnly}>Décision</span></th></tr>
             </thead>
             <tbody>
               {DEMO1_PENDING_PAYMENTS.map((payment) => {
                 const status = demo1PendingPaymentStatus(payment.id, state);
                 return (
                   <tr key={payment.id}>
-                    <td><strong>{details ? payment.studentName : "Élève (détail réservé Comptabilité)"}</strong>{details ? <><br /><span className={styles.mono}>{payment.matricule} · {payment.reference}</span></> : null}</td>
+                    <td>
+                      <strong>{details ? payment.studentName : hiddenStudent}</strong>
+                      {details ? <><br /><span className={styles.mono}>{payment.matricule} · {payment.reference}</span></> : null}
+                    </td>
                     <td>{payment.label}</td>
                     <td>{payment.method}</td>
                     <td>{gnf(payment.amountGnf)}</td>
                     <td><StatusBadge label={status} /></td>
-                    <td>
+                    <td className={styles.cellAction}>
                       {canValidate && status === "En attente de validation" ? (
-                        <>
-                          <button type="button" className={styles.textButton} onClick={() => handlers.onPaymentDecision(payment.id, "validated")}>Valider (simulation)</button>{" "}
-                          <button type="button" className={styles.dangerLink} onClick={() => handlers.onPaymentDecision(payment.id, "rejected")}>Rejeter (simulation)</button>
-                        </>
-                      ) : (
-                        <span className={styles.helper}>{canValidate ? "Décision locale enregistrée" : "Validation réservée à Comptabilité"}</span>
-                      )}
+                        <Decision
+                          primaryLabel="Valider"
+                          onPrimary={() => handlers.onPaymentDecision(payment.id, "validated")}
+                          secondaryLabel="Rejeter le paiement"
+                          onSecondary={() => handlers.onPaymentDecision(payment.id, "rejected")}
+                          menuLabel={"Plus d'actions pour " + payment.label}
+                        />
+                      ) : null}
                     </td>
                   </tr>
                 );
@@ -175,64 +217,10 @@ export function Demo1FinanceParity({
         </div>
       </Panel>
 
-      <Panel title="Crédit étudiant — ledger immuable (aperçu)" subtitle="Écritures fictives non modifiables ; l’affectation automatique est simulée, aucun solde réel.">
+      <Panel title="Bourses et réductions" count={DEMO1_SCHOLARSHIP_REQUESTS.length}>
         <div className={styles.tableWrap}>
           <table>
-            <thead><tr><th>Élève</th><th>Écriture</th><th>Montant</th><th>Date fictive</th></tr></thead>
-            <tbody>
-              {DEMO1_CREDIT_LEDGER.map((entry) => (
-                <tr key={entry.id}>
-                  <td>{details ? entry.studentName : "Élève (détail réservé Comptabilité)"}</td>
-                  <td>{entry.kind}</td>
-                  <td>{entry.amountGnf < 0 ? "−" : "+"}{gnf(Math.abs(entry.amountGnf))}</td>
-                  <td>{entry.date}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-
-      <Panel title="Barèmes versionnés, moyens de paiement et échéanciers" subtitle="Grilles fictives publiées par formation et année ; les obligations seraient générées depuis la grille publiée.">
-        <div className={styles.tableWrap}>
-          <table>
-            <thead><tr><th>Formation</th><th>Année</th><th>Version</th><th>Total fictif</th><th>Tranches</th></tr></thead>
-            <tbody>
-              {DEMO1_FEE_SCALES.map((scale) => (
-                <tr key={scale.id}><td><strong>{scale.program}</strong></td><td>{scale.year}</td><td>{scale.version}</td><td>{gnf(scale.totalGnf)}</td><td>{scale.installments}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className={styles.activityList}>
-          {DEMO1_PAYMENT_METHODS.map((method) => (
-            <div key={method.id}>
-              <strong>{method.label}</strong>
-              <span>{method.active ? "Actif dans la démo" : "Désactivé dans la démo — réactivation possible côté Comptabilité"}</span>
-            </div>
-          ))}
-          {DEMO1_SCHEDULE_EXAMPLE.map((installment) => (
-            <div key={installment.label}>
-              <strong>{installment.label} — {gnf(installment.amountGnf)}</strong>
-              <span>Échéance fictive {installment.due} · {installment.status}</span>
-            </div>
-          ))}
-          {DEMO1_OVERDUE_ALERTS.map((alert) => (
-            <div key={alert.id}>
-              <strong>{alert.label} — {gnf(alert.amountGnf)}</strong>
-              <span>{alert.action}. Aucun message n’est envoyé depuis la démo.</span>
-            </div>
-          ))}
-        </div>
-      </Panel>
-
-      <Panel
-        title="Bourses, réductions et exonérations"
-        subtitle="Décision Direction seule, justificatifs en historique immuable. Simulation locale, aucun avoir réel."
-      >
-        <div className={styles.tableWrap}>
-          <table>
-            <thead><tr><th>Élève</th><th>Demande</th><th>Montant fictif</th><th>Justificatif</th><th>Statut</th><th>Action locale simulée</th></tr></thead>
+            <thead><tr><th>Élève</th><th>Demande</th><th>Montant</th><th>Justificatif</th><th>Statut</th><th><span className={styles.srOnly}>Décision</span></th></tr></thead>
             <tbody>
               {DEMO1_SCHOLARSHIP_REQUESTS.map((request) => {
                 const status = demo1ScholarshipStatus(request.id, state);
@@ -243,15 +231,16 @@ export function Demo1FinanceParity({
                     <td>{gnf(request.amountGnf)}</td>
                     <td>{request.evidence}</td>
                     <td><StatusBadge label={status} /></td>
-                    <td>
+                    <td className={styles.cellAction}>
                       {canDecide && status.startsWith("En attente") ? (
-                        <>
-                          <button type="button" className={styles.textButton} onClick={() => handlers.onScholarshipDecision(request.id, "approved")}>Approuver (simulation)</button>{" "}
-                          <button type="button" className={styles.dangerLink} onClick={() => handlers.onScholarshipDecision(request.id, "refused")}>Refuser (simulation)</button>
-                        </>
-                      ) : (
-                        <span className={styles.helper}>{canDecide ? "Décision locale enregistrée" : "Décision réservée à la Direction"}</span>
-                      )}
+                        <Decision
+                          primaryLabel="Approuver"
+                          onPrimary={() => handlers.onScholarshipDecision(request.id, "approved")}
+                          secondaryLabel="Refuser la demande"
+                          onSecondary={() => handlers.onScholarshipDecision(request.id, "refused")}
+                          menuLabel={"Plus d'actions pour " + request.studentName}
+                        />
+                      ) : null}
                     </td>
                   </tr>
                 );
@@ -259,6 +248,71 @@ export function Demo1FinanceParity({
             </tbody>
           </table>
         </div>
+      </Panel>
+
+      <div className={styles.overviewGrid}>
+        <Panel title="Caisse du jour">
+          <ul className={styles.rows}>
+            <li className={styles.row}>
+              <span className={styles.rowMain}>
+                <strong>{state.cashClosure ?? "Journée ouverte"}</strong>
+                {!state.cashClosure ? <small>Espèces comptées contre espèces attendues</small> : null}
+              </span>
+              {canValidate && !state.cashClosure ? (
+                <Button size="sm" onClick={() => handlers.onCashClosure()}>Clôturer</Button>
+              ) : null}
+            </li>
+          </ul>
+        </Panel>
+        <Panel title="Crédit étudiant">
+          <ul className={styles.rows}>
+            {DEMO1_CREDIT_LEDGER.map((entry) => (
+              <li key={entry.id} className={styles.row}>
+                <span className={styles.rowMain}>
+                  <strong>{details ? entry.studentName : hiddenStudent}</strong>
+                  <small>{entry.kind} · {entry.date}</small>
+                </span>
+                <span className={styles.rowMeta}>{entry.amountGnf < 0 ? "−" : "+"}{gnf(Math.abs(entry.amountGnf))}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
+
+      <Panel title="Barèmes">
+        <div className={styles.tableWrap}>
+          <table>
+            <thead><tr><th>Formation</th><th>Année</th><th>Version</th><th>Total</th><th>Tranches</th></tr></thead>
+            <tbody>
+              {DEMO1_FEE_SCALES.map((scale) => (
+                <tr key={scale.id}><td><strong>{scale.program}</strong></td><td>{scale.year}</td><td>{scale.version}</td><td>{gnf(scale.totalGnf)}</td><td>{scale.installments}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <details className={styles.details}>
+          <summary>Moyens de paiement, échéances et retards</summary>
+          <ul className={styles.rows}>
+            {DEMO1_PAYMENT_METHODS.map((method) => (
+              <li key={method.id} className={styles.row}>
+                <span className={styles.rowMain}><strong>{method.label}</strong></span>
+                <span className={styles.status + " " + (method.active ? styles.present : styles.pending)}>{method.active ? "Actif" : "Inactif"}</span>
+              </li>
+            ))}
+            {DEMO1_SCHEDULE_EXAMPLE.map((installment) => (
+              <li key={installment.label} className={styles.row}>
+                <span className={styles.rowMain}><strong>{installment.label}</strong><small>Échéance {installment.due} · {installment.status}</small></span>
+                <span className={styles.rowMeta}>{gnf(installment.amountGnf)}</span>
+              </li>
+            ))}
+            {DEMO1_OVERDUE_ALERTS.map((alert) => (
+              <li key={alert.id} className={styles.row}>
+                <span className={styles.rowMain}><strong>{alert.label}</strong><small>{alert.action}</small></span>
+                <span className={styles.rowMeta}>{gnf(alert.amountGnf)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       </Panel>
     </>
   );
@@ -274,47 +328,14 @@ export function Demo1AdmissionsSection({
   handlers: Demo1ParityHandlers;
 }) {
   const canDecide = demo1CanPerform(role, "candidate_decide");
+  const pending = DEMO1_CANDIDATES.filter((candidate) => !state.candidateDecisions[candidate.id]).length;
   return (
     <>
-      <Header
-        eyebrow="ADMISSIONS · DONNÉES FICTIVES"
-        title="Admissions"
-        description="Catalogue public, portail candidat et attestations en aperçu local. Aucune candidature réelle n’est reçue et aucun document officiel n’est émis."
-      />
-      <Panel title="Candidat qui agit" subtitle="Compléter son dossier, déclarer les frais, prendre rendez-vous (simulation locale).">
-        <div className={styles.activityList}>
-          {["Compléter mon dossier fictif", "Déclarer les frais de dossier fictifs", "Prendre rendez-vous d’entretien fictif"].map((label) => (
-            <div key={label}>
-              <strong>{label}</strong>
-              <button type="button" onClick={() => handlers.onCandidateAction(label + " — en attente (simulation locale)")}>Envoyer</button>
-            </div>
-          ))}
-          {state.candidateActions.map((action, index) => (
-            <div key={index}><strong>{action}</strong><span>Routé vers admissions ou comptabilité</span></div>
-          ))}
-        </div>
-      </Panel>
-      <Panel title="Catalogue public des formations" subtitle="Publication contrôlée : seuls les programmes publiés sont visibles des candidats.">
+      <Header title="Admissions" subtitle={pending + " dossiers à décider"} />
+      <Panel title="Candidatures" count={DEMO1_CANDIDATES.length}>
         <div className={styles.tableWrap}>
           <table>
-            <thead><tr><th>Formation</th><th>Niveau</th><th>Publication</th><th>Capacité</th></tr></thead>
-            <tbody>
-              {DEMO1_CATALOGUE.map((program) => (
-                <tr key={program.id}>
-                  <td><strong>{program.program}</strong></td>
-                  <td>{program.level}</td>
-                  <td><span className={styles.status + " " + (program.published ? styles.present : styles.pending)}>{program.published ? "Publiée" : "Brouillon"}</span></td>
-                  <td>{program.seats}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-      <Panel title="Portail candidat — dossiers fictifs" subtitle="Références non prédictibles, pièces contrôlées, délai de pièces complémentaires. Décisions simulées localement.">
-        <div className={styles.tableWrap}>
-          <table>
-            <thead><tr><th>Candidat</th><th>Référence</th><th>Formation</th><th>Pièces</th><th>Statut</th><th>Action locale simulée</th></tr></thead>
+            <thead><tr><th>Candidat</th><th>Référence</th><th>Formation</th><th>Pièces</th><th>Statut</th><th><span className={styles.srOnly}>Décision</span></th></tr></thead>
             <tbody>
               {DEMO1_CANDIDATES.map((candidate) => {
                 const status = demo1CandidateStatus(candidate.id, state);
@@ -326,15 +347,16 @@ export function Demo1AdmissionsSection({
                     <td>{candidate.program}</td>
                     <td>{candidate.documents}</td>
                     <td><StatusBadge label={status} /></td>
-                    <td>
+                    <td className={styles.cellAction}>
                       {canDecide && !decided ? (
-                        <>
-                          <button type="button" className={styles.textButton} onClick={() => handlers.onCandidateDecision(candidate.id, "admitted")}>Admettre (simulation)</button>{" "}
-                          <button type="button" className={styles.textButton} onClick={() => handlers.onCandidateDecision(candidate.id, "waitlisted")}>Liste d’attente (simulation)</button>
-                        </>
-                      ) : (
-                        <span className={styles.helper}>{canDecide ? "Décision locale enregistrée" : "Décision réservée Direction / Scolarité"}</span>
-                      )}
+                        <Decision
+                          primaryLabel="Admettre"
+                          onPrimary={() => handlers.onCandidateDecision(candidate.id, "admitted")}
+                          secondaryLabel="Mettre en liste d’attente"
+                          onSecondary={() => handlers.onCandidateDecision(candidate.id, "waitlisted")}
+                          menuLabel={"Plus d'actions pour " + candidate.name}
+                        />
+                      ) : null}
                     </td>
                   </tr>
                 );
@@ -343,15 +365,34 @@ export function Demo1AdmissionsSection({
           </table>
         </div>
       </Panel>
-      <Panel title="Attestations et documents officiels vérifiables" subtitle="Aperçu du registre de documents : références fictives, QR de vérification simulé, aucun PDF réel généré.">
-        <div className={styles.activityList}>
-          {DEMO1_OFFICIAL_DOCUMENTS.map((document) => (
-            <div key={document.id}>
-              <strong>{document.label}</strong>
-              <span>Référence {document.reference} · {document.verification}</span>
-            </div>
+      <div className={styles.overviewGrid}>
+        <Panel title="Côté candidat">
+          <ActionList
+            labels={["Compléter mon dossier", "Déclarer les frais de dossier", "Prendre rendez-vous d’entretien"]}
+            buttonLabel="Envoyer"
+            done={state.candidateActions}
+            onSend={(label) => handlers.onCandidateAction(label + " — en attente (simulation locale)")}
+          />
+        </Panel>
+        <Panel title="Documents vérifiables">
+          <ul className={styles.rows}>
+            {DEMO1_OFFICIAL_DOCUMENTS.map((document) => (
+              <li key={document.id} className={styles.row}>
+                <span className={styles.rowMain}><strong>{document.label}</strong><small>{document.reference} · {document.verification}</small></span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
+      <Panel title="Formations publiées">
+        <ul className={styles.rows}>
+          {DEMO1_CATALOGUE.map((program) => (
+            <li key={program.id} className={styles.row}>
+              <span className={styles.rowMain}><strong>{program.program}</strong><small>{program.level} · {program.seats} places</small></span>
+              <span className={styles.status + " " + (program.published ? styles.present : styles.pending)}>{program.published ? "Publiée" : "Brouillon"}</span>
+            </li>
           ))}
-        </div>
+        </ul>
       </Panel>
     </>
   );
@@ -370,45 +411,19 @@ export function Demo1ScolariteSection({
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   return (
     <>
-      <Header
-        eyebrow="SCOLARITÉ · DONNÉES FICTIVES"
-        title="Scolarité"
-        description="Cycle de vie des inscriptions, grille de notes, délibération et progression en aperçu local. Aucune note ni décision réelle n’est enregistrée."
-      />
-      <Panel title="Traiter, pas seulement consulter" subtitle="File de demandes fictives routées vers la scolarité (simulation locale).">
-        <div className={styles.activityList}>
-          {["Traiter la prochaine attestation", "Générer une carte QR fictive", "Ouvrir les inscriptions (fictif)", "Publier l’emploi du temps (fictif)"].map((label) => (
-            <div key={label}>
-              <strong>{label}</strong>
-              <button type="button" onClick={() => handlers.onScolariteAction(label + " — fait (simulation locale)")}>Faire</button>
-            </div>
-          ))}
-          {state.scolariteActions.map((action, index) => (
-            <div key={index}><strong>{action}</strong><span>Journal fictif</span></div>
-          ))}
-        </div>
+      <Header title="Scolarité" subtitle="Inscriptions, notes, délibération" />
+      <Panel title="À traiter">
+        <ActionList
+          labels={["Traiter la prochaine attestation", "Générer une carte QR", "Ouvrir les inscriptions", "Publier l’emploi du temps"]}
+          buttonLabel="Faire"
+          done={state.scolariteActions}
+          onSend={(label) => handlers.onScolariteAction(label + " — fait (simulation locale)")}
+        />
       </Panel>
-      <Panel title="Inscriptions — cycle de vie historisé" subtitle="Transitions fictives : candidature, admission, inscription, réinscription.">
+      <Panel title="Notes" count={DEMO1_GRADE_ROWS.length}>
         <div className={styles.tableWrap}>
           <table>
-            <thead><tr><th>Élève</th><th>Formation</th><th>État</th><th>Historique simulé</th></tr></thead>
-            <tbody>
-              {DEMO1_ENROLLMENTS.map((enrollment) => (
-                <tr key={enrollment.id}>
-                  <td><strong>{enrollment.studentName}</strong></td>
-                  <td>{enrollment.program}</td>
-                  <td>{enrollment.state}</td>
-                  <td>{enrollment.history}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-      <Panel title="Grille de saisie des notes" subtitle="États explicites : une présence sans note ne devient jamais un zéro. Saisie locale simulée uniquement.">
-        <div className={styles.tableWrap}>
-          <table>
-            <thead><tr><th>Élève</th><th>Cours</th><th>État</th><th>Note</th><th>Saisie locale simulée</th></tr></thead>
+            <thead><tr><th>Élève</th><th>Cours</th><th>État</th><th>Note</th>{canEnterGrades ? <th>Saisie</th> : null}</tr></thead>
             <tbody>
               {DEMO1_GRADE_ROWS.map((row) => (
                 <tr key={row.id}>
@@ -416,9 +431,10 @@ export function Demo1ScolariteSection({
                   <td>{row.course}</td>
                   <td>{row.state}</td>
                   <td>{demo1GradeDisplay(row.id, state)}</td>
-                  <td>
-                    {canEnterGrades ? (
+                  {canEnterGrades ? (
+                    <td>
                       <form
+                        className={styles.inlineForm}
                         onSubmit={(event: FormEvent<HTMLFormElement>) => {
                           event.preventDefault();
                           const value = (drafts[row.id] ?? "").trim();
@@ -426,36 +442,48 @@ export function Demo1ScolariteSection({
                         }}
                       >
                         <input
-                          aria-label={"Note simulée pour " + row.studentName}
+                          aria-label={"Note pour " + row.studentName}
                           inputMode="decimal"
-                          placeholder="ex. 12,5"
+                          placeholder="12,5"
                           value={drafts[row.id] ?? ""}
                           onChange={(event) => setDrafts((current) => ({ ...current, [row.id]: event.target.value }))}
-                        />{" "}
-                        <button type="submit" className={styles.textButton}>Enregistrer (simulation)</button>
+                        />
+                        <Button type="submit" size="sm" variant="secondary">OK</Button>
                       </form>
-                    ) : (
-                      <span className={styles.helper}>Saisie réservée Enseignant / Scolarité</span>
-                    )}
-                  </td>
+                    </td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </Panel>
-      <Panel title={"Délibération — " + DEMO1_DELIBERATION.cohort} subtitle={DEMO1_DELIBERATION.rulesSnapshot + ". Propositions fictives, décision humaine toujours requise."}>
-        <div className={styles.tableWrap}>
-          <table>
-            <thead><tr><th>Élève</th><th>Moyenne fictive</th><th>Proposition de progression</th></tr></thead>
-            <tbody>
-              {DEMO1_DELIBERATION.rows.map((row) => (
-                <tr key={row.studentName}><td><strong>{row.studentName}</strong></td><td>{row.average} / 20</td><td>{row.proposal}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
+      <div className={styles.overviewGrid}>
+        <Panel title="Inscriptions">
+          <ul className={styles.rows}>
+            {DEMO1_ENROLLMENTS.map((enrollment) => (
+              <li key={enrollment.id} className={styles.row}>
+                <span className={styles.rowMain}>
+                  <strong>{enrollment.studentName}</strong>
+                  <small>{enrollment.program} · {enrollment.history}</small>
+                </span>
+                <span className={styles.status + " " + styles.pending}>{enrollment.state}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+        <Panel title={"Délibération · " + DEMO1_DELIBERATION.cohort}>
+          <ul className={styles.rows}>
+            {DEMO1_DELIBERATION.rows.map((row) => (
+              <li key={row.studentName} className={styles.row}>
+                <span className={styles.rowMain}><strong>{row.studentName}</strong><small>{row.proposal}</small></span>
+                <span className={styles.rowMeta}>{row.average} / 20</span>
+              </li>
+            ))}
+          </ul>
+          <p className={styles.helper}>{DEMO1_DELIBERATION.rulesSnapshot}</p>
+        </Panel>
+      </div>
     </>
   );
 }
@@ -472,73 +500,86 @@ export function Demo1TeachingSection({
   assignedCourseNames: string[];
 }) {
   const [entry, setEntry] = useState("");
+  const [showEntryForm, setShowEntryForm] = useState(false);
   const sessions = DEMO1_SESSIONS.filter((session) => assignedCourseNames.includes(session.course));
   const logbook = DEMO1_LOGBOOK.filter((log) => assignedCourseNames.includes(log.course));
   const canWrite = demo1CanPerform(role, "logbook_write");
   return (
     <>
       <Header
-        eyebrow="ESPACE ENSEIGNANT · DONNÉES FICTIVES"
-        title="Mes séances & cahier de texte"
-        description="Séances datées à récurrence bornée et cahier de texte historisé, limités aux cours affectés à ce profil. Aucune écriture serveur."
+        title="Mes séances"
+        subtitle={sessions.length + " séances programmées"}
+        action={canWrite ? <Button onClick={() => setShowEntryForm(true)}>Nouvelle entrée</Button> : undefined}
       />
-      <Panel title="Donner un devoir" subtitle="Devoir fictif pour un de mes groupes, avec date de rendu (simulation locale).">
-        <div className={styles.activityList}>
-          <div>
-            <strong>Exercices chapitre 4 — rendu fictif dans 7 jours</strong>
-            {canWrite ? (
-              <button type="button" onClick={() => handlers.onHomework("Devoir fictif publié à mon groupe (simulation locale)")}>Publier le devoir</button>
-            ) : (
-              <span className={styles.helper}>Réservé à l’enseignant du groupe</span>
-            )}
-          </div>
-          {state.homework.map((item, index) => (
-            <div key={index}><strong>{item}</strong><span>Visible par le groupe</span></div>
-          ))}
-        </div>
-      </Panel>
-      <Panel title="Séances programmées" subtitle="Conflits de salle et d’horaire contrôlés côté serveur dans l’app réelle ; aperçu fictif ici.">
+      <Panel title="Séances" count={sessions.length}>
         {sessions.length ? (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead><tr><th>Cours</th><th>Horaire</th><th>Salle</th><th>Récurrence</th><th>Conflit</th></tr></thead>
-              <tbody>
-                {sessions.map((session) => (
-                  <tr key={session.id}><td><strong>{session.course}</strong></td><td>{session.when}</td><td>{session.room}</td><td>{session.recurrence}</td><td>{session.conflict}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className={styles.rows}>
+            {sessions.map((session) => (
+              <li key={session.id} className={styles.row}>
+                <span className={styles.rowMain}>
+                  <strong>{session.course}</strong>
+                  <small>{session.when} · {session.room} · {session.recurrence}</small>
+                </span>
+                <span className={styles.rowMeta}>{session.conflict}</span>
+              </li>
+            ))}
+          </ul>
         ) : (
-          <p className={styles.emptyState}>Aucune séance fictive pour les cours affectés à ce profil.</p>
+          <EmptyState title="Aucune séance" description="Rien de programmé pour tes cours." />
         )}
       </Panel>
-      <Panel title="Cahier de texte" subtitle="Entrées fictives historisées. L’ajout ci-dessous reste dans ce navigateur.">
-        <div className={styles.activityList}>
-          {logbook.map((log) => (
-            <div key={log.id}><strong>{log.course} — {log.date}</strong><span>{log.entry}</span></div>
-          ))}
-          {state.sessionLogEntries.map((logEntry, index) => (
-            <div key={index}><strong>Entrée locale simulée</strong><span>{logEntry}</span></div>
-          ))}
-        </div>
-        {canWrite ? (
-          <form
-            className={styles.formPanel}
-            onSubmit={(event: FormEvent<HTMLFormElement>) => {
-              event.preventDefault();
-              const value = entry.trim();
-              if (!value) return;
-              handlers.onLogbookEntry(value);
-              setEntry("");
-            }}
-          >
-            <div className={styles.formHeading}><h2>Ajouter une entrée (simulation locale)</h2><p>Aucun cahier de texte réel n’est modifié.</p></div>
-            <label>Contenu de la séance<input value={entry} onChange={(event) => setEntry(event.target.value)} maxLength={160} placeholder="Ex. Chapitre 4 — exercices corrigés" required /></label>
-            <button type="submit" className={styles.primaryButton}>Ajouter localement</button>
-          </form>
-        ) : null}
-      </Panel>
+      <div className={styles.overviewGrid}>
+        <Panel title="Cahier de texte">
+          {logbook.length === 0 && state.sessionLogEntries.length === 0 ? (
+            <EmptyState title="Cahier vide" description="Ajoute la première entrée de séance." />
+          ) : (
+            <ul className={styles.rows}>
+              {logbook.map((log) => (
+                <li key={log.id} className={styles.row}>
+                  <span className={styles.rowMain}><strong>{log.course}</strong><small>{log.date} · {log.entry}</small></span>
+                </li>
+              ))}
+              {state.sessionLogEntries.map((logEntry, index) => (
+                <li key={index} className={styles.row}>
+                  <span className={styles.rowMain}><strong>Nouvelle entrée</strong><small>{logEntry}</small></span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel title="Devoirs">
+          <ul className={styles.rows}>
+            <li className={styles.row}>
+              <span className={styles.rowMain}><strong>Exercices chapitre 4</strong><small>Rendu dans 7 jours</small></span>
+              {canWrite ? (
+                <Button size="sm" variant="secondary" onClick={() => handlers.onHomework("Devoir publié à mon groupe (simulation locale)")}>Publier</Button>
+              ) : null}
+            </li>
+            {state.homework.map((item, index) => (
+              <li key={index} className={styles.row}>
+                <span className={styles.rowMain}><strong>{item}</strong></span>
+                <span className={styles.status + " " + styles.present}>Publié</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
+      <Modal isOpen={showEntryForm && canWrite} onClose={() => setShowEntryForm(false)} title="Entrée du cahier de texte" size="sm">
+        <form
+          className={styles.form}
+          onSubmit={(event: FormEvent<HTMLFormElement>) => {
+            event.preventDefault();
+            const value = entry.trim();
+            if (!value) return;
+            handlers.onLogbookEntry(value);
+            setEntry("");
+            setShowEntryForm(false);
+          }}
+        >
+          <label>Contenu de la séance<input value={entry} onChange={(event) => setEntry(event.target.value)} maxLength={160} placeholder="Ex. Chapitre 4 — exercices corrigés" required autoFocus /></label>
+          <Button type="submit" fullWidth>Ajouter</Button>
+        </form>
+      </Modal>
     </>
   );
 }
@@ -553,41 +594,37 @@ export function Demo1StudentPortalSection({
   const portal = DEMO1_STUDENT_PORTAL;
   return (
     <>
-      <Header
-        eyebrow="PORTAIL ÉTUDIANT · APERÇU FICTIF"
-        title="Portail Étudiant (aperçu)"
-        description="Ce que verrait un élève fictif dans son espace personnel. Aperçu de démonstration : aucun compte élève n’est connecté."
-      />
+      <Header title="Portail" subtitle={portal.studentName + " · " + portal.program} />
       <div className={styles.metricsCompact}>
-        <article className={styles.metric}><span>Élève fictif</span><strong>{portal.studentName}</strong><small>{portal.matricule} · {portal.program}</small></article>
-        <article className={styles.metric}><span>Présence</span><strong>{portal.attendanceRate}</strong><small>Registre fictif</small></article>
-        <article className={styles.metric}><span>Solde restant fictif</span><strong>{gnf(portal.balanceGnf)}</strong><small>{portal.nextDue}</small></article>
+        <article className={styles.metric}><span>Matricule</span><strong>{portal.matricule}</strong><small>{portal.program}</small></article>
+        <article className={styles.metric}><span>Présence</span><strong>{portal.attendanceRate}</strong><small>ce trimestre</small></article>
+        <article className={styles.metric}><span>Reste à payer</span><strong>{gnf(portal.balanceGnf)}</strong><small>{portal.nextDue}</small></article>
       </div>
-      <Panel title="Agir, pas seulement regarder" subtitle="Demandes fictives routées vers la scolarité ou la comptabilité (simulation locale).">
-        <div className={styles.activityList}>
-          {["Demander une attestation", "Justifier une absence", "Déclarer un paiement", "Contester une note", "Prendre rendez-vous avec la scolarité"].map((label) => (
-            <div key={label}>
-              <strong>{label}</strong>
-              <button type="button" onClick={() => handlers.onStudentRequest(label + " — en attente de traitement (simulation locale)")}>
-                Envoyer la demande
-              </button>
-            </div>
-          ))}
-          {state.studentRequests.map((request, index) => (
-            <div key={index}><strong>{request}</strong><span>Visible dans la boîte d’actions du rôle traitant</span></div>
-          ))}
-        </div>
-      </Panel>
-      <Panel title="Mes notes publiées" subtitle="Seules les notes publiées par la scolarité sont visibles de l’élève.">
-        <div className={styles.activityList}>
-          {portal.grades.map((grade) => (
-            <div key={grade.course}><strong>{grade.course}</strong><span>{grade.score}</span></div>
-          ))}
-          {portal.documents.map((document) => (
-            <div key={document}><strong>{document}</strong><span>Document de démonstration, sans valeur officielle</span></div>
-          ))}
-        </div>
-      </Panel>
+      <div className={styles.overviewGrid}>
+        <Panel title="Mes demandes">
+          <ActionList
+            labels={["Demander une attestation", "Justifier une absence", "Déclarer un paiement", "Contester une note", "Prendre rendez-vous"]}
+            buttonLabel="Envoyer"
+            done={state.studentRequests}
+            onSend={(label) => handlers.onStudentRequest(label + " — en attente de traitement (simulation locale)")}
+          />
+        </Panel>
+        <Panel title="Mes notes">
+          <ul className={styles.rows}>
+            {portal.grades.map((grade) => (
+              <li key={grade.course} className={styles.row}>
+                <span className={styles.rowMain}><strong>{grade.course}</strong></span>
+                <span className={styles.rowMeta}>{grade.score}</span>
+              </li>
+            ))}
+            {portal.documents.map((document) => (
+              <li key={document} className={styles.row}>
+                <span className={styles.rowMain}><strong>{document}</strong><small>Sans valeur officielle</small></span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
     </>
   );
 }
@@ -598,21 +635,16 @@ export function Demo1ReportingSection({ role }: { role: Demo1Role }) {
     : DEMO1_KPIS;
   return (
     <>
-      <Header
-        eyebrow="REPORTING · DONNÉES FICTIVES"
-        title="Reporting KPI"
-        description="Indicateurs calculés avec fraîcheur affichée. Les exports PDF/CSV de l’app réelle sont journalisés ; aucun export n’est généré depuis la démo."
-      />
+      <Header title="Indicateurs" subtitle="Données fictives" />
       <div className={styles.metrics}>
         {kpis.map((kpi) => (
           <article key={kpi.id} className={styles.metric}>
             <span>{kpi.label}</span>
             <strong>{kpi.value}</strong>
-            <small>{kpi.freshness} · périmètre {kpi.scope}</small>
+            <small>{kpi.freshness} · {kpi.scope}</small>
           </article>
         ))}
       </div>
-      <p className={styles.helper}>Dictionnaire KPI par rôle : chaque indicateur déclare son périmètre et sa fraîcheur. Chiffres entièrement fictifs.</p>
     </>
   );
 }
@@ -620,27 +652,21 @@ export function Demo1ReportingSection({ role }: { role: Demo1Role }) {
 export function Demo1PlatformSection() {
   return (
     <>
-      <Header
-        eyebrow="PLATEFORME SAAS · DÉMONSTRATION"
-        title="Plateforme SaaS (démonstration)"
-        description="Aperçu opérateur fictif : plans, abonnements et quotas. Aucun abonnement, aucune facture et aucun provisionnement réels."
-      />
-      <Panel title="Catalogue plans et modules" subtitle="Dépendances et versions de modules ; prix non décidés, affichés comme tels.">
-        <div className={styles.tableWrap}>
-          <table>
-            <thead><tr><th>Plan fictif</th><th>Modules</th><th>Prix</th></tr></thead>
-            <tbody>
-              {DEMO1_PLATFORM.plans.map((plan) => (
-                <tr key={plan.id}><td><strong>{plan.name}</strong></td><td>{plan.modules}</td><td>{plan.price}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <Header title="Plateforme" subtitle="Plateforme SaaS (démonstration)" />
+      <Panel title="Plans">
+        <ul className={styles.rows}>
+          {DEMO1_PLATFORM.plans.map((plan) => (
+            <li key={plan.id} className={styles.row}>
+              <span className={styles.rowMain}><strong>{plan.name}</strong><small>{plan.modules}</small></span>
+              <span className={styles.rowMeta}>{plan.price}</span>
+            </li>
+          ))}
+        </ul>
       </Panel>
-      <Panel title="Abonnements et provisionnement" subtitle="Cycle de vie tracé, quotas mesurés côté serveur, onboarding idempotent — aperçu fictif.">
+      <Panel title="Abonnements">
         <div className={styles.tableWrap}>
           <table>
-            <thead><tr><th>Établissement fictif</th><th>Plan</th><th>État</th><th>Quota</th></tr></thead>
+            <thead><tr><th>Établissement</th><th>Plan</th><th>État</th><th>Quota</th></tr></thead>
             <tbody>
               {DEMO1_PLATFORM.subscriptions.map((subscription) => (
                 <tr key={subscription.id}><td><strong>{subscription.institution}</strong></td><td>{subscription.plan}</td><td>{subscription.state}</td><td>{subscription.quota}</td></tr>
@@ -657,18 +683,14 @@ export function Demo1PlatformSection() {
 export function Demo1DormantModulesSection() {
   return (
     <>
-      <Header
-        eyebrow="MODULES DORMANTS · DÉSACTIVÉS PAR DÉFAUT"
-        title="Modules dormants"
-        description="Aperçus synthétiques des modules livrés mais désactivés par défaut. Ils ne sont pas actifs pour cet établissement fictif et n’envoient rien."
-      />
+      <Header title="Modules" subtitle="Inactifs pour cet établissement" />
       <div className={styles.classGrid}>
         {DEMO1_DORMANT_MODULES.map((module) => (
           <article key={module.id} className={styles.classCard}>
-            <span>Module dormant, désactivé par défaut</span>
+            <span className={styles.status + " " + styles.pending}>Inactif</span>
             <h3>{module.label}</h3>
             <p>{module.preview}</p>
-            <small>Activation = décision d’abonnement et de l’établissement, hors démo.</small>
+            <small>Module dormant, désactivé par défaut</small>
           </article>
         ))}
       </div>
@@ -676,7 +698,7 @@ export function Demo1DormantModulesSection() {
   );
 }
 
-/** Boîte d'actions (#533) : décider au lieu de regarder, simulation locale. */
+/** Boîte d'actions : décider, pas regarder. Simulation locale. */
 export function Demo1ActionInboxSection({
   role,
   state,
@@ -688,58 +710,47 @@ export function Demo1ActionInboxSection({
 }) {
   const pending = demo1ActionInboxForRole(role, state);
   const mine = DEMO1_ACTION_INBOX.filter((item) => item.handlerRole === role || role === "admin");
+  const canAnnounce = role === "director" || role === "admin";
   return (
-    <Panel
-      title="Boîte d'actions"
-      subtitle={
-        pending.length > 0
-          ? pending.length + " demande(s) fictive(s) attendent votre décision."
-          : "Aucune demande fictive en attente pour ce rôle."
-      }
-    >
+    <Panel title="À traiter" count={pending.length}>
       {mine.length === 0 ? (
-        <EmptyState title="Rien à traiter" description="Ce rôle n’a pas de file de traitement dans la démo." />
+        <EmptyState title="Rien à traiter" description="Aucune demande pour ce rôle." />
+      ) : pending.length === 0 && state.announcements.length === 0 && !canAnnounce ? (
+        <EmptyState title="Tout est traité" description="Aucune demande en attente." />
       ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead><tr><th>Demande</th><th>Demandeur</th><th>Détail</th><th>Statut</th><th>Action</th></tr></thead>
-            <tbody>
-              {mine.map((item) => (
-                <tr key={item.id}>
-                  <td><strong>{item.label}</strong>{item.amountGnf ? " — " + gnf(item.amountGnf) : ""}</td>
-                  <td>{item.requester}</td>
-                  <td>{item.detail}</td>
-                  <td><StatusBadge label={demo1ActionStatus(item.id, state)} /></td>
-                  <td>
-                    {!state.actionDecisions[item.id] && (
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                        <Button size="sm" onClick={() => handlers.onActionDecision(item.id, "approved")}>Approuver</Button>
-                        <ActionMenu
-                          label={"Plus d'actions pour " + item.label}
-                          items={[{ label: "Refuser la demande", danger: true, onSelect: () => handlers.onActionDecision(item.id, "rejected") }]}
-                        />
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <p className={styles.helper}>Simulation locale : aucune décision réelle, aucune notification envoyée.</p>
-      {(role === "director" || role === "admin") && (
-        <div className={styles.activityList}>
-          <div>
-            <strong>Publier une annonce école (fictive)</strong>
-            <button type="button" onClick={() => handlers.onAnnouncement("Annonce fictive publiée à toute l’école (simulation locale)")}>
-              Publier
-            </button>
-          </div>
-          {state.announcements.map((announcement, index) => (
-            <div key={index}><strong>{announcement}</strong><span>Visible par le personnel</span></div>
+        <ul className={styles.rows}>
+          {mine.map((item) => (
+            <li key={item.id} className={styles.row}>
+              <span className={styles.rowMain}>
+                <strong>{item.label}{item.amountGnf ? " — " + gnf(item.amountGnf) : ""}</strong>
+                <small>{item.requester} · {item.detail}</small>
+              </span>
+              {state.actionDecisions[item.id] ? (
+                <StatusBadge label={demo1ActionStatus(item.id, state)} />
+              ) : (
+                <Decision
+                  primaryLabel="Approuver"
+                  onPrimary={() => handlers.onActionDecision(item.id, "approved")}
+                  secondaryLabel="Refuser la demande"
+                  onSecondary={() => handlers.onActionDecision(item.id, "rejected")}
+                  menuLabel={"Plus d'actions pour " + item.label}
+                />
+              )}
+            </li>
           ))}
-        </div>
+          {canAnnounce ? (
+            <li className={styles.row}>
+              <span className={styles.rowMain}><strong>Annonce à toute l’école</strong></span>
+              <Button size="sm" variant="secondary" onClick={() => handlers.onAnnouncement("Annonce publiée à toute l’école (simulation locale)")}>Publier</Button>
+            </li>
+          ) : null}
+          {state.announcements.map((announcement, index) => (
+            <li key={index} className={styles.row}>
+              <span className={styles.rowMain}><strong>{announcement}</strong></span>
+              <span className={styles.status + " " + styles.present}>Publiée</span>
+            </li>
+          ))}
+        </ul>
       )}
     </Panel>
   );
