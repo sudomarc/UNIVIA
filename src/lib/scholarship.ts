@@ -1,3 +1,5 @@
+import { detectAdmissionDocumentMimeType } from "./admission-document.ts";
+
 /**
  * Bourses, réductions et exonérations (#314).
  *
@@ -144,4 +146,99 @@ export function scholarshipPeriodsOverlap(
   const startB = b.validFrom ?? "0000-01-01";
   const endB = b.validTo ?? "9999-12-31";
   return startA <= endB && startB <= endA;
+}
+
+
+/**
+ * Justificatifs joints à la décision Direction (#314).
+ *
+ * Dépôt : director uniquement. Lecture/téléchargement : director et
+ * comptabilité. Admin/registrar/teacher sont refusés, y compris en accès
+ * Storage direct (préfixe `scholarships` resserré en base). Historique
+ * append-only : ni modification ni suppression d'une pièce enregistrée.
+ */
+export function canUploadScholarshipDocument(role: string): boolean {
+  return role === "director";
+}
+
+export function canReadScholarshipDocuments(role: string): boolean {
+  return role === "director" || role === "accountant";
+}
+
+export const MAX_SCHOLARSHIP_DOCUMENT_SIZE = 10 * 1024 * 1024;
+
+/** Formats du bucket privé school-documents uniquement. */
+export const SCHOLARSHIP_DOCUMENT_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+const SCHOLARSHIP_EXTENSION_BY_MIME: Record<string, string> = {
+  "application/pdf": "pdf",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
+/**
+ * Valide taille, type déclaré et signature réelle des octets. Le nom de
+ * fichier du navigateur n'est jamais utilisé pour le chemin de stockage.
+ */
+export function validateScholarshipDocument(input: {
+  bytes: Uint8Array;
+  declaredMimeType: string;
+}):
+  | { ok: true; mimeType: string; extension: string; sizeBytes: number }
+  | { ok: false; error: string } {
+  if (
+    input.bytes.byteLength <= 0 ||
+    input.bytes.byteLength > MAX_SCHOLARSHIP_DOCUMENT_SIZE
+  ) {
+    return { ok: false, error: "justificatif_taille_invalide" };
+  }
+  if (!SCHOLARSHIP_DOCUMENT_MIME_TYPES.has(input.declaredMimeType)) {
+    return { ok: false, error: "justificatif_format_non_autorise" };
+  }
+  if (detectAdmissionDocumentMimeType(input.bytes) !== input.declaredMimeType) {
+    return { ok: false, error: "justificatif_format_non_autorise" };
+  }
+  return {
+    ok: true,
+    mimeType: input.declaredMimeType,
+    extension: SCHOLARSHIP_EXTENSION_BY_MIME[input.declaredMimeType],
+    sizeBytes: input.bytes.byteLength,
+  };
+}
+
+/** Chemin privé : <school_uuid>/scholarships/<scholarship_uuid>/<uuid>.<ext>. */
+export function scholarshipDocumentStoragePath(input: {
+  schoolId: string;
+  scholarshipId: string;
+  objectId: string;
+  extension: string;
+}): string {
+  return `${input.schoolId}/scholarships/${input.scholarshipId}/${input.objectId}.${input.extension}`;
+}
+
+const SCHOLARSHIP_DOCUMENT_ERROR_LABEL: Record<string, string> = {
+  permission_direction_requise:
+    "Accès refusé : les justificatifs de bourse sont réservés à la Direction et à la comptabilité ; seul le directeur peut en déposer.",
+  avantage_introuvable: "Décision de bourse introuvable dans cet établissement.",
+  justificatif_introuvable: "Justificatif introuvable dans cet établissement.",
+  justificatif_requis: "Choisissez un fichier justificatif à déposer.",
+  justificatif_taille_invalide:
+    "Le justificatif doit faire entre 1 octet et 10 Mo.",
+  justificatif_format_non_autorise:
+    "Format refusé : seuls PDF, JPEG, PNG et WebP authentiques sont acceptés.",
+  fonctionnalite_non_deployee:
+    "Fonctionnalité non déployée : la migration des justificatifs de bourse n'est pas encore appliquée sur cet environnement.",
+};
+
+export function scholarshipDocumentErrorLabel(code: string): string {
+  return (
+    SCHOLARSHIP_DOCUMENT_ERROR_LABEL[code] ??
+    "Les justificatifs de bourse sont momentanément indisponibles."
+  );
 }
