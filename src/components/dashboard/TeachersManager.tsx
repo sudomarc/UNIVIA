@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatGnf } from "@/lib/scolarite";
 import styles from "./Management.module.css";
+import { Modal } from "@/components/ui/Modal";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type ClassOption = { id: string; nom: string; is_demo?: boolean };
 type Props = { demoMode: boolean; classes: ClassOption[]; onChanged?: () => void };
@@ -133,6 +135,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
   const [selectedId, setSelectedId] = useState("");
   const [archived, setArchived] = useState(false);
   const [editingId, setEditingId] = useState("");
+  const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState({
     nom: "", prenom: "", email: "", telephone: "", hourly_rate_gnf: "",
   });
@@ -226,6 +229,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
   useEffect(() => { void loadPayroll(); }, [loadPayroll]);
 
   const resetForm = () => {
+    setFormOpen(false);
     setEditingId("");
     setForm({ nom: "", prenom: "", email: "", telephone: "", hourly_rate_gnf: "" });
   };
@@ -394,15 +398,16 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
       <div className={styles.toolbar}>
         <label className={styles.field} style={{ maxWidth: 220 }}>Enseignants
           <select className={styles.select} value={archived ? "archived" : "active"} onChange={(event) => { setArchived(event.target.value === "archived"); setTeacherPage(1); }}>
-            <option value="active">Enseignants actifs</option>
-            <option value="archived">Enseignants archivés</option>
+            <option value="active">Actifs</option>
+            <option value="archived">Archivés</option>
           </select>
         </label>
-        <button className={styles.buttonSecondary} type="button" onClick={() => void loadTeachers()}>Actualiser</button>
+        <div className={styles.actions}>
+          <button className={styles.button} type="button" onClick={() => { resetForm(); setFormOpen(true); }}>Ajouter un enseignant</button>
+        </div>
       </div>
 
-      <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>{editingId ? "Modifier la fiche enseignant" : "Inscrire un enseignant"}</h2>
+      <Modal isOpen={formOpen || Boolean(editingId)} onClose={resetForm} title={editingId ? "Modifier l’enseignant" : "Ajouter un enseignant"} size="md">
         <form onSubmit={saveTeacher}>
           <div className={styles.formGrid}>
             <label className={styles.field}>Nom *
@@ -422,12 +427,11 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
             </label>
           </div>
           <div className={styles.actions} style={{ marginTop: 12 }}>
-            <button className={styles.button} type="submit" disabled={busy}>{busy ? "Enregistrement…" : editingId ? "Enregistrer" : "Inscrire l’enseignant"}</button>
-            {editingId && <button className={styles.buttonSecondary} type="button" onClick={resetForm}>Annuler</button>}
+            <button className={styles.buttonSecondary} type="button" onClick={resetForm}>Annuler</button>
+            <button className={styles.button} type="submit" disabled={busy}>{busy ? "Enregistrement…" : editingId ? "Enregistrer" : "Ajouter"}</button>
           </div>
         </form>
-        <p className={styles.hint}>Les coordonnées sont facultatives. Les matières, classes et créneaux se gèrent dans « Gestion des cours » en liant chaque cours à un enseignant inscrit.</p>
-      </div>
+      </Modal>
 
       {error && <p className={styles.error} role="alert">{errorText(error)}</p>}
       {notice && <p className={styles.success} role="status">{notice}</p>}
@@ -453,30 +457,26 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
                 <td>{teacher.courses.length
                   ? teacher.courses.map((course) => `${course.nom} · ${course.classes?.nom ?? "Classe"} `).join(" | ")
                   : <span className={styles.muted}>Aucun cours affecté</span>}</td>
-                <td><div className={styles.actions}>
-                  <button className={styles.buttonSecondary} type="button" onClick={() => {
+                <td><ActionMenu label={`Actions pour ${teacherName(teacher)}`} items={[
+                  { label: "Modifier", onSelect: () => {
                     setSelectedId(teacher.id);
-                    setActivityPage(1);
-                    setEditingActivityId("");
-                    setActivityForm((current) => ({ ...current, course_id: "", attendance_status: "present" }));
                     setEditingId(teacher.id);
                     setForm({
                       nom: teacher.nom, prenom: teacher.prenom ?? "", email: teacher.email ?? "",
                       telephone: teacher.telephone ?? "", hourly_rate_gnf: String(teacher.hourly_rate_gnf),
                     });
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}>Modifier</button>
-                  <button className={styles.buttonSecondary} type="button" onClick={() => void setArchivedStatus(teacher)}>{teacher.archived_at ? "Réactiver" : "Archiver"}</button>
-                </div></td>
+                  } },
+                  { label: teacher.archived_at ? "Réactiver" : "Archiver", onSelect: () => void setArchivedStatus(teacher) },
+                ]} /></td>
               </tr>
             ))}
-            {!loading && teachers.length === 0 && <tr><td colSpan={5} className={styles.empty}>Aucun enseignant dans cette liste.</td></tr>}
+            {!loading && teachers.length === 0 && <tr><td colSpan={5} className={styles.empty}>Aucun enseignant.</td></tr>}
           </tbody>
         </table>
       </div>
-      {loading && <p className={styles.hint}>Chargement des enseignants…</p>}
+      {loading && <p className={styles.loading}>Chargement…</p>}
       <div className={styles.pagination}>
-        <span>{teacherTotal} enseignant(s) · page {teacherPage}</span>
+        <span>{teacherTotal} enseignants · page {teacherPage}</span>
         <div className={styles.actions}>
           <button className={styles.buttonSecondary} type="button" disabled={teacherPage <= 1 || loading} onClick={() => setTeacherPage((page) => page - 1)}>Précédent</button>
           <button className={styles.buttonSecondary} type="button" disabled={teacherPage * 50 >= teacherTotal || loading} onClick={() => setTeacherPage((page) => page + 1)}>Suivant</button>
@@ -486,7 +486,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
       {selectedTeacher && (
         <>
           <div className={styles.panel}>
-            <h2 className={styles.panelTitle}>Emploi du temps — {teacherName(selectedTeacher)}</h2>
+            <h2 className={styles.panelTitle}>{teacherName(selectedTeacher)}</h2>
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <thead><tr><th>Jour</th><th>Matière</th><th>Classe</th><th>Horaire</th><th>Salle</th></tr></thead>
@@ -507,7 +507,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
           </div>
 
           <div className={styles.panel}>
-            <h2 className={styles.panelTitle}>{editingActivityId ? "Corriger une activité en attente" : "Enregistrer une séance ou une activité"}</h2>
+            <h2 className={styles.panelTitle}>{editingActivityId ? "Corriger l’activité" : "Nouvelle activité"}</h2>
             <form onSubmit={addActivity}>
               <div className={styles.formGrid}>
                 <label className={styles.field}>Date *
@@ -562,9 +562,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
                   <label className={styles.field}>{selectedCourse ? "Heures réellement effectuées *" : "Heures réellement enseignées *"}
                     <input className={styles.input} type="number" min="0.01" max={selectedCourse ? scheduledCourseHours(selectedCourse) : 24} step="0.01" required value={activityForm.hours} onChange={(event) => setActivityForm({ ...activityForm, hours: event.target.value })} />
                   </label>
-                ) : (
-                  <p className={styles.hint}>Aucune heure n’est retenue pour une absence ou une séance annulée.</p>
-                )}
+                ) : null}
                 <label className={styles.field}>Note (facultative)
                   <input className={styles.input} maxLength={500} value={activityForm.note} onChange={(event) => setActivityForm({ ...activityForm, note: event.target.value })} />
                 </label>
@@ -580,11 +578,11 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
                 }}>Annuler la correction</button>}
               </div>
             </form>
-            <p className={styles.hint}>Les activités libres et les séances présentes n’entrent dans le salaire qu’après validation. Les heures d’un mois finalisé sont verrouillées.</p>
+            <p className={styles.hint}>Compté au salaire après validation seulement.</p>
           </div>
 
           <div className={styles.panel}>
-            <h2 className={styles.panelTitle}>Historique des activités</h2>
+            <h2 className={styles.panelTitle}>Activités</h2>
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <thead><tr><th>Date</th><th>Matière</th><th>Classe</th><th>Heures (effectuées / prévues)</th><th>Note</th><th>État</th><th>Action</th></tr></thead>
@@ -636,7 +634,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
       )}
 
       <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>Calcul mensuel des salaires</h2>
+        <h2 className={styles.panelTitle}>Salaires du mois</h2>
         <div className={styles.toolbar}>
           <label className={styles.field} style={{ maxWidth: 220 }}>Mois de paie
             <input className={styles.input} type="month" max={CURRENT_MONTH} value={month} onChange={(event) => setMonth(event.target.value)} />
@@ -662,8 +660,8 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
             {payroll?.finalized ? "Paie finalisée" : "Finaliser la paie"}
           </button>
         </div>
-        <p className={styles.hint}>Salaire = heures réellement enseignées et validées × tarif horaire. Les activités en attente, absences et annulations sont exclues. Le taux est calculé jusqu’à hier selon l’emploi du temps actif : les présences validées sont rapportées aux séances planifiées terminées, hors annulations validées. Une séance non enregistrée ou en attente reste au dénominateur sans compter comme présence. Une séance partielle validée compte comme présente, mais seules les heures réellement effectuées sont payées. La finalisation n’est possible qu’après la clôture du mois et rend le relevé immuable.</p>
-        <p className={styles.hint}>Les filtres limitent le récapitulatif affiché ; la finalisation enregistre toujours le mois complet pour tous les enseignants et toutes les classes.</p>
+        <p className={styles.hint}>Salaire = heures validées × tarif. Finalisation après clôture du mois, définitive.</p>
+        <p className={styles.hint}>La finalisation couvre toujours le mois complet.</p>
         {payroll?.finalized && <p className={styles.success} role="status">Relevé finalisé le {payroll.rows[0]?.finalized_at ? new Date(payroll.rows[0].finalized_at).toLocaleDateString("fr-FR") : "—"}.</p>}
         <div className={styles.tableWrap}>
           <table className={styles.table}>
@@ -681,7 +679,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
             </tbody>
           </table>
         </div>
-        <h3 className={styles.panelTitle} style={{ marginTop: 20 }}>Taux de présence par classe</h3>
+        <h3 className={styles.panelTitle} style={{ marginTop: 20 }}>Présence par classe</h3>
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead><tr><th>Classe</th><th>Séances honorées</th><th>Séances prévues</th><th>Annulations exclues</th><th>Taux</th></tr></thead>

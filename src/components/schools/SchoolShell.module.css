@@ -1,545 +1,235 @@
-.shell {
-  min-height: 100vh;
-  display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  color: var(--univia-ink);
-  background: var(--univia-canvas);
-}
-
+/* Coquille : sidebar translucide, nav groupée, topbar discrète, transitions douces. */
+.shell { display: flex; min-height: 100svh; background: var(--univia-canvas); }
 .sidebar {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  height: 100vh;
-  padding: 24px 16px 16px;
-  background: var(--univia-surface);
-  border-right: 1px solid var(--univia-border);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 0 8px 20px;
-  border-bottom: 1px solid var(--univia-border);
-  color: inherit;
-  text-decoration: none;
-}
-
-.brand:hover { text-decoration: none; }
-
-.brandMark {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
-  border-radius: 10px;
-  background: var(--univia-navy);
-  color: #fff;
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: -.04em;
-}
-
-.brandCopy { display: grid; gap: 2px; }
-.brandCopy strong { color: var(--univia-navy); font-size: 18px; font-weight: 800; letter-spacing: .055em; }
-.brandCopy small { color: var(--univia-ink-muted); font-size: 9px; font-weight: 750; letter-spacing: .12em; }
-
-.schoolBlock {
-  display: grid;
-  gap: 6px;
-  margin: 20px 0 12px;
-  padding: 14px 14px;
-  border: 1px solid var(--univia-border);
-  border-radius: 12px;
-  background: var(--univia-surface-muted);
-}
-
-.schoolEyebrow,
-.roleLabel {
-  color: var(--univia-ink-muted);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: .11em;
-  text-transform: uppercase;
-}
-
-.schoolBlock strong { color: var(--univia-ink); font-size: 13px; line-height: 1.4; }
-.schoolBlock > span:last-child { color: var(--univia-ink-soft); font-size: 11px; }
-
-.navigation {
-  display: grid;
-  flex: 1;
-  min-height: 0;
-  align-content: start;
-  gap: 16px;
-  padding-top: 8px;
+  position: sticky; top: 0; z-index: 40;
+  display: flex; flex-direction: column; flex-shrink: 0;
+  width: 268px; height: 100svh; padding: 20px 14px 16px;
+  background: rgba(248, 249, 251, .82);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: inset -.5px 0 0 var(--univia-separator);
   overflow-y: auto;
-  scrollbar-width: thin;
 }
-
-.navSection { display: grid; gap: 4px; }
-.navHeading {
-  padding: 0 10px 6px;
-  color: var(--univia-ink-muted);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: .12em;
-  text-transform: uppercase;
+.brand { display: flex; align-items: center; gap: 11px; padding: 2px 10px 16px; text-decoration: none; }
+.brand:hover { text-decoration: none; }
+.brandMark {
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 36px; height: 36px; border-radius: 10px;
+  background: var(--univia-navy); color: #fff; font-size: 18px; font-weight: 700;
 }
-
+.brandCopy { display: flex; flex-direction: column; }
+.brandCopy strong, .brandName { font-size: 17px; font-weight: 700; letter-spacing: .04em; color: var(--univia-ink); }
+.brandCopy small, .brandCaption { display: none; }
+.navigation, .nav { display: flex; flex-direction: column; gap: 22px; }
+.navSection { display: flex; flex-direction: column; gap: 2px; }
+.navHeading, .navLabel {
+  padding: 0 12px 6px; font-size: 12px; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--univia-ink-muted);
+}
 .navItem {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 42px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  color: var(--univia-ink-soft);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: background .15s ease, border-color .15s ease, color .15s ease;
+  position: relative;
+  display: flex; align-items: center; gap: 11px;
+  min-height: 40px; padding: 8px 12px; border-radius: 10px;
+  color: var(--univia-ink); font-size: 15px; font-weight: 500; text-decoration: none;
+  transition: background .12s ease, color .12s ease, transform .08s ease;
 }
-
-.navItem:hover {
-  background: var(--univia-blue-soft);
-  color: var(--univia-navy);
-  text-decoration: none;
+.navItem:hover { background: var(--univia-fill); text-decoration: none; }
+.navItem:active { transform: scale(.985); }
+.navItem:focus-visible { outline: 2px solid var(--univia-blue); outline-offset: 1px; }
+.navItemActive { background: var(--univia-navy); color: #fff; }
+.navItemActive .navIcon { color: #fff; }
+.navItemDisabled { opacity: .45; cursor: default; }
+.navIcon { display: inline-flex; flex-shrink: 0; color: var(--univia-ink-soft); }
+.activeMarker { display: none; }
+.navComingSoon {
+  margin-left: auto; padding: 2px 8px; border-radius: 999px;
+  background: var(--univia-fill); font-size: 11px; font-weight: 600; color: var(--univia-ink-muted);
 }
-
-.navItemActive {
-  border-color: var(--univia-border);
-  background: var(--univia-blue-soft);
-  color: var(--univia-navy);
-  font-weight: 700;
-}
-
-.navIcon {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
-  place-items: center;
-  color: currentColor;
-}
-
-.activeMarker {
-  width: 6px;
-  height: 6px;
-  flex: 0 0 6px;
-  margin-left: auto;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.navItemDisabled { color: var(--univia-ink-muted); cursor: not-allowed; opacity: .5; pointer-events: none; }
-.navComingSoon { margin-left: auto; font-size: .625rem; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--univia-ink-muted); }
-
 .sidebarFooter {
-  display: grid;
-  gap: 5px;
-  margin-top: auto;
-  padding: 16px 10px 4px;
-  border-top: 1px solid var(--univia-border);
+  margin-top: auto; padding: 16px 12px 2px;
+  box-shadow: inset 0 .5px 0 var(--univia-separator);
+  display: flex; flex-direction: column; gap: 1px;
 }
-
-.sidebarFooter strong { color: var(--univia-ink); font-size: 13px; }
-.sidebarFooter > span:last-child { overflow-wrap: anywhere; color: var(--univia-ink-muted); font-size: 11px; }
-
-.main { min-width: 0; }
-
+.sidebarFooter strong, .accountName { font-size: 14px; font-weight: 600; color: var(--univia-ink); }
+.sidebarFooter span, .accountEmail { font-size: 13px; color: var(--univia-ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roleLabel, .accountLabel, .roleTag { display: none; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mobileBackdrop {
+  position: fixed; inset: 0; z-index: 35; border: 0;
+  background: rgba(14, 26, 40, .4); backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px); cursor: pointer;
+}
 .topbar {
-  position: sticky;
-  z-index: 20;
-  top: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 64px;
-  gap: 20px;
-  padding: 0 28px;
-  border-bottom: 1px solid var(--univia-border);
-  background: rgba(255,255,255,.94);
-  backdrop-filter: blur(12px);
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px 32px;
+  background: rgba(242, 244, 247, .78);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: inset 0 -.5px 0 var(--univia-separator);
 }
-
-.topbarOverlayOpen { z-index: 60; }
-
-.topbarLeft { display: flex; align-items: center; min-width: 0; gap: 12px; }
-
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-  color: var(--univia-ink-muted);
-  font-size: 11px;
+.topbarOverlayOpen { z-index: 46; }
+.topbarLeft { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.mobileMenuButton {
+  display: none; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--univia-ink); cursor: pointer;
 }
-
-.breadcrumb strong:last-child { color: var(--univia-ink); font-weight: 700; }
-.breadcrumb strong:not(:last-child) { color: var(--univia-ink-soft); font-weight: 550; }
-
-.topbarRight { display: flex; align-items: center; gap: 12px; }
-
-.popoverAnchor { position: relative; z-index: 61; display: flex; align-items: center; }
-
-.popoverBackdrop {
-  position: fixed;
-  z-index: 50;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: rgba(16, 35, 58, .08);
-}
-
-.mobileMenuButton,
-.mobileBackdrop { display: none; }
-
+.mobileMenuButton:hover { background: var(--univia-fill); }
+.breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 17px; color: var(--univia-ink); }
+.breadcrumb strong, .currentPage { font-weight: 600; letter-spacing: -0.01em; }
+.topbarRight, .topActions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.content { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 28px 32px 64px; }
+.view { animation: viewIn .24s cubic-bezier(.32, .72, .24, 1); }
+@keyframes viewIn { from { opacity: 0; transform: translateY(8px); } }
 .logoutError {
-  margin: 12px 28px 0;
-  padding: 10px 12px;
-  border: 1px solid #F0C9C9;
-  border-radius: 8px;
-  background: var(--univia-danger-bg);
-  color: var(--univia-danger);
-  font-size: 12px;
+  margin: 16px 32px 0; padding: 12px 16px; border-radius: 14px;
+  background: var(--univia-danger-bg); color: var(--univia-danger); font-size: 14px;
 }
-
-.content {
-  min-width: 0;
-  padding: 28px clamp(20px, 3vw, 40px) 48px;
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Recherche plein écran type Spotlight */
+.searchBackdrop, .popoverBackdrop {
+  position: fixed; inset: 0; z-index: 60; border: 0; cursor: default;
+  background: rgba(14, 26, 40, .36); backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
-
-/* Account button in topbar */
-.accountButton {
-  display: flex;
-  min-height: 40px;
-  align-items: center;
-  gap: 9px;
-  padding: 3px 10px 3px 6px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.accountButton:hover,
-.accountButton[aria-expanded="true"] {
-  border-color: var(--univia-border);
-  background: #F7F9FC;
-}
-
-.accountIdentity { display: grid; min-width: 0; gap: 2px; }
-.accountIdentity strong { color: var(--univia-ink); font-size: 11px; font-weight: 750; }
-.accountIdentity small { max-width: 180px; overflow: hidden; color: var(--univia-ink-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.accountChevron { flex: 0 0 auto; color: var(--univia-ink-muted); }
-
-.accountPopover,
-.notificationPopover {
-  position: absolute;
-  z-index: 62;
-  top: calc(100% + 10px);
-  right: 0;
-  width: min(320px, calc(100vw - 28px));
-  overflow: hidden;
-  border: 1px solid #DCE4ED;
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 16px 44px rgba(16, 35, 58, .18);
-}
-
-.accountPopoverHeader {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 15px 16px;
-  border-bottom: 1px solid #E7ECF2;
-}
-
-.accountPopoverHeader > span:last-child { display: grid; min-width: 0; gap: 3px; }
-.accountPopoverHeader strong { color: var(--univia-ink); font-size: 12px; }
-.accountPopoverHeader small { overflow: hidden; color: var(--univia-ink-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-
-.accountPopoverLinks { display: grid; padding: 6px; }
-.accountPopoverLinks a,
-.accountPopoverFooter button {
-  display: flex;
-  min-height: 42px;
-  align-items: center;
-  padding: 0 11px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--univia-ink);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.accountPopoverLinks a:hover,
-.accountPopoverFooter button:hover:not(:disabled) { background: #F2F6FA; color: var(--univia-navy); text-decoration: none; }
-
-.accountPopoverFooter { padding: 6px; border-top: 1px solid #E7ECF2; }
-.accountPopoverFooter button { width: 100%; color: var(--univia-danger); }
-.accountPopoverFooter button:disabled { cursor: wait; opacity: .6; }
-
-.notificationButton { position: relative; }
-.notificationDot {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 8px;
-  height: 8px;
-  border: 1.5px solid #fff;
-  border-radius: 50%;
-  background: var(--univia-danger);
-}
-
-.notificationPopover { width: min(400px, calc(100vw - 28px)); }
-
-.popoverHeader {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 15px 16px 13px;
-  border-bottom: 1px solid #E7ECF2;
-}
-
-.popoverHeader > div { display: grid; gap: 4px; }
-.popoverHeader strong { color: var(--univia-ink); font-size: 13px; }
-.popoverHeader span { color: var(--univia-ink-muted); font-size: 10px; }
-
-.popoverClose {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--univia-surface-muted);
-  color: var(--univia-ink-soft);
-  font-size: 20px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.popoverClose:hover { background: var(--univia-border); }
-
-.notificationPreviewList { max-height: min(420px, 58vh); overflow-y: auto; }
-
-.notificationPreviewItem {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 12px 15px;
-  border-bottom: 1px solid #EEF1F5;
-}
-
-.notificationPreviewUnread { background: #F8FAFD; }
-
-.notificationPreviewLink { display: grid; min-width: 0; flex: 1; gap: 5px; color: inherit; text-decoration: none; }
-.notificationPreviewLink:hover { text-decoration: none; }
-.notificationPreviewLink strong { color: var(--univia-ink); font-size: 11px; line-height: 1.4; }
-.notificationPreviewLink span { color: var(--univia-ink-soft); font-size: 10px; line-height: 1.5; }
-.notificationPreviewLink time { color: var(--univia-ink-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
-
-.popoverMessage,
-.popoverError { margin: 0; padding: 17px; color: var(--univia-ink-muted); font-size: 11px; line-height: 1.5; }
-.popoverError { color: var(--univia-danger); }
-
-.popoverFooter { padding: 11px 15px; border-top: 1px solid #E7ECF2; text-align: center; }
-.popoverFooter a { color: var(--univia-blue); font-size: 11px; font-weight: 750; text-decoration: none; }
-.popoverFooter a:hover { text-decoration: underline; }
-
-/* Search Dialog */
-.searchButton {
-  display: inline-flex;
-  min-height: 36px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  border: 1px solid var(--univia-border);
-  border-radius: 9px;
-  background: #fff;
-  color: var(--univia-ink-soft);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.searchButton:hover { border-color: var(--univia-border-strong); background: #F8FAFC; color: var(--univia-navy); }
-
-.searchButton kbd,
-.searchDialog kbd {
-  padding: 2px 5px;
-  border: 1px solid var(--univia-border);
-  border-radius: 5px;
-  background: #F8FAFC;
-  color: var(--univia-ink-muted);
-  font: inherit;
-  font-size: 9px;
-}
-
-.searchBackdrop {
-  position: fixed;
-  z-index: 80;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: rgba(14, 30, 49, .38);
-}
-
+.popoverBackdrop { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; z-index: 44; }
 .searchDialog {
-  position: fixed;
-  z-index: 81;
-  top: min(18vh, 150px);
-  left: 50%;
-  width: min(560px, calc(100vw - 28px));
-  max-height: min(70vh, 560px);
-  overflow: hidden;
-  transform: translateX(-50%);
-  border: 1px solid var(--univia-border);
-  border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 22px 70px rgba(12, 32, 55, .22);
-  animation: slideDown 160ms ease;
+  position: fixed; z-index: 61; left: 50%; top: 12svh; transform: translateX(-50%);
+  width: min(560px, calc(100vw - 32px)); padding: 8px;
+  background: rgba(255, 255, 255, .94); border-radius: 20px;
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: var(--univia-shadow-lg);
+  animation: dialogIn .18s cubic-bezier(.32, .72, .24, 1);
 }
-
-@keyframes slideDown {
-  from { opacity: 0; transform: translateX(-50%) translateY(-10px); }
-  to { opacity: 1; transform: translateX(-50%) translateY(0); }
-}
-
-.searchDialogInput {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 15px 17px;
-  border-bottom: 1px solid var(--univia-border);
-  color: var(--univia-ink-muted);
-}
-
+@keyframes dialogIn { from { opacity: 0; transform: translateX(-50%) translateY(-8px) scale(.98); } }
+.searchDialogInput { display: flex; align-items: center; gap: 12px; padding: 6px 14px; color: var(--univia-ink-muted); }
 .searchDialogInput input {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--univia-ink);
-  font: inherit;
-  font-size: 14px;
+  flex: 1; min-height: 48px; border: 0; background: transparent; outline: none;
+  font: inherit; font-size: 18px; color: var(--univia-ink);
 }
-
-.searchResults { max-height: 360px; overflow-y: auto; padding: 7px; }
-
+.searchDialogInput input::placeholder { color: var(--univia-ink-muted); }
+.searchDialogInput kbd, .topbar kbd {
+  padding: 2px 7px; border-radius: 6px; background: var(--univia-fill);
+  font-family: inherit; font-size: 11px; font-weight: 600; color: var(--univia-ink-muted);
+}
+.searchResults { display: flex; flex-direction: column; max-height: 50svh; overflow-y: auto; }
 .searchResult {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 42px;
-  padding: 9px 11px;
-  border-radius: 8px;
-  color: var(--univia-ink);
-  font-size: 12px;
-  font-weight: 650;
-  text-decoration: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  min-height: 50px; padding: 10px 14px; border-radius: 12px;
+  color: var(--univia-ink); font-size: 15px; font-weight: 500; text-decoration: none;
 }
-
-.searchResult:hover { background: #F2F6FA; color: var(--univia-navy); text-decoration: none; }
-
-.searchEmpty { margin: 0; padding: 22px 14px; color: var(--univia-ink-muted); font-size: 12px; text-align: center; }
-
-.searchFooter { margin: 0; padding: 10px 16px; border-top: 1px solid var(--univia-border); color: var(--univia-ink-muted); font-size: 10px; }
-
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  border: 0;
-}
-
-@media (max-width: 960px) {
-  .shell { display: block; }
+.searchResult:hover { background: var(--univia-fill); text-decoration: none; }
+.searchResult span:last-child { color: var(--univia-ink-muted); font-size: 18px; }
+.searchEmpty { margin: 0; padding: 22px 14px; font-size: 14px; color: var(--univia-ink-soft); text-align: center; }
+.searchFooter { display: none; }
+@media (max-width: 900px) {
   .sidebar {
-    position: fixed;
-    z-index: 51;
-    inset: 0 auto 0 0;
-    width: min(290px, 86vw);
-    min-height: 100vh;
-    height: 100dvh;
-    padding: 18px 14px 14px;
-    box-shadow: 14px 0 40px rgba(16, 36, 60, .16);
-    transform: translateX(-105%);
-    transition: transform .2s ease;
+    position: fixed; left: 0; top: 0; z-index: 50;
+    transform: translateX(-100%);
+    transition: transform .28s cubic-bezier(.32, .72, .24, 1);
+    box-shadow: var(--univia-shadow-lg);
   }
   .sidebarOpen { transform: translateX(0); }
-  .mobileBackdrop {
-    display: block;
-    position: fixed;
-    z-index: 50;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border: 0;
-    background: rgba(13, 28, 46, .42);
-  }
-  .mobileMenuButton {
-    display: grid;
-    width: 38px;
-    height: 38px;
-    flex: 0 0 38px;
-    place-items: center;
-    border: 1px solid var(--univia-border);
-    border-radius: 8px;
-    background: #fff;
-    color: var(--univia-navy);
-    cursor: pointer;
-  }
-  .topbar { min-height: 60px; padding: 8px 18px; gap: 12px; }
-  .topbarRight { gap: 8px; }
-  .content { padding: 22px 18px 36px; }
-  .logoutError { margin-inline: 18px; }
+  .mobileMenuButton { display: inline-flex; }
+  .topbar { padding: 10px 16px; }
+  .content { padding: 20px 16px 48px; }
+  .logoutError { margin: 16px 16px 0; }
 }
-
-@media (max-width: 600px) {
-  .topbar { align-items: flex-start; flex-wrap: wrap; padding: 10px 14px; }
-  .topbarLeft { width: 100%; }
-  .breadcrumb { gap: 6px; font-size: 10px; }
-  .topbarRight { width: 100%; justify-content: space-between; }
-  .accountIdentity small { max-width: 135px; }
-  .accountPopover,
-  .notificationPopover { right: -4px; }
-  .content { padding: 18px 14px 30px; }
-  .logoutError { margin: 10px 14px 0; }
-}
-
-@media print {
-  .shell { display: block !important; min-height: 0; background: #fff; }
-  .sidebar, .topbar, .logoutError, .mobileBackdrop { display: none !important; }
-  .main { min-width: 0; }
-  .content { padding: 0 !important; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .sidebar, .navItem, .searchDialog { transition: none; animation: none; }
+  .view, .searchDialog { animation: none; }
+  .sidebar { transition: none; }
+}
+.schoolBlock { padding: 0 12px 18px; }
+.schoolBlock strong { font-size: 15px; font-weight: 600; color: var(--univia-ink); }
+.schoolBlock span, .schoolEyebrow { display: none; }
+.popoverAnchor { position: relative; }
+.notificationDot {
+  position: absolute; top: 2px; right: 2px; width: 9px; height: 9px;
+  border-radius: 999px; background: var(--univia-danger);
+  box-shadow: 0 0 0 2px var(--univia-canvas);
+}
+.notificationPopover, .accountPopover {
+  position: absolute; right: 0; top: calc(100% + 10px); z-index: 47;
+  width: min(360px, calc(100vw - 32px)); padding: 6px; border-radius: 18px;
+  background: rgba(255, 255, 255, .96);
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: var(--univia-shadow-lg);
+  animation: menuIn .16s ease;
+}
+.accountPopover { width: min(288px, calc(100vw - 32px)); }
+@keyframes menuIn { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+.popoverHeader {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;
+  padding: 14px 16px 8px;
+}
+.popoverHeader strong { display: block; font-size: 17px; font-weight: 700; color: var(--univia-ink); }
+.popoverHeader span { font-size: 13px; color: var(--univia-ink-soft); }
+.popoverClose {
+  display: flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border: 0; border-radius: 999px;
+  background: var(--univia-fill); color: var(--univia-ink-soft);
+  font-size: 16px; cursor: pointer; flex-shrink: 0;
+}
+.popoverMessage { margin: 0; padding: 18px 16px 22px; font-size: 14px; color: var(--univia-ink-soft); text-align: center; }
+.popoverError { margin: 6px; padding: 12px 14px; border-radius: 12px; background: var(--univia-danger-bg); color: var(--univia-danger); font-size: 13px; }
+.notificationPreviewList { display: flex; flex-direction: column; max-height: 46svh; overflow-y: auto; }
+.notificationPreviewItem { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border-radius: 12px; }
+.notificationPreviewItem + .notificationPreviewItem { box-shadow: inset 0 .5px 0 var(--univia-separator); }
+.notificationPreviewUnread { background: var(--univia-blue-soft); }
+.notificationPreviewLink { flex: 1; min-width: 0; padding: 8px 6px; color: var(--univia-ink); text-decoration: none; }
+.notificationPreviewLink:hover { text-decoration: none; }
+.notificationPreviewLink strong { display: block; font-size: 14px; font-weight: 600; }
+.notificationPreviewLink span {
+  display: block; margin-top: 1px; font-size: 13px; color: var(--univia-ink-soft);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.notificationPreviewLink time { font-size: 12px; color: var(--univia-ink-muted); }
+.popoverFooter { padding: 8px 6px 4px; box-shadow: inset 0 .5px 0 var(--univia-separator); }
+.popoverFooter a {
+  display: block; padding: 10px 12px; border-radius: 10px;
+  font-size: 14px; font-weight: 600; color: var(--univia-blue); text-align: center;
+}
+.popoverFooter a:hover { background: var(--univia-fill); text-decoration: none; }
+.accountButton { position: relative; }
+.avatar {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 32px; height: 32px; border-radius: 999px;
+  background: var(--univia-navy); color: #fff; font-size: 13px; font-weight: 700;
+}
+.accountIdentity { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
+.accountIdentity strong { font-size: 14px; font-weight: 600; color: var(--univia-ink); }
+.accountIdentity small { font-size: 12px; color: var(--univia-ink-muted); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.accountChevron { color: var(--univia-ink-muted); }
+.accountPopoverHeader { display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px; }
+.accountPopoverHeader strong { display: block; font-size: 15px; font-weight: 600; color: var(--univia-ink); }
+.accountPopoverHeader small { font-size: 13px; color: var(--univia-ink-muted); }
+.accountPopoverLinks { display: flex; flex-direction: column; padding: 4px 0; box-shadow: inset 0 .5px 0 var(--univia-separator); }
+.accountPopoverLinks a {
+  min-height: 44px; display: flex; align-items: center; padding: 10px 16px;
+  border-radius: 10px; font-size: 15px; color: var(--univia-ink); text-decoration: none;
+}
+.accountPopoverLinks a:hover { background: var(--univia-fill); text-decoration: none; }
+.accountPopoverFooter { padding: 10px 6px 6px; box-shadow: inset 0 .5px 0 var(--univia-separator); }
+/* Squelette de chargement du segment école */
+.loadingEyebrow, .loadingTitle, .loadingLead, .loadingPanel {
+  border-radius: 12px;
+  background: linear-gradient(100deg, var(--univia-fill) 40%, var(--univia-fill-strong) 50%, var(--univia-fill) 60%);
+  background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer { from { background-position: 120% 0; } to { background-position: -80% 0; } }
+.loadingEyebrow { width: 120px; height: 13px; }
+.loadingTitle { width: min(320px, 70%); height: 34px; margin-top: 12px; }
+.loadingLead { width: min(460px, 90%); height: 16px; margin-top: 12px; }
+.loadingGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 28px; }
+.loadingPanel { height: 180px; border-radius: var(--vc-radius-lg); }
+@media (max-width: 900px) {
+  .accountIdentity { display: none; }
+  .loadingGrid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notificationPopover, .accountPopover { animation: none; }
+  .loadingEyebrow, .loadingTitle, .loadingLead, .loadingPanel { animation: none; }
 }

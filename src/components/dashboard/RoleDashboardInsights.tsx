@@ -19,14 +19,12 @@ function ClassDistribution({ rows }: { rows: ClassDistributionRow[] }) {
     <section className={styles.panel} aria-labelledby="class-distribution-title">
       <header className={styles.panelHeader}>
         <div>
-          <p className={styles.eyebrow}>EFFECTIFS</p>
           <h2 className={styles.panelTitle} id="class-distribution-title">Répartition par classe</h2>
-          <p className={styles.panelHint}>Dossiers étudiants actifs, regroupés par classe</p>
         </div>
         <span className={styles.total}>{rows.reduce((sum, row) => sum + row.students, 0).toLocaleString("fr-FR")} élèves</span>
       </header>
       {rows.length === 0 ? (
-        <p className={styles.empty}>Aucune classe active à afficher.</p>
+        <p className={styles.empty}>Aucune classe.</p>
       ) : (
         <div className={styles.distribution}>
           {rows.slice(0, 8).map((row) => {
@@ -43,7 +41,6 @@ function ClassDistribution({ rows }: { rows: ClassDistributionRow[] }) {
           })}
         </div>
       )}
-      <p className={styles.footnote}>Classement des huit classes ayant le plus grand effectif actif.</p>
     </section>
   );
 }
@@ -54,9 +51,7 @@ function AttendanceRegister({ summary, role }: { summary: DirectorDashboardSumma
     <section className={styles.panel} aria-labelledby="role-attendance-title">
       <header className={styles.panelHeader}>
         <div>
-          <p className={styles.eyebrow}>{role === "teacher" ? "ESPACE ENSEIGNANT" : "SUIVI QUOTIDIEN"}</p>
           <h2 className={styles.panelTitle} id="role-attendance-title">{title}</h2>
-          <p className={styles.panelHint}>Cours et pointages du jour, limités au périmètre autorisé</p>
         </div>
         <div className={styles.attendanceTotals}>
           <span><strong>{summary.presentStudents}</strong> présents</span>
@@ -64,11 +59,11 @@ function AttendanceRegister({ summary, role }: { summary: DirectorDashboardSumma
         </div>
       </header>
       {summary.rows.length === 0 ? (
-        <p className={styles.empty}>Aucun cours n’est prévu dans votre périmètre aujourd’hui.</p>
+        <p className={styles.empty}>Aucun cours aujourd’hui.</p>
       ) : (
         <div className={styles.tableScroll}>
           <table className={styles.table}>
-            <thead><tr><th>Classe</th><th>Cours</th><th>Horaire</th><th>Présents</th><th>Absents saisis</th><th>Présents / effectif</th></tr></thead>
+            <thead><tr><th>Classe</th><th>Cours</th><th>Horaire</th><th>Présents</th><th>Absents</th><th>Présence</th></tr></thead>
             <tbody>
               {summary.rows.map((row) => {
                 const rate = row.expected > 0 ? Math.min(100, Math.round(row.present / row.expected * 100)) : 0;
@@ -87,7 +82,7 @@ function AttendanceRegister({ summary, role }: { summary: DirectorDashboardSumma
                           </span>
                           <span>{rate}%</span>
                         </div>
-                      ) : <span className={styles.muted}>Effectif indisponible</span>}
+                      ) : <span className={styles.muted}>—</span>}
                     </td>
                   </tr>
                 );
@@ -96,7 +91,6 @@ function AttendanceRegister({ summary, role }: { summary: DirectorDashboardSumma
           </table>
         </div>
       )}
-      <p className={styles.footnote}>Une absence est comptée uniquement lorsqu’elle a été explicitement enregistrée. L’absence de scan ne signifie pas automatiquement une absence scolaire.</p>
     </section>
   );
 }
@@ -104,14 +98,11 @@ function AttendanceRegister({ summary, role }: { summary: DirectorDashboardSumma
 function FinanceTrend({ rows }: { rows: FinancePeriodRow[] }) {
   const max = Math.max(1, ...rows.flatMap((row) => [row.collected, row.expenses]));
   const totalCollected = rows.reduce((sum, row) => sum + row.collected, 0);
-  const totalExpenses = rows.reduce((sum, row) => sum + row.expenses, 0);
   return (
     <section className={styles.panel} aria-labelledby="finance-trend-title">
       <header className={styles.panelHeader}>
         <div>
-          <p className={styles.eyebrow}>FINANCES · 6 MOIS</p>
-          <h2 className={styles.panelTitle} id="finance-trend-title">Évolution des flux financiers</h2>
-          <p className={styles.panelHint}>Encaissements et dépenses agrégés par mois · GNF</p>
+          <h2 className={styles.panelTitle} id="finance-trend-title">Flux financiers</h2>
         </div>
         <span className={styles.periodTotal}>{money(totalCollected)} encaissés</span>
       </header>
@@ -146,7 +137,6 @@ function FinanceTrend({ rows }: { rows: FinancePeriodRow[] }) {
           ))}
         </div>
       )}
-      <p className={styles.footnote}>Totaux des six mois affichés : {money(totalCollected)} d’encaissements et {money(totalExpenses)} de dépenses. Les lignes comptables individuelles restent dans l’espace Comptabilité.</p>
     </section>
   );
 }

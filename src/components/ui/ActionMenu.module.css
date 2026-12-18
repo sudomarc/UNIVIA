@@ -1,25 +1,34 @@
+/* Menu contextuel : groupe flottant, lignes pleine largeur, danger séparé. */
 .root { position: relative; display: inline-flex; }
 .trigger {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px; border: 1px solid transparent; border-radius: 999px;
+  width: 36px; height: 36px; border: 0; border-radius: 999px;
   background: transparent; color: var(--univia-ink-soft); cursor: pointer;
   transition: background .15s ease, color .15s ease;
 }
-.trigger:hover { background: var(--univia-surface-muted); color: var(--univia-ink); }
+.trigger:hover { background: var(--univia-fill); color: var(--univia-ink); }
 .trigger:focus-visible { outline: 2px solid var(--univia-blue); outline-offset: 2px; }
 .menu {
-  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40;
-  min-width: 200px; padding: 6px; border: 1px solid var(--univia-border);
-  border-radius: 12px; background: var(--univia-surface);
-  box-shadow: 0 12px 32px rgba(19, 43, 72, .14);
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 60;
+  min-width: 232px; padding: 6px;
+  border-radius: 16px; background: rgba(255, 255, 255, .92);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: var(--univia-shadow-lg);
+  animation: menuIn .14s ease;
 }
+@keyframes menuIn { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 .item, .dangerItem {
-  display: flex; width: 100%; align-items: center; gap: 8px;
-  padding: 9px 12px; border: 0; border-radius: 8px; background: transparent;
-  font: inherit; font-size: 13px; text-align: left; cursor: pointer;
-  color: var(--univia-ink);
+  display: flex; width: 100%; align-items: center; gap: 10px;
+  min-height: 42px; padding: 9px 14px; border: 0; border-radius: 10px;
+  background: transparent; font: inherit; font-size: 15px; text-align: left;
+  cursor: pointer; color: var(--univia-ink);
 }
-.item:hover { background: var(--univia-surface-muted); }
+.item:hover, .item:focus-visible { background: var(--univia-fill); outline: none; }
 .dangerItem { color: var(--univia-danger); }
-.dangerItem:hover { background: var(--univia-danger-bg); }
-.item:disabled, .dangerItem:disabled { opacity: .5; cursor: not-allowed; }
+.dangerItem:hover, .dangerItem:focus-visible { background: var(--univia-danger-bg); outline: none; }
+.item:disabled, .dangerItem:disabled { opacity: .4; cursor: default; }
+.separator { height: .5px; margin: 6px 14px; background: var(--univia-separator); }
+.itemIcon { display: inline-flex; flex-shrink: 0; color: var(--univia-ink-soft); }
+.dangerItem .itemIcon { color: var(--univia-danger); }
+@media (prefers-reduced-motion: reduce) { .menu { animation: none; } }

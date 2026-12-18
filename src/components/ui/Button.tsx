@@ -4,7 +4,7 @@ import { type ButtonHTMLAttributes, forwardRef } from "react";
 import styles from "./Button.module.css";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "danger" | "ghost";
+  variant?: "primary" | "secondary" | "tinted" | "danger" | "ghost";
   size?: "sm" | "md" | "lg";
   loading?: boolean;
   icon?: React.ReactNode;
@@ -79,7 +79,7 @@ type IconButtonProps = {
   onClick?: () => void;
   "aria-label": string;
   icon: React.ReactNode;
-  variant?: "primary" | "secondary" | "danger" | "ghost";
+  variant?: "primary" | "secondary" | "tinted" | "danger" | "ghost";
   size?: "sm" | "md" | "lg";
   disabled?: boolean;
   loading?: boolean;

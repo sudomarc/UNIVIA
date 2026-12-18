@@ -1,587 +1,138 @@
-/**
- * Shell du dashboard — Enterprise Light.
- * Sidebar fixe sur desktop, navigation hors-canvas sur mobile.
- */
-
-.shell {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  min-height: 100vh;
-  overflow-x: clip;
-  background: var(--vc-bg);
-  color: var(--vc-ink);
-}
-
-.body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 100vh;
-  margin-left: 228px;
-}
+/* Coquille : sidebar translucide groupée, contenu large, chrome discret. */
+.shell { display: flex; min-height: 100svh; background: var(--univia-canvas); }
 
 .sidebar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  width: 228px;
-  background: var(--vc-surface);
-  border-right: 1px solid var(--vc-line);
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
+  position: sticky; top: 0; z-index: 40;
+  display: flex; flex-direction: column; flex-shrink: 0;
+  width: 264px; height: 100svh; padding: 20px 14px 16px;
+  background: rgba(248, 249, 251, .82);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: inset -.5px 0 0 var(--univia-separator);
   overflow-y: auto;
-  transition: transform 0.2s ease;
 }
-
-.sidebarHead {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 16px 16px;
-  border-bottom: 1px solid var(--vc-line);
-  min-height: 66px;
-}
-
+.sidebarHead { display: flex; align-items: center; gap: 11px; padding: 2px 10px 18px; }
 .logoMark {
-  width: 36px;
-  height: 36px;
-  flex: 0 0 auto;
-  border-radius: 8px;
-  background: var(--vc-primary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  font-weight: 700;
-  font-size: 15px;
-  letter-spacing: -0.02em;
+  display: flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 10px;
+  background: var(--univia-navy); color: #fff; font-size: 18px; font-weight: 700;
 }
+.logoText { font-size: 17px; font-weight: 700; letter-spacing: .04em; color: var(--univia-ink); }
+.logoSub { display: none; }
 
-.logoText {
-  font-weight: 700;
-  font-size: 17px;
-  color: var(--vc-primary);
-  letter-spacing: -0.01em;
-}
-
-.logoSub {
-  font-size: 11px;
-  color: var(--vc-ink-faint);
-  margin-top: 2px;
-}
-
-.nav {
-  flex: 1;
-  padding: 13px 10px;
-  overflow-y: auto;
-}
-
-.navSection {
-  margin: 0 0 14px;
-}
-
+.nav { display: flex; flex-direction: column; gap: 22px; }
+.navSection { display: flex; flex-direction: column; gap: 2px; }
 .navHeading {
-  padding: 7px 10px 5px;
-  color: var(--vc-ink-faint);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  padding: 0 12px 6px; font-size: 12px; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--univia-ink-muted);
 }
-
 .navItem {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 40px;
-  padding: 9px 10px;
-  margin: 2px 0;
-  border: 0;
-  border-radius: var(--vc-radius-sm);
-  background: transparent;
-  color: var(--vc-ink-soft);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  text-align: left;
-  cursor: pointer;
-  position: relative;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  display: flex; align-items: center; gap: 11px;
+  min-height: 40px; padding: 8px 12px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--univia-ink);
+  font: inherit; font-size: 15px; font-weight: 500; text-align: left;
+  cursor: pointer; text-decoration: none;
+  transition: background .12s ease, color .12s ease, transform .08s ease;
 }
+.navItem:hover { background: var(--univia-fill); text-decoration: none; }
+.navItem:active { transform: scale(.985); }
+.navItem:focus-visible { outline: 2px solid var(--univia-blue); outline-offset: 1px; }
+.navItem.active { background: var(--univia-navy); color: #fff; }
+.navItem.active .icon { color: #fff; }
+.navItem.pending { opacity: .75; }
+.navItem.disabled { opacity: .4; cursor: default; }
+.icon { display: inline-flex; flex-shrink: 0; color: var(--univia-ink-soft); }
+.sidebarFoot, .schoolIdentity, .schoolGlyph, .schoolCopy { display: none; }
 
-.navItem:hover {
-  background: var(--vc-surface-soft);
-  color: var(--vc-ink);
-}
-
-.navItem:disabled,
-.navItem.disabled {
-  background: transparent;
-  color: #a4adb8;
-  cursor: not-allowed;
-  opacity: 0.62;
-}
-
-.navItem:disabled:hover,
-.navItem.disabled:hover {
-  background: transparent;
-  color: #a4adb8;
-}
-
-.navItem:disabled .icon,
-.navItem.disabled .icon {
-  color: #a4adb8;
-}
-
-.navItem:focus-visible,
-.burger:focus-visible,
-.buttonOutline:focus-visible {
-  outline: 2px solid var(--vc-focus);
-  outline-offset: 2px;
-}
-
-.navItem.active {
-  background: var(--univia-navy);
-  color: #fff;
-  box-shadow: none;
-}
-
-.icon {
-  width: 18px;
-  height: 18px;
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-}
-
-.sidebarFoot {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px 12px;
-  border-top: 1px solid var(--vc-line);
-}
-
-.schoolIdentity {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 64px;
-  padding: 10px;
-  border-radius: 8px;
-  background: var(--univia-blue-soft);
-}
-
-.schoolGlyph {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 34px;
-  place-items: center;
-  color: var(--univia-navy);
-}
-
-.schoolCopy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.schoolCopy strong {
-  color: var(--univia-navy);
-  font-size: 12px;
-  font-weight: 750;
-}
-
-.schoolCopy small {
-  color: var(--univia-ink-muted);
-  font-size: 10px;
-}
-
-.sidebarFoot .buttonOutline {
-  width: 100%;
-}
-
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 80;
-  background: rgba(255,255,255,.94);
-  border-bottom: 1px solid var(--univia-border);
-  backdrop-filter: blur(12px);
-}
-
-.topbarInner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 64px;
-  padding: 10px 28px;
-  gap: 12px;
-}
-
-.burger {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--vc-line);
-  border-radius: var(--vc-radius-sm);
-  background: var(--vc-surface);
-  color: var(--vc-ink);
-  cursor: pointer;
-}
-
-.burger:hover {
-  background: var(--vc-surface-soft);
-}
-
-.topbarLeft {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex: 1;
-  min-width: 0;
-}
-
-.appName {
-  font-weight: 700;
-  font-size: 16px;
-  color: var(--vc-ink);
-}
-
-.appName strong {
-  color: var(--vc-primary);
-}
-
-.topbarRight {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 0 0 auto;
-}
-
-.accountMenu {
-  position: relative;
-}
-
-.account {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--univia-ink);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  border: 0;
-  border-radius: 8px;
-  padding: 5px 8px;
-  background: transparent;
-  cursor: pointer;
-}
-
-.account:hover,
-.account[aria-expanded="true"] {
-  background: var(--vc-surface-soft);
-}
-
-.account:focus-visible,
-.accountMenuItem:focus-visible {
-  outline: 2px solid var(--vc-focus);
-  outline-offset: 2px;
-}
-
-.avatar {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--univia-navy);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 750;
-}
-
-.accountChevron {
-  color: #64758a;
-  font-size: 17px;
-  line-height: 1;
-}
-
-.menuDismiss {
-  position: fixed;
-  inset: 0;
-  z-index: 110;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  cursor: default;
-}
-
-.accountDropdown {
-  position: absolute;
-  z-index: 120;
-  top: calc(100% + 10px);
-  right: 0;
-  width: 260px;
-  padding: 8px;
-  border: 1px solid var(--vc-line);
-  border-radius: 12px;
-  background: var(--vc-surface);
-  box-shadow: 0 14px 38px rgba(20, 38, 58, 0.16);
-}
-
-.accountMenuHeading {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 10px 11px 12px;
-}
-
-.accountMenuHeading strong {
-  color: var(--vc-ink);
-  font-size: 13px;
-}
-
-.accountMenuHeading span,
-.accountMenuItem small {
-  color: var(--vc-ink-faint);
-  font-size: 11px;
-  font-weight: 450;
-}
-
-.accountMenuItem {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-  padding: 10px 11px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--vc-ink);
-  text-align: left;
-  cursor: pointer;
-}
-
-.accountMenuItem:hover {
-  background: var(--vc-surface-soft);
-}
-
-.accountMenuItem > span:last-child {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.accountMenuItem strong {
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.menuItemIcon {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  place-items: center;
-  border-radius: 8px;
-  background: #edf3fa;
-  color: var(--univia-navy);
-  font-size: 16px;
-}
-
-.accountMenuDivider {
-  height: 1px;
-  margin: 6px 4px;
-  background: var(--vc-line);
-}
-
-.chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border: 1px solid var(--vc-line);
-  border-radius: var(--vc-radius-sm);
-  background: var(--vc-surface);
-  font-size: 13px;
-  color: var(--vc-ink-soft);
-}
-
-.buttonOutline {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 40px;
-  padding: 0 14px;
-  border: 1px solid var(--vc-line);
-  border-radius: var(--vc-radius-sm);
-  background: var(--vc-surface);
-  color: var(--vc-ink);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  text-decoration: none;
-}
-
-.buttonOutline:hover {
-  background: var(--vc-surface-soft);
-  border-color: var(--vc-line-soft);
-}
-
-.main {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  padding: 26px clamp(18px, 3vw, 36px) 42px;
-  overflow-x: clip;
-  overflow-y: auto;
-}
-
+.body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .backdrop {
-  display: none;
+  position: fixed; inset: 0; z-index: 35; border: 0;
+  background: rgba(14, 26, 40, .4); backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px); cursor: pointer;
 }
+.topbar {
+  position: sticky; top: 0; z-index: 30;
+  background: rgba(242, 244, 247, .78);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: inset 0 -.5px 0 var(--univia-separator);
+}
+.topbarInner {
+  display: flex; align-items: center; gap: 14px;
+  max-width: 1120px; margin: 0 auto; padding: 12px 32px;
+}
+.burger {
+  display: none; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--univia-ink); cursor: pointer;
+}
+.burger:hover { background: var(--univia-fill); }
+.topbarLeft { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.topbarBrand, .topbarDivider { display: none; }
+.topbarSection { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--univia-ink); }
+.topbarRight { margin-left: auto; }
+
+.accountMenu { position: relative; }
+.account {
+  display: inline-flex; align-items: center; gap: 9px;
+  min-height: 40px; padding: 5px 12px 5px 5px; border: 0; border-radius: 999px;
+  background: transparent; font: inherit; cursor: pointer;
+  transition: background .12s ease;
+}
+.account:hover { background: var(--univia-fill); }
+.account:focus-visible { outline: 2px solid var(--univia-blue); outline-offset: 2px; }
+.avatar {
+  display: flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border-radius: 999px;
+  background: var(--univia-navy); color: #fff; font-size: 12px; font-weight: 700;
+}
+.accountLabel { font-size: 14px; font-weight: 600; color: var(--univia-ink); }
+.roleBadge {
+  padding: 2px 8px; border-radius: 999px;
+  background: var(--univia-blue-soft); color: var(--univia-navy);
+  font-size: 11px; font-weight: 700; letter-spacing: .04em;
+}
+.accountChevron { color: var(--univia-ink-muted); font-size: 13px; }
+.menuDismiss { position: fixed; inset: 0; z-index: 44; border: 0; background: transparent; cursor: default; }
+.accountDropdown {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 45;
+  width: 248px; padding: 6px; border-radius: 16px;
+  background: rgba(255, 255, 255, .94);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: var(--univia-shadow-lg);
+  animation: menuIn .14s ease;
+}
+@keyframes menuIn { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+.accountMenuHeading { padding: 10px 14px 8px; font-size: 15px; color: var(--univia-ink); }
+.accountMenuItem {
+  display: flex; align-items: center; gap: 11px; width: 100%;
+  min-height: 44px; padding: 9px 14px; border: 0; border-radius: 10px;
+  background: transparent; font: inherit; font-size: 15px; text-align: left;
+  color: var(--univia-ink); cursor: pointer;
+}
+.accountMenuItem:hover, .accountMenuItem:focus-visible { background: var(--univia-fill); outline: none; }
+.menuItemIcon { display: inline-flex; color: var(--univia-ink-soft); }
+.accountMenuDivider { height: .5px; margin: 6px 14px; background: var(--univia-separator); }
+
+.main { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 28px 32px 64px; }
+.view { animation: viewIn .24s cubic-bezier(.32, .72, .24, 1); }
+@keyframes viewIn { from { opacity: 0; transform: translateY(8px); } }
 
 @media (max-width: 900px) {
-  .body {
-    margin-left: 0;
-  }
-
-  .burger {
-    display: inline-flex;
-  }
-
   .sidebar {
+    position: fixed; left: 0; top: 0; z-index: 50;
     transform: translateX(-100%);
+    transition: transform .28s cubic-bezier(.32, .72, .24, 1);
+    box-shadow: var(--univia-shadow-lg);
   }
-
-  .sidebar.open {
-    transform: translateX(0);
-  }
-
-  .backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 90;
-    padding: 0;
-    border: 0;
-    background: rgba(22, 37, 54, 0.28);
-    cursor: pointer;
-  }
-
-  .main {
-    padding: 18px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sidebar,
-  .navItem {
-    transition: none;
-  }
-}
-
-
-/* Responsive dashboard shell: compact top bar and safe off-canvas navigation. */
-@media (max-width: 900px) {
-  .sidebar {
-    width: min(280px, calc(100vw - 40px));
-    box-shadow: 12px 0 32px rgba(20, 38, 58, 0.12);
-    overscroll-behavior: contain;
-  }
-
-  .topbarInner {
-    padding-inline: 18px;
-  }
-
-  .main {
-    padding: 16px;
-  }
-}
-
-@media (max-width: 560px) {
-  .topbarInner {
-    min-height: 56px;
-    gap: 8px;
-    padding: 8px 12px;
-  }
-
-  .burger {
-    flex: 0 0 40px;
-  }
-
-  .topbarLeft {
-    gap: 8px;
-  }
-
-  .appName {
-    font-size: 14px;
-    white-space: nowrap;
-  }
-
-  .account {
-    gap: 5px;
-    padding: 4px;
-  }
-
-  .accountLabel {
-    display: none;
-  }
-
-  .accountDropdown {
-    width: min(260px, calc(100vw - 24px));
-  }
-
-  .main {
-    padding: 14px 12px 24px;
-  }
-}
-
-@media (max-width: 360px) {
-  .topbarInner {
-    padding-inline: 8px;
-  }
-
-  .appName {
-    font-size: 13px;
-  }
-
-  .main {
-    padding-inline: 10px;
-  }
-}
-
-
-/* Desktop administration shell aligned to the live workspace visual system. */
-@media (min-width: 901px) {
-  .body { margin-left: 228px; }
-  .sidebar { width: 228px; }
-}
-.logoMark { border-radius: 8px; }
-.navItem { border-radius: 7px; }
-.accountDropdown { border-radius: 8px; }
-.accountMenuItem { border-radius: 6px; }
-.menuItemIcon { border-radius: 6px; }
-.buttonOutline { border-radius: 6px; }
-.topbarInner { min-height: 64px; }
-.main { padding-top: 28px; }
-@media (max-width: 560px) {
-  .topbarInner { min-height: 56px; }
-  .main { padding-top: 14px; }
+  .sidebar.open { transform: translateX(0); }
+  .burger { display: inline-flex; }
+  .topbarInner { padding: 10px 16px; }
+  .main { padding: 20px 16px 48px; }
+  .accountLabel, .roleBadge { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .account,
-  .accountMenuItem,
-  .buttonOutline { transition: none; }
+  .view, .accountDropdown { animation: none; }
+  .sidebar { transition: none; }
 }

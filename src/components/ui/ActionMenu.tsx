@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import styles from "./ActionMenu.module.css";
 
 export type ActionMenuItem = {
@@ -8,6 +8,7 @@ export type ActionMenuItem = {
   onSelect: () => void;
   danger?: boolean;
   disabled?: boolean;
+  icon?: React.ReactNode;
 };
 
 /** Menu contextuel « … » : les actions secondaires vivent ici, pas en boutons permanents. */
@@ -49,7 +50,11 @@ export function ActionMenu({ label = "Plus d'actions", items }: { label?: string
       </button>
       {open ? (
         <div className={styles.menu} role="menu">
-          {items.map((item) => (
+          {items.map((item, index) => (
+            <Fragment key={item.label}>
+              {item.danger && index > 0 && !items[index - 1]?.danger ? (
+                <div className={styles.separator} aria-hidden="true" />
+              ) : null}
             <button
               key={item.label}
               type="button"
@@ -61,8 +66,10 @@ export function ActionMenu({ label = "Plus d'actions", items }: { label?: string
                 item.onSelect();
               }}
             >
+              {item.icon ? <span className={styles.itemIcon} aria-hidden="true">{item.icon}</span> : null}
               {item.label}
             </button>
+            </Fragment>
           ))}
         </div>
       ) : null}
