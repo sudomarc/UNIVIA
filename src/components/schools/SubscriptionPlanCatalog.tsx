@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 const plans = [
   { code: "starter", name: "Starter", description: "Socle minimal pour démarrer." },
@@ -14,9 +14,7 @@ export default function SubscriptionPlanCatalog() {
   return (
     <section className={styles.planCatalog} aria-label="Catalogue des trois forfaits">
       <header>
-        <p className={styles.eyebrow}>LES TROIS FORFAITS</p>
-        <h2 className={styles.panelTitle}>Choisir une offre</h2>
-        <p className={styles.panelHint}>Starter est présélectionné comme socle minimal. Les prix restent à définir. Cette sélection est visuelle et ne modifie pas l’abonnement enregistré.</p>
+        <h2 className={styles.panelTitle}>Offres</h2>
       </header>
       <div className={styles.planCatalogGrid}>
         {plans.map((plan) => {

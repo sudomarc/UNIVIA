@@ -70,16 +70,14 @@ export default function QrCardsWorkspace({
     <section className={styles.page}>
       <header className={styles.header}>
         <div>
-          <p className={styles.eyebrow}>IDENTIFICATION DES ÉLÈVES</p>
-          <h1 className={styles.title}>Cartes QR imprimables</h1>
-          <p className={styles.lead}>Une carte par élève, rattachée à {schoolName}. Chaque carte affiche le matricule permanent et un QR technique opaque, généré séparément par le serveur.</p>
+          <h1 className={styles.title}>Cartes QR</h1>
+          <p className={styles.lead}>{schoolName}</p>
         </div>
-        <div className={styles.school}>{schoolName}</div>
       </header>
 
       <div className={styles.toolbar}>
         <label className={styles.filter}>
-          <span>Filtrer par classe</span>
+          <span>Classe</span>
           <select value={classId} onChange={(event) => setClassId(event.target.value)}>
             <option value="all">Toutes les classes</option>
             {classes.map((item) => <option key={item.id} value={item.id}>{item.nom}</option>)}
@@ -88,7 +86,7 @@ export default function QrCardsWorkspace({
         <div className={styles.printControls}>
           <span className={styles.count}>{visibleStudents.length} carte{visibleStudents.length === 1 ? "" : "s"}</span>
           <button type="button" className={styles.printButton} onClick={() => void printCards()} disabled={visibleStudents.length === 0 || printing}>
-            {printing ? "Préparation des cartes…" : "Imprimer les cartes"}
+            {printing ? "Préparation…" : "Imprimer"}
           </button>
         </div>
       </div>
@@ -96,11 +94,11 @@ export default function QrCardsWorkspace({
       {printError ? <p className={styles.printError} role="alert">{printError}</p> : null}
       {truncated ? (
         <p className={styles.notice} role="status">
-          La liste atteint la limite de chargement. Utilisez le filtre par classe pour imprimer le reste des cartes.
+          Liste tronquée : filtre par classe pour imprimer le reste.
         </p>
       ) : null}
 
-      <h2 className={styles.printTitle}>Cartes — {classTitle}</h2>
+      <h2 className={styles.printTitle}>{classTitle}</h2>
 
       <div className={styles.cards}>
         {visibleStudents.map((student) => {
@@ -141,7 +139,7 @@ export default function QrCardsWorkspace({
           );
         })}
         {visibleStudents.length === 0 ? (
-          <p className={styles.empty}>Aucun élève à imprimer pour ce filtre.</p>
+          <p className={styles.empty}>Rien à imprimer pour ce filtre.</p>
         ) : null}
       </div>
     </section>

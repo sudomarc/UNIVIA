@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type NotificationRow = {
   id: string;
@@ -36,7 +38,7 @@ type Preferences = {
 type Filter = "all" | "unread" | "read" | "archived";
 type Tab = "inbox" | "preferences";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 25;
 const CHANNEL_LABEL: Record<NotificationRow["channel"], string> = {
   in_app: "Application",
   email: "E-mail",
@@ -172,6 +174,12 @@ export default function NotificationCenter() {
     setBusyId(ids.length === 1 ? ids[0] : "bulk");
     setError("");
     setNotice("");
+    const snapshot = notifications;
+    const now = new Date().toISOString();
+    setNotifications((items) => items.map((item) => ids.includes(item.id)
+      ? { ...item, status: action === "read" ? "read" : "archived", read_at: action === "read" ? now : item.read_at }
+      : item
+    ));
     try {
       await readJson(await fetch("/api/notifications", {
         method: "PATCH",
@@ -179,15 +187,11 @@ export default function NotificationCenter() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, ids }),
       }));
-      const now = new Date().toISOString();
-      setNotifications((items) => items.map((item) => ids.includes(item.id)
-        ? { ...item, status: action === "read" ? "read" : "archived", read_at: action === "read" ? now : item.read_at }
-        : item
-      ));
       setNotice(action === "read"
         ? ids.length === 1 ? "Notification marquée comme lue." : "Notifications marquées comme lues."
         : "Notification archivée.");
     } catch (cause) {
+      setNotifications(snapshot);
       setError(cause instanceof Error ? cause.message : "action_impossible");
     } finally {
       setBusy(false);
@@ -237,7 +241,7 @@ export default function NotificationCenter() {
           digest_frequency: preferences.digest_frequency,
         }),
       }));
-      setNotice("Préférences de notification enregistrées.");
+      setNotice("Préférences enregistrées.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "mise_a_jour_impossible");
     } finally {
@@ -251,6 +255,18 @@ export default function NotificationCenter() {
 
   return (
     <section className={styles.manager} aria-label="Centre de notifications">
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Notifications</h2>
+          {unreadIds.length ? <p className={styles.lead}>{unreadIds.length} non lue{unreadIds.length > 1 ? "s" : ""}</p> : null}
+        </div>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading || busy, onSelect: () => void loadNotifications() }]} />
+          {visibleUnreadIds.length ? (
+            <button type="button" className={styles.button} onClick={() => void updateNotifications("read", visibleUnreadIds)} disabled={busy}>Tout marquer lu</button>
+          ) : null}
+        </div>
+      </div>
       <div className={styles.tabList} role="tablist" aria-label="Notifications et préférences">
         <button type="button" role="tab" aria-selected={tab === "inbox"} className={tab === "inbox" ? styles.tabActive : styles.tab} onClick={() => setTab("inbox")}>
           Notifications
@@ -270,21 +286,15 @@ export default function NotificationCenter() {
             <label className={styles.field}>
               Afficher
               <select className={styles.select} value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
-                <option value="all">Toutes les notifications</option>
+                <option value="all">Toutes</option>
                 <option value="unread">Non lues</option>
                 <option value="read">Lues</option>
                 <option value="archived">Archivées</option>
               </select>
             </label>
-            <div className={styles.actions}>
-              <button type="button" className={styles.buttonSecondary} onClick={() => void loadNotifications()} disabled={loading || busy}>Actualiser</button>
-              <button type="button" className={styles.button} onClick={() => void updateNotifications("read", visibleUnreadIds)} disabled={!visibleUnreadIds.length || busy}>
-                Marquer les affichées comme lues
-              </button>
-            </div>
           </div>
 
-          <div className={styles.notificationList}>
+          <div className={styles.panel}><div className={styles.notificationList}>
             {filteredNotifications.map((notification) => (
               <article className={notification.status === "read" || notification.status === "archived" ? styles.notificationItem : `${styles.notificationItem} ${styles.notificationUnread}`} key={notification.id}>
                 <div className={styles.notificationContent}>
@@ -303,47 +313,47 @@ export default function NotificationCenter() {
                   ) : null}
                 </div>
                 <div className={styles.notificationActions}>
-                  {isUnread(notification) ? (
-                    <button type="button" className={styles.buttonSecondary} onClick={() => void updateNotifications("read", [notification.id])} disabled={busy}>
-                      Marquer comme lue
-                    </button>
-                  ) : null}
-                  {notification.status !== "archived" ? (
-                    <button type="button" className={styles.buttonSecondary} onClick={() => void updateNotifications("archive", [notification.id])} disabled={busyId === notification.id || busy}>
-                      Archiver
-                    </button>
-                  ) : null}
+                  <ActionMenu
+                    label={"Actions : " + notification.title}
+                    items={[
+                      ...(isUnread(notification) ? [{ label: "Marquer comme lue", disabled: busy, onSelect: () => void updateNotifications("read", [notification.id]) }] : []),
+                      ...(notification.status !== "archived" ? [{ label: "Archiver", disabled: busyId === notification.id || busy, onSelect: () => void updateNotifications("archive", [notification.id]) }] : []),
+                    ]}
+                  />
                 </div>
               </article>
             ))}
             {!loading && !filteredNotifications.length ? (
-              <div className={styles.empty}>Aucune notification dans cette catégorie.</div>
+              <EmptyState title="Rien ici" description="Aucune notification dans cette catégorie." />
             ) : null}
-            {loading ? <p className={styles.hint}>Chargement des notifications…</p> : null}
-          </div>
+            {loading && !notifications.length ? (
+              <div className={styles.skeletonList} aria-hidden="true">
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+                ))}
+              </div>
+            ) : null}
+          </div></div>
 
           {notifications.length < total ? (
             <div className={styles.actions}>
               <button type="button" className={styles.buttonSecondary} onClick={() => void loadMore()} disabled={loading}>
-                Charger la suite ({notifications.length} / {total})
+                Afficher plus ({notifications.length} / {total})
               </button>
             </div>
           ) : null}
         </div>
       ) : (
         <article className={styles.panel}>
-          <div className={styles.pagination}>
-            <div>
-              <h2 className={styles.panelTitle}>Préférences de notification</h2>
-              <p className={styles.hint}>Choisissez les canaux disponibles et les horaires de réception.</p>
-            </div>
+          <div className={styles.panelHeader}>
+            <h2 className={styles.panelTitle}>Préférences</h2>
           </div>
           {preferencesLoading || !preferences ? (
-            <p className={styles.empty}>Chargement des préférences…</p>
+            <div className={styles.skeletonList} aria-hidden="true"><div className={styles.skeletonRow}><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div></div>
           ) : (
             <form onSubmit={savePreferences} className={styles.manager} style={{ marginTop: 16 }}>
               <div className={styles.preferenceGroup}>
-                <h3>Canaux de notification</h3>
+                <h3>Canaux</h3>
                 {([
                   ["in_app_enabled", "Dans l'application"],
                   ["email_enabled", "E-mail"],
@@ -357,7 +367,7 @@ export default function NotificationCenter() {
                 ))}
               </div>
               <div className={styles.preferenceGroup}>
-                <h3>Préférences par catégorie</h3>
+                <h3>Catégories</h3>
                 {Object.entries(preferences.category_preferences ?? {}).map(([category, preference]) => (
                   <div className={styles.categoryPreference} key={category}>
                     <label className={styles.preferenceRow}>
@@ -412,9 +422,8 @@ export default function NotificationCenter() {
                   </select>
                 </label>
               </div>
-              <p className={styles.hint}>Les canaux push et SMS sont configurables ici, mais leur disponibilité dépend de la configuration technique du service.</p>
               <div className={styles.actions}>
-                <button type="submit" className={styles.button} disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer les préférences"}</button>
+                <button type="submit" className={styles.button} disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
               </div>
             </form>
           )}

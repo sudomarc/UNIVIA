@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { ActionMenu } from "@/components/ui/ActionMenu";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ConfirmModal, Modal } from "@/components/ui/Modal";
 import styles from "./CandidatePortal.module.css";
 
 type Program = {
@@ -119,7 +122,7 @@ async function readJson<T>(response: Response): Promise<T> {
       email_non_confirme: "Confirmez votre adresse e-mail avant de vous connecter.",
       compte_inactif_ou_inexistant: "Ce compte candidat n'est pas actif.",
       email_deja_utilise: "Un compte existe déjà pour cette adresse.",
-      mot_de_passe_compromis: "Ce mot de passe a déjà été découvert dans une fuite de données publique. Veuillez en choisir un autre, non exposé sur un autre service.",
+      mot_de_passe_compromis: "Ce mot de passe a déjà fuité publiquement. Choisissez-en un autre.",
       champs_invalides: "Vérifiez les champs du formulaire.",
       programme_introuvable: "Cette formation n'est plus disponible.",
       programme_non_publie: "Cette formation n'accepte pas de candidatures.",
@@ -157,6 +160,20 @@ export default function CandidatePortal() {
   const [documentType, setDocumentType] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [creatingId, setCreatingId] = useState("");
+  const [openingId, setOpeningId] = useState("");
+  const [pendingDetail, setPendingDetail] = useState<{ id: string; reference?: string } | null>(null);
+  const [showUpload, setShowUpload] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<
+    | { type: "withdraw" }
+    | { type: "deleteDocument"; documentId: string; fileName: string }
+    | null
+  >(null);
+  const [query, setQuery] = useState("");
+  const [visiblePrograms, setVisiblePrograms] = useState(12);
+  const [visibleApplications, setVisibleApplications] = useState(10);
+  const [visibleNotifications, setVisibleNotifications] = useState(5);
+  const [visibleEvents, setVisibleEvents] = useState(10);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -222,6 +239,15 @@ export default function CandidatePortal() {
 
   const unreadCount = useMemo(() => notifications.filter((item) => !item.is_read).length, [notifications]);
 
+  const filteredPrograms = useMemo(() => {
+    const term = query.trim().toLocaleLowerCase("fr");
+    if (!term) return programs;
+    return programs.filter((program) =>
+      [program.school.name, program.program.name, program.program.code, program.program.degree_type, program.academic_year.label]
+        .some((value) => value.toLocaleLowerCase("fr").includes(term))
+    );
+  }, [programs, query]);
+
   async function authenticate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -238,7 +264,7 @@ export default function CandidatePortal() {
           })
         );
         setNotice(result.email_verification_required
-          ? "Compte créé. Une confirmation a été demandée à Supabase Auth : ouvrez le lien reçu si la messagerie est configurée, puis connectez-vous."
+          ? "Compte créé. Ouvrez le lien reçu par e-mail, puis connectez-vous."
           : "Compte créé. Vous pouvez vous connecter.");
         setAuthMode("login");
       } else {
@@ -250,7 +276,7 @@ export default function CandidatePortal() {
           })
         );
         await loadSession();
-        setNotice("Connexion réussie.");
+        setNotice("Connecté.");
       }
       setPassword("");
     } catch (cause) {
@@ -267,7 +293,9 @@ export default function CandidatePortal() {
     } finally {
       setCandidate(null);
       setApplications([]);
+      setNotifications([]);
       setDetail(null);
+      setPendingDetail(null);
       setBusy(false);
     }
   }
@@ -278,6 +306,7 @@ export default function CandidatePortal() {
       return;
     }
     setBusy(true);
+    setCreatingId(program.id);
     setError("");
     setNotice("");
     try {
@@ -296,18 +325,27 @@ export default function CandidatePortal() {
           }),
         })
       );
-      setNotice(`Candidature ${result.application.reference} créée. Ajoutez les pièces puis soumettez le dossier.`);
-      await loadApplications();
-      await openApplication(result.application.id);
+      setNotice(`Candidature ${result.application.reference} créée.`);
+      await Promise.all([
+        loadApplications(),
+        openApplication(result.application.id, result.application.reference),
+      ]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Création de candidature impossible.");
     } finally {
+      setCreatingId("");
       setBusy(false);
     }
   }
 
-  async function openApplication(id: string) {
+  async function openApplication(id: string, reference?: string) {
     setError("");
+    setOpeningId(id);
+    if (detail?.id !== id) {
+      setDetail(null);
+      setPendingDetail({ id, reference });
+      setVisibleEvents(10);
+    }
     try {
       const result = await readJson<{ application: ApplicationDetail }>(
         await fetch(`/api/admissions/candidates/me/applications/${encodeURIComponent(id)}`, {
@@ -316,11 +354,23 @@ export default function CandidatePortal() {
         })
       );
       setDetail(result.application);
+      setPendingDetail(null);
       setDocumentType("");
       setFile(null);
+      setShowUpload(false);
     } catch (cause) {
+      setPendingDetail((current) => current?.id === id ? null : current);
       setError(cause instanceof Error ? cause.message : "Impossible de charger le dossier.");
+    } finally {
+      setOpeningId((current) => current === id ? "" : current);
     }
+  }
+
+  function closeDetail() {
+    setDetail(null);
+    setPendingDetail(null);
+    setShowUpload(false);
+    setConfirmAction(null);
   }
 
   async function uploadDocument(event: FormEvent<HTMLFormElement>) {
@@ -342,7 +392,8 @@ export default function CandidatePortal() {
         })
       );
       setNotice("Pièce ajoutée.");
-      await openApplication(detail.id);
+      setShowUpload(false);
+      await openApplication(detail.id, detail.reference);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Ajout de la pièce impossible.");
     } finally {
@@ -364,9 +415,8 @@ export default function CandidatePortal() {
           body: JSON.stringify({ submit: true }),
         })
       );
-      setNotice("Dossier soumis. Vous serez notifié à chaque étape.");
-      await openApplication(detail.id);
-      await loadApplications();
+      setNotice("Dossier soumis.");
+      await Promise.all([openApplication(detail.id, detail.reference), loadApplications()]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Soumission impossible.");
     } finally {
@@ -376,6 +426,7 @@ export default function CandidatePortal() {
 
   async function withdrawApplication() {
     if (!detail || busy) return;
+    setConfirmAction(null);
     setBusy(true);
     setError("");
     setNotice("");
@@ -386,9 +437,8 @@ export default function CandidatePortal() {
           credentials: "same-origin",
         })
       );
-      setNotice("Candidature retirée. L'historique reste conservé.");
-      await openApplication(detail.id);
-      await loadApplications();
+      setNotice("Candidature retirée.");
+      await Promise.all([openApplication(detail.id, detail.reference), loadApplications()]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Retrait impossible.");
     } finally {
@@ -398,6 +448,7 @@ export default function CandidatePortal() {
 
   async function deleteDocument(documentId: string) {
     if (busy) return;
+    setConfirmAction(null);
     setBusy(true);
     setError("");
     try {
@@ -407,7 +458,7 @@ export default function CandidatePortal() {
           credentials: "same-origin",
         })
       );
-      if (detail) await openApplication(detail.id);
+      if (detail) await openApplication(detail.id, detail.reference);
       setNotice("Pièce supprimée.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Suppression impossible.");
@@ -432,6 +483,8 @@ export default function CandidatePortal() {
 
   async function markNotificationsRead() {
     if (!unreadCount) return;
+    const snapshot = notifications;
+    setNotifications((rows) => rows.map((row) => ({ ...row, is_read: true })));
     try {
       await readJson(
         await fetch("/api/admissions/candidates/me/notifications", {
@@ -441,9 +494,9 @@ export default function CandidatePortal() {
           body: JSON.stringify({ mark_all_as_read: true }),
         })
       );
-      await loadApplications();
     } catch {
-      // Non-blocking: the list is refreshed on the next load.
+      setNotifications(snapshot);
+      setError("Impossible de marquer les notifications comme lues.");
     }
   }
 
@@ -454,193 +507,370 @@ export default function CandidatePortal() {
   return (
     <main className={styles.page}>
       <header className={styles.hero}>
-        <p className={styles.eyebrow}>PORTAIL CANDIDAT UNIVIA</p>
-        <h1>Catalogue, candidature et suivi de dossier</h1>
-        <p className={styles.lead}>
-          Consultez les formations ouvertes, déposez vos pièces et suivez chaque étape jusqu&apos;à la décision institutionnelle.
-        </p>
+        <div>
+          <h1>Candidature</h1>
+          <p className={styles.lead}>
+            {candidate
+              ? `${applications.length} candidature${applications.length > 1 ? "s" : ""}`
+              : `${programs.length} formation${programs.length > 1 ? "s" : ""} ouverte${programs.length > 1 ? "s" : ""}`}
+          </p>
+        </div>
+        {candidate ? (
+          <ActionMenu
+            label="Compte"
+            items={[{ label: "Se déconnecter", disabled: busy, onSelect: () => void logout() }]}
+          />
+        ) : null}
       </header>
 
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
 
-      <section className={styles.panel}>
-        <div className={styles.panelHeader}>
-          <div>
-            <h2>Mon compte candidat</h2>
-            <p className={styles.muted}>{candidate ? `Connecté : ${candidate.full_name} (${candidate.email})` : "Connectez-vous ou créez un compte pour candidater."}</p>
+      <section className={styles.panel} id="compte">
+        {sessionLoading ? (
+          <div className={styles.skeletonList} aria-hidden="true">
+            <div className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /></div>
           </div>
-          {candidate ? <button type="button" className={styles.secondary} onClick={() => void logout()} disabled={busy}>Se déconnecter</button> : null}
-        </div>
-
-        {sessionLoading ? <p className={styles.muted}>Vérification de la session…</p> : null}
-
-        {!sessionLoading && !candidate ? (
-          <form className={styles.form} onSubmit={authenticate}>
-            <div className={styles.tabs}>
-              <button type="button" className={authMode === "login" ? styles.tabActive : styles.tab} onClick={() => setAuthMode("login")}>Connexion</button>
-              <button type="button" className={authMode === "register" ? styles.tabActive : styles.tab} onClick={() => setAuthMode("register")}>Inscription</button>
-            </div>
-            {authMode === "register" ? (
-              <>
-                <label className={styles.field}>Nom complet
-                  <input className={styles.input} required maxLength={200} value={fullName} onChange={(event) => setFullName(event.target.value)} />
-                </label>
-                <label className={styles.field}>Téléphone (facultatif)
-                  <input className={styles.input} maxLength={32} value={phone} onChange={(event) => setPhone(event.target.value)} />
-                </label>
-              </>
-            ) : null}
-            <label className={styles.field}>Adresse e-mail
-              <input className={styles.input} type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-            </label>
-            <label className={styles.field}>Mot de passe
-              <input className={styles.input} type="password" required minLength={8} maxLength={72} autoComplete={authMode === "register" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} />
-            </label>
-            <div className={styles.actions}>
-              <button type="submit" className={styles.primary} disabled={busy}>{authMode === "register" ? "Créer mon compte" : "Se connecter"}</button>
-              <Link className={styles.link} href="/candidature/mot-de-passe">Mot de passe oublié ?</Link>
-            </div>
-          </form>
-        ) : null}
-
-        {candidate ? (
-          <div className={styles.account}>
+        ) : !candidate ? (
+          <>
             <div className={styles.panelHeader}>
-              <h3>Notifications {unreadCount ? `(${unreadCount} non lue${unreadCount > 1 ? "s" : ""})` : ""}</h3>
-              {unreadCount ? <button type="button" className={styles.secondary} onClick={() => void markNotificationsRead()}>Tout marquer comme lu</button> : null}
+              <h2>{authMode === "register" ? "Inscription" : "Connexion"}</h2>
             </div>
-            <ul className={styles.notifications}>
-              {notifications.map((notification) => (
-                <li key={notification.id} className={notification.is_read ? styles.notificationRead : styles.notification}>
-                  <strong>{notification.title}</strong>
-                  <span>{notification.message}</span>
-                  <small>{dateLabel(notification.created_at)}</small>
-                </li>
-              ))}
-              {!notifications.length ? <li className={styles.muted}>Aucune notification pour le moment.</li> : null}
-            </ul>
-          </div>
-        ) : null}
-      </section>
-
-      <section className={styles.panel}>
-        <h2>Formations ouvertes aux candidatures</h2>
-        {loading ? <p className={styles.muted}>Chargement du catalogue…</p> : null}
-        <div className={styles.grid}>
-          {programs.map((program) => (
-            <article key={program.id} className={styles.card}>
-              <p className={styles.eyebrow}>{program.school.name}</p>
-              <h3>{program.program.name}</h3>
-              <p className={styles.muted}>{program.program.code} · {program.program.degree_type} · {program.academic_year.label}</p>
-              {program.prerequisites ? <p><strong>Prérequis :</strong> {program.prerequisites}</p> : null}
-              <p className={styles.muted}>
-                {program.application_closes_at ? `Clôture : ${dateLabel(program.application_closes_at)}` : "Candidatures ouvertes"}
-              </p>
-              <p className={styles.muted}>Pièces requises : {requiredCodes(program.required_documents).join(", ") || "aucune pièce obligatoire configurée"}</p>
-              <button type="button" className={styles.primary} disabled={busy || !candidate} onClick={() => void createApplication(program)}>
-                {candidate ? "Candidater" : "Connectez-vous pour candidater"}
-              </button>
-            </article>
-          ))}
-          {!loading && !programs.length ? <p className={styles.muted}>Aucune formation n&apos;est ouverte actuellement.</p> : null}
-        </div>
+            <form className={styles.form} onSubmit={authenticate}>
+              <div className={styles.tabs} role="tablist" aria-label="Compte candidat">
+                <button type="button" role="tab" aria-selected={authMode === "login"} className={authMode === "login" ? styles.tabActive : styles.tab} onClick={() => setAuthMode("login")}>Connexion</button>
+                <button type="button" role="tab" aria-selected={authMode === "register"} className={authMode === "register" ? styles.tabActive : styles.tab} onClick={() => setAuthMode("register")}>Inscription</button>
+              </div>
+              {authMode === "register" ? (
+                <>
+                  <label className={styles.field}>Nom complet
+                    <input className={styles.input} required maxLength={200} autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} />
+                  </label>
+                  <label className={styles.field}>Téléphone (facultatif)
+                    <input className={styles.input} type="tel" maxLength={32} autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} />
+                  </label>
+                </>
+              ) : null}
+              <label className={styles.field}>E-mail
+                <input className={styles.input} type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+              </label>
+              <label className={styles.field}>Mot de passe
+                <input className={styles.input} type="password" required minLength={8} maxLength={72} autoComplete={authMode === "register" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} />
+              </label>
+              <div className={styles.actions}>
+                <button type="submit" className={styles.primary} disabled={busy}>
+                  {busy ? "Un instant…" : authMode === "register" ? "Créer mon compte" : "Se connecter"}
+                </button>
+                {authMode === "login" ? <Link className={styles.link} href="/candidature/mot-de-passe">Mot de passe oublié ?</Link> : null}
+              </div>
+            </form>
+          </>
+        ) : (
+          <>
+            <div className={styles.panelHeader}>
+              <div>
+                <h2>{candidate.full_name}</h2>
+                <p className={styles.muted}>{candidate.email}</p>
+              </div>
+              {unreadCount ? (
+                <button type="button" className={styles.secondary} onClick={() => void markNotificationsRead()}>
+                  Tout marquer lu
+                </button>
+              ) : null}
+            </div>
+            <h3 className={styles.groupTitle}>Notifications{unreadCount ? ` · ${unreadCount} non lue${unreadCount > 1 ? "s" : ""}` : ""}</h3>
+            {notifications.length ? (
+              <ul className={styles.groupedList}>
+                {notifications.slice(0, visibleNotifications).map((notification) => (
+                  <li key={notification.id} className={styles.row}>
+                    <span className={notification.is_read ? styles.dotRead : styles.dot} aria-hidden="true" />
+                    <div className={styles.rowMain}>
+                      <strong className={styles.rowTitle}>{notification.title}</strong>
+                      <span className={styles.rowMeta}>{notification.message}</span>
+                      <span className={styles.rowMeta}>{dateLabel(notification.created_at)}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title="Aucune notification" />
+            )}
+            {notifications.length > visibleNotifications ? (
+              <div className={styles.pagination}>
+                <span className={styles.muted}>{visibleNotifications} sur {notifications.length}</span>
+                <button type="button" className={styles.secondary} onClick={() => setVisibleNotifications((value) => value + 5)}>Afficher plus</button>
+              </div>
+            ) : null}
+          </>
+        )}
       </section>
 
       {candidate ? (
         <section className={styles.panel}>
-          <h2>Mes candidatures</h2>
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead><tr><th>Référence</th><th>Formation</th><th>Année</th><th>Dépôt</th><th>Statut</th><th></th></tr></thead>
-              <tbody>
-                {applications.map((application) => (
-                  <tr key={application.id}>
-                    <td><strong>{application.reference}</strong></td>
-                    <td>{application.program?.name ?? "—"}</td>
-                    <td>{application.academic_year?.label ?? "—"}</td>
-                    <td>{dateLabel(application.submitted_at)}</td>
-                    <td>{STATUS_LABEL[application.status] ?? application.status}</td>
-                    <td><button type="button" className={styles.secondary} onClick={() => void openApplication(application.id)}>Ouvrir</button></td>
-                  </tr>
-                ))}
-                {!applications.length ? <tr><td colSpan={6} className={styles.muted}>Aucune candidature.</td></tr> : null}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ) : null}
-
-      {detail ? (
-        <section className={styles.panel}>
           <div className={styles.panelHeader}>
-            <div>
-              <h2>Dossier {detail.reference}</h2>
-              <p className={styles.muted}>Statut : {STATUS_LABEL[detail.status] ?? detail.status}</p>
+            <h2>Mes candidatures</h2>
+            <span className={styles.muted}>{applications.length}</span>
+          </div>
+          {applications.length ? (
+            <ul className={styles.groupedList}>
+              {applications.slice(0, visibleApplications).map((application) => (
+                <li key={application.id} className={styles.row}>
+                  <div className={styles.rowMain}>
+                    <strong className={styles.rowTitle}>{application.program?.name ?? application.reference}</strong>
+                    <span className={styles.rowMeta}>
+                      {application.reference}
+                      {application.academic_year?.label ? ` · ${application.academic_year.label}` : ""}
+                      {application.submitted_at ? ` · Déposée le ${dateLabel(application.submitted_at)}` : ""}
+                    </span>
+                  </div>
+                  <span className={styles.status} data-status={application.status}>
+                    {STATUS_LABEL[application.status] ?? application.status}
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    disabled={openingId === application.id}
+                    onClick={() => void openApplication(application.id, application.reference)}
+                  >
+                    {openingId === application.id ? "Ouverture…" : "Ouvrir"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState title="Aucune candidature" description="Choisis une formation ci-dessous." />
+          )}
+          {applications.length > visibleApplications ? (
+            <div className={styles.pagination}>
+              <span className={styles.muted}>{visibleApplications} sur {applications.length}</span>
+              <button type="button" className={styles.secondary} onClick={() => setVisibleApplications((value) => value + 10)}>Afficher plus</button>
             </div>
-            <button type="button" className={styles.secondary} onClick={() => setDetail(null)}>Fermer</button>
-          </div>
-
-          {detail.decision_reason ? <p className={styles.decision}>Motif de la décision : {detail.decision_reason}</p> : null}
-          {detail.status === "additional_docs_requested" ? (
-            <p className={styles.warning}>Des pièces complémentaires ont été demandées. Ajoutez-les puis soumettez à nouveau le dossier.{detail.additional_docs_deadline ? ` Délai : ${detail.additional_docs_deadline}.` : ""}</p>
           ) : null}
-
-          <h3>Pièces justificatives</h3>
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead><tr><th>Type</th><th>Fichier</th><th>État</th><th>Ajout</th><th></th></tr></thead>
-              <tbody>
-                {detail.application_documents.map((document) => (
-                  <tr key={document.id}>
-                    <td>{document.document_type}</td>
-                    <td>{document.file_name}<div className={styles.muted}>{Math.ceil(document.file_size / 1024)} Ko</div></td>
-                    <td>
-                      {document.verification_status === "verified" ? "Vérifiée" : document.verification_status === "rejected" ? "Rejetée" : "En attente"}
-                      {document.rejection_reason ? <div className={styles.muted}>{document.rejection_reason}</div> : null}
-                    </td>
-                    <td>{dateLabel(document.uploaded_at)}</td>
-                    <td className={styles.actions}>
-                      <button type="button" className={styles.secondary} onClick={() => void downloadDocument(document.id)}>Télécharger</button>
-                      {canUpload ? <button type="button" className={styles.danger} onClick={() => void deleteDocument(document.id)} disabled={busy}>Supprimer</button> : null}
-                    </td>
-                  </tr>
-                ))}
-                {!detail.application_documents.length ? <tr><td colSpan={5} className={styles.muted}>Aucune pièce déposée.</td></tr> : null}
-              </tbody>
-            </table>
-          </div>
-
-          {canUpload ? (
-            <form className={styles.formInline} onSubmit={uploadDocument}>
-              <label className={styles.field}>Type de pièce
-                <input className={styles.input} required maxLength={80} value={documentType} onChange={(event) => setDocumentType(event.target.value)} placeholder="ex. birth_certificate" />
-              </label>
-              <label className={styles.field}>Fichier (PDF, JPEG, PNG, WebP, DOC/DOCX — 10 Mo max)
-                <input className={styles.input} type="file" required accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
-              </label>
-              <button type="submit" className={styles.secondary} disabled={busy || !file || !documentType.trim()}>Ajouter la pièce</button>
-            </form>
-          ) : null}
-
-          <div className={styles.actions}>
-            {canEdit ? <button type="button" className={styles.primary} onClick={() => void submitApplication()} disabled={busy}>Soumettre le dossier</button> : null}
-            {canWithdraw ? <button type="button" className={styles.danger} onClick={() => void withdrawApplication()} disabled={busy}>Retirer la candidature</button> : null}
-          </div>
-
-          <h3>Historique</h3>
-          <ul className={styles.timeline}>
-            {detail.application_events.map((event) => (
-              <li key={event.id}>
-                <strong>{event.description ?? event.event_type}</strong>
-                <span>{dateLabel(event.created_at)} · {event.actor_role}</span>
-                {event.reason ? <span>{event.reason}</span> : null}
-              </li>
-            ))}
-            {!detail.application_events.length ? <li className={styles.muted}>Aucun événement.</li> : null}
-          </ul>
         </section>
       ) : null}
+
+      <section className={styles.panel}>
+        <div className={styles.panelHeader}>
+          <h2>Formations</h2>
+          <span className={styles.muted}>{filteredPrograms.length}</span>
+        </div>
+        <label className={styles.searchBar}>
+          <input
+            className={styles.input}
+            type="search"
+            value={query}
+            onChange={(event) => { setQuery(event.target.value); setVisiblePrograms(12); }}
+            placeholder="Rechercher une formation…"
+            aria-label="Rechercher une formation, un établissement ou une année"
+          />
+        </label>
+        {loading && !programs.length ? (
+          <div className={styles.skeletonList} aria-hidden="true">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className={styles.skeletonRow}>
+                <span className={styles.skeletonAvatar} />
+                <span className={styles.skeletonLine} />
+                <span className={styles.skeletonLineShort} />
+              </div>
+            ))}
+          </div>
+        ) : filteredPrograms.length ? (
+          <div className={styles.grid}>
+            {filteredPrograms.slice(0, visiblePrograms).map((program) => (
+              <article key={program.id} className={styles.card}>
+                <p className={styles.eyebrow}>{program.school.name}</p>
+                <h3>{program.program.name}</h3>
+                <p className={styles.muted}>{program.program.code} · {program.program.degree_type} · {program.academic_year.label}</p>
+                <p className={styles.muted}>
+                  {program.application_closes_at ? `Clôture le ${dateLabel(program.application_closes_at)}` : "Candidatures ouvertes"}
+                </p>
+                <details className={styles.details}>
+                  <summary>Prérequis et pièces</summary>
+                  {program.prerequisites ? <p>{program.prerequisites}</p> : null}
+                  <p>Pièces : {requiredCodes(program.required_documents).join(", ") || "aucune pièce obligatoire"}</p>
+                </details>
+                {candidate ? (
+                  <button
+                    type="button"
+                    className={styles.primary}
+                    disabled={busy}
+                    onClick={() => void createApplication(program)}
+                  >
+                    {creatingId === program.id ? "Création…" : "Candidater"}
+                  </button>
+                ) : (
+                  <Link className={styles.primary} href="#compte">Se connecter</Link>
+                )}
+              </article>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            title={programs.length ? "Aucun résultat" : "Aucune formation ouverte"}
+            description={programs.length ? "Essaie un autre terme." : "Reviens plus tard."}
+          />
+        )}
+        {filteredPrograms.length > visiblePrograms ? (
+          <div className={styles.pagination}>
+            <span className={styles.muted}>{visiblePrograms} sur {filteredPrograms.length}</span>
+            <button type="button" className={styles.secondary} onClick={() => setVisiblePrograms((value) => value + 12)}>Afficher plus</button>
+          </div>
+        ) : null}
+      </section>
+
+      <Modal
+        isOpen={Boolean(detail || pendingDetail)}
+        onClose={closeDetail}
+        title={detail ? `Dossier ${detail.reference}` : pendingDetail?.reference ? `Dossier ${pendingDetail.reference}` : "Dossier"}
+        size="lg"
+      >
+        {!detail ? (
+          <div className={styles.skeletonList} aria-hidden="true">
+            {[0, 1, 2, 3].map((row) => (
+              <div key={row} className={styles.skeletonRow}>
+                <span className={styles.skeletonAvatar} />
+                <span className={styles.skeletonLine} />
+                <span className={styles.skeletonLineShort} />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className={styles.detail}>
+            <div className={styles.panelHeader}>
+              <span className={styles.status} data-status={detail.status}>
+                {STATUS_LABEL[detail.status] ?? detail.status}
+              </span>
+              {canWithdraw ? (
+                <ActionMenu
+                  label="Plus d'actions"
+                  items={[{
+                    label: "Retirer la candidature",
+                    danger: true,
+                    disabled: busy,
+                    onSelect: () => setConfirmAction({ type: "withdraw" }),
+                  }]}
+                />
+              ) : null}
+            </div>
+
+            {detail.decision_reason ? <p className={styles.decision}>{detail.decision_reason}</p> : null}
+            {detail.status === "additional_docs_requested" ? (
+              <p className={styles.warning}>
+                Pièces complémentaires demandées.{detail.additional_docs_deadline ? ` Délai : ${detail.additional_docs_deadline}.` : ""}
+              </p>
+            ) : null}
+
+            <div className={styles.panelHeader}>
+              <h3 className={styles.groupTitle}>Pièces</h3>
+              {canUpload && !showUpload ? (
+                <button type="button" className={styles.secondary} onClick={() => setShowUpload(true)}>Ajouter</button>
+              ) : null}
+            </div>
+            {detail.application_documents.length ? (
+              <ul className={styles.groupedList}>
+                {detail.application_documents.map((document) => (
+                  <li key={document.id} className={styles.row}>
+                    <div className={styles.rowMain}>
+                      <strong className={styles.rowTitle}>{document.file_name}</strong>
+                      <span className={styles.rowMeta}>
+                        {document.document_type} · {Math.ceil(document.file_size / 1024)} Ko · {dateLabel(document.uploaded_at)}
+                      </span>
+                      {document.rejection_reason ? <span className={styles.rowMeta}>{document.rejection_reason}</span> : null}
+                    </div>
+                    <span className={styles.status} data-status={document.verification_status}>
+                      {document.verification_status === "verified" ? "Vérifiée" : document.verification_status === "rejected" ? "Rejetée" : "En attente"}
+                    </span>
+                    <ActionMenu
+                      label={`Actions pour ${document.file_name}`}
+                      items={[
+                        { label: "Télécharger", onSelect: () => void downloadDocument(document.id) },
+                        ...(canUpload ? [{
+                          label: "Supprimer",
+                          danger: true,
+                          disabled: busy,
+                          onSelect: () => setConfirmAction({ type: "deleteDocument", documentId: document.id, fileName: document.file_name }),
+                        }] : []),
+                      ]}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState
+                title="Aucune pièce"
+                description={canUpload ? "Ajoute les pièces demandées." : undefined}
+                action={canUpload ? <button type="button" className={styles.primary} onClick={() => setShowUpload(true)}>Ajouter une pièce</button> : undefined}
+              />
+            )}
+
+            {canUpload && showUpload ? (
+              <form className={styles.form} onSubmit={uploadDocument}>
+                <label className={styles.field}>Type de pièce
+                  <input className={styles.input} required maxLength={80} value={documentType} onChange={(event) => setDocumentType(event.target.value)} placeholder="ex. birth_certificate" />
+                </label>
+                <label className={styles.field}>Fichier
+                  <input className={styles.input} type="file" required accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+                  <span className={styles.muted}>PDF, image ou Word · 10 Mo max</span>
+                </label>
+                <div className={styles.actions}>
+                  <button type="button" className={styles.secondary} onClick={() => setShowUpload(false)}>Annuler</button>
+                  <button type="submit" className={styles.primary} disabled={busy || !file || !documentType.trim()}>
+                    {busy ? "Ajout…" : "Ajouter"}
+                  </button>
+                </div>
+              </form>
+            ) : null}
+
+            <h3 className={styles.groupTitle}>Historique</h3>
+            {detail.application_events.length ? (
+              <>
+                <ul className={styles.timeline}>
+                  {detail.application_events.slice(0, visibleEvents).map((event) => (
+                    <li key={event.id}>
+                      <strong>{event.description ?? event.event_type}</strong>
+                      <span>{dateLabel(event.created_at)} · {event.actor_role}</span>
+                      {event.reason ? <span>{event.reason}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+                {detail.application_events.length > visibleEvents ? (
+                  <div className={styles.pagination}>
+                    <span className={styles.muted}>{visibleEvents} sur {detail.application_events.length}</span>
+                    <button type="button" className={styles.secondary} onClick={() => setVisibleEvents((value) => value + 10)}>Afficher plus</button>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <EmptyState title="Aucun événement" />
+            )}
+
+            <div className={styles.actions}>
+              <button type="button" className={styles.secondary} onClick={closeDetail}>Fermer</button>
+              {canEdit ? (
+                <button type="button" className={styles.primary} onClick={() => void submitApplication()} disabled={busy}>
+                  {busy ? "Envoi…" : "Soumettre"}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <ConfirmModal
+        isOpen={confirmAction !== null}
+        onClose={() => setConfirmAction(null)}
+        onConfirm={() => {
+          if (confirmAction?.type === "withdraw") void withdrawApplication();
+          if (confirmAction?.type === "deleteDocument") void deleteDocument(confirmAction.documentId);
+        }}
+        title={confirmAction?.type === "deleteDocument" ? "Supprimer la pièce ?" : "Retirer la candidature ?"}
+        message={confirmAction?.type === "deleteDocument"
+          ? `« ${confirmAction.fileName} » sera supprimée du dossier.`
+          : "Le dossier ne pourra plus être instruit."}
+        confirmLabel={confirmAction?.type === "deleteDocument" ? "Supprimer" : "Retirer"}
+        variant="danger"
+        confirmLoading={busy}
+      />
     </main>
   );
 }

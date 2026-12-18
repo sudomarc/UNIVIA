@@ -8,7 +8,13 @@ import {
   type AdmissionsActorRole,
 } from "@/lib/admissions";
 import CataloguePublicationAdmin from "@/components/schools/CataloguePublicationAdmin";
-import styles from "@/components/dashboard/Management.module.css";
+import { ActionMenu } from "@/components/ui/ActionMenu";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
+import { readListCache, writeListCache } from "@/components/schools/listCache";
+
+const PAGE_SIZE = 25;
+import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 type Status =
   | "draft"
@@ -140,6 +146,8 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
   const [applications, setApplications] = useState<ApplicationListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [filter, setFilter] = useState<Filter>("all");
+  const [page, setPage] = useState(1);
+  const [showFilters, setShowFilters] = useState(false);
   const [query, setQuery] = useState("");
   const [detail, setDetail] = useState<ApplicationDetail | null>(null);
   const [notes, setNotes] = useState("");
@@ -154,26 +162,40 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
   const decisionReasonMissing = decisionTarget !== null
     && decisionReason.trim().length < DECISION_REASON_MIN_LENGTH;
 
+  const fetchPage = useCallback(async (targetPage: number) => {
+    const params = new URLSearchParams({ page: String(targetPage), perPage: String(PAGE_SIZE) });
+    if (filter !== "all") params.set("status", filter);
+    const result = await readJson<{ applications: ApplicationListItem[]; total: number }>(
+      await fetch(`${base}?${params.toString()}`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      })
+    );
+    writeListCache(`admissions:${base}:${params.toString()}`, result);
+    return result;
+  }, [base, filter]);
+
   const loadApplications = useCallback(async () => {
+    const params = new URLSearchParams({ page: String(page), perPage: String(PAGE_SIZE) });
+    if (filter !== "all") params.set("status", filter);
+    const cached = readListCache<{ applications: ApplicationListItem[]; total: number }>(`admissions:${base}:${params.toString()}`);
+    if (cached) {
+      setApplications(cached.applications);
+      setTotal(cached.total);
+    }
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({ page: "1", perPage: "50" });
-      if (filter !== "all") params.set("status", filter);
-      const result = await readJson<{ applications: ApplicationListItem[]; total: number }>(
-        await fetch(`${base}?${params.toString()}`, {
-          credentials: "same-origin",
-          cache: "no-store",
-        })
-      );
+      const result = await fetchPage(page);
       setApplications(result.applications);
       setTotal(result.total);
+      if (page * PAGE_SIZE < result.total) void fetchPage(page + 1).catch(() => undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible de charger les candidatures.");
     } finally {
       setLoading(false);
     }
-  }, [base, filter]);
+  }, [base, filter, page, fetchPage]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadApplications(); }, 0);
@@ -271,56 +293,45 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
     accepted: applications.filter((item) => item.status === "accepted").length,
   }), [applications]);
 
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
   return (
     <section className={styles.manager} aria-label="Gestion des admissions">
-      <div className={styles.formGrid}>
-        <article className={styles.panel}>
-          <span className={styles.muted}>Dossiers chargés</span>
-          <strong className={styles.metricValue}>{counts.visible}</strong>
-          <span className={styles.hint}>Sur {total} candidature(s) pour ce filtre</span>
-        </article>
-        <article className={styles.panel}>
-          <span className={styles.muted}>À examiner</span>
-          <strong className={styles.metricValue}>{counts.submitted}</strong>
-          <span className={styles.hint}>Candidatures soumises</span>
-        </article>
-        <article className={styles.panel}>
-          <span className={styles.muted}>En examen</span>
-          <strong className={styles.metricValue}>{counts.review}</strong>
-          <span className={styles.hint}>Instruction en cours</span>
-        </article>
-        <article className={styles.panel}>
-          <span className={styles.muted}>Admis</span>
-          <strong className={styles.metricValue}>{counts.accepted}</strong>
-          <span className={styles.hint}>Décisions positives</span>
-        </article>
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Admissions</h2>
+          <p className={styles.lead}>{total.toLocaleString("fr-FR")} candidature{total > 1 ? "s" : ""}</p>
+        </div>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void loadApplications() }]} />
+        </div>
+      </div>
+      <div className={styles.metrics}>
+        <article className={styles.metric}><span className={styles.metricLabel}>À examiner</span><strong className={styles.metricValue}>{counts.submitted}</strong></article>
+        <article className={styles.metric}><span className={styles.metricLabel}>En examen</span><strong className={styles.metricValue}>{counts.review}</strong></article>
+        <article className={styles.metric}><span className={styles.metricLabel}>Admis</span><strong className={styles.metricValue}>{counts.accepted}</strong></article>
       </div>
 
       <CataloguePublicationAdmin slug={slug} role={role} />
 
-      <div className={styles.panel}>
-        <div className={styles.pagination}>
-          <div>
-            <h2 className={styles.panelTitle}>Candidatures</h2>
-            <p className={styles.hint}>Consultez les dossiers et suivez leur instruction administrative.</p>
-          </div>
-          <button type="button" className={styles.buttonSecondary} onClick={() => void loadApplications()} disabled={loading}>Actualiser</button>
-        </div>
-        <div className={styles.toolbar} style={{ marginTop: 14 }}>
-          <label className={styles.field}>Rechercher
-            <input className={styles.input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Référence, candidat ou programme" />
-          </label>
+      <div className={styles.toolbar}>
+        <label className={styles.searchBar}>
+          <input className={styles.input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher une référence, un candidat…" aria-label="Rechercher une candidature" />
+        </label>
+        <button type="button" className={styles.buttonSecondary} aria-expanded={showFilters} onClick={() => setShowFilters((value) => !value)}>Filtres</button>
+        {showFilters ? (
           <label className={styles.field}>Statut
-            <select className={styles.select} value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
+            <select className={styles.select} value={filter} onChange={(event) => { setFilter(event.target.value as Filter); setPage(1); }}>
               <option value="all">Tous les statuts</option>
               {(Object.keys(STATUS_LABEL) as Status[]).map((status) => <option key={status} value={status}>{STATUS_LABEL[status]}</option>)}
             </select>
           </label>
-          <span className={styles.muted}>{filteredApplications.length} résultat(s)</span>
-        </div>
+        ) : null}
+      </div>
+      <div className={styles.panel}>
         {error ? <p role="alert" className={styles.error}>{error}</p> : null}
         {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
-        <div className={styles.tableWrap} style={{ marginTop: 14 }}>
+        <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead><tr>{["Référence", "Candidat", "Programme", "Année", "Dépôt", "Statut", "Dossier"].map((heading) => <th key={heading}>{heading}</th>)}</tr></thead>
             <tbody>
@@ -338,25 +349,32 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
                   <td><button type="button" className={styles.buttonSecondary} onClick={() => void openApplication(application.id)}>Consulter</button></td>
                 </tr>
               ))}
-              {!loading && !filteredApplications.length ? <tr><td colSpan={7} className={styles.empty}>Aucune candidature ne correspond à cette sélection.</td></tr> : null}
             </tbody>
           </table>
         </div>
-        {loading ? <p className={styles.hint}>Chargement des candidatures…</p> : null}
-        <p className={styles.hint} style={{ marginTop: 12 }}>La liste affiche jusqu&apos;à 50 dossiers par requête. Le tri, la recherche et la pagination complète pourront être étendus dans une étape dédiée.</p>
+        {loading && !applications.length ? (
+          <div className={styles.skeletonList} aria-hidden="true">
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+            ))}
+          </div>
+        ) : null}
+        {!loading && !filteredApplications.length ? (
+          <EmptyState title="Aucune candidature" description={query ? "Essaie un autre terme de recherche." : "Les nouvelles candidatures apparaîtront ici."} />
+        ) : null}
+      </div>
+      <div className={styles.pagination}>
+        <span className={styles.hint}>Page {page} sur {totalPages}</span>
+        <div className={styles.actions}>
+          <button type="button" className={styles.buttonSecondary} disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>Précédent</button>
+          <button type="button" className={styles.buttonSecondary} disabled={page >= totalPages || loading} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>Suivant</button>
+        </div>
       </div>
 
-      {detailLoading ? <div className={styles.panel}><p className={styles.empty}>Chargement du dossier…</p></div> : null}
-
+      <Modal isOpen={detailLoading || detail !== null} onClose={() => setDetail(null)} title={detail ? `Dossier ${detail.reference}` : "Dossier"} size="lg">
+      {detailLoading ? <p className={styles.empty}>Chargement du dossier…</p> : null}
       {detail ? (
-        <article className={styles.panel}>
-          <div className={styles.pagination}>
-            <div>
-              <h2 className={styles.panelTitle}>Dossier {detail.reference}</h2>
-              <p className={styles.hint}>Candidat, programme, pièces justificatives et historique des décisions.</p>
-            </div>
-            <button type="button" className={styles.buttonSecondary} onClick={() => setDetail(null)}>Fermer</button>
-          </div>
+        <div className={styles.manager}>
           <div className={styles.formGrid} style={{ marginTop: 16 }}>
             <div><span className={styles.muted}>Candidat</span><div className={styles.name}>{detail.candidates?.full_name ?? "—"}</div></div>
             <div><span className={styles.muted}>E-mail</span><div>{detail.candidates?.email ?? "—"}</div></div>
@@ -369,7 +387,7 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
 
           {detail.form_data && Object.keys(detail.form_data).length ? (
             <section className={styles.manager} style={{ marginTop: 20 }}>
-              <h3 className={styles.panelTitle}>Informations du formulaire</h3>
+              <h3 className={styles.panelTitle}>Formulaire</h3>
               <div className={styles.formGrid}>
                 {Object.entries(detail.form_data).map(([key, value]) => (
                   <div key={key}><span className={styles.muted}>{key.replaceAll("_", " ")}</span><div>{displayValue(value)}</div></div>
@@ -379,7 +397,7 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
           ) : null}
 
           <section className={styles.manager} style={{ marginTop: 20 }}>
-            <h3 className={styles.panelTitle}>Pièces justificatives</h3>
+            <h3 className={styles.panelTitle}>Pièces</h3>
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <thead><tr><th>Type</th><th>Fichier</th><th>Ajouté le</th><th>Vérification</th></tr></thead>
@@ -401,8 +419,7 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
           <section className={styles.manager} style={{ marginTop: 20 }}>
             <div className={styles.pagination}>
               <div>
-                <h3 className={styles.panelTitle}>Décision et instruction</h3>
-                <p className={styles.hint}>Seules les transitions autorisées par le dossier peuvent être appliquées.</p>
+                <h3 className={styles.panelTitle}>Décision</h3>
               </div>
               <span className={statusClass(detail.status)}>{STATUS_LABEL[detail.status]}</span>
             </div>
@@ -427,7 +444,7 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
                   maxLength={1000}
                   value={decisionReason}
                   onChange={(event) => setDecisionReason(event.target.value)}
-                  placeholder="Motif officiel de la décision d'admission..."
+                  placeholder="Motif communiqué au candidat"
                 />
               </label>
             ) : null}
@@ -436,7 +453,7 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
             ) : null}
             <form onSubmit={saveNotes} className={styles.manager}>
               <label className={styles.field}>Note administrative
-                <textarea className={styles.textarea} maxLength={5000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Consigner une note interne..." />
+                <textarea className={styles.textarea} maxLength={5000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Note interne" />
               </label>
               <div className={styles.actions}>
                 <button type="submit" className={styles.buttonSecondary} disabled={busy || !notes.trim()}>Enregistrer la note</button>
@@ -445,7 +462,7 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
           </section>
 
           <section className={styles.manager} style={{ marginTop: 20 }}>
-            <h3 className={styles.panelTitle}>Historique du dossier</h3>
+            <h3 className={styles.panelTitle}>Historique</h3>
             <div className={styles.notificationList}>
               {detail.application_events?.map((event) => (
                 <div className={styles.notificationItem} key={event.id}>
@@ -461,8 +478,9 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
               {!detail.application_events?.length ? <p className={styles.empty}>Aucun événement enregistré.</p> : null}
             </div>
           </section>
-        </article>
+        </div>
       ) : null}
+      </Modal>
     </section>
   );
 }

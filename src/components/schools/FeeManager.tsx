@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { Modal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type ClassItem = { id: string; nom: string };
 type Fee = {
@@ -30,6 +33,7 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
   const [amount, setAmount] = useState("");
   const [deadline, setDeadline] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -74,6 +78,7 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
       }));
       setAmount("");
       setDeadline("");
+      setShowForm(false);
       setNotice("Grille de frais créée.");
       await load();
     } catch (cause) {
@@ -85,14 +90,17 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
 
   return (
     <section className={styles.manager} aria-label="Gestion des frais de scolarité">
-      <article className={styles.panel}>
-        <div className={styles.pagination}>
-          <div>
-            <h2 className={styles.panelTitle}>Créer une grille de frais</h2>
-            <p className={styles.hint}>Définissez les montants attendus par classe et année académique. Les règlements individuels restent gérés dans Comptabilité.</p>
-          </div>
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Frais</h2>
+          <p className={styles.lead}>{fees.length} grille{fees.length > 1 ? "s" : ""}</p>
         </div>
-        <form onSubmit={createFee} className={styles.formGrid} style={{ marginTop: 16 }}>
+        <div className={styles.headerActions}><ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", onSelect: () => void load() }]} /><button type="button" className={styles.button} onClick={() => setShowForm(true)}>Nouvelle grille</button></div>
+      </div>
+      {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+      {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
+      <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Nouvelle grille de frais" size="md">
+        <form onSubmit={createFee} className={styles.manager}><div className={styles.formGrid}>
           <label className={styles.field}>Classe
             <select required value={classId} onChange={(event) => setClassId(event.target.value)} className={styles.select}>
               <option value="">Choisir une classe</option>
@@ -111,23 +119,16 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
           <label className={styles.field}>Échéance (facultative)
             <input type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} className={styles.input} />
           </label>
+          </div>
           <div className={styles.actions}>
-            <button type="submit" disabled={busy || !classId} className={styles.button}>{busy ? "Création…" : "Créer la grille"}</button>
+            <button type="button" className={styles.buttonSecondary} onClick={() => setShowForm(false)}>Annuler</button>
+            <button type="submit" disabled={busy || !classId} className={styles.button}>{busy ? "Création…" : "Créer"}</button>
           </div>
         </form>
-        {error ? <p role="alert" className={styles.error}>{error}</p> : null}
-        {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
-      </article>
+      </Modal>
 
       <article className={styles.panel}>
-        <div className={styles.pagination}>
-          <div>
-            <h2 className={styles.panelTitle}>Grilles enregistrées</h2>
-            <p className={styles.hint}>{fees.length} grille(s) de frais.</p>
-          </div>
-          <button type="button" className={styles.buttonSecondary} onClick={() => void load()}>Actualiser</button>
-        </div>
-        <div className={styles.tableWrap} style={{ marginTop: 14 }}>
+        <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead><tr>{["Classe", "Libellé", "Année", "Montant", "Échéance"].map((heading) => <th key={heading}>{heading}</th>)}</tr></thead>
             <tbody>
@@ -140,11 +141,12 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
                   <td>{fee.echeance ?? "—"}</td>
                 </tr>
               ))}
-              {!fees.length ? <tr><td colSpan={5} className={styles.empty}>Aucune grille de frais pour cet établissement.</td></tr> : null}
             </tbody>
           </table>
         </div>
-        <p className={styles.hint} style={{ marginTop: 10 }}>La modification et la suppression des grilles ne sont pas encore exposées dans l&apos;interface.</p>
+        {!fees.length ? (
+          <EmptyState title="Aucune grille" description="Crée la première grille de frais." action={<button type="button" className={styles.button} onClick={() => setShowForm(true)}>Nouvelle grille</button>} />
+        ) : null}
       </article>
     </section>
   );

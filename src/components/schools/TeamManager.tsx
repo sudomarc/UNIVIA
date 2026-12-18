@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { Modal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type Role = "director" | "admin" | "accountant" | "registrar" | "teacher" | "admissions";
 type ActorRole = "dev" | "director" | "admin";
@@ -63,6 +66,8 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
   const [role, setRole] = useState<Role>("accountant");
   const [teacherId, setTeacherId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
@@ -130,7 +135,8 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
       setFullName("");
       setRole("accountant");
       setTeacherId("");
-      setNotice("Invitation envoyée. La personne devra définir son mot de passe pour activer son accès.");
+      setShowInvite(false);
+      setNotice("Invitation envoyée.");
       await load();
     } catch (cause) {
       setError(labelError(cause instanceof Error ? cause.message : "invitation_impossible"));
@@ -142,6 +148,8 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
   async function update(member: Member, change: { role?: Role; status?: "active" | "suspended"; teacher_id?: string | null }) {
     setError("");
     setNotice("");
+    const snapshot = members;
+    setMembers((current) => current.map((entry) => entry.id === member.id ? { ...entry, ...change } : entry));
     try {
       await readJson(await fetch(`/api/schools/${encodeURIComponent(slug)}/members/${encodeURIComponent(member.user_id)}`, {
         method: "PATCH",
@@ -150,17 +158,23 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
         body: JSON.stringify(change),
       }));
       setNotice("Accès mis à jour.");
-      await load();
     } catch (cause) {
+      setMembers(snapshot);
       setError(labelError(cause instanceof Error ? cause.message : "mise_a_jour_membre_impossible"));
     }
   }
 
   return (
     <section className={styles.manager}>
-      <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>Inviter un membre</h2>
-        <form onSubmit={invite}>
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Équipe</h2>
+          <p className={styles.lead}>{members.length} membre{members.length > 1 ? "s" : ""}</p>
+        </div>
+        <div className={styles.headerActions}><ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", onSelect: () => void load() }]} /><button className={styles.button} type="button" onClick={() => setShowInvite(true)}>Inviter</button></div>
+      </div>
+      <Modal isOpen={showInvite} onClose={() => setShowInvite(false)} title="Inviter un membre" size="md">
+        <form onSubmit={invite} className={styles.manager}>
           <div className={styles.formGrid}>
             <label className={styles.field}>Nom complet *
               <input className={styles.input} required minLength={2} maxLength={100} value={fullName} onChange={(event) => setFullName(event.target.value)} />
@@ -183,39 +197,33 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
             ) : null}
           </div>
           <div className={styles.actions} style={{ marginTop: 12 }}>
+            <button className={styles.buttonSecondary} type="button" onClick={() => setShowInvite(false)}>Annuler</button>
             <button className={styles.button} type="submit" disabled={busy || (role === "teacher" && !teacherId)}>
-              {busy ? "Envoi…" : "Envoyer l'invitation"}
+              {busy ? "Envoi…" : "Inviter"}
             </button>
           </div>
         </form>
-      </div>
+      </Modal>
 
-      <div className={styles.pagination}>
-        <div>
-          <h2 className={styles.panelTitle}>Membres de l&apos;établissement</h2>
-          <p className={styles.hint}>{members.length} membre(s) · {members.filter((member) => member.status === "active").length} actif(s) · {members.filter((member) => member.status === "suspended").length} suspendu(s).</p>
-        </div>
-        <button className={styles.buttonSecondary} type="button" onClick={() => void load()}>Actualiser</button>
-      </div>
       <div className={styles.toolbar}>
-        <label className={styles.field}>
-          Rechercher
-          <input className={styles.input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nom, e-mail ou rôle" />
+        <label className={styles.searchBar}>
+          <input className={styles.input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un membre…" aria-label="Rechercher un membre" />
         </label>
-        <label className={styles.field}>
-          Statut
-          <select className={styles.select} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | "active" | "suspended")}>
-            <option value="all">Tous les statuts</option>
-            <option value="active">Actifs</option>
-            <option value="suspended">Suspendus</option>
-          </select>
-        </label>
-        <span className={styles.muted}>{filteredMembers.length} résultat(s)</span>
+        <button className={styles.buttonSecondary} type="button" aria-expanded={showFilters} onClick={() => setShowFilters((value) => !value)}>Filtres</button>
+        {showFilters ? (
+          <label className={styles.field}>Statut
+            <select className={styles.select} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | "active" | "suspended")}>
+              <option value="all">Tous les statuts</option>
+              <option value="active">Actifs</option>
+              <option value="suspended">Suspendus</option>
+            </select>
+          </label>
+        ) : null}
       </div>
       {error ? <p className={styles.error} role="alert">{error}</p> : null}
       {notice ? <p className={styles.success} role="status">{notice}</p> : null}
 
-      <div className={styles.tableWrap}>
+      <div className={styles.panel}><div className={styles.tableWrap}>
         <table className={styles.table}>
           <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Enseignant associé</th><th>État</th><th>Dernière connexion</th><th>Action</th></tr></thead>
           <tbody>
@@ -250,16 +258,26 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
                 <td><span className={member.status === "active" ? styles.statusSuccess : styles.statusDanger}>{member.status === "active" ? "Actif" : "Suspendu"}</span></td>
                 <td>{member.last_sign_in_at ? new Date(member.last_sign_in_at).toLocaleString("fr-FR", { timeZone: "Africa/Conakry" }) : "Jamais"}</td>
                 <td>
-                  <button className={styles.buttonSecondary} type="button" disabled={isProtected} onClick={() => void update(member, { status: member.status === "active" ? "suspended" : "active" })}>
-                    {member.status === "active" ? "Suspendre" : "Réactiver"}
-                  </button>
+                  {isProtected ? "—" : (
+                    <ActionMenu
+                      label={"Actions pour " + (member.full_name || member.email)}
+                      items={[{ label: member.status === "active" ? "Suspendre l'accès" : "Réactiver l'accès", danger: member.status === "active", onSelect: () => void update(member, { status: member.status === "active" ? "suspended" : "active" }) }]}
+                    />
+                  )}
                 </td>
               </tr>
               );
             })}
-            {!filteredMembers.length ? <tr><td colSpan={6} className={styles.empty}>{members.length ? "Aucun membre ne correspond à cette sélection." : "Aucun membre rattaché à cet établissement."}</td></tr> : null}
           </tbody>
         </table>
+      </div>
+      {!filteredMembers.length ? (
+        <EmptyState
+          title={members.length ? "Aucun résultat" : "Aucun membre"}
+          description={members.length ? "Essaie un autre nom ou retire les filtres." : "Invite le premier membre de l'équipe."}
+          action={members.length ? undefined : <button className={styles.button} type="button" onClick={() => setShowInvite(true)}>Inviter</button>}
+        />
+      ) : null}
       </div>
     </section>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ChangeEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 type ClassItem = { id: string; nom: string };
 type ImportRow = {
@@ -221,20 +221,16 @@ export default function StudentImport({ slug, classes }: { slug: string; classes
   }
 
   return (
-    <section className={styles.panel} aria-labelledby="student-import-title">
-      <div className={styles.pagination}>
-        <div>
-          <h2 id="student-import-title" className={styles.panelTitle}>Importer des étudiants (CSV)</h2>
-          <p className={styles.hint}>
-            5 Mo maximum · 500 lignes maximum. Le serveur valide le fichier avant toute écriture.
-          </p>
+    <section className={styles.manager} aria-labelledby="student-import-title">
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 id="student-import-title" className={styles.title}>Importer</h2>
+          <p className={styles.lead}>CSV · 500 lignes max · colonnes : nom, prenom, classe, email, telephone</p>
         </div>
-        <span className={styles.muted}>Import sécurisé</span>
       </div>
-      <p className={styles.hint} style={{ marginTop: 12 }}>
-        Colonnes reconnues : nom, prenom, classe ou classe_id, email, telephone. Les matricules permanents et QR sont générés côté serveur.
-      </p>
-      <label className={styles.field} style={{ maxWidth: 440, marginTop: 14 }}>
+      <div className={styles.panel}>
+        <div className={styles.panelBody}>
+      <label className={styles.field} style={{ maxWidth: 440 }}>
         Fichier CSV
         <input className={styles.input} type="file" accept=".csv,text/csv" onChange={(event) => void validateFile(event)} disabled={busy} />
       </label>
@@ -243,7 +239,7 @@ export default function StudentImport({ slug, classes }: { slug: string; classes
       {error ? <p className={styles.error} role="alert" style={{ marginTop: 12 }}>{error}</p> : null}
       {errors.length ? (
         <div style={{ marginTop: 12 }}>
-          <p className={styles.error}>{errors.length} erreur(s) détectée(s). Aucune ligne n’a été importée.</p>
+          <p className={styles.error}>{errors.length} erreur{errors.length > 1 ? "s" : ""} — rien n’a été importé.</p>
           <ul className={styles.diagnosticList}>
             {errors.slice(0, 20).map((item, index) => (
               <li className={styles.diagnosticItem} key={String(item.row) + "-" + item.error + "-" + index}>
@@ -253,16 +249,16 @@ export default function StudentImport({ slug, classes }: { slug: string; classes
             ))}
           </ul>
           <div className={styles.actions} style={{ marginTop: 12 }}>
-            <button className={styles.buttonDanger} type="button" onClick={exportErrors}>Télécharger le rapport d’erreurs</button>
+            <button className={styles.buttonSecondary} type="button" onClick={exportErrors}>Rapport d’erreurs</button>
           </div>
         </div>
       ) : null}
       {previewReady ? (
         <div style={{ marginTop: 16 }}>
-          <p className={styles.success}>{rows.length} ligne(s) prêtes à être importées dans cet établissement.</p>
+          <p className={styles.success}>{rows.length} ligne{rows.length > 1 ? "s" : ""} prête{rows.length > 1 ? "s" : ""}.</p>
           <div className={styles.tableWrap} style={{ marginTop: 12 }}>
             <table className={styles.table}>
-              <thead><tr>{["Ligne", "Étudiant", "Matricule (après import)", "Classe", "E-mail"].map((label) => <th key={label}>{label}</th>)}</tr></thead>
+              <thead><tr>{["Ligne", "Étudiant", "Matricule", "Classe", "E-mail"].map((label) => <th key={label}>{label}</th>)}</tr></thead>
               <tbody>
                 {rows.slice(0, 20).map((row, index) => (
                   <tr key={String(index)}>
@@ -276,14 +272,16 @@ export default function StudentImport({ slug, classes }: { slug: string; classes
               </tbody>
             </table>
           </div>
-          {rows.length > 20 ? <p className={styles.hint} style={{ marginTop: 8 }}>Affichage des 20 premières lignes sur {rows.length}. Le fichier complet sera importé après confirmation.</p> : null}
+          {rows.length > 20 ? <p className={styles.hint} style={{ marginTop: 8 }}>20 premières lignes sur {rows.length}.</p> : null}
           <div className={styles.actions} style={{ marginTop: 14 }}>
             <button className={styles.button} type="button" onClick={() => void confirmImport()} disabled={busy}>
-              {busy ? "Import en cours…" : "Confirmer l’import"}
+              {busy ? "Import…" : "Confirmer l’import"}
             </button>
           </div>
         </div>
       ) : null}
+        </div>
+      </div>
     </section>
   );
 }

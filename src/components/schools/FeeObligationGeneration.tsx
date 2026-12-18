@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 import {
   canGenerateFeeObligations,
   feeGenerationErrorLabel,
@@ -108,13 +110,10 @@ export default function FeeObligationGeneration({
 
   if (!canGenerateFeeObligations(role)) {
     return (
-      <article className={styles.panel} aria-label="Génération des obligations">
-        <h2 className={styles.panelTitle}>Obligations depuis la grille publiée</h2>
-        <p role="alert" className={styles.error}>
-          Accès refusé : la génération des obligations est réservée à la
-          Direction, à l&apos;administration et à la comptabilité.
-        </p>
-      </article>
+      <section className={styles.manager} aria-label="Génération des obligations">
+        <div className={styles.pageHeader}><div className={styles.pageIntro}><h2 className={styles.title}>Obligations</h2></div></div>
+        <p role="alert" className={styles.error}>Accès réservé à la Direction, à l&apos;administration et à la comptabilité.</p>
+      </section>
     );
   }
 
@@ -149,32 +148,18 @@ export default function FeeObligationGeneration({
   }
 
   return (
-    <article className={styles.panel} aria-label="Génération des obligations">
-      <div className={styles.pagination}>
-        <div>
-          <h2 className={styles.panelTitle}>Obligations depuis la grille publiée</h2>
-          <p className={styles.hint}>
-            Génère une obligation par ligne de grille et par classe des
-            inscriptions validées ou actives. Tarif figé à la génération ;
-            relancer ne crée aucun doublon et ne modifie aucune obligation
-            existante.
-          </p>
+    <section className={styles.manager} aria-label="Génération des obligations">
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Obligations</h2>
+          <p className={styles.lead}>Depuis la grille publiée, sans doublon</p>
         </div>
-        <button
-          type="button"
-          className={styles.buttonSecondary}
-          onClick={() => void load()}
-          disabled={loading}
-        >
-          Actualiser
-        </button>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
+        </div>
       </div>
-
       {notDeployed ? (
-        <p role="status" className={styles.hint}>
-          Fonctionnalité non déployée : la migration de génération des
-          obligations n&apos;est pas encore appliquée sur cet environnement.
-        </p>
+        <div className={styles.panel}><EmptyState title="Fonctionnalité non déployée" description="La génération d'obligations n'est pas encore activée." /></div>
       ) : null}
       {permissionDenied ? (
         <p role="alert" className={styles.error}>
@@ -186,20 +171,16 @@ export default function FeeObligationGeneration({
           {error}
         </p>
       ) : null}
-      {loading ? <p className={styles.hint}>Chargement des grilles publiées…</p> : null}
+      {loading ? <div className={styles.panel}><div className={styles.skeletonList} aria-hidden="true"><div className={styles.skeletonRow}><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div></div></div> : null}
 
       {report ? (
         <p role="status" className={styles.success}>
-          Rapport de génération (version {report.version}, {report.academic_year}) :{" "}
-          {report.created_count} obligation(s) créée(s), {report.existing_count} déjà
-          présente(s), {report.class_count} classe(s), {report.student_count}{" "}
-          étudiant(s) concerné(s), {report.skipped_enrollment_count} inscription(s)
-          écartée(s).
+          Rapport de génération : {report.created_count} obligation{report.created_count > 1 ? "s" : ""} créée{report.created_count > 1 ? "s" : ""} · {report.existing_count} déjà présente{report.existing_count > 1 ? "s" : ""} · {report.student_count} étudiant{report.student_count > 1 ? "s" : ""}
         </p>
       ) : null}
 
       {!loading && !notDeployed ? (
-        <div className={styles.tableWrap} style={{ marginTop: 14 }}>
+        <div className={styles.panel}><div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead>
               <tr>
@@ -237,24 +218,18 @@ export default function FeeObligationGeneration({
                       >
                         {busyId === schedule.id
                           ? "Génération…"
-                          : "Générer les obligations"}
+                          : "Générer"}
                       </button>
                     </td>
                   </tr>
                 );
               })}
-              {!schedules.length ? (
-                <tr>
-                  <td colSpan={4} className={styles.empty}>
-                    Aucune grille publiée. Publiez d&apos;abord une grille de frais
-                    pour pouvoir générer ses obligations.
-                  </td>
-                </tr>
-              ) : null}
             </tbody>
           </table>
         </div>
+        {!schedules.length ? <EmptyState title="Aucune grille publiée" description="Publie d'abord une grille de frais." /> : null}
+        </div>
       ) : null}
-    </article>
+    </section>
   );
 }

@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import styles from "./PlatformConsole.module.css";
+import { Modal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type PlanModule = {
   module_id: string;
@@ -241,6 +244,8 @@ export default function PlatformPlansManager() {
     setBusyModule(item.module_id);
     setError("");
     setNotice("");
+    const snapshot = modules;
+    setModules((rows) => rows.map((row) => row.module_id === item.module_id ? { ...row, is_included: !row.is_included } : row));
     try {
       const result = await readJson<{ plan_module: PlanModule }>(
         await fetch(`/api/platform/plans/${encodeURIComponent(selectedPlan.id)}/modules`, {
@@ -251,8 +256,9 @@ export default function PlatformPlansManager() {
         })
       );
       setModules((rows) => rows.map((row) => row.module_id === item.module_id ? { ...row, ...result.plan_module } : row));
-      setNotice("Configuration du module enregistrée.");
+      setNotice("Module mis à jour.");
     } catch (cause) {
+      setModules(snapshot);
       setError(cause instanceof Error ? cause.message : "La configuration du module a échoué.");
     } finally {
       setBusyModule("");
@@ -263,29 +269,20 @@ export default function PlatformPlansManager() {
     <div className={styles.page}>
       <header className={styles.pageHeader}>
         <div>
-          <p className={styles.eyebrow}>MONÉTISATION ET DROITS D&apos;ACCÈS</p>
-          <h1 className={styles.title}>Forfaits et modules</h1>
-          <p className={styles.lead}>Configurez les tarifs, les quotas et les modules déjà référencés pour chaque forfait UNIVIA.</p>
+          <h1 className={styles.title}>Forfaits</h1>
+          <p className={styles.lead}>{plans.length} forfait{plans.length > 1 ? "s" : ""}</p>
         </div>
-        <div className={styles.actions}>
-          <button type="button" className={styles.buttonSecondary} onClick={() => void loadPlans()} disabled={loading}>Actualiser</button>
-          <button type="button" className={styles.button} onClick={beginCreate}>Créer un forfait</button>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void loadPlans() }]} />
+          <button type="button" className={styles.button} onClick={beginCreate}>Nouveau forfait</button>
         </div>
       </header>
 
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       {notice ? <p role="status" className={styles.notice}>{notice}</p> : null}
 
-      {creating || editing ? (
-        <section className={styles.panel}>
-          <div className={styles.panelHeader}>
-            <div>
-              <h2 className={styles.panelTitle}>{creating ? "Créer un forfait" : "Modifier le forfait"}</h2>
-              <p className={styles.panelHint}>Les montants sont exprimés en GNF. Les quotas s&apos;appliquent par établissement, sauf le nombre maximal d&apos;établissements.</p>
-            </div>
-            <button type="button" className={styles.buttonSecondary} onClick={cancelEditor}>Annuler</button>
-          </div>
-          <form onSubmit={savePlan} className={styles.panelBody}>
+      <Modal isOpen={creating || editing} onClose={cancelEditor} title={creating ? "Nouveau forfait" : "Modifier le forfait"} size="lg">
+          <form onSubmit={savePlan} className={styles.editor}>
             <div className={styles.editorGrid}>
               <label className={styles.field}>Code unique
                 <input className={styles.input} required disabled={!creating} pattern="[a-z_]+" maxLength={32} value={form.code} onChange={(event) => setField("code", event.target.value)} placeholder="starter_plus" />
@@ -296,10 +293,10 @@ export default function PlatformPlansManager() {
               <label className={styles.field}>Description
                 <input className={styles.input} maxLength={500} value={form.description} onChange={(event) => setField("description", event.target.value)} />
               </label>
-              <label className={styles.field}>Prix mensuel (GNF — vide si non fixé)
+              <label className={styles.field}>Prix mensuel (GNF)
                 <input className={styles.input} type="number" min={0} step={1} value={form.price_monthly_gnf} placeholder="À définir" onChange={(event) => setField("price_monthly_gnf", event.target.value)} />
               </label>
-              <label className={styles.field}>Prix annuel (GNF — vide si non fixé)
+              <label className={styles.field}>Prix annuel (GNF)
                 <input className={styles.input} type="number" min={0} step={1} value={form.price_yearly_gnf} placeholder="À définir" onChange={(event) => setField("price_yearly_gnf", event.target.value)} />
               </label>
               <label className={styles.field}>Établissements maximum
@@ -326,13 +323,12 @@ export default function PlatformPlansManager() {
                 </>
               ) : null}
             </div>
-            <div className={styles.actions} style={{ marginTop: 16 }}>
-              <button type="submit" className={styles.button} disabled={busy}>{busy ? "Enregistrement…" : creating ? "Créer le forfait" : "Enregistrer les changements"}</button>
+            <div className={styles.actions}>
               <button type="button" className={styles.buttonSecondary} onClick={cancelEditor} disabled={busy}>Annuler</button>
+              <button type="submit" className={styles.button} disabled={busy}>{busy ? "Enregistrement…" : creating ? "Créer" : "Enregistrer"}</button>
             </div>
           </form>
-        </section>
-      ) : null}
+      </Modal>
 
       <div className={styles.editorGrid}>
         {plans.map((plan) => (
@@ -350,27 +346,38 @@ export default function PlatformPlansManager() {
             <span className={styles.planCode}>{plan.code}</span>
             <strong className={styles.planPrice}>{money(plan.price_monthly_gnf)} <small>/ mois</small></strong>
             <span className={styles.panelHint}>{money(plan.price_yearly_gnf)} / an</span>
-            <span className={styles.panelHint}>{plan.max_schools} école(s) · {plan.max_users_per_school} utilisateur(s) · {plan.max_students_per_school} étudiant(s)</span>
+            <span className={styles.panelHint}>{plan.max_schools} écoles · {plan.max_users_per_school} utilisateurs · {plan.max_students_per_school} étudiants</span>
           </button>
         ))}
-        {!loading && !plans.length ? <p className={styles.empty}>Aucun forfait enregistré.</p> : null}
+        {loading && !plans.length ? (
+          <div className={styles.skeletonList} aria-hidden="true">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className={styles.skeletonRow}><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+            ))}
+          </div>
+        ) : null}
+        {!loading && !plans.length ? <EmptyState title="Aucun forfait" description="Crée le premier forfait." action={<button type="button" className={styles.button} onClick={beginCreate}>Nouveau forfait</button>} /> : null}
       </div>
 
       {selectedPlan ? (
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <div>
-              <h2 className={styles.panelTitle}>{selectedPlan.name} — configuration</h2>
-              <p className={styles.panelHint}>{selectedPlan.description || "Aucune description."} · {selectedPlan.max_storage_gb} Go de stockage maximum</p>
+              <h2 className={styles.panelTitle}>{selectedPlan.name}</h2>
+              <p className={styles.panelHint}>{selectedPlan.max_storage_gb} Go de stockage</p>
             </div>
-            <button type="button" className={styles.buttonSecondary} onClick={() => beginEdit(selectedPlan)}>Modifier le forfait</button>
+            <button type="button" className={styles.buttonSecondary} onClick={() => beginEdit(selectedPlan)}>Modifier</button>
           </div>
           <div className={styles.panelBody}>
             <div className={styles.pagination}>
-              <div><strong>Modules de ce forfait</strong><p className={styles.panelHint}>Activez ou désactivez les modules déjà associés à ce forfait.</p></div>
+              <strong>Modules</strong>
               <span className={styles.muted}>{modules.filter((item) => item.is_included).length} inclus</span>
             </div>
-            {modulesLoading ? <p className={styles.empty}>Chargement des modules…</p> : null}
+            {modulesLoading && !modules.length ? (
+              <div className={styles.skeletonList} aria-hidden="true">
+                <div className={styles.skeletonRow}><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+              </div>
+            ) : null}
             {moduleGroups.map(([category, items]) => (
               <div key={category} style={{ marginTop: 16 }}>
                 <h3 className={styles.panelTitle}>{category}</h3>
@@ -390,8 +397,7 @@ export default function PlatformPlansManager() {
                 </div>
               </div>
             ))}
-            {!modulesLoading && !modules.length ? <p className={styles.empty}>Aucun module n&apos;est associé à ce forfait.</p> : null}
-            <p className={styles.panelHint} style={{ marginTop: 16 }}>Le catalogue global des modules n&apos;est pas encore exposé par une API de lecture. Cette interface permet de modifier les associations déjà présentes, pas d&apos;ajouter de nouveaux modules.</p>
+            {!modulesLoading && !modules.length ? <EmptyState title="Aucun module associé" /> : null}
           </div>
         </section>
       ) : null}

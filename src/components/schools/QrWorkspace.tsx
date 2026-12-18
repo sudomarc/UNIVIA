@@ -4,7 +4,10 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { Modal, ConfirmModal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/FormField";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { readListCache, writeListCache } from "@/components/schools/listCache";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type ClassItem = { id: string; nom: string };
 type Student = {
@@ -66,6 +69,7 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
   const [printError, setPrintError] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState<{ student: Student; action: "archive" | "delete" } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
 
   const className = useMemo(() => new Map(classes.map((item) => [item.id, item.nom])), [classes]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -74,32 +78,47 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
     return students.filter((s) => s.classe_id === classFilter);
   }, [students, classFilter]);
 
+  const fetchPage = useCallback(async (targetPage: number) => {
+    const params = new URLSearchParams({
+      page: String(targetPage),
+      perPage: String(PAGE_SIZE),
+    });
+    if (query.trim()) params.set("q", query.trim());
+    if (classFilter !== "all") params.set("classe", classFilter);
+    if (statusFilter === "archived") params.set("archived", "1");
+    const result = await requestJson<{ students: Student[]; total: number; page: number }>(
+      await fetch(`/api/schools/${encodeURIComponent(slug)}/students?${params.toString()}`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      })
+    );
+    writeListCache(`students:${slug}:${params.toString()}`, result);
+    return result;
+  }, [slug, query, classFilter, statusFilter]);
+
   const load = useCallback(async () => {
+    const params = new URLSearchParams({ page: String(page), perPage: String(PAGE_SIZE) });
+    if (query.trim()) params.set("q", query.trim());
+    if (classFilter !== "all") params.set("classe", classFilter);
+    if (statusFilter === "archived") params.set("archived", "1");
+    const cached = readListCache<{ students: Student[]; total: number }>(`students:${slug}:${params.toString()}`);
+    if (cached) {
+      setStudents(cached.students);
+      setTotal(cached.total);
+    }
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({
-        page: String(page),
-        perPage: String(PAGE_SIZE),
-      });
-      if (query.trim()) params.set("q", query.trim());
-      if (classFilter !== "all") params.set("classe", classFilter);
-      if (statusFilter === "archived") params.set("archived", "1");
-
-      const result = await requestJson<{ students: Student[]; total: number; page: number }>(
-        await fetch(`/api/schools/${encodeURIComponent(slug)}/students?${params.toString()}`, {
-          credentials: "same-origin",
-          cache: "no-store",
-        })
-      );
+      const result = await fetchPage(page);
       setStudents(result.students);
       setTotal(result.total);
+      if (page * PAGE_SIZE < result.total) void fetchPage(page + 1).catch(() => undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible de charger les dossiers.");
     } finally {
       setLoading(false);
     }
-  }, [slug, page, query, classFilter, statusFilter]);
+  }, [slug, page, query, classFilter, statusFilter, fetchPage]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Initial data fetch on mount and dependency changes
@@ -287,18 +306,27 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
 
   return (
     <section className={styles.manager} aria-label="Gestion des QR élèves">
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Cartes QR</h2>
+          <p className={styles.lead}>{total.toLocaleString("fr-FR")} élève{total > 1 ? "s" : ""}</p>
+        </div>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
+          <button type="button" className={styles.button} onClick={() => setCreateModalOpen(true)}>Nouvel élève</button>
+        </div>
+      </div>
       {/* Create Student Modal */}
       <Modal
         isOpen={createModalOpen}
         onClose={() => { setCreateModalOpen(false); setCreateError(""); setCreateForm({ nom: "", prenom: "", classe_id: "", email: "", telephone: "" }); }}
-        title="Ajouter un élève"
-        description="Les matricules permanents et codes QR sont générés automatiquement."
+        title="Nouvel élève"
         size="md"
         footer={
           <>
             <Button variant="secondary" onClick={() => { setCreateModalOpen(false); setCreateForm({ nom: "", prenom: "", classe_id: "", email: "", telephone: "" }); setCreateError(""); }}>Annuler</Button>
             <Button type="submit" form="create-student-form" loading={createBusy} disabled={createBusy || !createForm.classe_id}>
-              Ajouter l&apos;élève
+              Ajouter
             </Button>
           </>
         }
@@ -469,53 +497,43 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
         />
       )}
 
-      {/* Students List Panel */}
-      <div className={styles.panel}>
-        <div className={styles.pagination}>
-          <div>
-            <h2 className={styles.panelTitle}>Liste des élèves</h2>
-            <p className={styles.hint}>{total.toLocaleString("fr-FR")} dossier(s) correspondant(s).</p>
-          </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <Button variant="secondary" size="sm" onClick={() => void load()} disabled={loading} icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 12-2L20 12M4 12l2.5 5a7 7 0 0 0 12-2"/></svg>}>
-              Actualiser
-            </Button>
-            <Button size="sm" onClick={() => setCreateModalOpen(true)} icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>}>
-              Ajouter un élève
-            </Button>
-          </div>
-        </div>
-
-        <div className={styles.toolbar}>
-          <Input
-            label="Rechercher"
+      <div className={styles.toolbar}>
+        <label className={styles.searchBar}>
+          <input
+            className={styles.input}
             value={query}
             onChange={(event) => { setQuery(event.target.value); setPage(1); }}
-            placeholder="Nom, prénom ou matricule"
-            className={styles.field}
+            placeholder="Rechercher un élève…"
+            aria-label="Rechercher un élève"
           />
-          <Select
-            label="Classe"
-            value={classFilter}
-            onChange={(event) => { setClassFilter(event.target.value); setPage(1); }}
-            options={[{ value: "all", label: "Toutes les classes" }, ...classes.map((item) => ({ value: item.id, label: item.nom }))]}
-            className={styles.field}
-          />
-          <Select
-            label="Statut"
-            value={statusFilter}
-            onChange={(event) => { setStatusFilter(event.target.value as StatusFilter); setPage(1); }}
-            options={[{ value: "active", label: "Actifs" }, { value: "archived", label: "Archivés" }]}
-            className={styles.field}
-          />
-        </div>
-
+        </label>
+        <button type="button" className={styles.buttonSecondary} aria-expanded={showFilters} onClick={() => setShowFilters((value) => !value)}>Filtres</button>
+        {showFilters ? (
+          <>
+            <Select
+              label="Classe"
+              value={classFilter}
+              onChange={(event) => { setClassFilter(event.target.value); setPage(1); }}
+              options={[{ value: "all", label: "Toutes les classes" }, ...classes.map((item) => ({ value: item.id, label: item.nom }))]}
+              className={styles.field}
+            />
+            <Select
+              label="Statut"
+              value={statusFilter}
+              onChange={(event) => { setStatusFilter(event.target.value as StatusFilter); setPage(1); }}
+              options={[{ value: "active", label: "Actifs" }, { value: "archived", label: "Archivés" }]}
+              className={styles.field}
+            />
+          </>
+        ) : null}
+      </div>
+      <div className={styles.panel}>
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
         {notice ? <p className={styles.success} role="status">{notice}</p> : null}
 
         <div className={styles.tableWrap}>
           <table className={styles.table}>
-            <thead><tr><th>Élève</th><th>Classe</th><th>Matricule permanent</th><th>Contact</th><th>État</th><th>QR</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Élève</th><th>Classe</th><th>Matricule</th><th>Contact</th><th>État</th><th>QR</th><th>Actions</th></tr></thead>
             <tbody>
               {students.map((student) => {
                 const fullName = [student.prenom, student.nom].filter(Boolean).join(" ");
@@ -529,58 +547,52 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
                       </div>
                     </td>
                     <td>{className.get(student.classe_id) ?? "—"}</td>
-                    <td><span className={styles.muted}>{student.matricule ?? "À attribuer (dossier historique)"}</span></td>
+                    <td><span className={styles.muted}>{student.matricule ?? "À attribuer"}</span></td>
                     <td>{student.telephone ?? student.email ?? "—"}</td>
                     <td><span className={statusFilter === "archived" ? styles.status : styles.statusSuccess}>{statusFilter === "archived" ? "Archivé" : "Actif"}</span></td>
                     <td>{statusFilter === "active" ? <span className={styles.muted}>{student.code_qr.slice(0, 12)}…</span> : "—"}</td>
                     <td>
-                      <div className={styles.actions}>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={(e) => { e.stopPropagation(); void openStudentModal(student); }}
-                          disabled={busy || modalLoading}
-                        >
-                          {modalLoading && selectedStudent?.id === student.id ? "Chargement…" : "Voir QR"}
-                        </Button>
-                        {statusFilter === "active" && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={(e) => { e.stopPropagation(); void rotateQr(student.id); }}
-                            disabled={busy}
-                          >
-                            Renouveler
-                          </Button>
-                        )}
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <ActionMenu
+                          label={"Actions pour " + fullName}
+                          items={[
+                            { label: modalLoading && selectedStudent?.id === student.id ? "Chargement…" : "Voir le QR", disabled: busy || modalLoading, onSelect: () => void openStudentModal(student) },
+                            ...(statusFilter === "active" ? [{ label: "Renouveler le QR", disabled: busy, onSelect: () => void rotateQr(student.id) }] : []),
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
                 );
               })}
-              {!loading && !students.length ? (
-                <tr><td colSpan={7} className={styles.empty}>Aucun dossier ne correspond à cette sélection.</td></tr>
-              ) : null}
             </tbody>
           </table>
         </div>
-        {loading ? <p className={styles.hint}>Chargement du répertoire…</p> : null}
+        {!loading && !students.length ? (
+          <EmptyState title="Aucun élève" description={query ? "Essaie un autre nom." : "Ajoute le premier élève."} action={query ? undefined : <button type="button" className={styles.button} onClick={() => setCreateModalOpen(true)}>Nouvel élève</button>} />
+        ) : null}
+        {loading && !students.length ? (
+          <div className={styles.skeletonList} aria-hidden="true">
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+            ))}
+          </div>
+        ) : null}
         <div className={styles.pagination}>
-          <span className={styles.hint}>Page {page} sur {totalPages} · {PAGE_SIZE} lignes maximum par page</span>
+          <span className={styles.hint}>Page {page} sur {totalPages}</span>
           <div className={styles.actions}>
             <Button variant="secondary" size="sm" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading}>Précédent</Button>
             <Button variant="secondary" size="sm" onClick={() => setPage((value) => Math.min(totalPages, value + 1))} disabled={page >= totalPages || loading}>Suivant</Button>
           </div>
         </div>
-        <p className={styles.hint}>Cliquez sur une ligne ou sur « Voir QR » pour afficher le code QR de l&apos;élève.</p>
       </div>
 
       {/* Print QR Cards */}
       <div className={styles.panel}>
-        <div className={styles.pagination}>
+        <div className={styles.panelHeader}>
           <div>
-            <h2 className={styles.panelTitle}>Imprimer les cartes QR</h2>
-            <p className={styles.hint}>{studentsForPrint.length} élève(s) pour la classe sélectionnée.</p>
+            <h2 className={styles.panelTitle}>Impression</h2>
+            <p className={styles.panelHint}>{studentsForPrint.length} carte{studentsForPrint.length > 1 ? "s" : ""}</p>
           </div>
           <Button
             onClick={printQrCards}
@@ -588,7 +600,7 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
             loading={printing}
             icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4v-2h16v2h-2M10 21h4"/></svg>}
           >
-            {printing ? "Préparation…" : "Imprimer les cartes"}
+            {printing ? "Préparation…" : "Imprimer"}
           </Button>
         </div>
 
@@ -627,7 +639,7 @@ export default function QrWorkspace({ slug, classes }: { slug: string; classes: 
             );
           })}
           {studentsForPrint.length === 0 ? (
-            <p className={styles.empty}>Aucun élève à imprimer pour ce filtre.</p>
+            <EmptyState title="Rien à imprimer" description="Aucun élève pour ce filtre." />
           ) : null}
         </div>
       </div>

@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { ActionMenu } from "@/components/ui/ActionMenu";
-import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
+import { readListCache, writeListCache } from "@/components/schools/listCache";
 
 type ClassItem = { id: string; nom: string };
 type Student = {
@@ -64,32 +66,50 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
   const className = useMemo(() => new Map(classes.map((item) => [item.id, item.nom])), [classes]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  const fetchPage = useCallback(async (targetPage: number) => {
+    const params = new URLSearchParams({
+      page: String(targetPage),
+      perPage: String(PAGE_SIZE),
+    });
+    if (query.trim()) params.set("q", query.trim());
+    if (classFilter !== "all") params.set("classe", classFilter);
+    if (statusFilter === "archived") params.set("archived", "1");
+    const key = `students:${slug}:${params.toString()}`;
+    const result = await requestJson<{ students: Student[]; total: number; page: number }>(
+      await fetch(`/api/schools/${encodeURIComponent(slug)}/students?${params.toString()}`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      })
+    );
+    writeListCache(key, result);
+    return { key, result };
+  }, [slug, query, classFilter, statusFilter]);
+
   const load = useCallback(async () => {
+    // Affichage immédiat depuis le cache, revalidation en arrière-plan.
+    const params = new URLSearchParams({ page: String(page), perPage: String(PAGE_SIZE) });
+    if (query.trim()) params.set("q", query.trim());
+    if (classFilter !== "all") params.set("classe", classFilter);
+    if (statusFilter === "archived") params.set("archived", "1");
+    const cached = readListCache<{ students: Student[]; total: number }>(`students:${slug}:${params.toString()}`);
+    if (cached) {
+      setStudents(cached.students);
+      setTotal(cached.total);
+    }
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({
-        page: String(page),
-        perPage: String(PAGE_SIZE),
-      });
-      if (query.trim()) params.set("q", query.trim());
-      if (classFilter !== "all") params.set("classe", classFilter);
-      if (statusFilter === "archived") params.set("archived", "1");
-
-      const result = await requestJson<{ students: Student[]; total: number; page: number }>(
-        await fetch(`/api/schools/${encodeURIComponent(slug)}/students?${params.toString()}`, {
-          credentials: "same-origin",
-          cache: "no-store",
-        })
-      );
+      const { result } = await fetchPage(page);
       setStudents(result.students);
       setTotal(result.total);
+      // Prefetch de la page suivante : le clic « Suivant » est instantané.
+      if (page * PAGE_SIZE < result.total) void fetchPage(page + 1).catch(() => undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible de charger les dossiers.");
     } finally {
       setLoading(false);
     }
-  }, [slug, page, query, classFilter, statusFilter]);
+  }, [slug, page, query, classFilter, statusFilter, fetchPage]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void load(); }, 180);
@@ -140,6 +160,7 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
       setPage(1);
       setQuery("");
       setStatusFilter("active");
+      setShowCreateForm(false);
       setNotice("Fiche étudiant créée.");
       await load();
     } catch (cause) {
@@ -151,18 +172,20 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
 
   return (
     <section className={styles.manager} aria-label="Gestion des étudiants">
-      <div className={styles.panel}>
-        <div className={styles.pagination}>
-          <div>
-            <h2 className={styles.panelTitle}>Ajouter un étudiant</h2>
-            <p className={styles.hint}>Les fiches et matricules sont rattachés à cet établissement.</p>
-          </div>
-          <Button size="sm" onClick={() => setShowCreateForm((value) => !value)} aria-expanded={showCreateForm}>
-            {showCreateForm ? "Fermer" : "Nouvel étudiant"}
-          </Button>
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Étudiants</h2>
+          <p className={styles.lead}>{total.toLocaleString("fr-FR")} dossier{total > 1 ? "s" : ""}</p>
         </div>
-        {showCreateForm ? (
-        <form onSubmit={createStudent} className={styles.manager} style={{ marginTop: 16 }}>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
+          <button className={styles.button} type="button" onClick={() => setShowCreateForm(true)}>
+            Nouvel étudiant
+          </button>
+        </div>
+      </div>
+      <Modal isOpen={showCreateForm} onClose={() => setShowCreateForm(false)} title="Nouvel étudiant" size="md">
+        <form onSubmit={createStudent} className={styles.manager}>
           <div className={styles.formGrid}>
             <label className={styles.field}>Nom *
               <input className={styles.input} required minLength={1} maxLength={100} value={nom} onChange={(event) => setNom(event.target.value)} />
@@ -184,37 +207,28 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
             </label>
           </div>
           <div className={styles.actions}>
+            <button className={styles.buttonSecondary} type="button" onClick={() => setShowCreateForm(false)}>Annuler</button>
             <button className={styles.button} type="submit" disabled={busy || !classeId}>
-              {busy ? "Création…" : "Ajouter l'étudiant"}
+              {busy ? "Création…" : "Ajouter"}
             </button>
           </div>
         </form>
-        ) : null}
-        {error ? <p className={styles.error} role="alert">{error}</p> : null}
-        {notice ? <p className={styles.success} role="status">{notice}</p> : null}
-      </div>
-
-      <div className={styles.manager}>
-        <div className={styles.pagination}>
-          <div>
-            <h2 className={styles.panelTitle}>Répertoire des étudiants</h2>
-            <p className={styles.hint}>{total.toLocaleString("fr-FR")} dossier(s) correspondant(s).</p>
-          </div>
-          <button className={styles.buttonSecondary} type="button" onClick={() => void load()} disabled={loading}>Actualiser</button>
-        </div>
+      </Modal>
+      {error ? <p className={styles.error} role="alert">{error}</p> : null}
+      {notice ? <p className={styles.success} role="status">{notice}</p> : null}
 
         <div className={styles.toolbar}>
-          <label className={styles.field}>
-            Rechercher
+          <label className={styles.searchBar}>
+            <span className={styles.hint} hidden>Rechercher</span>
             <input
               className={styles.input}
               value={query}
               onChange={(event) => { setQuery(event.target.value); setPage(1); }}
-              placeholder="Nom, prénom ou matricule"
+              placeholder="Rechercher un nom, un matricule…" aria-label="Rechercher un étudiant"
             />
           </label>
           <button className={styles.buttonSecondary} type="button" aria-expanded={showFilters} onClick={() => setShowFilters((value) => !value)}>
-            {showFilters ? "Masquer les filtres" : "Filtres"}
+            Filtres
           </button>
           {showFilters ? (
           <>
@@ -236,10 +250,9 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
           ) : null}
         </div>
 
-        {error ? <p className={styles.error} role="alert">{error}</p> : null}
-        <div className={styles.tableWrap}>
+        <div className={styles.panel}><div className={styles.tableWrap}>
           <table className={styles.table}>
-            <thead><tr><th>Étudiant</th><th>Classe</th><th>Matricule permanent</th><th>Contact</th><th>État</th><th>QR</th></tr></thead>
+            <thead><tr><th>Étudiant</th><th>Classe</th><th>Matricule</th><th>Contact</th><th>État</th><th>QR</th></tr></thead>
             <tbody>
               {students.map((student) => {
                 const fullName = [student.prenom, student.nom].filter(Boolean).join(" ");
@@ -253,7 +266,7 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
                       </div>
                     </td>
                     <td>{className.get(student.classe_id) ?? "—"}</td>
-                    <td><span className={styles.muted}>{student.matricule ?? "À attribuer (dossier historique)"}</span></td>
+                    <td><span className={styles.muted}>{student.matricule ?? "À attribuer"}</span></td>
                     <td>{student.telephone ?? student.email ?? "—"}</td>
                     <td><span className={statusFilter === "archived" ? styles.status : styles.statusSuccess}>{statusFilter === "archived" ? "Archivé" : "Actif"}</span></td>
                     <td>{statusFilter === "active" ? (
@@ -265,22 +278,33 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
                   </tr>
                 );
               })}
-              {!loading && !students.length ? (
-                <tr><td colSpan={6} className={styles.empty}>Aucun dossier ne correspond à cette sélection.</td></tr>
-              ) : null}
             </tbody>
           </table>
         </div>
-        {loading ? <p className={styles.hint}>Chargement du répertoire…</p> : null}
+        {!loading && !students.length ? (
+          <EmptyState
+            title={query || classFilter !== "all" ? "Aucun résultat" : "Aucun étudiant"}
+            description={query || classFilter !== "all" ? "Essaie un autre nom ou retire les filtres." : "Ajoute le premier étudiant de l'établissement."}
+            action={query || classFilter !== "all"
+              ? <button className={styles.buttonSecondary} type="button" onClick={() => { setQuery(""); setClassFilter("all"); setPage(1); }}>Effacer la recherche</button>
+              : <button className={styles.button} type="button" onClick={() => setShowCreateForm(true)}>Nouvel étudiant</button>}
+          />
+        ) : null}
+        </div>
+        {loading && !students.length ? (
+          <div className={styles.panel} aria-hidden="true"><div className={styles.skeletonList}>
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+            ))}
+          </div></div>
+        ) : null}
         <div className={styles.pagination}>
-          <span className={styles.hint}>Page {page} sur {totalPages} · {PAGE_SIZE} lignes maximum par page</span>
+          <span className={styles.hint}>Page {page} sur {totalPages}</span>
           <div className={styles.actions}>
             <button className={styles.buttonSecondary} type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading}>Précédent</button>
             <button className={styles.buttonSecondary} type="button" onClick={() => setPage((value) => Math.min(totalPages, value + 1))} disabled={page >= totalPages || loading}>Suivant</button>
           </div>
         </div>
-        <p className={styles.hint}>La consultation des dossiers archivés est disponible. La modification et l&apos;archivage ne sont pas encore exposés dans cette interface.</p>
-      </div>
     </section>
   );
 }

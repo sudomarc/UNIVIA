@@ -120,28 +120,28 @@ export default function StudentPortal({ slug }: { slug: string }) {
   if (state !== "ready" || !data) {
     const messages: Record<string, { title: string; text: string }> = {
       loading: {
-        title: "Mon dossier étudiant",
-        text: "Chargement de ton dossier…",
+        title: "Mon dossier",
+        text: "Chargement…",
       },
       "session-required": {
         title: "Connexion requise",
-        text: "Connecte-toi avec le compte que ton établissement a associé à ton dossier étudiant.",
+        text: "Connecte-toi avec le compte associé à ton dossier.",
       },
       "not-linked": {
         title: "Compte non associé",
-        text: "Ton compte n'est pas encore associé à un dossier étudiant par l'établissement. Contacte la scolarité : aucun dossier n'est affiché sans cette association.",
+        text: "Ton compte n'est pas encore associé à un dossier. Contacte la scolarité.",
       },
       "not-deployed": {
-        title: "Portail non déployé",
-        text: "Le portail étudiant n'est pas encore activé sur cet environnement. Réessaie plus tard ou contacte la scolarité.",
+        title: "Bientôt disponible",
+        text: "Le portail étudiant n'est pas encore activé.",
       },
       "permission-denied": {
         title: "Accès refusé",
-        text: "Ce dossier ne t'appartient pas : chaque étudiant ne voit que ses propres informations.",
+        text: "Chaque étudiant ne voit que ses propres informations.",
       },
       offline: {
         title: "Hors ligne",
-        text: "Pas de connexion pour le moment. Ton dossier se chargera dès le retour du réseau.",
+        text: "Ton dossier se chargera dès le retour du réseau.",
       },
       error: {
         title: "Dossier indisponible",
@@ -152,7 +152,6 @@ export default function StudentPortal({ slug }: { slug: string }) {
     return (
       <main className={styles.page}>
         <section className={styles.card} aria-live="polite">
-          <p className={styles.eyebrow}>PORTAIL ÉTUDIANT</p>
           <h1 className={styles.title}>{message.title}</h1>
           <p className={styles.text}>{message.text}</p>
           {state === "session-required" ? (
@@ -181,18 +180,15 @@ export default function StudentPortal({ slug }: { slug: string }) {
         </p>
         {!online ? (
           <p className={styles.offline} role="status">
-            Hors ligne : informations affichées depuis le dernier chargement.
+            Hors ligne — dernier chargement affiché.
           </p>
         ) : null}
       </header>
 
       <section className={styles.card} aria-label="Résultats publiés">
-        <h2 className={styles.cardTitle}>Résultats publiés</h2>
+        <h2 className={styles.cardTitle}>Résultats</h2>
         {data.results.length === 0 ? (
-          <p className={styles.text}>
-            Aucun résultat publié pour le moment. Les résultats provisoires ne
-            sont pas affichés.
-          </p>
+          <p className={styles.text}>Aucun résultat publié.</p>
         ) : (
           <ul className={styles.list}>
             {data.results.map((result) => (
@@ -221,10 +217,10 @@ export default function StudentPortal({ slug }: { slug: string }) {
       </section>
 
       <section className={styles.card} aria-label="Mes paiements">
-        <h2 className={styles.cardTitle}>Mes paiements validés</h2>
+        <h2 className={styles.cardTitle}>Paiements</h2>
         <p className={styles.total}>{formatGnf(data.finance.collected_gnf)}</p>
         {data.finance.payments.length === 0 ? (
-          <p className={styles.text}>Aucun paiement validé enregistré.</p>
+          <p className={styles.text}>Aucun paiement validé.</p>
         ) : (
           <ul className={styles.list}>
             {data.finance.payments.map((payment) => (
@@ -246,9 +242,9 @@ export default function StudentPortal({ slug }: { slug: string }) {
       </section>
 
       <section className={styles.card} aria-label="Mes documents">
-        <h2 className={styles.cardTitle}>Mes documents valides</h2>
+        <h2 className={styles.cardTitle}>Documents</h2>
         {data.documents.length === 0 ? (
-          <p className={styles.text}>Aucun document officiel valide pour le moment.</p>
+          <p className={styles.text}>Aucun document valide.</p>
         ) : (
           <ul className={styles.list}>
             {data.documents.map((document) => (
@@ -268,10 +264,6 @@ export default function StudentPortal({ slug }: { slug: string }) {
             ))}
           </ul>
         )}
-        <p className={styles.meta}>
-          Présente la référence à la scolarité pour récupérer le document ;
-          le téléchargement signé arrive avec l&apos;activation du portail.
-        </p>
       </section>
     </main>
   );

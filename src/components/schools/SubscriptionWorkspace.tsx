@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 import SubscriptionPlanCatalog from "@/components/schools/SubscriptionPlanCatalog";
 
 type Plan = {
@@ -146,23 +148,25 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
 
   return (
     <section className={styles.manager} aria-label="Abonnement de l'établissement">
-      <SubscriptionPlanCatalog />
-      <div className={styles.pagination}>
-        <div>
-          <h2 className={styles.panelTitle}>Abonnement et consommation</h2>
-          <p className={styles.hint}>Informations de facturation et quotas disponibles pour cet établissement.</p>
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}><h2 className={styles.title}>Abonnement</h2></div>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
         </div>
-        <button type="button" className={styles.buttonSecondary} onClick={() => void load()} disabled={loading}>Actualiser</button>
       </div>
+      <SubscriptionPlanCatalog />
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
-      {loading ? <div className={styles.panel}><p className={styles.empty}>Chargement de l&apos;abonnement…</p></div> : null}
+      {loading ? (
+        <div className={styles.metrics} aria-hidden="true">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className={styles.metric}><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+          ))}
+        </div>
+      ) : null}
 
       {!loading && !error && !subscription ? (
         <article className={styles.panel}>
-          <div className={styles.empty}>
-            <strong>Aucun abonnement enregistré</strong>
-            <p>Les informations de forfait apparaîtront ici lorsqu&apos;un abonnement sera provisionné pour cet établissement.</p>
-          </div>
+          <EmptyState title="Aucun abonnement" description="Choisis une offre ci-dessus pour commencer." />
         </article>
       ) : null}
 
@@ -171,9 +175,9 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
           <article className={styles.panel}>
             <div className={styles.panelHeader}>
               <div>
-                <p className={styles.eyebrow}>FORFAIT ACTUEL</p>
+                <p className={styles.eyebrow}>Forfait actuel</p>
                 <h2 className={styles.panelTitle}>{plan?.name ?? "Forfait non renseigné"}</h2>
-                <p className={styles.panelHint}>{plan?.description ?? "Aucune description disponible."}</p>
+                {plan?.description ? <p className={styles.panelHint}>{plan.description}</p> : null}
               </div>
               <span className={subscription.status === "active" ? styles.statusActive : styles.statusSuspended}>{STATUS[subscription.status] ?? subscription.status}</span>
             </div>
@@ -191,15 +195,15 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
 
           <section className={styles.panel}>
             <div className={styles.panelHeader}>
-              <div><h2 className={styles.panelTitle}>Quotas du forfait</h2><p className={styles.panelHint}>Période d&apos;usage : {usage?.period ?? "—"}. Aucune valeur n&apos;est estimée lorsque la mesure n&apos;est pas fournie.</p></div>
+              <div><h2 className={styles.panelTitle}>Quotas</h2>{usage?.period ? <p className={styles.panelHint}>{usage.period}</p> : null}</div>
             </div>
             <div className={styles.panelBody}>
               <div className={styles.editorGrid}>
                 {quotaRows.map((item) => (
                   <div key={item.label}>
                     <span className={styles.muted}>{item.label}</span>
-                    <strong className={styles.planQuotaValue}>{item.actual == null ? "Mesure indisponible" : new Intl.NumberFormat("fr-FR").format(item.actual)}</strong>
-                    <span className={styles.panelHint}>Limite : {item.max == null ? "Non renseignée" : new Intl.NumberFormat("fr-FR").format(item.max)} {item.label === "Stockage" ? "Go" : ""}</span>
+                    <strong className={styles.planQuotaValue}>{item.actual == null ? "—" : new Intl.NumberFormat("fr-FR").format(item.actual)}</strong>
+                    <span className={styles.panelHint}>Limite : {item.max == null ? "—" : new Intl.NumberFormat("fr-FR").format(item.max)} {item.label === "Stockage" ? "Go" : ""}</span>
                   </div>
                 ))}
               </div>
@@ -208,21 +212,21 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
 
           <section className={styles.panel}>
             <div className={styles.panelHeader}>
-              <div><h2 className={styles.panelTitle}>Modules actifs</h2><p className={styles.panelHint}>Modules inclus dans les droits calculés pour l&apos;établissement.</p></div>
-              <span className={styles.muted}>{activeModules.length} module(s)</span>
+              <div><h2 className={styles.panelTitle}>Modules</h2></div>
+              <span className={styles.muted}>{activeModules.length}</span>
             </div>
             <div className={styles.panelBody}>
               {activeModules.length ? (
                 <div className={styles.moduleList}>
                   {activeModules.map((module) => <div className={styles.moduleRow} key={module}><strong className={styles.primaryText}>{module}</strong><span className={styles.statusActive}>Actif</span></div>)}
                 </div>
-              ) : <p className={styles.empty}>Aucun module additionnel n&apos;est renseigné dans les droits actuels.</p>}
+              ) : <EmptyState title="Aucun module" />}
             </div>
           </section>
 
           <section className={styles.panel}>
             <div className={styles.panelHeader}>
-              <div><h2 className={styles.panelTitle}>Factures récentes</h2><p className={styles.panelHint}>Les dix dernières factures retournées par le service d&apos;abonnement.</p></div>
+              <div><h2 className={styles.panelTitle}>Factures</h2></div>
             </div>
             <div className={styles.tableWrap}>
               <table className={styles.table}>
@@ -237,12 +241,11 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
                       <td><span className={invoice.status === "paid" ? styles.statusActive : invoice.status === "overdue" ? styles.statusSuspended : styles.status}>{STATUS[invoice.status] ?? invoice.status}</span></td>
                     </tr>
                   ))}
-                  {!data?.invoices.length ? <tr><td colSpan={5} className={styles.empty}>Aucune facture enregistrée.</td></tr> : null}
                 </tbody>
               </table>
             </div>
+            {!data?.invoices.length ? <EmptyState title="Aucune facture" /> : null}
           </section>
-          <p className={styles.panelHint}>La gestion des paiements et des changements de forfait n&apos;est pas disponible ici : le point d&apos;API existant simule l&apos;activation sans circuit de paiement réel.</p>
         </>
       ) : null}
     </section>

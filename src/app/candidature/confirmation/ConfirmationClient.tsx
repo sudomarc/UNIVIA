@@ -13,7 +13,7 @@ export default function ConfirmationClient() {
   const type = params.get("type") === "email" ? "email" : "signup";
   const invalidLink = tokenHash.length < 20;
   const [state, setState] = useState<State>("pending");
-  const [message, setMessage] = useState("Confirmation de votre adresse e-mail…");
+  const [message, setMessage] = useState("Confirmation en cours…");
   const started = useRef(false);
 
   useEffect(() => {
@@ -33,13 +33,13 @@ export default function ConfirmationClient() {
           setState("error");
           setMessage(
             body?.error === "token_confirmation_invalide_ou_expire"
-              ? "Ce lien a expiré ou a déjà été utilisé. Connectez-vous ou demandez un nouveau lien."
+              ? "Ce lien a expiré ou a déjà été utilisé."
               : "La confirmation a échoué. Réessayez depuis l'e-mail reçu."
           );
           return;
         }
         setState("success");
-        setMessage("Votre adresse e-mail est confirmée. Votre espace candidat est ouvert.");
+        setMessage("Votre espace candidat est ouvert.");
       } catch {
         setState("error");
         setMessage("Le service de confirmation est momentanément indisponible.");
@@ -55,14 +55,13 @@ export default function ConfirmationClient() {
   return (
     <main className={styles.page}>
       <section className={styles.card}>
-        <p className={styles.eyebrow}>PORTAIL CANDIDAT</p>
-        <h1>Confirmation de l&apos;adresse e-mail</h1>
+        <h1>{displayState === "success" ? "E-mail confirmé" : displayState === "error" ? "Lien invalide" : "Confirmation"}</h1>
         <p className={displayState === "error" ? styles.error : displayState === "success" ? styles.success : styles.muted}>
           {displayMessage}
         </p>
         <div className={styles.actions}>
-          <Link className={styles.primary} href="/candidature">Accéder à mon espace</Link>
-          <Link className={styles.secondary} href="/candidature/mot-de-passe">Mot de passe oublié</Link>
+          <Link className={styles.primary} href="/candidature">Mon espace</Link>
+          {displayState === "error" ? <Link className={styles.secondary} href="/candidature/mot-de-passe">Mot de passe oublié</Link> : null}
         </div>
       </section>
     </main>

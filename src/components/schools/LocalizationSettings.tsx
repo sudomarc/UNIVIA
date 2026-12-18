@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
 import {
   SUPPORTED_CURRENCIES,
   SUPPORTED_LOCALES,
@@ -54,6 +54,8 @@ export default function LocalizationSettings({ slug, initialSettings }: Props) {
 
   return (
     <form onSubmit={save} className={styles.manager} style={{ maxWidth: 900 }}>
+      <div className={styles.pageHeader}><div className={styles.pageIntro}><h2 className={styles.title}>Région</h2></div></div>
+      <div className={styles.panel}><div className={styles.panelBody}>
       <div className={styles.formGrid}>
         <label className={styles.field}>
           Langue
@@ -98,16 +100,15 @@ export default function LocalizationSettings({ slug, initialSettings }: Props) {
           </select>
         </label>
       </div>
-      <p className={styles.hint}>
-        La modification de la devise change uniquement l’affichage. Aucun montant n’est converti.
-      </p>
+      <p className={styles.hint}>La devise ne change que l’affichage.</p>
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
       <div className={styles.actions}>
         <button type="submit" disabled={saving} className={styles.button}>
-          {saving ? "Enregistrement…" : "Enregistrer les paramètres"}
+          {saving ? "Enregistrement…" : "Enregistrer"}
         </button>
       </div>
+      </div></div>
     </form>
   );
 }

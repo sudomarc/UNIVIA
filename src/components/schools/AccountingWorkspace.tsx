@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { Modal } from "@/components/ui/Modal";
 import { useRouter } from "next/navigation";
 
 type Fee = {
@@ -71,6 +72,7 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
   const [loading, setLoading] = useState<"lookup" | "payment" | "expense" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [showExpense, setShowExpense] = useState(false);
   const [awaitingDuplicateConfirmation, setAwaitingDuplicateConfirmation] = useState(false);
 
   const selectedStudent = useMemo(
@@ -169,6 +171,7 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
           note: expenseNote,
         }),
       }));
+      setShowExpense(false);
       setNotice("Dépense enregistrée.");
       setExpenseLabel("");
       setExpenseAmount("");
@@ -183,13 +186,19 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
 
   return (
     <section className={styles.manager} aria-label="Opérations comptables">
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Comptabilité</h2>
+        </div>
+        <div className={styles.headerActions}><button type="button" className={styles.buttonSecondary} onClick={() => setShowExpense(true)}>Nouvelle dépense</button></div>
+      </div>
       <div className={styles.financialGrid}>
         <article className={styles.panel}>
-          <h2 className={styles.panelTitle}>Enregistrer un règlement</h2>
-          <p className={styles.hint}>La recherche utilise uniquement les informations nécessaires au rapprochement des frais de scolarité.</p>
-          <form onSubmit={lookup} className={styles.manager} style={{ marginTop: 16 }}>
-            <label className={styles.field}>Nom ou matricule de l&apos;étudiant
-              <input className={styles.input} minLength={2} maxLength={80} required value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom, prénom ou matricule" />
+          <div className={styles.panelHeader}><h2 className={styles.panelTitle}>Règlement</h2></div>
+          <div className={styles.panelBody}>
+          <form onSubmit={lookup} className={styles.manager}>
+            <label className={styles.searchBar}>
+              <input className={styles.input} minLength={2} maxLength={80} required value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un étudiant…" aria-label="Nom ou matricule de l'étudiant" />
             </label>
             <div className={styles.actions}>
               <button className={styles.button} type="submit" disabled={loading !== null}>
@@ -198,7 +207,7 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
             </div>
           </form>
           {results.length ? (
-            <div className={styles.manager} style={{ marginTop: 16 }}>
+            <div className={styles.manager} >
               <label className={styles.field}>Étudiant trouvé
                 <select className={styles.select} value={selectedStudentId} onChange={(event) => {
                   const next = results.find((item) => item.id === event.target.value);
@@ -212,7 +221,7 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
             </div>
           ) : null}
           {selectedStudent ? (
-            <form onSubmit={(event) => void recordPayment(event, awaitingDuplicateConfirmation)} className={styles.manager} style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid #EDF1F5" }}>
+            <form onSubmit={(event) => void recordPayment(event, awaitingDuplicateConfirmation)} className={styles.manager} >
               <label className={styles.field}>Frais à régler
                 <select className={styles.select} required value={selectedFeeId} onChange={(event) => { setSelectedFeeId(event.target.value); setAwaitingDuplicateConfirmation(false); }}>
                   <option value="">Choisir des frais</option>
@@ -241,12 +250,11 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
               ) : null}
             </form>
           ) : null}
+          </div>
         </article>
-
-        <article className={styles.panel}>
-          <h2 className={styles.panelTitle}>Enregistrer une dépense</h2>
-          <p className={styles.hint}>Saisissez un libellé, une catégorie, un montant et une date.</p>
-          <form onSubmit={recordExpense} className={styles.manager} style={{ marginTop: 16 }}>
+      </div>
+      <Modal isOpen={showExpense} onClose={() => setShowExpense(false)} title="Nouvelle dépense" size="md">
+          <form onSubmit={recordExpense} className={styles.manager}>
             <label className={styles.field}>Libellé
               <input className={styles.input} required minLength={2} maxLength={160} value={expenseLabel} onChange={(event) => setExpenseLabel(event.target.value)} />
             </label>
@@ -264,12 +272,14 @@ export default function AccountingWorkspace({ slug }: { slug: string }) {
             <label className={styles.field}>Note (facultatif)
               <input className={styles.input} maxLength={500} value={expenseNote} onChange={(event) => setExpenseNote(event.target.value)} />
             </label>
-            <button className={styles.button} type="submit" disabled={loading !== null}>
-              {loading === "expense" ? "Enregistrement…" : "Enregistrer la dépense"}
-            </button>
+            <div className={styles.actions}>
+              <button type="button" className={styles.buttonSecondary} onClick={() => setShowExpense(false)}>Annuler</button>
+              <button className={styles.button} type="submit" disabled={loading !== null}>
+                {loading === "expense" ? "Enregistrement…" : "Enregistrer"}
+              </button>
+            </div>
           </form>
-        </article>
-      </div>
+      </Modal>
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
     </section>

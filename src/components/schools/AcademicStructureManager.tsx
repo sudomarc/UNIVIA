@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { Modal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type SchoolClass = { id: string; nom: string; niveau: string | null; option: string | null };
 type Teacher = { id: string; nom: string; prenom: string | null; email?: string | null; hourly_rate_gnf?: number };
@@ -74,6 +77,8 @@ export default function AcademicStructureManager({
   const [busy, setBusy] = useState<"class" | "teacher" | "course" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [form, setForm] = useState<"class" | "teacher" | "course" | null>(null);
+  const [visibleCourses, setVisibleCourses] = useState(25);
 
   const load = useCallback(async () => {
     setError("");
@@ -113,6 +118,7 @@ export default function AcademicStructureManager({
       setCourseClass(result.classroom.id);
       setClassName("");
       setClassOption("");
+      setForm(null);
       setNotice("Classe créée.");
     } catch (cause) {
       setError(friendlyError(cause instanceof Error ? cause.message : "creation_classe_impossible"));
@@ -145,7 +151,8 @@ export default function AcademicStructureManager({
       setTeacherEmail("");
       setTeacherPhone("");
       setHourlyRate("0");
-      setNotice("Enseignant créé. Tu peux maintenant inviter son compte depuis « Gérer l'équipe ».");
+      setForm(null);
+      setNotice("Enseignant créé. Invite son compte depuis Équipe.");
     } catch (cause) {
       setError(friendlyError(cause instanceof Error ? cause.message : "creation_enseignant_impossible"));
     } finally {
@@ -175,7 +182,8 @@ export default function AcademicStructureManager({
       }));
       setCourseName("");
       setRoom("");
-      setNotice("Cours créé et ajouté à l'emploi du temps.");
+      setForm(null);
+      setNotice("Cours créé.");
       await load();
     } catch (cause) {
       setError(friendlyError(cause instanceof Error ? cause.message : "creation_cours_impossible"));
@@ -186,15 +194,27 @@ export default function AcademicStructureManager({
 
   return (
     <section className={styles.manager} aria-label="Structure académique">
-      <header>
-        <h2 className={styles.panelTitle}>Structure pédagogique</h2>
-        <p className={styles.hint}>Créez les classes, ajoutez les enseignants puis organisez les cours de l&apos;établissement.</p>
-      </header>
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}><h2 className={styles.title}>Structure</h2></div>
+        <div className={styles.headerActions}>
+          <ActionMenu
+            label="Plus d'actions"
+            items={[
+              { label: "Nouvelle classe…", onSelect: () => setForm("class") },
+              ...(canCreateTeachers ? [{ label: "Nouvel enseignant…", onSelect: () => setForm("teacher") }] : []),
+            ]}
+          />
+          <button type="button" className={styles.button} disabled={!classes.length} onClick={() => setForm("course")}>Nouveau cours</button>
+        </div>
+      </div>
+      <div className={styles.metrics}>
+        <article className={styles.metric}><span className={styles.metricLabel}>Classes</span><strong className={styles.metricValue}>{classes.length}</strong></article>
+        <article className={styles.metric}><span className={styles.metricLabel}>Enseignants</span><strong className={styles.metricValue}>{teachers.length}</strong></article>
+        <article className={styles.metric}><span className={styles.metricLabel}>Cours</span><strong className={styles.metricValue}>{courses.length}</strong></article>
+      </div>
       {error ? <p className={styles.error} role="alert">{error}</p> : null}
       {notice ? <p className={styles.success} role="status">{notice}</p> : null}
-      <div className={styles.formGrid}>
-        <article className={styles.panel}>
-          <h3 className={styles.panelTitle}>Créer une classe</h3>
+      <Modal isOpen={form === "class"} onClose={() => setForm(null)} title="Nouvelle classe" size="sm">
           <form onSubmit={createClass} className={styles.manager}>
             <label className={styles.field}>Nom de la classe *
               <input required minLength={1} maxLength={120} className={styles.input} value={className} onChange={(event) => setClassName(event.target.value)} placeholder="L1 Informatique" />
@@ -208,14 +228,15 @@ export default function AcademicStructureManager({
             <label className={styles.field}>Option / série (facultatif)
               <input maxLength={120} className={styles.input} value={classOption} onChange={(event) => setClassOption(event.target.value)} placeholder="Sciences mathématiques" />
             </label>
-            <button type="submit" disabled={busy !== null} className={styles.button}>{busy === "class" ? "Création…" : "Créer la classe"}</button>
+            <div className={styles.actions}>
+              <button type="button" className={styles.buttonSecondary} onClick={() => setForm(null)}>Annuler</button>
+              <button type="submit" disabled={busy !== null} className={styles.button}>{busy === "class" ? "Création…" : "Créer"}</button>
+            </div>
           </form>
-          <p className={styles.hint}>{classes.length} classe(s) active(s).</p>
-        </article>
+      </Modal>
         {canCreateTeachers ? (
-          <article className={styles.panel}>
-            <h3 className={styles.panelTitle}>Ajouter un enseignant</h3>
-            <form onSubmit={createTeacher} className={styles.manager}>
+          <Modal isOpen={form === "teacher"} onClose={() => setForm(null)} title="Nouvel enseignant" size="md">
+            <form onSubmit={createTeacher} className={styles.manager}><div className={styles.formGrid}>
               <label className={styles.field}>Nom *
                 <input required minLength={1} maxLength={100} className={styles.input} value={teacherName} onChange={(event) => setTeacherName(event.target.value)} />
               </label>
@@ -231,27 +252,16 @@ export default function AcademicStructureManager({
               <label className={styles.field}>Tarif horaire (GNF)
                 <input type="number" min={0} max={1000000000} step={1} required className={styles.input} value={hourlyRate} onChange={(event) => setHourlyRate(event.target.value)} />
               </label>
-              <button type="submit" disabled={busy !== null} className={styles.button}>{busy === "teacher" ? "Création…" : "Créer l'enseignant"}</button>
+              </div>
+              <div className={styles.actions}>
+                <button type="button" className={styles.buttonSecondary} onClick={() => setForm(null)}>Annuler</button>
+                <button type="submit" disabled={busy !== null} className={styles.button}>{busy === "teacher" ? "Création…" : "Créer"}</button>
+              </div>
             </form>
-            <p className={styles.hint}>{teachers.length} enseignant(s) actif(s).</p>
-          </article>
-        ) : (
-          <article className={styles.panel}>
-            <h3 className={styles.panelTitle}>Enseignants</h3>
-            <p className={styles.hint}>La création des fiches enseignant est réservée à la direction et aux administrateurs.</p>
-            <strong className={styles.name}>{teachers.length}</strong>
-            <p className={styles.hint}>Enseignant(s) actif(s).</p>
-          </article>
-        )}
-      </div>
-      <article className={styles.panel}>
-        <div className={styles.pagination}>
-          <div>
-            <h3 className={styles.panelTitle}>Créer un cours</h3>
-            <p className={styles.hint}>Les conflits de classe, d&apos;enseignant et de salle sont vérifiés par le serveur.</p>
-          </div>
-        </div>
-        <form onSubmit={createCourse} className={styles.formGrid} style={{ marginTop: 14 }}>
+          </Modal>
+        ) : null}
+      <Modal isOpen={form === "course"} onClose={() => setForm(null)} title="Nouveau cours" size="md">
+        <form onSubmit={createCourse} className={styles.manager}><div className={styles.formGrid}>
           <label className={styles.field}>Intitulé du cours *
             <input required minLength={1} maxLength={120} className={styles.input} value={courseName} onChange={(event) => setCourseName(event.target.value)} placeholder="Algorithmique" />
           </label>
@@ -281,15 +291,20 @@ export default function AcademicStructureManager({
           <label className={styles.field}>Salle (facultatif)
             <input maxLength={64} className={styles.input} value={room} onChange={(event) => setRoom(event.target.value)} />
           </label>
+          </div>
           <div className={styles.actions}>
-            <button type="submit" disabled={busy !== null || !classes.length} className={styles.button}>{busy === "course" ? "Création…" : "Créer le cours"}</button>
+            <button type="button" className={styles.buttonSecondary} onClick={() => setForm(null)}>Annuler</button>
+            <button type="submit" disabled={busy !== null || !classes.length} className={styles.button}>{busy === "course" ? "Création…" : "Créer"}</button>
           </div>
         </form>
-        <div className={styles.tableWrap} style={{ marginTop: 18 }}>
+      </Modal>
+      <article className={styles.panel}>
+        <div className={styles.panelHeader}><h3 className={styles.panelTitle}>Cours</h3></div>
+        <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead><tr>{["Cours","Classe","Enseignant","Jour","Horaire","Salle"].map((heading) => <th key={heading}>{heading}</th>)}</tr></thead>
             <tbody>
-              {courses.map((course) => (
+              {courses.slice(0, visibleCourses).map((course) => (
                 <tr key={course.id}>
                   <td><strong className={styles.name}>{course.nom}</strong></td>
                   <td>{classes.find((item) => item.id === course.classe_id)?.nom ?? "—"}</td>
@@ -299,12 +314,19 @@ export default function AcademicStructureManager({
                   <td>{course.salle ?? "—"}</td>
                 </tr>
               ))}
-              {!courses.length ? <tr><td colSpan={6} className={styles.empty}>Aucun cours créé.</td></tr> : null}
             </tbody>
           </table>
         </div>
-        <p className={styles.hint} style={{ marginTop: 12 }}>Les cours qui chevauchent un autre cours de la même classe, du même enseignant ou de la même salle sont refusés.</p>
+        {!courses.length ? (
+          <EmptyState title="Aucun cours" description={classes.length ? "Crée le premier cours." : "Crée d'abord une classe."} action={<button type="button" className={styles.button} onClick={() => setForm(classes.length ? "course" : "class")}>{classes.length ? "Nouveau cours" : "Nouvelle classe"}</button>} />
+        ) : null}
       </article>
+      {courses.length > visibleCourses ? (
+        <div className={styles.pagination}>
+          <span className={styles.hint}>{visibleCourses} sur {courses.length}</span>
+          <button type="button" className={styles.buttonSecondary} onClick={() => setVisibleCourses((value) => value + 25)}>Afficher plus</button>
+        </div>
+      ) : null}
     </section>
   );
 }

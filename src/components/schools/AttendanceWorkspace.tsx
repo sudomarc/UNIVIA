@@ -1,7 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
+
+const PAGE_SIZE = 25;
 
 type Student = { id: string; nom: string; prenom: string | null; classe_id: string; code_qr: string };
 type Course = { id: string; nom: string; classe_id: string; jour_semaine: number; heure_debut: string; heure_fin: string };
@@ -55,6 +59,9 @@ export default function AttendanceWorkspace({
   const [status, setStatus] = useState<Attendance["statut"]>("present");
   const [reason, setReason] = useState("Saisie manuelle");
   const [history, setHistory] = useState<Attendance[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [showForm, setShowForm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -104,16 +111,17 @@ export default function AttendanceWorkspace({
     if (!date) return;
     setError("");
     try {
-      const query = new URLSearchParams({ date });
+      const query = new URLSearchParams({ date, page: String(page), perPage: String(PAGE_SIZE) });
       if (courseId) query.set("cours", courseId);
-      const result = await readJson<{ attendances: Attendance[] }>(
+      const result = await readJson<{ attendances: Attendance[]; total: number }>(
         await fetch(`${base}?${query.toString()}`, { credentials: "same-origin", cache: "no-store" })
       );
       setHistory(result.attendances);
+      setTotal(result.total ?? result.attendances.length);
     } catch (cause) {
       setError(errorLabel(cause instanceof Error ? cause.message : "erreur"));
     }
-  }, [base, courseId, date]);
+  }, [base, courseId, date, page]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void load(); }, 0);
@@ -139,6 +147,7 @@ export default function AttendanceWorkspace({
           motif: reason,
         }),
       }));
+      setShowForm(false);
       setNotice("Présence enregistrée.");
       setReason("Saisie manuelle");
       await load();
@@ -149,19 +158,25 @@ export default function AttendanceWorkspace({
     }
   }
 
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
   return (
     <section className={styles.manager} aria-label="Suivi des présences">
-      <article className={styles.panel}>
-        <div className={styles.pagination}>
-          <div>
-            <h2 className={styles.panelTitle}>Saisie des présences</h2>
-            <p className={styles.hint}>Les enseignants ne peuvent pointer que les élèves des cours qui leur sont attribués.</p>
-          </div>
-          <span className={styles.muted}>{history.length} pointage(s)</span>
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Présences</h2>
+          <p className={styles.lead}>{total.toLocaleString("fr-FR")} pointage{total > 1 ? "s" : ""}</p>
         </div>
-        <form onSubmit={submit} className={styles.formGrid} style={{ marginTop: 16 }}>
+        <div className={styles.headerActions}>
+          <button type="button" className={styles.button} onClick={() => setShowForm(true)}>Pointer</button>
+        </div>
+      </div>
+      {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+      {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
+      <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Pointer une présence" size="md">
+        <form onSubmit={submit} className={styles.manager}><div className={styles.formGrid}>
           <label className={styles.field}>Cours
-            <select required value={courseId} onChange={(event) => setCourseId(event.target.value)} className={styles.select}>
+            <select required value={courseId} onChange={(event) => { setCourseId(event.target.value); setPage(1); }} className={styles.select}>
               <option value="">Choisir un cours</option>
               {courses.map((course) => <option key={course.id} value={course.id}>{course.nom} · {course.jour_semaine}</option>)}
             </select>
@@ -173,7 +188,7 @@ export default function AttendanceWorkspace({
             </select>
           </label>
           <label className={styles.field}>Date
-            <input required type="date" value={date} onChange={(event) => setDate(event.target.value)} className={styles.input} />
+            <input required type="date" value={date} onChange={(event) => { setDate(event.target.value); setPage(1); }} className={styles.input} />
           </label>
           <label className={styles.field}>Heure
             <input required type="time" value={time} onChange={(event) => setTime(event.target.value)} className={styles.input} />
@@ -188,26 +203,30 @@ export default function AttendanceWorkspace({
           <label className={styles.field}>Motif / note
             <input required minLength={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} className={styles.input} />
           </label>
+          </div>
+          {selectedCourse && eligibleStudents.length === 0 ? <p className={styles.error}>Aucun élève visible dans la classe de ce cours.</p> : null}
           <div className={styles.actions}>
+            <button type="button" className={styles.buttonSecondary} onClick={() => setShowForm(false)}>Annuler</button>
             <button type="submit" disabled={busy || !courseId || !effectiveStudentId || !eligibleStudents.length} className={styles.button}>
-              {busy ? "Enregistrement…" : "Enregistrer la présence"}
+              {busy ? "Enregistrement…" : "Enregistrer"}
             </button>
           </div>
         </form>
-        {selectedCourse && eligibleStudents.length === 0 ? <p className={styles.error}>Aucun élève visible dans la classe de ce cours.</p> : null}
-        {error ? <p role="alert" className={styles.error}>{error}</p> : null}
-        {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
-      </article>
+      </Modal>
 
+      <div className={styles.toolbar}>
+        <label className={styles.field}>Date
+          <input type="date" value={date} onChange={(event) => { setDate(event.target.value); setPage(1); }} className={styles.input} />
+        </label>
+        <label className={styles.field}>Cours
+          <select value={courseId} onChange={(event) => { setCourseId(event.target.value); setPage(1); }} className={styles.select}>
+            <option value="">Tous les cours</option>
+            {courses.map((course) => <option key={course.id} value={course.id}>{course.nom} · {course.jour_semaine}</option>)}
+          </select>
+        </label>
+      </div>
       <article className={styles.panel}>
-        <div className={styles.pagination}>
-          <div>
-            <h2 className={styles.panelTitle}>Registre des pointages</h2>
-            <p className={styles.hint}>Historique pour la date et le cours sélectionnés.</p>
-          </div>
-          <button type="button" className={styles.buttonSecondary} onClick={() => void load()}>Actualiser</button>
-        </div>
-        <div className={styles.tableWrap} style={{ marginTop: 14 }}>
+        <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead><tr><th>Étudiant</th><th>Heure</th><th>Statut</th><th>Motif</th></tr></thead>
             <tbody>
@@ -227,11 +246,20 @@ export default function AttendanceWorkspace({
                   <td>{entry.motif ?? "—"}</td>
                 </tr>
               ))}
-              {!history.length ? <tr><td colSpan={4} className={styles.empty}>Aucun pointage pour cette sélection.</td></tr> : null}
             </tbody>
           </table>
         </div>
+        {!history.length ? (
+          <EmptyState title="Aucun pointage" description="Pointe la première présence du jour." action={<button type="button" className={styles.button} onClick={() => setShowForm(true)}>Pointer</button>} />
+        ) : null}
       </article>
+      <div className={styles.pagination}>
+        <span className={styles.hint}>Page {page} sur {totalPages}</span>
+        <div className={styles.actions}>
+          <button type="button" className={styles.buttonSecondary} disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Précédent</button>
+          <button type="button" className={styles.buttonSecondary} disabled={page >= totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>Suivant</button>
+        </div>
+      </div>
     </section>
   );
 }

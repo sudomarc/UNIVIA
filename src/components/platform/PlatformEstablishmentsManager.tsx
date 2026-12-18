@@ -4,6 +4,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SchoolCreateForm from "@/components/schools/SchoolCreateForm";
 import styles from "./PlatformConsole.module.css";
+import { Modal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type School = {
   id: string;
@@ -37,6 +40,9 @@ export default function PlatformEstablishmentsManager() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(25);
   const [error, setError] = useState("");
   const requestVersion = useRef(0);
 
@@ -91,59 +97,49 @@ export default function PlatformEstablishmentsManager() {
     <div className={styles.page}>
       <header className={styles.pageHeader}>
         <div>
-          <p className={styles.eyebrow}>Administration centrale</p>
           <h1 className={styles.title}>Établissements</h1>
-          <p className={styles.lead}>Consultez les établissements et leurs directeurs. Les dossiers scolaires sont réservés aux comptes membres actifs de chaque établissement.</p>
+          <p className={styles.lead}>{schools.length} établissement{schools.length > 1 ? "s" : ""}</p>
         </div>
-        <div className={styles.actions}>
-          <button type="button" className={styles.buttonSecondary} onClick={() => void load()} disabled={loading}>
-            {loading ? "Actualisation…" : "Actualiser"}
-          </button>
-          <span className={styles.muted}>{loading ? "…" : schools.length + " établissement(s)"}</span>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
+          <button type="button" className={styles.button} onClick={() => setShowCreate(true)}>Nouvel établissement</button>
         </div>
       </header>
 
-      <section className={styles.panel}>
-        <div className={styles.panelHeader}>
-          <div>
-            <h2 className={styles.panelTitle}>Créer un établissement</h2>
-            <p className={styles.panelHint}>Création d’un espace scolaire vide. Les comptes de l’équipe sont gérés séparément.</p>
-          </div>
-        </div>
-        <div className={styles.panelBody}>
-          <SchoolCreateForm onCreated={load} />
-        </div>
-      </section>
+      <Modal isOpen={showCreate} onClose={() => setShowCreate(false)} title="Nouvel établissement" size="md">
+        <SchoolCreateForm onCreated={async () => { setShowCreate(false); await load(); }} />
+      </Modal>
+
+      <div className={styles.toolbar}>
+        <label className={styles.searchBar}>
+          <input className={styles.input} value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(25); }} placeholder="Rechercher un établissement…" aria-label="Rechercher par établissement, slug ou directeur" />
+        </label>
+        <button type="button" className={styles.buttonSecondary} aria-expanded={showFilters} onClick={() => setShowFilters((value) => !value)}>Filtres</button>
+        {showFilters ? (
+          <label className={styles.field}>
+            Statut
+            <select className={styles.select} value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
+              <option value="all">Tous les statuts</option>
+              <option value="active">Actif</option>
+              <option value="suspended">Désactivé</option>
+            </select>
+          </label>
+        ) : null}
+      </div>
 
       <section className={styles.panel} aria-label="Liste des établissements">
-        <div className={styles.panelHeader}>
-          <div>
-            <h2 className={styles.panelTitle}>Tous les établissements</h2>
-            <p className={styles.panelHint}>Recherche par établissement, slug, nom ou adresse e-mail du directeur.</p>
-          </div>
-        </div>
-        <div className={styles.panelBody}>
-          <div className={styles.toolbar}>
-            <label className={styles.field + " " + styles.fieldWide}>
-              Rechercher
-              <input className={styles.input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nom, slug ou directeur" />
-            </label>
-            <label className={styles.field}>
-              Statut
-              <select className={styles.select} value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
-                <option value="all">Tous les statuts</option>
-                <option value="active">Actif</option>
-                <option value="suspended">Désactivé</option>
-              </select>
-            </label>
-          </div>
-        </div>
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
-        {loading ? <p className={styles.empty} role="status">Chargement des établissements…</p> : null}
-        {!loading && !error && filtered.length === 0 ? (
-          <p className={styles.empty}>{schools.length ? "Aucun établissement ne correspond aux filtres." : "Aucun établissement enregistré."}</p>
+        {loading && !schools.length ? (
+          <div className={styles.skeletonList} aria-hidden="true">
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+            ))}
+          </div>
         ) : null}
-        {!loading && filtered.length > 0 ? (
+        {!loading && !error && filtered.length === 0 ? (
+          <EmptyState title={schools.length ? "Aucun résultat" : "Aucun établissement"} description={schools.length ? "Essaie un autre terme." : "Crée le premier établissement."} action={schools.length ? undefined : <button type="button" className={styles.button} onClick={() => setShowCreate(true)}>Nouvel établissement</button>} />
+        ) : null}
+        {filtered.length > 0 ? (
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
@@ -155,7 +151,7 @@ export default function PlatformEstablishmentsManager() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((school) => {
+                {filtered.slice(0, visibleCount).map((school) => {
                   const director = accounts.find((account) => account.school_id === school.id && account.role === "director");
                   return (
                     <tr key={school.id}>
@@ -189,6 +185,12 @@ export default function PlatformEstablishmentsManager() {
           </div>
         ) : null}
       </section>
+      {filtered.length > visibleCount ? (
+        <div className={styles.pagination}>
+          <span className={styles.hint}>{visibleCount} sur {filtered.length}</span>
+          <button type="button" className={styles.buttonSecondary} onClick={() => setVisibleCount((value) => value + 25)}>Afficher plus</button>
+        </div>
+      ) : null}
     </div>
   );
 }

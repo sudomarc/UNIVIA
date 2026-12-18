@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 export default function AccountSecurityWorkspace() {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -52,7 +52,7 @@ export default function AccountSecurityWorkspace() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setNotice("Mot de passe modifié. Utilisez-le lors de votre prochaine connexion.");
+      setNotice("Mot de passe modifié.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Le changement de mot de passe a échoué.");
     } finally {
@@ -61,13 +61,9 @@ export default function AccountSecurityWorkspace() {
   }
 
   return (
-    <section className={styles.panel} aria-labelledby="account-security-title">
-      <div className={styles.panelHeader}>
-        <div>
-          <h2 id="account-security-title" className={styles.panelTitle}>Sécurité du compte</h2>
-          <p className={styles.panelHint}>Le mot de passe actuel est vérifié avant toute modification. Il n&apos;est jamais affiché ni conservé dans le profil.</p>
-        </div>
-      </div>
+    <section className={styles.manager} aria-labelledby="account-security-title">
+      <div className={styles.pageHeader}><div className={styles.pageIntro}><h2 id="account-security-title" className={styles.title}>Sécurité</h2></div></div>
+      <div className={styles.panel}>
       <form onSubmit={submit} className={styles.panelBody}>
         <div className={styles.editorGrid}>
           <label className={styles.field}>Mot de passe actuel
@@ -80,15 +76,16 @@ export default function AccountSecurityWorkspace() {
             <input className={styles.input} type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
           </label>
         </div>
-        <p className={styles.panelHint} style={{ marginTop: 12 }}>Minimum 12 caractères. Évitez de réutiliser un mot de passe déjà utilisé sur un autre service.</p>
+        <p className={styles.panelHint} style={{ marginTop: 12 }}>12 caractères minimum.</p>
         {error ? <p role="alert" className={styles.error} style={{ marginTop: 12 }}>{error}</p> : null}
         {notice ? <p role="status" className={styles.notice} style={{ marginTop: 12 }}>{notice}</p> : null}
         <div className={styles.actions} style={{ marginTop: 14 }}>
           <button type="submit" className={styles.button} disabled={busy || !currentPassword || !newPassword || !confirmPassword}>
-            {busy ? "Modification…" : "Modifier le mot de passe"}
+            {busy ? "Modification…" : "Modifier"}
           </button>
         </div>
       </form>
+      </div>
     </section>
   );
 }

@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import styles from "@/components/dashboard/Management.module.css";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type Faculty = { id: string; name: string; code: string; description: string | null; is_active: boolean };
 type Department = { id: string; faculty_id: string; name: string; code: string; head_teacher_id: string | null; is_active: boolean };
@@ -108,6 +110,7 @@ function dateLabel(value: string): string {
 export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
   const base = `/api/schools/${encodeURIComponent(slug)}`;
   const [tab, setTab] = useState<Tab>("structure");
+  const [openForm, setOpenForm] = useState<string | null>(null);
   const [faculties, setFaculties] = useState<Faculty[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [levels, setLevels] = useState<LmdLevel[]>([]);
@@ -670,22 +673,32 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
 
   return (
     <section className={styles.manager} aria-label="Structure académique configurable">
+      <div className={styles.pageHeader}>
+        <div className={styles.pageIntro}>
+          <h2 className={styles.title}>Université</h2>
+          <p className={styles.lead}>{faculties.length} faculté{faculties.length > 1 ? "s" : ""} · {programs.length} programme{programs.length > 1 ? "s" : ""}</p>
+        </div>
+        <div className={styles.headerActions}>
+          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading || busy !== null, onSelect: () => void loadCore() }]} />
+        </div>
+      </div>
       <div className={styles.tabList} role="tablist" aria-label="Rubriques académiques">
         {tabs.map((item) => (
           <button key={item.id} type="button" role="tab" aria-selected={tab === item.id}
             className={tab === item.id ? styles.tabActive : styles.tab}
-            onClick={() => setTab(item.id)}>{item.label}</button>
+            onClick={() => { setTab(item.id); setOpenForm(null); }}>{item.label}</button>
         ))}
       </div>
       {error ? <p className={styles.error} role="alert">{error}</p> : null}
       {notice ? <p className={styles.success} role="status">{notice}</p> : null}
-      {loading ? <div className={styles.panel}><p className={styles.empty}>Chargement de la structure universitaire…</p></div> : null}
+      {loading ? <div className={styles.panel}><div className={styles.skeletonList} aria-hidden="true">{[0,1,2].map((row) => (<div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>))}</div></div> : null}
 
       {!loading && tab === "structure" ? (
         <div className={styles.manager}>
           <div className={styles.formGrid}>
             <article className={styles.panel}>
-              <h2 className={styles.panelTitle}>Facultés</h2>
+              <div className={styles.panelHeader}><h2 className={styles.panelTitle}>Facultés</h2><button type="button" className={styles.buttonSecondary} aria-expanded={openForm === "createFaculty"} onClick={() => setOpenForm(openForm === "createFaculty" ? null : "createFaculty")}>{openForm === "createFaculty" ? "Fermer" : "Ajouter"}</button></div>
+              {openForm === "createFaculty" ? (
               <form onSubmit={createFaculty} className={styles.manager}>
                 <label className={styles.field}>Nom
                   <input required minLength={2} maxLength={160} className={styles.input} value={facultyName} onChange={(event) => setFacultyName(event.target.value)} />
@@ -696,16 +709,18 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                 <label className={styles.field}>Description (facultative)
                   <textarea maxLength={500} className={styles.textarea} value={facultyDescription} onChange={(event) => setFacultyDescription(event.target.value)} />
                 </label>
-                <button className={styles.button} type="submit" disabled={busy !== null}>{busy === "faculty" ? "Création…" : "Créer la faculté"}</button>
+                <button className={styles.button} type="submit" disabled={busy !== null}>{busy === "faculty" ? "Création…" : "Créer"}</button>
               </form>
+              ) : null}
               <div className={styles.manager} style={{ marginTop: 14 }}>
                 {faculties.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}</span></div>)}
-                {!faculties.length ? <p className={styles.empty}>Aucune faculté.</p> : null}
+                {!faculties.length ? <EmptyState title="Aucune faculté." /> : null}
               </div>
             </article>
 
             <article className={styles.panel}>
-              <h2 className={styles.panelTitle}>Départements</h2>
+              <div className={styles.panelHeader}><h2 className={styles.panelTitle}>Départements</h2><button type="button" className={styles.buttonSecondary} aria-expanded={openForm === "createDepartment"} onClick={() => setOpenForm(openForm === "createDepartment" ? null : "createDepartment")}>{openForm === "createDepartment" ? "Fermer" : "Ajouter"}</button></div>
+              {openForm === "createDepartment" ? (
               <form onSubmit={createDepartment} className={styles.manager}>
                 <label className={styles.field}>Faculté
                   <select required className={styles.select} value={facultyId} onChange={(event) => setFacultyId(event.target.value)}>
@@ -719,16 +734,18 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                 <label className={styles.field}>Code (2–8 lettres)
                   <input required pattern="[A-Za-z]{2,8}" maxLength={8} className={styles.input} value={departmentCode} onChange={(event) => setDepartmentCode(event.target.value)} />
                 </label>
-                <button className={styles.button} type="submit" disabled={busy !== null || !facultyId}>{busy === "department" ? "Création…" : "Créer le département"}</button>
+                <button className={styles.button} type="submit" disabled={busy !== null || !facultyId}>{busy === "department" ? "Création…" : "Créer"}</button>
               </form>
+              ) : null}
               <div className={styles.manager} style={{ marginTop: 14 }}>
                 {departmentsForFaculty.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}</span></div>)}
-                {!departmentsForFaculty.length ? <p className={styles.empty}>Aucun département pour cette faculté.</p> : null}
+                {!departmentsForFaculty.length ? <EmptyState title="Aucun département pour cette faculté." /> : null}
               </div>
             </article>
 
             <article className={styles.panel}>
-              <h2 className={styles.panelTitle}>Niveaux LMD</h2>
+              <div className={styles.panelHeader}><h2 className={styles.panelTitle}>Niveaux LMD</h2><button type="button" className={styles.buttonSecondary} aria-expanded={openForm === "createLevel"} onClick={() => setOpenForm(openForm === "createLevel" ? null : "createLevel")}>{openForm === "createLevel" ? "Fermer" : "Ajouter"}</button></div>
+              {openForm === "createLevel" ? (
               <form onSubmit={createLevel} className={styles.manager}>
                 <label className={styles.field}>Cycle
                   <select className={styles.select} value={lmdLevelName} onChange={(event) => setLmdLevelName(event.target.value as typeof lmdLevelName)}>
@@ -738,16 +755,18 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                 <label className={styles.field}>Durée standard (années)
                   <input type="number" min={1} max={12} required className={styles.input} value={levelYears} onChange={(event) => setLevelYears(event.target.value)} />
                 </label>
-                <button className={styles.button} type="submit" disabled={busy !== null}>{busy === "level" ? "Création…" : "Créer le niveau"}</button>
+                <button className={styles.button} type="submit" disabled={busy !== null}>{busy === "level" ? "Création…" : "Créer"}</button>
               </form>
+              ) : null}
               <div className={styles.manager} style={{ marginTop: 14 }}>
                 {levels.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.standard_duration_years} ans</span></div>)}
-                {!levels.length ? <p className={styles.empty}>Aucun niveau LMD.</p> : null}
+                {!levels.length ? <EmptyState title="Aucun niveau LMD." /> : null}
               </div>
             </article>
 
             <article className={styles.panel}>
-              <h2 className={styles.panelTitle}>Programmes</h2>
+              <div className={styles.panelHeader}><h2 className={styles.panelTitle}>Programmes</h2><button type="button" className={styles.buttonSecondary} aria-expanded={openForm === "createProgram"} onClick={() => setOpenForm(openForm === "createProgram" ? null : "createProgram")}>{openForm === "createProgram" ? "Fermer" : "Ajouter"}</button></div>
+              {openForm === "createProgram" ? (
               <form onSubmit={createProgram} className={styles.manager}>
                 <label className={styles.field}>Département
                   <select required className={styles.select} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
@@ -786,12 +805,12 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                 <label className={styles.field}>Accréditation (facultative)
                   <input maxLength={160} className={styles.input} value={accreditor} onChange={(event) => setAccreditor(event.target.value)} />
                 </label>
-                <p className={styles.hint}>Le modèle choisi détermine les champs et périodes requis. Aucun modèle LMD n&apos;est imposé aux autres formations.</p>
-                <button className={styles.button} type="submit" disabled={busy !== null || !departmentId || (structureModel === "lmd" && !levelId)}>{busy === "program" ? "Création…" : "Créer le programme"}</button>
+                <button className={styles.button} type="submit" disabled={busy !== null || !departmentId || (structureModel === "lmd" && !levelId)}>{busy === "program" ? "Création…" : "Créer"}</button>
               </form>
+              ) : null}
               <div className={styles.manager} style={{ marginTop: 14 }}>
                 {programs.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code} · {STRUCTURE_MODELS.find((model) => model.id === item.structure_model)?.label ?? item.structure_model}{item.total_credits !== null ? ` · ${item.total_credits} crédits` : ""}</span></div>)}
-                {!programs.length ? <p className={styles.empty}>Aucun programme.</p> : null}
+                {!programs.length ? <EmptyState title="Aucun programme." /> : null}
               </div>
             </article>
           </div>
@@ -801,27 +820,28 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
       {!loading && tab === "cycles" ? (
         <div className={styles.financialGrid}>
           <article className={styles.panel}>
-            <h2 className={styles.panelTitle}>Cycles pédagogiques</h2>
-            <p className={styles.hint}>Un cycle regroupe des niveaux. Il est propre à l&apos;établissement et peut être utilisé par plusieurs formations.</p>
-            <form onSubmit={createCycle} className={styles.manager} style={{ marginTop: 14 }}>
+            <div className={styles.panelHeader}><h2 className={styles.panelTitle}>Cycles</h2><button type="button" className={styles.buttonSecondary} aria-expanded={openForm === "createCycle"} onClick={() => setOpenForm(openForm === "createCycle" ? null : "createCycle")}>{openForm === "createCycle" ? "Fermer" : "Ajouter"}</button></div>
+            {openForm === "createCycle" ? (
+              <form onSubmit={createCycle} className={styles.manager} style={{ marginTop: 14 }}>
               <label className={styles.field}>Code (2–16 caractères)
                 <input required pattern="[A-Za-z0-9_-]{2,16}" maxLength={16} className={styles.input} value={cycleCode} onChange={(event) => setCycleCode(event.target.value)} />
               </label>
               <label className={styles.field}>Nom
                 <input required minLength={2} maxLength={160} className={styles.input} value={cycleName} onChange={(event) => setCycleName(event.target.value)} />
               </label>
-              <button className={styles.button} type="submit" disabled={busy !== null}>{busy === "cycle" ? "Création…" : "Créer le cycle"}</button>
+              <button className={styles.button} type="submit" disabled={busy !== null}>{busy === "cycle" ? "Création…" : "Créer"}</button>
             </form>
+              ) : null}
             <div className={styles.manager} style={{ marginTop: 14 }}>
               {cycles.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}</span></div>)}
-              {!cycles.length ? <p className={styles.empty}>Aucun cycle personnalisé.</p> : null}
+              {!cycles.length ? <EmptyState title="Aucun cycle personnalisé." /> : null}
             </div>
           </article>
 
           <article className={styles.panel}>
-            <h2 className={styles.panelTitle}>Niveaux</h2>
-            <p className={styles.hint}>Un niveau peut être global, rattaché à un cycle, ou propre à une formation.</p>
-            <form onSubmit={createAcademicLevel} className={styles.manager} style={{ marginTop: 14 }}>
+            <div className={styles.panelHeader}><h2 className={styles.panelTitle}>Niveaux</h2><button type="button" className={styles.buttonSecondary} aria-expanded={openForm === "createAcademicLevel"} onClick={() => setOpenForm(openForm === "createAcademicLevel" ? null : "createAcademicLevel")}>{openForm === "createAcademicLevel" ? "Fermer" : "Ajouter"}</button></div>
+            {openForm === "createAcademicLevel" ? (
+              <form onSubmit={createAcademicLevel} className={styles.manager} style={{ marginTop: 14 }}>
               <label className={styles.field}>Cycle (facultatif)
                 <select className={styles.select} value={levelCycleId} onChange={(event) => setLevelCycleId(event.target.value)}>
                   <option value="">Aucun cycle</option>
@@ -843,11 +863,12 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
               <label className={styles.field}>Ordre
                 <input type="number" min={0} max={1000} className={styles.input} value={levelOrder} onChange={(event) => setLevelOrder(event.target.value)} />
               </label>
-              <button className={styles.button} type="submit" disabled={busy !== null}>{busy === "academic-level" ? "Création…" : "Créer le niveau"}</button>
+              <button className={styles.button} type="submit" disabled={busy !== null}>{busy === "academic-level" ? "Création…" : "Créer"}</button>
             </form>
+              ) : null}
             <div className={styles.manager} style={{ marginTop: 14 }}>
               {academicLevels.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}{item.program_id ? " · formation" : item.cycle_id ? " · cycle" : " · global"}</span></div>)}
-              {!academicLevels.length ? <p className={styles.empty}>Aucun niveau configuré.</p> : null}
+              {!academicLevels.length ? <EmptyState title="Aucun niveau configuré." /> : null}
             </div>
           </article>
         </div>
@@ -856,8 +877,9 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
       {!loading && tab === "calendar" ? (
         <div className={styles.financialGrid}>
           <article className={styles.panel}>
-            <h2 className={styles.panelTitle}>Années académiques</h2>
-            <form onSubmit={createYear} className={styles.manager}>
+            <div className={styles.panelHeader}><h2 className={styles.panelTitle}>Années</h2><button type="button" className={styles.buttonSecondary} aria-expanded={openForm === "createYear"} onClick={() => setOpenForm(openForm === "createYear" ? null : "createYear")}>{openForm === "createYear" ? "Fermer" : "Ajouter"}</button></div>
+            {openForm === "createYear" ? (
+              <form onSubmit={createYear} className={styles.manager}>
               <label className={styles.field}>Libellé (AAAA-AAAA)
                 <input required pattern="\d{4}-\d{4}" className={styles.input} value={yearLabel} onChange={(event) => setYearLabel(event.target.value)} />
               </label>
@@ -869,22 +891,23 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                   <input type="date" required className={styles.input} value={yearEnd} onChange={(event) => setYearEnd(event.target.value)} />
                 </label>
               </div>
-              <p className={styles.hint}>La définition de l&apos;année courante reste gérée par l&apos;administration centrale : l&apos;API actuelle désactive l&apos;année courante avant l&apos;insertion, sans transaction atomique.</p>
-              <button className={styles.button} type="submit" disabled={busy !== null}>{busy === "year" ? "Création…" : "Créer l'année académique"}</button>
+              <button className={styles.button} type="submit" disabled={busy !== null}>{busy === "year" ? "Création…" : "Créer"}</button>
             </form>
+              ) : null}
             <div className={styles.manager} style={{ marginTop: 14 }}>
               {years.map((item) => <button type="button" key={item.id} className={item.id === yearId ? styles.selectedRow : styles.listRowButton} onClick={() => setYearId(item.id)}>
                 <span><strong>{item.label}</strong><small>{dateLabel(item.start_date)} – {dateLabel(item.end_date)}</small></span>
                 {item.is_current ? <span className={styles.statusSuccess}>Courante</span> : <span className={styles.status}>Sélectionner</span>}
               </button>)}
-              {!years.length ? <p className={styles.empty}>Aucune année académique.</p> : null}
+              {!years.length ? <EmptyState title="Aucune année académique." /> : null}
             </div>
           </article>
 
           <article className={styles.panel}>
-            <h2 className={styles.panelTitle}>Semestres</h2>
+            <div className={styles.panelHeader}><h2 className={styles.panelTitle}>Semestres</h2><button type="button" className={styles.buttonSecondary} aria-expanded={openForm === "createSemester"} onClick={() => setOpenForm(openForm === "createSemester" ? null : "createSemester")}>{openForm === "createSemester" ? "Fermer" : "Ajouter"}</button></div>
             <p className={styles.hint}>Année sélectionnée : {years.find((item) => item.id === yearId)?.label ?? "—"}</p>
-            <form onSubmit={createSemester} className={styles.manager} style={{ marginTop: 14 }}>
+            {openForm === "createSemester" ? (
+              <form onSubmit={createSemester} className={styles.manager} style={{ marginTop: 14 }}>
               <label className={styles.field}>Numéro
                 <select className={styles.select} value={semesterNumber} onChange={(event) => { setSemesterNumber(event.target.value); setSemesterLabel("Semestre " + event.target.value); }}>
                   <option value="1">Semestre 1</option><option value="2">Semestre 2</option>
@@ -899,11 +922,12 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                 <label className={styles.field}>Début des examens<input type="date" className={styles.input} value={examStart} onChange={(event) => setExamStart(event.target.value)} /></label>
                 <label className={styles.field}>Fin des examens<input type="date" className={styles.input} value={examEnd} onChange={(event) => setExamEnd(event.target.value)} /></label>
               </div>
-              <button className={styles.button} type="submit" disabled={busy !== null || !yearId}>{busy === "semester" ? "Création…" : "Créer le semestre"}</button>
+              <button className={styles.button} type="submit" disabled={busy !== null || !yearId}>{busy === "semester" ? "Création…" : "Créer"}</button>
             </form>
+              ) : null}
             <div className={styles.manager} style={{ marginTop: 14 }}>
               {semestersForYear.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.label}</strong><span className={styles.status}>{dateLabel(item.start_date)} – {dateLabel(item.end_date)}</span></div>)}
-              {!semestersForYear.length ? <p className={styles.empty}>Aucun semestre pour cette année.</p> : null}
+              {!semestersForYear.length ? <EmptyState title="Aucun semestre pour cette année." /> : null}
             </div>
           </article>
         </div>
@@ -913,7 +937,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
         <div className={styles.manager}>
           <article className={styles.panel}>
             <div className={styles.pagination}>
-              <div><h2 className={styles.panelTitle}>Maquettes pédagogiques</h2><p className={styles.hint}>Sélectionnez un programme pour consulter ou créer une version de maquette.</p></div>
+              <div><div className={styles.panelHeader}><h2 className={styles.panelTitle}>Maquettes</h2><button type="button" className={styles.buttonSecondary} aria-expanded={openForm === "createVersion"} onClick={() => setOpenForm(openForm === "createVersion" ? null : "createVersion")}>{openForm === "createVersion" ? "Fermer" : "Ajouter"}</button></div></div>
             </div>
             <label className={styles.field} style={{ marginTop: 14 }}>Programme
               <select className={styles.select} value={programId} onChange={(event) => setProgramId(event.target.value)}>
@@ -922,7 +946,8 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
               </select>
             </label>
             {selectedProgram ? <p className={styles.hint}>Diplôme : {selectedProgram.degree_type} · {selectedProgram.total_credits} crédits.</p> : null}
-            <form onSubmit={createVersion} className={styles.formGrid} style={{ marginTop: 14 }}>
+            {openForm === "createVersion" ? (
+              <form onSubmit={createVersion} className={styles.formGrid} style={{ marginTop: 14 }}>
               <label className={styles.field}>Version
                 <input required maxLength={40} className={styles.input} value={versionLabel} onChange={(event) => setVersionLabel(event.target.value)} />
               </label>
@@ -942,22 +967,24 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                 <input type="number" min={30} max={1000} required className={styles.input} value={versionCredits} onChange={(event) => setVersionCredits(event.target.value)} />
               </label>
               <label className={styles.preferenceRow}><span>Publier la version</span><input type="checkbox" checked={versionPublished} onChange={(event) => setVersionPublished(event.target.checked)} /></label>
-              <button className={styles.button} type="submit" disabled={busy !== null || !programId || !yearId}>{busy === "version" ? "Création…" : "Créer la maquette"}</button>
+              <button className={styles.button} type="submit" disabled={busy !== null || !programId || !yearId}>{busy === "version" ? "Création…" : "Créer"}</button>
             </form>
+              ) : null}
             <div className={styles.manager} style={{ marginTop: 14 }}>
               {loadingVersions ? <p className={styles.hint}>Chargement des versions…</p> : null}
               {versionsForProgram.map((item) => <button type="button" key={item.id} className={item.id === versionId ? styles.selectedRow : styles.listRowButton} onClick={() => setVersionId(item.id)}>
                 <span><strong>{item.version}</strong><small>{dateLabel(item.effective_from)} · {item.total_credits} crédits</small></span>
                 <span className={item.is_published ? styles.statusSuccess : styles.status}>{item.is_published ? "Publiée" : "Brouillon"}</span>
               </button>)}
-              {!loadingVersions && !versionsForProgram.length ? <p className={styles.empty}>Aucune version de maquette.</p> : null}
+              {!loadingVersions && !versionsForProgram.length ? <EmptyState title="Aucune version de maquette." /> : null}
             </div>
           </article>
 
           <article className={styles.panel}>
-            <h2 className={styles.panelTitle}>Unités d&apos;enseignement</h2>
+            <div className={styles.panelHeader}><h2 className={styles.panelTitle}>Unités d&apos;enseignement</h2><button type="button" className={styles.buttonSecondary} aria-expanded={openForm === "createUE"} onClick={() => setOpenForm(openForm === "createUE" ? null : "createUE")}>{openForm === "createUE" ? "Fermer" : "Ajouter"}</button></div>
             <p className={styles.hint}>Version sélectionnée : {selectedVersion?.version ?? "—"}</p>
-            <form onSubmit={createUE} className={styles.formGrid} style={{ marginTop: 14 }}>
+            {openForm === "createUE" ? (
+              <form onSubmit={createUE} className={styles.formGrid} style={{ marginTop: 14 }}>
               <label className={styles.field}>Semestre
                 <select required className={styles.select} value={semesterId} onChange={(event) => setSemesterId(event.target.value)}>
                   <option value="">Choisir un semestre</option>
@@ -977,8 +1004,9 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
               <label className={styles.field}>Description (facultative)
                 <textarea maxLength={500} className={styles.textarea} value={ueDescription} onChange={(event) => setUeDescription(event.target.value)} />
               </label>
-              <button className={styles.button} type="submit" disabled={busy !== null || !versionId || !semesterId}>{busy === "ue" ? "Création…" : "Créer l'UE"}</button>
+              <button className={styles.button} type="submit" disabled={busy !== null || !versionId || !semesterId}>{busy === "ue" ? "Création…" : "Créer"}</button>
             </form>
+              ) : null}
             <div className={styles.tableWrap} style={{ marginTop: 14 }}>
               <table className={styles.table}>
                 <thead><tr><th>Code</th><th>Unité d&apos;enseignement</th><th>Crédits</th><th>Type</th></tr></thead>
@@ -995,9 +1023,9 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
       {!loading && tab === "periods" ? (
         <div className={styles.financialGrid}>
           <article className={styles.panel}>
-            <h2 className={styles.panelTitle}>Périodes académiques</h2>
-            <p className={styles.hint}>Périodes libres, semestres, trimestres ou années : le type dépend du modèle de la formation. Les semestres LMD restent disponibles dans l&apos;onglet précédent.</p>
-            <form onSubmit={createPeriod} className={styles.manager} style={{ marginTop: 14 }}>
+            <div className={styles.panelHeader}><h2 className={styles.panelTitle}>Périodes</h2><button type="button" className={styles.buttonSecondary} aria-expanded={openForm === "createPeriod"} onClick={() => setOpenForm(openForm === "createPeriod" ? null : "createPeriod")}>{openForm === "createPeriod" ? "Fermer" : "Ajouter"}</button></div>
+            {openForm === "createPeriod" ? (
+              <form onSubmit={createPeriod} className={styles.manager} style={{ marginTop: 14 }}>
               <label className={styles.field}>Formation (facultatif)
                 <select className={styles.select} value={periodProgramId} onChange={(event) => setPeriodProgramId(event.target.value)}>
                   <option value="">Période commune à l&apos;année</option>
@@ -1022,17 +1050,19 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                 <label className={styles.field}>Début<input type="date" required className={styles.input} value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} /></label>
                 <label className={styles.field}>Fin<input type="date" required className={styles.input} value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} /></label>
               </div>
-              <button className={styles.button} type="submit" disabled={busy !== null || !yearId || !periodStart || !periodEnd}>{busy === "period" ? "Création…" : "Créer la période"}</button>
+              <button className={styles.button} type="submit" disabled={busy !== null || !yearId || !periodStart || !periodEnd}>{busy === "period" ? "Création…" : "Créer"}</button>
             </form>
+              ) : null}
             <div className={styles.manager} style={{ marginTop: 14 }}>
               {periods.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.label}</strong><span className={styles.status}>{item.period_type} · {dateLabel(item.start_date)} – {dateLabel(item.end_date)}</span></div>)}
-              {!periods.length ? <p className={styles.empty}>Aucune période pour cette année.</p> : null}
+              {!periods.length ? <EmptyState title="Aucune période pour cette année." /> : null}
             </div>
           </article>
 
           <article className={styles.panel}>
-            <h2 className={styles.panelTitle}>Promotions & groupes</h2>
-            <form onSubmit={createGroup} className={styles.manager} style={{ marginTop: 14 }}>
+            <div className={styles.panelHeader}><h2 className={styles.panelTitle}>Groupes</h2><button type="button" className={styles.buttonSecondary} aria-expanded={openForm === "createGroup"} onClick={() => setOpenForm(openForm === "createGroup" ? null : "createGroup")}>{openForm === "createGroup" ? "Fermer" : "Ajouter"}</button></div>
+            {openForm === "createGroup" ? (
+              <form onSubmit={createGroup} className={styles.manager} style={{ marginTop: 14 }}>
               <label className={styles.field}>Formation
                 <select required className={styles.select} value={groupProgramId} onChange={(event) => { setGroupProgramId(event.target.value); setGroupVersionId(""); }}>
                   <option value="">Choisir une formation</option>
@@ -1060,11 +1090,12 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
               <label className={styles.field}>Capacité (facultative)
                 <input type="number" min={1} max={10000} className={styles.input} value={groupCapacity} onChange={(event) => setGroupCapacity(event.target.value)} />
               </label>
-              <button className={styles.button} type="submit" disabled={busy !== null || !yearId || !groupProgramId}>{busy === "group" ? "Création…" : "Créer le groupe"}</button>
+              <button className={styles.button} type="submit" disabled={busy !== null || !yearId || !groupProgramId}>{busy === "group" ? "Création…" : "Créer"}</button>
             </form>
+              ) : null}
             <div className={styles.manager} style={{ marginTop: 14 }}>
               {groups.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}{item.capacity ? ` · ${item.capacity} places` : ""}</span></div>)}
-              {!groups.length ? <p className={styles.empty}>Aucun groupe pour cette année.</p> : null}
+              {!groups.length ? <EmptyState title="Aucun groupe pour cette année." /> : null}
             </div>
           </article>
         </div>
@@ -1073,8 +1104,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
       {!loading && tab === "teaching" ? (
         <div className={styles.manager}>
           <article className={styles.panel}>
-            <h2 className={styles.panelTitle}>Affectations d&apos;enseignants</h2>
-            <p className={styles.hint}>Une affectation relie un enseignant à une UE pour une année et une période. Elle ne remplace pas les permissions du compte enseignant.</p>
+            <h2 className={styles.panelTitle}>Affectations</h2>
             <div className={styles.formGrid} style={{ marginTop: 14 }}>
               <label className={styles.field}>Formation
                 <select className={styles.select} value={programId} onChange={(event) => setProgramId(event.target.value)}>
@@ -1089,7 +1119,8 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                 </select>
               </label>
             </div>
-            <form onSubmit={createAssignment} className={styles.manager} style={{ marginTop: 14 }}>
+            {openForm === "createAssignment" ? (
+              <form onSubmit={createAssignment} className={styles.manager} style={{ marginTop: 14 }}>
               <label className={styles.field}>Enseignant
                 <select required className={styles.select} value={assignmentTeacherId} onChange={(event) => setAssignmentTeacherId(event.target.value)}>
                   <option value="">Choisir un enseignant</option>
@@ -1121,8 +1152,9 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                 <label className={styles.field}>Heures TD<input type="number" min={0} max={2000} className={styles.input} value={assignmentHoursTd} onChange={(event) => setAssignmentHoursTd(event.target.value)} /></label>
                 <label className={styles.field}>Heures TP<input type="number" min={0} max={2000} className={styles.input} value={assignmentHoursTp} onChange={(event) => setAssignmentHoursTp(event.target.value)} /></label>
               </div>
-              <button className={styles.button} type="submit" disabled={busy !== null || !yearId || !assignmentTeacherId || !assignmentUeId}>{busy === "assignment" ? "Affectation…" : "Affecter l'enseignant"}</button>
+              <button className={styles.button} type="submit" disabled={busy !== null || !yearId || !assignmentTeacherId || !assignmentUeId}>{busy === "assignment" ? "Affectation…" : "Affecter"}</button>
             </form>
+              ) : null}
             <div className={styles.tableWrap} style={{ marginTop: 14 }}>
               <table className={styles.table}>
                 <thead><tr><th>Enseignant</th><th>UE</th><th>Rôle</th><th>Volumes</th></tr></thead>
@@ -1142,8 +1174,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
 
       {!loading && tab === "rules" ? (
         <article className={styles.panel}>
-          <h2 className={styles.panelTitle}>Règles académiques</h2>
-          <p className={styles.hint}>Une configuration est propre à un programme, une version de maquette et une année. Toute nouvelle configuration reste inactive jusqu’à validation institutionnelle.</p>
+          <h2 className={styles.panelTitle}>Règles</h2>
           <div className={styles.formGrid} style={{ marginTop: 14 }}>
             <label className={styles.field}>Programme
               <select className={styles.select} value={programId} onChange={(event) => setProgramId(event.target.value)}>
@@ -1178,8 +1209,8 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
             </div>
           ) : !programId || !versionId || !yearId ? (
             <p className={styles.hint}>Sélectionnez un programme, une version de maquette et une année pour configurer les règles correspondantes.</p>
-          ) : (
-            <form onSubmit={createRules} className={styles.manager} style={{ marginTop: 16 }}>
+          ) : openForm === "createRules" ? (
+              <form onSubmit={createRules} className={styles.manager} style={{ marginTop: 16 }}>
               <div className={styles.formGrid}>
                 {([
                   ["compensation_threshold","Seuil de compensation (0–20)",0,20],
@@ -1215,15 +1246,13 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
                   </label>
                 ))}
               </div>
-              <button className={styles.button} type="submit" disabled={busy !== null || !yearId || !programId || !versionId}>{busy === "rules" ? "Création…" : "Enregistrer le brouillon"}</button>
+              <button className={styles.button} type="submit" disabled={busy !== null || !yearId || !programId || !versionId}>{busy === "rules" ? "Création…" : "Enregistrer"}</button>
             </form>
-          )}
+          ) : null}
         </article>
       ) : null}
 
       <div className={styles.actions}>
-        <button type="button" className={styles.buttonSecondary} onClick={() => void loadCore()} disabled={loading || busy !== null}>Actualiser la structure</button>
-        <span className={styles.hint}>Création et consultation uniquement : l&apos;API actuelle ne propose pas encore les opérations de modification ou d&apos;archivage pour ces objets LMD.</span>
       </div>
     </section>
   );

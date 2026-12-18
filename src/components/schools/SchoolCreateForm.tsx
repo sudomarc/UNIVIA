@@ -3,6 +3,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 function makeSlug(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -45,8 +46,8 @@ export default function SchoolCreateForm({ onCreated }: { onCreated?: () => void
         throw new Error(messages[result.error ?? ""] ?? "Création impossible.");
       }
       setNotice(result.audit_warning
-        ? "Établissement « " + result.school.name + " » créé, mais son événement n’a pas pu être ajouté au journal d’audit."
-        : "Établissement « " + result.school.name + " » créé. Les comptes de son équipe peuvent maintenant être rattachés.");
+        ? "Établissement « " + result.school.name + " » créé (journal d’audit indisponible)."
+        : "Établissement « " + result.school.name + " » créé.");
       setName("");
       setSlug("");
       setSlugEdited(false);
@@ -60,29 +61,33 @@ export default function SchoolCreateForm({ onCreated }: { onCreated?: () => void
   }
 
   return (
-    <section style={{ display: "grid", gap: 14 }}>
-      <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 12, alignItems: "end" }}>
-        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 12, fontWeight: 650 }}>
-          Nom de l’établissement
-          <input required minLength={2} maxLength={160} value={name} onChange={(event) => {
-            const next = event.target.value;
-            setName(next);
-            if (!slugEdited) setSlug(makeSlug(next));
-          }} style={{ minHeight: 40, padding: "8px 10px", border: "1px solid #d5dee8", borderRadius: 7, color: "#172b45", font: "inherit" }} placeholder="École Les Palmiers" />
-        </label>
-        <label style={{ display: "grid", gap: 6, color: "#526780", fontSize: 12, fontWeight: 650 }}>
-          Identifiant URL (slug)
-          <input required minLength={2} maxLength={63} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(event) => {
-            setSlugEdited(true);
-            setSlug(event.target.value.toLowerCase());
-          }} style={{ minHeight: 40, padding: "8px 10px", border: "1px solid #d5dee8", borderRadius: 7, color: "#172b45", font: "inherit" }} placeholder="ecole-les-palmiers" />
-        </label>
-        <button type="submit" disabled={busy || !name.trim() || !slug} style={{ minHeight: 40, padding: "0 14px", border: 0, borderRadius: 7, background: "#173f70", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
-          {busy ? "Création…" : "Créer l’établissement"}
-        </button>
+    <section className={styles.manager}>
+      <form onSubmit={submit} className={styles.manager}>
+        <div className={styles.formGrid}>
+          <label className={styles.field}>
+            Nom de l’établissement
+            <input className={styles.input} required minLength={2} maxLength={160} value={name} onChange={(event) => {
+              const next = event.target.value;
+              setName(next);
+              if (!slugEdited) setSlug(makeSlug(next));
+            }} placeholder="École Les Palmiers" />
+          </label>
+          <label className={styles.field}>
+            Identifiant URL
+            <input className={styles.input} required minLength={2} maxLength={63} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(event) => {
+              setSlugEdited(true);
+              setSlug(event.target.value.toLowerCase());
+            }} placeholder="ecole-les-palmiers" />
+          </label>
+        </div>
+        <div className={styles.actions}>
+          <button type="submit" disabled={busy || !name.trim() || !slug} className={styles.button}>
+            {busy ? "Création…" : "Créer"}
+          </button>
+        </div>
       </form>
-      {error ? <p role="alert" style={{ margin: 0, color: "#9c3f32", fontSize: 12 }}>{error}</p> : null}
-      {notice ? <p role="status" style={{ margin: 0, color: "#24634b", fontSize: 12 }}>{notice}</p> : null}
+      {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+      {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
     </section>
   );
 }
