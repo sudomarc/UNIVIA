@@ -54,6 +54,7 @@ export type Demo1ParityHandlers = {
   onActionDecision: (itemId: string, decision: Demo1ActionDecision) => void;
   onStudentRequest: (label: string) => void;
   onAnnouncement: (title: string) => void;
+  onScolariteAction: (label: string) => void;
   onPaymentDecision: (paymentId: string, decision: Demo1PaymentDecision) => void;
   onScholarshipDecision: (requestId: string, decision: Demo1ScholarshipDecision) => void;
   onCandidateDecision: (candidateId: string, decision: Demo1CandidateDecision) => void;
@@ -343,6 +344,19 @@ export function Demo1ScolariteSection({
         title="Scolarité"
         description="Cycle de vie des inscriptions, grille de notes, délibération et progression en aperçu local. Aucune note ni décision réelle n’est enregistrée."
       />
+      <Panel title="Traiter, pas seulement consulter" subtitle="File de demandes fictives routées vers la scolarité (simulation locale).">
+        <div className={styles.activityList}>
+          {["Traiter la prochaine attestation", "Générer une carte QR fictive", "Ouvrir les inscriptions (fictif)", "Publier l’emploi du temps (fictif)"].map((label) => (
+            <div key={label}>
+              <strong>{label}</strong>
+              <button type="button" onClick={() => handlers.onScolariteAction(label + " — fait (simulation locale)")}>Faire</button>
+            </div>
+          ))}
+          {state.scolariteActions.map((action, index) => (
+            <div key={index}><strong>{action}</strong><span>Journal fictif</span></div>
+          ))}
+        </div>
+      </Panel>
       <Panel title="Inscriptions — cycle de vie historisé" subtitle="Transitions fictives : candidature, admission, inscription, réinscription.">
         <div className={styles.tableWrap}>
           <table>
