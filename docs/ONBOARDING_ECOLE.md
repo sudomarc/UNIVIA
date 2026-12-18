@@ -119,3 +119,28 @@ Consigner les versions, résultats, défauts, limites et décision d'ouverture. 
 - [ ] Décision d'ouverture documentée
 
 **Statut final :** ce runbook est un cadre de préparation. Il ne certifie pas que l'environnement Production est prêt, qu'un tenant de démonstration existe ou qu'un établissement a été onboardé.
+
+## Provisionnement technique idempotent (#213)
+
+`POST /api/platform/provisioning` (rôle plateforme `dev` uniquement,
+en-tête `Idempotency-Key` obligatoire) crée le tenant et journalise le
+run dans `provisioning_runs` / `provisioning_steps`. Rejouer la même
+clé rend le même run et les étapes restantes, sans doublon.
+
+Étapes, dans l'ordre, chacune avec responsable et preuve attendue :
+
+| Étape | Responsable | Preuve |
+|---|---|---|
+| `validate_input` | Plateforme | Nom, slug non réservé, plan et email Directeur validés |
+| `create_tenant` | Plateforme | École créée, slug unique, aucune donnée copiée |
+| `create_subscription` | Plateforme + contrat | Abonnement selon décision approuvée (#210) |
+| `resolve_entitlements` | Serveur | Entitlements recalculés depuis le plan (#208) |
+| `invite_director` | Plateforme | Invitation par lien sûr, aucun mot de passe temporaire ; Directeur sans membership dans un autre établissement |
+| `init_academic_settings` | Direction + Scolarité | Année, périodes et référentiels minimaux du tenant |
+| `verify_isolation` | Plateforme | Contrôles tenant : aucun accès croisé, rôles vérifiés |
+| `acceptance_gate` | Propriétaire produit + établissement | Import validé, formation faite, critères d'acceptation signés avant bascule |
+
+Un échec partiel se reprend à la première étape non `done`. Aucune
+étape n'exige le partage d'un mot de passe ou d'une clé secrète.
+Toute opération Production reste soumise à autorisation explicite,
+sauvegarde vérifiée et revue humaine.
