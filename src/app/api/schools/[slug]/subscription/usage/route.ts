@@ -5,6 +5,7 @@ import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { schoolInstant } from "@/lib/time";
 import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
+import { evaluateQuota } from "@/lib/quotas";
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -78,75 +79,63 @@ export async function GET(request: NextRequest, context: Context) {
     .eq("school_id", access.school.id)
     .maybeSingle();
 
+  // Mesures serveur sur sources définies (#211) : memberships actives
+  // et étudiants non archivés du tenant, jamais déclarés par le tenant.
+  const [usersCount, studentsCount] = await Promise.all([
+    supabase.from("school_memberships")
+      .select("id", { count: "exact", head: true })
+      .eq("school_id", access.school.id).eq("status", "active"),
+    supabase.from("students")
+      .select("id", { count: "exact", head: true })
+      .eq("school_id", access.school.id).is("archived_at", null),
+  ]);
+  const measured = new Map<string, number>();
+  if (!usersCount.error && usersCount.count !== null) measured.set("users", usersCount.count);
+  if (!studentsCount.error && studentsCount.count !== null) measured.set("students", studentsCount.count);
+  for (const row of data ?? []) {
+    if (!measured.has(row.metric_name)) measured.set(row.metric_name, row.value);
+  }
+  const usage = [...measured.entries()].map(([metric_name, value]) => ({
+    metric_name,
+    value,
+    period_start: periodStart,
+    period_end: periodEnd,
+  }));
+  const quotas = entitlements ? {
+    max_users: entitlements.max_users,
+    max_students: entitlements.max_students,
+    max_storage_gb: entitlements.max_storage_gb,
+  } : null;
+  const evaluations = [
+    evaluateQuota("users", measured.get("users") ?? null, quotas?.max_users ?? null),
+    evaluateQuota("students", measured.get("students") ?? null, quotas?.max_students ?? null),
+    evaluateQuota("storage_gb", measured.get("storage_gb") ?? null, quotas?.max_storage_gb ?? null),
+  ];
+
   const response = NextResponse.json({
     period,
-    usage: data ?? [],
+    usage,
+    evaluations,
     page,
     perPage,
     total: count ?? 0,
-    quotas: entitlements ? {
-      max_users: entitlements.max_users,
-      max_students: entitlements.max_students,
-      max_storage_gb: entitlements.max_storage_gb,
-    } : null,
+    quotas,
   });
   if (access.session) setSessionCookies(response, access.session);
   return response;
 }
 
+/**
+ * POST fermé côté tenant (#211) : la consommation est mesurée par la
+ * plateforme sur des sources définies, un établissement ne déclare
+ * jamais sa propre usage.
+ */
 export async function POST(request: NextRequest, context: Context) {
   const { slug } = await context.params;
   const guard = await authorize(request, slug);
   if ("response" in guard) return guard.response;
-  const { access } = guard;
-
-  if (!["director", "admin", "accountant"].includes(access.role)) {
-    return NextResponse.json({ error: "permission_direction_requise" }, { status: 403 });
-  }
-
-  const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "tenant:usage:record" });
-  if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
-
-  let payload: unknown;
-  try { payload = await request.json(); } catch {
-    return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
-  }
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
-  }
-  const body = payload as Record<string, unknown>;
-  const period = typeof body.period === "string" ? body.period : "";
-  const moduleCode = typeof body.module_code === "string" ? body.module_code : "";
-  const metricName = typeof body.metric_name === "string" ? body.metric_name : "";
-  const value = body.value;
-
-  if (!/^\d{4}-\d{2}$/.test(period) ||
-      !moduleCode || !/^[a-z_]+$/.test(moduleCode) ||
-      !metricName || !/^[a-z_]+$/.test(metricName) ||
-      typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
-  }
-
-  const periodStart = `${period}-01`;
-  const nextMonth = new Date(`${periodStart}T00:00:00.000Z`);
-  nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
-  const periodEnd = nextMonth.toISOString().slice(0, 10);
-
-  const supabase = access.supabase;
-
-  const { data, error } = await supabase.from("school_usage").upsert({
-    school_id: access.school.id,
-    module_code: moduleCode,
-    metric_name: metricName,
-    value,
-    period_start: periodStart,
-    period_end: periodEnd,
-    recorded_at: new Date().toISOString(),
-  }, { onConflict: "school_id,module_code,metric_name,period_start" }).select("*").single();
-
-  if (error) return NextResponse.json({ error: "enregistrement_usage_impossible" }, { status: 500 });
-
-  const response = NextResponse.json({ usage: data }, { status: 201 });
-  if (access.session) setSessionCookies(response, access.session);
-  return response;
+  return NextResponse.json(
+    { error: "mesure_usage_plateforme_requise" },
+    { status: 403 }
+  );
 }
