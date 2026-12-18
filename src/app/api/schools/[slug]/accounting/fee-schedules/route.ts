@@ -47,7 +47,16 @@ export async function GET(request: NextRequest, context: Context) {
     )
     .eq("school_id", access.school.id)
     .order("created_at", { ascending: false });
-  if (error) return NextResponse.json({ error: "baremes_indisponibles" }, { status: 500 });
+  if (error) {
+    const code = (error as { code?: string }).code;
+    if (code === "42P01" || code === "PGRST205" || code === "42703") {
+      return NextResponse.json(
+        { error: "fonctionnalite_non_deployee" },
+        { status: 503 }
+      );
+    }
+    return NextResponse.json({ error: "baremes_indisponibles" }, { status: 500 });
+  }
 
   const response = NextResponse.json({ fee_schedules: data ?? [] });
   if (access.session) setSessionCookies(response, access.session);

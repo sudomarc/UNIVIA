@@ -104,3 +104,95 @@ export function canEditFeeSchedule(status: FeeScheduleStatus): boolean {
 export function canPublishFeeSchedule(status: FeeScheduleStatus): boolean {
   return status === "draft";
 }
+
+/** Génération des obligations : Direction/admin/comptabilité, jamais scolarité. */
+export const FEE_OBLIGATION_GENERATOR_ROLES = [
+  "director",
+  "admin",
+  "accountant",
+] as const;
+
+export function canGenerateFeeObligations(role: string): boolean {
+  return (FEE_OBLIGATION_GENERATOR_ROLES as readonly string[]).includes(role);
+}
+
+export type FeeObligationGenerationReport = {
+  fee_schedule_id: string;
+  version: number;
+  academic_year: string;
+  item_count: number;
+  class_count: number;
+  student_count: number;
+  expected_count: number;
+  created_count: number;
+  existing_count: number;
+  skipped_enrollment_count: number;
+  generated_at: string;
+};
+
+const REPORT_COUNT_KEYS = [
+  "version",
+  "item_count",
+  "class_count",
+  "student_count",
+  "expected_count",
+  "created_count",
+  "existing_count",
+  "skipped_enrollment_count",
+] as const;
+
+/** Valide le rapport RPC avant affichage ; aucun compteur inventé côté client. */
+export function parseFeeObligationGenerationReport(
+  input: unknown
+): FeeObligationGenerationReport | null {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const raw = input as Record<string, unknown>;
+  if (typeof raw.fee_schedule_id !== "string" || !raw.fee_schedule_id) return null;
+  if (typeof raw.academic_year !== "string" || !raw.academic_year) return null;
+  if (typeof raw.generated_at !== "string" || !raw.generated_at) return null;
+  for (const key of REPORT_COUNT_KEYS) {
+    const value = raw[key];
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+      return null;
+    }
+  }
+  const report = raw as unknown as FeeObligationGenerationReport;
+  if (report.created_count + report.existing_count !== report.expected_count) {
+    return null;
+  }
+  if (report.expected_count !== report.item_count * report.class_count) {
+    return null;
+  }
+  return {
+    fee_schedule_id: report.fee_schedule_id,
+    version: report.version,
+    academic_year: report.academic_year,
+    item_count: report.item_count,
+    class_count: report.class_count,
+    student_count: report.student_count,
+    expected_count: report.expected_count,
+    created_count: report.created_count,
+    existing_count: report.existing_count,
+    skipped_enrollment_count: report.skipped_enrollment_count,
+    generated_at: report.generated_at,
+  };
+}
+
+const FEE_GENERATION_ERROR_LABEL: Record<string, string> = {
+  permission_bareme_requise:
+    "Accès refusé : la génération des obligations est réservée à la Direction, à l'administration et à la comptabilité.",
+  bareme_introuvable: "Grille introuvable dans cet établissement.",
+  bareme_non_publie:
+    "Seule la version publiée d'une grille peut générer des obligations.",
+  fonctionnalite_non_deployee:
+    "Fonctionnalité non déployée : la migration de génération des obligations n'est pas encore appliquée sur cet environnement.",
+  generation_obligations_impossible:
+    "La génération des obligations a échoué. Aucune obligation partielle n'a été créée.",
+};
+
+export function feeGenerationErrorLabel(code: string): string {
+  return (
+    FEE_GENERATION_ERROR_LABEL[code] ??
+    "La génération des obligations est momentanément indisponible."
+  );
+}
