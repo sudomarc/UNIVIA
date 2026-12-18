@@ -57,6 +57,7 @@ export type Demo1ParityHandlers = {
   onScolariteAction: (label: string) => void;
   onCashClosure: () => void;
   onHomework: (label: string) => void;
+  onCandidateAction: (label: string) => void;
   onPaymentDecision: (paymentId: string, decision: Demo1PaymentDecision) => void;
   onScholarshipDecision: (requestId: string, decision: Demo1ScholarshipDecision) => void;
   onCandidateDecision: (candidateId: string, decision: Demo1CandidateDecision) => void;
@@ -277,6 +278,19 @@ export function Demo1AdmissionsSection({
         title="Admissions"
         description="Catalogue public, portail candidat et attestations en aperçu local. Aucune candidature réelle n’est reçue et aucun document officiel n’est émis."
       />
+      <Panel title="Candidat qui agit" subtitle="Compléter son dossier, déclarer les frais, prendre rendez-vous (simulation locale).">
+        <div className={styles.activityList}>
+          {["Compléter mon dossier fictif", "Déclarer les frais de dossier fictifs", "Prendre rendez-vous d’entretien fictif"].map((label) => (
+            <div key={label}>
+              <strong>{label}</strong>
+              <button type="button" onClick={() => handlers.onCandidateAction(label + " — en attente (simulation locale)")}>Envoyer</button>
+            </div>
+          ))}
+          {state.candidateActions.map((action, index) => (
+            <div key={index}><strong>{action}</strong><span>Routé vers admissions ou comptabilité</span></div>
+          ))}
+        </div>
+      </Panel>
       <Panel title="Catalogue public des formations" subtitle="Publication contrôlée : seuls les programmes publiés sont visibles des candidats.">
         <div className={styles.tableWrap}>
           <table>
