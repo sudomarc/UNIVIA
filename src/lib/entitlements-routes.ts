@@ -30,6 +30,7 @@ export const ROUTE_MODULE_MAP: Record<string, ModuleCode> = {
   "/api/schools/[slug]/programs": "academic",
   "/api/schools/[slug]/ues": "academic",
   "/api/schools/[slug]/teaching-assignments": "academic",
+  "/api/schools/[slug]/teaching-sessions": "academic",
   "/api/schools/[slug]/assessment-components": "academic",
   "/api/schools/[slug]/student-academic-paths": "academic",
   "/api/schools/[slug]/student-results": "academic",

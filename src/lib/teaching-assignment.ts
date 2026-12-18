@@ -117,3 +117,64 @@ export function findSessionConflict(
   }
   return null;
 }
+
+/** Rôles qui gèrent les séances (création/annulation) ; l'enseignant lit les siennes. */
+export function canManageSessions(role: string): boolean {
+  return ["director", "admin", "registrar"].includes(role);
+}
+
+export function canReadSessions(role: string): boolean {
+  return canManageSessions(role) || role === "teacher";
+}
+
+export type SessionInput = {
+  starts_at: string;
+  ends_at: string;
+  room: string | null;
+  room_capacity: number | null;
+};
+
+/** Validation d'entrée d'une séance datée (avant contrôle de conflit). */
+export function checkSessionInput(input: {
+  starts_at?: unknown;
+  ends_at?: unknown;
+  room?: unknown;
+  room_capacity?: unknown;
+}): { ok: true; value: SessionInput } | { ok: false; error: string } {
+  const startsAt = typeof input.starts_at === "string" ? input.starts_at : "";
+  const endsAt = typeof input.ends_at === "string" ? input.ends_at : "";
+  const start = Date.parse(startsAt);
+  const end = Date.parse(endsAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
+    return { ok: false, error: "creneau_invalide" };
+  }
+  // Une séance ne dépasse pas une journée : garde-fou, pas une règle métier.
+  if (end - start > 24 * 60 * 60 * 1000) {
+    return { ok: false, error: "creneau_trop_long" };
+  }
+  const room =
+    input.room === undefined || input.room === null || input.room === ""
+      ? null
+      : typeof input.room === "string"
+        ? input.room.trim()
+        : null;
+  if (input.room != null && input.room !== "" && (room === null || room.length > 120)) {
+    return { ok: false, error: "salle_invalide" };
+  }
+  const capacity =
+    input.room_capacity === undefined || input.room_capacity === null
+      ? null
+      : Number(input.room_capacity);
+  if (capacity !== null && (!Number.isInteger(capacity) || capacity <= 0 || capacity > 100000)) {
+    return { ok: false, error: "capacite_invalide" };
+  }
+  return {
+    ok: true,
+    value: {
+      starts_at: new Date(start).toISOString(),
+      ends_at: new Date(end).toISOString(),
+      room,
+      room_capacity: capacity,
+    },
+  };
+}
