@@ -4,13 +4,25 @@ import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { sumPagedAmounts } from "@/lib/paged-financial-totals";
+import { countsAsCollected, type PaymentValidationStatus } from "@/lib/payment-validation";
+import {
+  ACCOUNTING_OUT_OF_SCOPE,
+  buildAccountingQueues,
+  canAccessAccountingWorkspace,
+  type AccountingCounts,
+} from "@/lib/accounting-workspace";
 import AccountingWorkspace from "@/components/schools/AccountingWorkspace";
 import SchoolShell from "@/components/schools/SchoolShell";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 export const metadata = { title: "Comptabilité — UNIVIA" };
 
-type PaymentRow = { id: string; montant_gnf: number | string | null; recu_le: string };
+type PaymentRow = {
+  id: string;
+  montant_gnf: number | string | null;
+  recu_le: string;
+  validation_status?: PaymentValidationStatus | null;
+};
 type ExpenseRow = {
   id: string;
   libelle: string;
@@ -38,17 +50,42 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
   }
 
   const { access } = result;
-  if (!roleCanAccess(access.role, "student_finance_read")) redirect(`/${slug}/dashboard`);
+  if (!roleCanAccess(access.role, "student_finance_read") || !canAccessAccountingWorkspace(access.role)) {
+    redirect(`/${slug}/dashboard`);
+  }
 
-  const [paymentsResult, expensesResult] = await Promise.all([
-    access.supabase.from("payments").select("id,montant_gnf,recu_le")
-      .eq("school_id", access.school.id).order("recu_le", { ascending: false }).limit(100),
-    access.supabase.from("expenses").select("id,libelle,categorie,montant_gnf,date_depense")
-      .eq("school_id", access.school.id).order("date_depense", { ascending: false }).limit(100),
-  ]);
+  // Repli propre tant que la migration de validation (#302) n'est pas
+  // appliquée en Production : sans colonne, tout est historique.
+  let paymentsResult: { data: PaymentRow[] | null; error: unknown } =
+    await access.supabase.from("payments")
+    .select("id,montant_gnf,recu_le,validation_status")
+    .eq("school_id", access.school.id).order("recu_le", { ascending: false }).limit(100);
+  if (paymentsResult.error) {
+    paymentsResult = await access.supabase.from("payments")
+      .select("id,montant_gnf,recu_le")
+      .eq("school_id", access.school.id).order("recu_le", { ascending: false }).limit(100);
+  }
+  const expensesResult = await access.supabase.from("expenses")
+    .select("id,libelle,categorie,montant_gnf,date_depense")
+    .eq("school_id", access.school.id).order("date_depense", { ascending: false }).limit(100);
   if (paymentsResult.error || expensesResult.error) {
     throw new Error("Impossible de charger les données comptables.");
   }
+
+  const countByStatus = async (status: PaymentValidationStatus): Promise<number | null> => {
+    const { count, error } = await access.supabase
+      .from("payments")
+      .select("id", { count: "exact", head: true })
+      .eq("school_id", access.school.id)
+      .eq("validation_status", status);
+    return error ? null : (count ?? 0);
+  };
+  const queueCounts: AccountingCounts = {
+    payments_pending: await countByStatus("pending"),
+    payments_rejected: await countByStatus("rejected"),
+    payments_legacy: await countByStatus("legacy"),
+  };
+  const queues = buildAccountingQueues(queueCounts);
 
   const payments = (paymentsResult.data ?? []) as PaymentRow[];
   const expenses = (expensesResult.data ?? []) as ExpenseRow[];
@@ -65,7 +102,9 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
   });
   const sum = (rows: { montant_gnf: number | string | null }[]) =>
     rows.reduce((total, row) => total + Number(row.montant_gnf ?? 0), 0);
-  const collected = sum(payments);
+  // Encaissés = validés ou historiques uniquement (#302) : pending et
+  // rejected ne gonflent jamais les rapports.
+  const collected = sum(payments.filter((payment) => countsAsCollected(payment.validation_status)));
   const spent = sum(expenses);
   const scheduled = scheduledFees.amount;
   const metric = (label: string, value: number, hint: string) => (
@@ -148,6 +187,25 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
               </div>
             )}
           </article>
+        </section>
+
+        <section className={styles.panel} aria-label="Files comptables">
+          <div className={styles.panelBody}>
+            <ul className={styles.panelList}>
+              {queues.map((queue) => (
+                <li key={queue.key} className={styles.listRow}>
+                  <div className={styles.listMain}>
+                    <span className={styles.listTitle}>{queue.label}</span>
+                    <span className={styles.listMeta}>Action : {queue.action}</span>
+                  </div>
+                  <span className={styles.pill}>{queue.count ?? "—"}</span>
+                </li>
+              ))}
+            </ul>
+            <p className={styles.panelHint}>
+              Hors périmètre de cet espace : {ACCOUNTING_OUT_OF_SCOPE.join(" · ")}.
+            </p>
+          </div>
         </section>
 
         <section className={styles.sectionStack} aria-label="Opérations comptables">
