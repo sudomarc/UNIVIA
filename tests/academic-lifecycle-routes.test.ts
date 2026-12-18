@@ -138,7 +138,8 @@ test("student results keep calculation, validation and publication separate", ()
   assert.match(results, /status: "published"/);
   assert.match(results, /published_by: access\.userId/);
   assert.match(results, /modify_published_student_result/);
-  assert.match(results, /resultat_non_valide/);
+  // La garde de publication vit dans la lib testée (#187).
+  assert.match(results, /checkResultTransition/);
 });
 
 test("grade revisions are superseded instead of overwritten and published results are locked", () => {

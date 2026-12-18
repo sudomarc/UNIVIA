@@ -13,6 +13,11 @@ import {
   tenantJson,
   UUID_PATTERN,
 } from "@/lib/academic-route-auth";
+import {
+  buildRuleSnapshot,
+  checkResultTransition,
+  normalizeDeliberationReference,
+} from "@/lib/result-publication";
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -93,7 +98,7 @@ export async function POST(request: NextRequest, context: Context) {
 
   const action = typeof body.action === "string" ? body.action : "calculate";
 
-  if (action === "validate" || action === "publish") {
+  if (action === "validate" || action === "publish" || action === "unpublish") {
     const resultId = typeof body.result_id === "string" ? body.result_id : "";
     if (!UUID_PATTERN.test(resultId)) return tenantJson(access, { error: "champs_invalides" }, { status: 400 });
 
@@ -102,28 +107,72 @@ export async function POST(request: NextRequest, context: Context) {
     if (currentError) return tenantJson(access, { error: "erreur_base" }, { status: 500 });
     if (!current) return tenantJson(access, { error: "resultat_introuvable" }, { status: 404 });
 
+    const reason = typeof body.reason === "string" ? body.reason : null;
+    const transition = checkResultTransition({
+      action,
+      role: access.role,
+      status: current.status,
+      reason,
+    });
+    if (!transition.allowed) {
+      const status = transition.error === "role_non_autorise" ? 403
+        : transition.error === "motif_requis" ? 422
+          : 409;
+      return tenantJson(access, { error: transition.error }, { status });
+    }
+
     if (action === "validate") {
-      if (current.status !== "calculated") return tenantJson(access, { error: "resultat_non_calculable" }, { status: 409 });
       if (current.average === null) return tenantJson(access, { error: "moyenne_absente" }, { status: 422 });
-      const { data, error } = await access.supabase.from("student_results").update({
+      const deliberationReference = normalizeDeliberationReference(body.deliberation_reference);
+      const baseUpdate = {
         status: "validated",
         validated_by: access.userId,
         validated_at: new Date().toISOString(),
+      };
+      let { data, error } = await access.supabase.from("student_results").update({
+        ...baseUpdate,
+        ...(deliberationReference ? { deliberation_reference: deliberationReference } : {}),
       }).eq("id", resultId).eq("school_id", access.school.id).eq("status", "calculated")
         .select("id,status,average,credits_earned,decision,revision,validated_at").maybeSingle();
+      if (error && deliberationReference && (error.code === "42703" || error.code === "PGRST204")) {
+        // Migration 20261227000013 non appliquée : validation sans référence PV.
+        ({ data, error } = await access.supabase.from("student_results").update(baseUpdate)
+          .eq("id", resultId).eq("school_id", access.school.id).eq("status", "calculated")
+          .select("id,status,average,credits_earned,decision,revision,validated_at").maybeSingle());
+      }
       if (error) return tenantJson(access, { error: "validation_impossible" }, { status: 500 });
       if (!data) return tenantJson(access, { error: "resultat_deja_traite" }, { status: 409 });
       return tenantJson(access, { student_result: data });
     }
 
-    if (current.status !== "validated") return tenantJson(access, { error: "resultat_non_valide" }, { status: 409 });
+    if (action === "publish") {
+      const { data, error } = await access.supabase.from("student_results").update({
+        status: "published",
+        published_by: access.userId,
+        published_at: new Date().toISOString(),
+      }).eq("id", resultId).eq("school_id", access.school.id).eq("status", "validated")
+        .select("id,status,average,credits_earned,decision,revision,published_at").maybeSingle();
+      if (error) return tenantJson(access, { error: "publication_impossible" }, { status: 500 });
+      if (!data) return tenantJson(access, { error: "resultat_deja_traite" }, { status: 409 });
+      return tenantJson(access, { student_result: data });
+    }
+
+    // Dépublication motivée (#187) : retour en validé, trace conservée.
     const { data, error } = await access.supabase.from("student_results").update({
-      status: "published",
-      published_by: access.userId,
-      published_at: new Date().toISOString(),
-    }).eq("id", resultId).eq("school_id", access.school.id).eq("status", "validated")
-      .select("id,status,average,credits_earned,decision,revision,published_at").maybeSingle();
-    if (error) return tenantJson(access, { error: "publication_impossible" }, { status: 500 });
+      status: "validated",
+      unpublished_at: new Date().toISOString(),
+      unpublished_by: access.userId,
+      unpublish_reason: reason?.trim(),
+    }).eq("id", resultId).eq("school_id", access.school.id).eq("status", "published")
+      .select("id,status,average,credits_earned,decision,revision,validated_at").maybeSingle();
+    if (error) {
+      const missing = error.code === "42703" || error.code === "PGRST204";
+      return tenantJson(
+        access,
+        { error: missing ? "fonctionnalite_non_deployee" : "depublication_impossible" },
+        { status: missing ? 503 : 500 }
+      );
+    }
     if (!data) return tenantJson(access, { error: "resultat_deja_traite" }, { status: 409 });
     return tenantJson(access, { student_result: data });
   }
@@ -254,6 +303,9 @@ export async function POST(request: NextRequest, context: Context) {
   const gradeInputs: GradeInput[] = [];
   const gradesByUnit = new Map<string, GradeInput[]>();
   for (const grade of grades) {
+    // Absence/dispense/note manquante (#185) : jamais un zéro inventé,
+    // exclues du calcul en attendant la règle institutionnelle.
+    if (typeof grade.score !== "number" || !Number.isFinite(grade.score)) continue;
     const component = components.get(grade.assessment_component_id);
     if (!component) continue;
     const unitId = component.ue_id ?? unitOfEnrollment.get(grade.pedagogical_enrollment_id);
@@ -319,7 +371,7 @@ export async function POST(request: NextRequest, context: Context) {
     if (supersedeError) return tenantJson(access, { error: "calcul_impossible" }, { status: 500 });
   }
 
-  const { data: result, error: insertError } = await access.supabase.from("student_results").insert({
+  const resultPayload = {
     school_id: access.school.id,
     administrative_enrollment_id: enrollmentId,
     student_id: enrollment.student_id,
@@ -333,7 +385,19 @@ export async function POST(request: NextRequest, context: Context) {
     revision: (previous?.revision ?? 0) + 1,
     calculated_at: new Date().toISOString(),
     notes: computed.requiresManualDecision ? "Décision manuelle requise : calcul non concluant." : null,
+  };
+  // Le résultat conserve la règle versionnée qui l'a produit (#187) ;
+  // repli propre tant que la migration 20261227000013 n'est pas appliquée.
+  let { data: result, error: insertError } = await access.supabase.from("student_results").insert({
+    ...resultPayload,
+    academic_rule_id: rules.id,
+    rule_snapshot: buildRuleSnapshot(rules as unknown as Record<string, unknown> & { id: string }),
   }).select("id,status,average,credits_earned,decision,revision,calculated_at,notes").single();
+  if (insertError && (insertError.code === "42703" || insertError.code === "PGRST204")) {
+    ({ data: result, error: insertError } = await access.supabase.from("student_results")
+      .insert(resultPayload)
+      .select("id,status,average,credits_earned,decision,revision,calculated_at,notes").single());
+  }
 
   if (insertError) return tenantJson(access, { error: "calcul_impossible" }, { status: 500 });
   return tenantJson(access, {
