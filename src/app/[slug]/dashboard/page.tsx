@@ -140,6 +140,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
       heure_debut: string;
       heure_fin: string;
     }> = [];
+    const students: Array<{ id: string; classe_id: string | null }> = [];
+    const loadCourses = async () => {
     for (let offset = 0; ; offset += PAGE_SIZE) {
       const result = await supabase.from("courses")
         .select("id,nom,classe_id,salle,heure_debut,heure_fin")
@@ -155,20 +157,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
       courses.push(...page);
       if (page.length < PAGE_SIZE) break;
     }
-
-    const classIds = [...new Set(courses.map((course) => course.classe_id))];
-    const classes: Array<{ id: string; nom: string }> = [];
-    if (classIds.length) {
-      const classesResult = await supabase.from("classes").select("id,nom")
-        .eq("school_id", school.id)
-        .eq("is_demo", school.is_demo)
-        .is("archived_at", null)
-        .in("id", classIds);
-      if (classesResult.error) throw new Error("Impossible de charger les classes du jour.");
-      classes.push(...(classesResult.data ?? []));
-    }
-
-    const students: Array<{ id: string; classe_id: string | null }> = [];
+    };
+    const loadStudents = async () => {
     for (let offset = 0; ; offset += PAGE_SIZE) {
       const result = await supabase.from("students")
         .select("id,classe_id")
@@ -181,6 +171,26 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
       const page = result.data ?? [];
       students.push(...page);
       if (page.length < PAGE_SIZE) break;
+    }
+    };
+    const [academicModule, admissionsModule, financeModule] = await Promise.all([
+      loadCourses().then(() => null),
+      loadStudents().then(() => null),
+      requireModuleAccessFromSchoolAccess(access, "academic"),
+      requireModuleAccessFromSchoolAccess(access, "admissions"),
+      requireModuleAccessFromSchoolAccess(access, "finance"),
+    ]).then(([, , academic, admissions, finance]) => [academic, admissions, finance] as const);
+
+    const classIds = [...new Set(courses.map((course) => course.classe_id))];
+    const classes: Array<{ id: string; nom: string }> = [];
+    if (classIds.length) {
+      const classesResult = await supabase.from("classes").select("id,nom")
+        .eq("school_id", school.id)
+        .eq("is_demo", school.is_demo)
+        .is("archived_at", null)
+        .in("id", classIds);
+      if (classesResult.error) throw new Error("Impossible de charger les classes du jour.");
+      classes.push(...(classesResult.data ?? []));
     }
 
     const attendance: Array<{
@@ -213,11 +223,6 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
 
     directorSummary = buildDirectorDashboardSummary({ students, courses, classes, attendance });
 
-    const [academicModule, admissionsModule, financeModule] = await Promise.all([
-      requireModuleAccessFromSchoolAccess(access, "academic"),
-      requireModuleAccessFromSchoolAccess(access, "admissions"),
-      requireModuleAccessFromSchoolAccess(access, "finance"),
-    ]);
     directorSearchEnabled = academicModule.ok;
     if (!admissionsModule.ok) {
       directorAdmissionsState = admissionsModule.error === "module_non_inclus" ? "disabled" : "unavailable";
@@ -468,6 +473,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
     const payments: Array<{ montant_gnf: number | string | null; recu_le: string }> = [];
     const expenses: Array<{ montant_gnf: number | string | null; date_depense: string }> = [];
 
+    const loadPayments = async () => {
     for (let offset = 0; ; offset += PAGE_SIZE) {
       const result = await supabase.from("payments")
         .select("id,montant_gnf,recu_le")
@@ -481,7 +487,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
       payments.push(...page);
       if (page.length < PAGE_SIZE) break;
     }
-
+    };
+    const loadExpenses = async () => {
     for (let offset = 0; ; offset += PAGE_SIZE) {
       const result = await supabase.from("expenses")
         .select("id,montant_gnf,date_depense")
@@ -495,6 +502,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
       expenses.push(...page);
       if (page.length < PAGE_SIZE) break;
     }
+    };
+    await Promise.all([loadPayments(), loadExpenses()]);
 
     financeTrend = buildFinancePeriodTrend(today.jour, payments, expenses);
   }
