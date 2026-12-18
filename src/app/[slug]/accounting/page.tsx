@@ -13,6 +13,7 @@ import {
   type PaymentQueueItem,
 } from "@/lib/accounting-workspace";
 import AccountingWorkspace from "@/components/schools/AccountingWorkspace";
+import FeeObligationGeneration from "@/components/schools/FeeObligationGeneration";
 import PaymentValidationQueue from "@/components/schools/PaymentValidationQueue";
 import SchoolShell from "@/components/schools/SchoolShell";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
@@ -278,6 +279,10 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
             items={validationItems}
             available={validationAvailable}
           />
+        </section>
+
+        <section className={styles.sectionStack} aria-label="Génération des obligations">
+          <FeeObligationGeneration slug={slug} role={access.role} />
         </section>
 
         <section className={styles.sectionStack} aria-label="Opérations comptables">

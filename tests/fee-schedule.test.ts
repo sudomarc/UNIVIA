@@ -88,3 +88,96 @@ test("routes restrict schedule writes to director/admin", () => {
   assert.match(publish, /\["director", "admin"\]\.includes\(access\.role\)/);
   assert.match(publish, /publish_fee_schedule/);
 });
+
+import {
+  canGenerateFeeObligations,
+  parseFeeObligationGenerationReport,
+} from "../src/lib/fee-schedule.ts";
+
+test("obligation generation is limited to director/admin/accountant", () => {
+  assert.equal(canGenerateFeeObligations("director"), true);
+  assert.equal(canGenerateFeeObligations("admin"), true);
+  assert.equal(canGenerateFeeObligations("accountant"), true);
+  assert.equal(canGenerateFeeObligations("registrar"), false);
+  assert.equal(canGenerateFeeObligations("teacher"), false);
+  assert.equal(canGenerateFeeObligations("admissions"), false);
+});
+
+test("generation report must be internally consistent", () => {
+  const report = {
+    fee_schedule_id: "schedule-1",
+    version: 2,
+    academic_year: "2026-2027",
+    item_count: 3,
+    class_count: 2,
+    student_count: 40,
+    expected_count: 6,
+    created_count: 4,
+    existing_count: 2,
+    skipped_enrollment_count: 1,
+    generated_at: "2026-12-18T01:00:00Z",
+  };
+  assert.deepEqual(parseFeeObligationGenerationReport(report), report);
+  // Rejeu idempotent : tout existe déjà, rien de créé.
+  assert.equal(
+    parseFeeObligationGenerationReport({
+      ...report,
+      created_count: 0,
+      existing_count: 6,
+    })?.created_count,
+    0
+  );
+  assert.equal(
+    parseFeeObligationGenerationReport({ ...report, created_count: 5 }),
+    null
+  );
+  assert.equal(
+    parseFeeObligationGenerationReport({ ...report, expected_count: 7 }),
+    null
+  );
+  assert.equal(parseFeeObligationGenerationReport(null), null);
+});
+
+test("generation migration is idempotent, tenant/role checked, published only", () => {
+  const sql = readFileSync(
+    new URL(
+      "../supabase/migrations/20261227000035_fee_obligation_generation.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  assert.match(sql, /fees_generated_obligation_uidx/);
+  assert.match(sql, /on conflict \(school_id, fee_schedule_item_id, classe_id\)/);
+  assert.match(sql, /do nothing/);
+  assert.match(sql, /fee_schedule_not_published/);
+  assert.match(sql, /'director', 'admin', 'accountant'/);
+  assert.match(sql, /e\.status in \('validated', 'active'\)/);
+  assert.match(sql, /fee_schedule_generation_runs/);
+  assert.doesNotMatch(sql, /update public\.fees|delete from public\.fees/i);
+});
+
+test("generation route and screen enforce role and explicit states", () => {
+  const route = readFileSync(
+    new URL(
+      "../src/app/api/schools/[slug]/accounting/fee-schedules/[id]/generate-obligations/route.ts",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const component = readFileSync(
+    new URL("../src/components/schools/FeeObligationGeneration.tsx", import.meta.url),
+    "utf8"
+  );
+  const page = readFileSync(
+    new URL("../src/app/[slug]/accounting/page.tsx", import.meta.url),
+    "utf8"
+  );
+  assert.match(route, /canGenerateFeeObligations\(access\.role\)/);
+  assert.match(route, /generate_fee_schedule_obligations/);
+  assert.match(route, /fonctionnalite_non_deployee/);
+  assert.match(component, /Rapport de génération/);
+  assert.match(component, /Aucune grille publiée/);
+  assert.match(component, /Fonctionnalité non déployée/);
+  assert.match(component, /Accès refusé/);
+  assert.match(page, /FeeObligationGeneration/);
+});
