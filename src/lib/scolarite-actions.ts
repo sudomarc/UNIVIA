@@ -31,9 +31,9 @@ export function sortScolariteQueue<
     });
 }
 
-export function scolariteQueueSummary(
-  requests: readonly (Pick<ActionRequestRow, "handler_role" | "status" | "type"> & { created_at?: string })[]
-) {
+export function scolariteQueueSummary<
+  T extends Pick<ActionRequestRow, "handler_role" | "status" | "type"> & { created_at?: string },
+>(requests: readonly T[]) {
   const queue = sortScolariteQueue(requests);
   const byType: Record<string, number> = {};
   for (const request of queue) byType[request.type] = (byType[request.type] ?? 0) + 1;
