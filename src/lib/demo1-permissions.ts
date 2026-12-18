@@ -7,7 +7,14 @@ export type Demo1Section =
   | "attendance"
   | "cards"
   | "team"
-  | "finance";
+  | "finance"
+  | "admissions"
+  | "scolarite"
+  | "teaching"
+  | "student-portal"
+  | "reporting"
+  | "platform"
+  | "dormant-modules";
 
 export type Demo1Action =
   | "student_create"
@@ -16,14 +23,28 @@ export type Demo1Action =
   | "attendance_manage"
   | "team_manage"
   | "workspace_reset"
-  | "qr_print";
+  | "qr_print"
+  | "payment_validate"
+  | "scholarship_decide"
+  | "candidate_decide"
+  | "grade_enter"
+  | "logbook_write";
 
 export const DEMO1_SECTIONS_BY_ROLE: Record<Demo1Role, readonly Demo1Section[]> = {
-  director: ["overview", "students", "academic", "attendance", "cards", "team", "finance"],
-  admin: ["overview", "students", "academic", "attendance", "cards", "team", "finance"],
-  registrar: ["overview", "students", "academic", "attendance", "cards"],
-  accountant: ["finance"],
-  teacher: ["overview", "academic", "attendance"],
+  director: [
+    "overview", "students", "academic", "attendance", "cards", "team", "finance",
+    "admissions", "scolarite", "student-portal", "reporting", "platform", "dormant-modules",
+  ],
+  admin: [
+    "overview", "students", "academic", "attendance", "cards", "team", "finance",
+    "admissions", "scolarite", "student-portal", "reporting", "dormant-modules",
+  ],
+  registrar: [
+    "overview", "students", "academic", "attendance", "cards",
+    "admissions", "scolarite", "student-portal",
+  ],
+  accountant: ["finance", "reporting"],
+  teacher: ["overview", "academic", "attendance", "teaching", "student-portal"],
 };
 
 const ROLE_ACTIONS: Record<Demo1Role, readonly Demo1Action[]> = {
@@ -35,6 +56,8 @@ const ROLE_ACTIONS: Record<Demo1Role, readonly Demo1Action[]> = {
     "team_manage",
     "workspace_reset",
     "qr_print",
+    "scholarship_decide",
+    "candidate_decide",
   ],
   admin: [
     "student_create",
@@ -50,9 +73,11 @@ const ROLE_ACTIONS: Record<Demo1Role, readonly Demo1Action[]> = {
     "academic_manage",
     "attendance_manage",
     "qr_print",
+    "candidate_decide",
+    "grade_enter",
   ],
-  accountant: [],
-  teacher: [],
+  accountant: ["payment_validate"],
+  teacher: ["grade_enter", "logbook_write"],
 };
 
 const ASSIGNABLE_ROLES: Record<"director" | "admin", readonly Demo1Role[]> = {
@@ -113,4 +138,19 @@ export function demo1CanUpdateAttendance(
     return Boolean(attendance.courseId) && assignedCourseIds.includes(attendance.courseId);
   }
   return demo1CanPerform(role, "attendance_manage");
+}
+
+/** Accounting validates declared payments; leadership only sees aggregates. */
+export function demo1CanValidatePayment(role: Demo1Role): boolean {
+  return demo1CanPerform(role, "payment_validate");
+}
+
+/** Scholarships, reductions and exemptions are decided by Direction only. */
+export function demo1CanDecideScholarship(role: Demo1Role): boolean {
+  return demo1CanPerform(role, "scholarship_decide");
+}
+
+/** The platform preview is an operator demonstration, shown to Direction only. */
+export function demo1CanViewPlatformPreview(role: Demo1Role): boolean {
+  return demo1CanAccessSection(role, "platform");
 }
