@@ -1,6 +1,6 @@
-# UNIVIA — Runbook d'application des 36 migrations en attente (2026-12-26/27)
+# UNIVIA — Runbook d'application des 39 migrations en attente (2026-12-26/27)
 
-> **État au 2026-12-18** : 36 migrations additives sont dans le repo et
+> **État au 2026-12-18** : 39 migrations additives sont dans le repo et
 > **non appliquées en Production**. Rien dans ce document n'autorise leur
 > application. L'application exige la décision explicite de Patrick
 > (section 8), une sauvegarde vérifiée et une revue humaine (#130).
@@ -51,6 +51,9 @@ fichiers, ne pas réordonner) :
 | 34 | `20261227000031_inventory_dormant.sql` | #441 |
 | 35 | `20261227000032_career_alumni_dormant.sql` | #442 |
 | 36 | `20261227000033_student_success_dormant.sql` | #460 |
+| 37 | `20261227000034_admission_catalogue_admin.sql` | #174 |
+| 38 | `20261227000035_fee_obligation_generation.sql` | #312 |
+| 39 | `20261227000036_scholarship_documents.sql` | #314 |
 
 Toutes sont additives (nouvelles tables/colonnes/index/policies, modules
 optionnels dormants désactivés par défaut). Aucune ne supprime de table ni
@@ -70,14 +73,15 @@ Go/No-Go pilote (#150).
 Le 2026-12-18, sur PostgreSQL éphémère local (PGlite, données fictives,
 stubs `auth`/`storage`/rôles) :
 
-- `supabase/schema.sql` + les 94 migrations du repo dans l'ordre :
-  **92/94 appliquées**. Les 2 échecs sont des objets déjà présents dans le
+- `supabase/schema.sql` + les 97 migrations du repo dans l'ordre :
+  **95/97 appliquées** (harnais reproductible `npm run db:check:ephemeral`,
+  PR #507, revérifié vert après les migrations 37 à 39). Les 2 échecs sont des objets déjà présents dans le
   snapshot `schema.sql` (policy `users can read own application role`,
   contrainte `teacher_activity_session_check`), pas des défauts de chaîne.
 - Collision réelle trouvée et corrigée avant Production : la migration
   #435 réutilisait `webhook_subscriptions`/`webhook_deliveries` déjà créées
   par `20261207000000` ; tables renommées `partner_webhook_*` (PR #505).
-- Inventaire final : 147 tables publiques, **147 avec RLS**, 168 policies.
+- Inventaire final : 149 tables publiques, **149 avec RLS**, 171 policies.
 - RLS deux tenants fictifs : chaque directeur ne voit que son établissement,
   le comptable seul voit les paiements de son tenant, le directeur n'en
   voit aucun, insert croisé refusé par RLS, update croisé = 0 ligne.
@@ -94,7 +98,7 @@ pas l'absence de risque Production.
    `PRODUCTION_BACKUP_RESTORE_ROLLBACK.md` (backup_id + horodatage notés).
 3. Réconciliation : confirmer quelles migrations sont déjà appliquées en
    Production (`supabase_migrations.schema_migrations` ou équivalent) et
-   que les 36 ci-dessus sont bien absentes. Si l'une est déjà présente,
+   que les 39 ci-dessus sont bien absentes. Si l'une est déjà présente,
    **arrêt** et réconciliation selon `MIGRATION_RECONCILIATION_PLAN.md`.
 4. Fenêtre calme (pas d'usage école en cours), une seule personne exécute,
    une seconde relit chaque fichier avant exécution.
@@ -107,7 +111,7 @@ pas l'absence de risque Production.
 ## 4. Application
 
 1. Appliquer les fichiers **un par un, dans l'ordre du tableau**, via le
-   canal validé dans `RELEASE_PROCEDURE.md`. Ne jamais coller les 36 en un
+   canal validé dans `RELEASE_PROCEDURE.md`. Ne jamais coller les 39 en un
    seul bloc.
 2. Après chaque fichier : noter succès/échec, durée, et vérifier l'objet
    principal créé (table/index/policy) par une requête de lecture seule.
@@ -119,7 +123,7 @@ pas l'absence de risque Production.
 
 ## 5. Vérifications après application
 
-1. Les 36 migrations figurent dans l'historique des migrations.
+1. Les 39 migrations figurent dans l'historique des migrations.
 2. Comptages de référence identiques à l'avant (section 3.5).
 3. RLS : aucune table publique sans RLS ; policies présentes sur les
    nouvelles tables ; `anon`/`authenticated` sans droit direct sur les
@@ -154,7 +158,7 @@ nouvelle décision explicite de Patrick, car elle écrase tout ce qui a été
 
 Texte à valider explicitement, sans raccourci :
 
-> « J'autorise l'application en Production des 36 migrations listées dans
+> « J'autorise l'application en Production des 39 migrations listées dans
 > `docs/PRODUCTION_MIGRATIONS_20261227_RUNBOOK.md`, dans l'ordre, après
 > sauvegarde vérifiée, avec arrêt au premier échec. Cela n'autorise ni
 > déploiement de code, ni activation des modules dormants, ni les chantiers
