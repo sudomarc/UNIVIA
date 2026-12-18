@@ -14,6 +14,9 @@ import {
 } from "@/lib/scolarite-workspace";
 import SchoolShell from "@/components/schools/SchoolShell";
 import ScolariteTreatment from "@/components/schools/ScolariteTreatment";
+import ProgressionCohort from "@/components/schools/ProgressionCohort";
+import type { ProgressionCohortRow } from "@/lib/progression-cohort";
+import type { ProgressionOutcome, ProgressionRule } from "@/lib/progression";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 export const metadata = { title: "Scolarité — UNIVIA" };
@@ -170,6 +173,135 @@ export default async function SchoolScolaritePage({
     })),
   ];
 
+  // Écran cohorte de progression (#189) : résultats validés/publiés,
+  // parcours, règle rattachée et décisions déjà enregistrées. Tables
+  // non déployées signalées, jamais simulées.
+  let cohortResults = await access.supabase
+    .from("student_results")
+    .select("id,student_id,status,decision,credits_earned,academic_year_id,academic_rule_id")
+    .eq("school_id", schoolId)
+    .in("status", ["validated", "published"])
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (
+    cohortResults.error &&
+    (cohortResults.error.code === "42703" || cohortResults.error.code === "PGRST204")
+  ) {
+    const legacy = await access.supabase
+      .from("student_results")
+      .select("id,student_id,status,decision,credits_earned,academic_year_id")
+      .eq("school_id", schoolId)
+      .in("status", ["validated", "published"])
+      .order("created_at", { ascending: false })
+      .limit(100);
+    cohortResults = {
+      data: (legacy.data ?? []).map((row: Record<string, unknown>) => ({
+        ...row,
+        academic_rule_id: null,
+      })),
+      error: legacy.error,
+    } as unknown as typeof cohortResults;
+  }
+  type CohortResultRow = {
+    id: string;
+    student_id: string;
+    status: string;
+    decision: string | null;
+    credits_earned: number | null;
+    academic_year_id: string;
+    academic_rule_id: string | null;
+  };
+  const cohortResultRows = (cohortResults.data ?? []) as CohortResultRow[];
+  const cohortStudentIds = [...new Set(cohortResultRows.map((row) => row.student_id))];
+  const [pathsResult, progressionsResult] = await Promise.all([
+    cohortStudentIds.length
+      ? access.supabase
+          .from("student_academic_paths")
+          .select("id,student_id,status")
+          .eq("school_id", schoolId)
+          .in("student_id", cohortStudentIds)
+      : Promise.resolve({ data: [], error: null }),
+    access.supabase
+      .from("student_progressions")
+      .select("id,path_id,academic_year_id,outcome,result_id")
+      .eq("school_id", schoolId)
+      .limit(500),
+  ]);
+  const cohortUnavailable = Boolean(
+    cohortResults.error || pathsResult.error || progressionsResult.error
+  );
+  const ruleIds = [
+    ...new Set(cohortResultRows.map((row) => row.academic_rule_id).filter(Boolean)),
+  ] as string[];
+  const rulesResult = ruleIds.length
+    ? await access.supabase
+        .from("academic_rules")
+        .select("id,is_active,min_credits_to_progress,allow_repeat_year,max_repeat_count,allow_makeup_exams")
+        .eq("school_id", schoolId)
+        .in("id", ruleIds)
+    : { data: [], error: null };
+  const ruleById = new Map(
+    ((rulesResult.data ?? []) as (ProgressionRule & { id: string })[]).map((rule) => [
+      rule.id,
+      rule,
+    ])
+  );
+  const pathByStudent = new Map<string, string>();
+  for (const path of (pathsResult.data ?? []) as {
+    id: string;
+    student_id: string;
+    status: string;
+  }[]) {
+    if (!pathByStudent.has(path.student_id) || path.status === "active") {
+      pathByStudent.set(path.student_id, path.id);
+    }
+  }
+  type ProgressionRow = {
+    path_id: string;
+    academic_year_id: string;
+    outcome: ProgressionOutcome;
+    result_id: string | null;
+  };
+  const progressionRows = (progressionsResult.data ?? []) as ProgressionRow[];
+  const cohortNamesResult = cohortStudentIds.length
+    ? await access.supabase
+        .from("students")
+        .select("id,nom,prenom")
+        .eq("school_id", schoolId)
+        .in("id", cohortStudentIds)
+    : { data: [], error: null };
+  const cohortNameById = new Map(
+    ((cohortNamesResult.data ?? []) as { id: string; nom: string; prenom: string | null }[]).map(
+      (student) => [student.id, [student.prenom, student.nom].filter(Boolean).join(" ")]
+    )
+  );
+  const cohortRows: ProgressionCohortRow[] = cohortResultRows.map((row) => {
+    const pathId = pathByStudent.get(row.student_id) ?? null;
+    const decided = progressionRows.find(
+      (entry) =>
+        entry.result_id === row.id ||
+        (pathId !== null &&
+          entry.path_id === pathId &&
+          entry.academic_year_id === row.academic_year_id)
+    );
+    return {
+      resultId: row.id,
+      pathId,
+      academicYearId: row.academic_year_id,
+      studentName: cohortNameById.get(row.student_id) ?? "Étudiant introuvable",
+      resultStatus: row.status,
+      resultDecision: row.decision,
+      creditsEarned: row.credits_earned,
+      rule: row.academic_rule_id ? (ruleById.get(row.academic_rule_id) ?? null) : null,
+      repeatCount: pathId
+        ? progressionRows.filter(
+            (entry) => entry.path_id === pathId && entry.outcome === "repeating"
+          ).length
+        : 0,
+      decidedOutcome: decided?.outcome ?? null,
+    };
+  });
+
   return (
     <SchoolShell
       schoolName={access.school.name}
@@ -212,6 +344,11 @@ export default async function SchoolScolaritePage({
           role={access.role}
           items={treatmentItems}
           unavailableKinds={unavailableKinds}
+        />
+        <ProgressionCohort
+          slug={slug}
+          rows={cohortRows}
+          unavailable={cohortUnavailable}
         />
       </div>
     </SchoolShell>
