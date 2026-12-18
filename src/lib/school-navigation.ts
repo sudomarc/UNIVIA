@@ -7,12 +7,21 @@ export type SchoolNavigationSection = {
   items: SchoolNavigationItem[];
 };
 
-export function getSchoolNavigation(slug: string, role: SchoolRole): SchoolNavigationItem[] {
+export function getSchoolNavigation(
+  slug: string,
+  role: SchoolRole,
+  // Mode pilote : la Scolarité reste gelée hors navigation (docs/PILOT_SCOPE.md),
+  // son code et sa page existent sans être présentés comme livrés au pilote.
+  pilotMode: boolean = process.env.NEXT_PUBLIC_UNIVIA_PILOT_MODE !== "off"
+): SchoolNavigationItem[] {
   const academic = roleCanAccess(role, "academic_write");
   const admin = role === "director" || role === "admin";
 
   const items: SchoolNavigationItem[] = [{ href: `/${slug}/dashboard`, label: "Vue générale" }];
 
+  if (academic && !pilotMode) {
+    items.push({ href: `/${slug}/scolarite`, label: "Scolarité" });
+  }
   if (academic) {
     items.push(
       { href: `/${slug}/qr`, label: "QR" },
@@ -52,7 +61,7 @@ export function getSchoolNavigationSections(slug: string, role: SchoolRole): Sch
     const href = item.href;
     let section: SchoolNavigationSection["label"];
     if (href.endsWith("/dashboard")) section = "Pilotage";
-    else if (href.endsWith("/qr") || href.endsWith("/classes")) section = "Gestion académique";
+    else if (href.endsWith("/qr") || href.endsWith("/classes") || href.endsWith("/scolarite")) section = "Gestion académique";
     else if (href.endsWith("/attendance") || href.endsWith("/school-life")) section = "Présences";
     else if (href.endsWith("/accounting")) section = "Finances";
     else if (href.endsWith("/team")) section = "Administration";
