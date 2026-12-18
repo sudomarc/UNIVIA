@@ -79,6 +79,31 @@ export function candidateTransitionEvent(
   return null;
 }
 
+/**
+ * Alerte d'échéance dépassée (#316) vers la comptabilité, via l'outbox
+ * (#221) : clé de dédoublonnage stable par palier de retard, rejouer la
+ * génération ne crée aucun doublon. Contenu minimal (référence, échéance,
+ * palier), aucune sanction automatique, aucun envoi réel.
+ */
+export function overdueAlertEvent(input: {
+  studentId: string;
+  feeId: string;
+  dueDate: string;
+  thresholdDays: number;
+  schoolSlug: string;
+}): NotificationEventInput {
+  return {
+    event_code: "payment.overdue_alert",
+    dedupe_key: `overdue:${input.studentId}:${input.feeId}:${input.dueDate}:${input.thresholdDays}`,
+    payload: {
+      reference: `${input.studentId}:${input.feeId}`,
+      deadline: input.dueDate,
+      threshold: String(input.thresholdDays),
+    },
+    action_path: `/${input.schoolSlug}/accounting`,
+  };
+}
+
 export type OutboxRow = {
   school_id: string;
   recipient_user_id: string;

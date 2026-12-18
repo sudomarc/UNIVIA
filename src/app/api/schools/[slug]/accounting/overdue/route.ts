@@ -9,6 +9,8 @@ import {
   overdueThresholdReached,
   todayInTimezone,
 } from "@/lib/overdue";
+import { overdueAlertEvent } from "@/lib/notification-emit";
+import { emitNotificationFromServer } from "@/lib/notification-outbox-server";
 
 /**
  * Échéances dépassées (#316) — comptabilité seule, alertes uniquement.
@@ -16,7 +18,9 @@ import {
  *        l'établissement (à échoir / en retard / partiel / soldé).
  *        Paiements pending/rejected exclus, avantages et crédit déduits.
  * POST : génère les alertes dédupliquées par palier de retard pour la
- *        comptabilité. Aucune sanction ni blocage automatique.
+ *        comptabilité et les émet dans l'outbox de notifications
+ *        (#221, in-app, aucun envoi réel). Aucune sanction ni blocage
+ *        automatique.
  */
 
 type Context = { params: Promise<{ slug: string }> };
@@ -199,9 +203,43 @@ export async function POST(request: NextRequest, context: Context) {
     inserted = data?.length ?? 0;
   }
 
+  // Émission outbox (#221) vers chaque comptable actif du tenant,
+  // dédupliquée par palier : rejouer ne crée aucun doublon. Jamais
+  // bloquant pour la génération des alertes, aucun envoi réel.
+  let outboxInserted = 0;
+  let outboxErrors = 0;
+  if (alerts.length > 0) {
+    const { data: accountants } = await access.supabase
+      .from("school_memberships")
+      .select("user_id")
+      .eq("school_id", access.school.id)
+      .eq("role", "accountant")
+      .eq("status", "active");
+    for (const accountant of accountants ?? []) {
+      for (const alert of alerts) {
+        const result = await emitNotificationFromServer({
+          schoolId: access.school.id,
+          schoolSlug: access.school.slug,
+          recipientUserId: accountant.user_id as string,
+          event: overdueAlertEvent({
+            studentId: alert.student_id,
+            feeId: alert.fee_id,
+            dueDate: alert.due_date,
+            thresholdDays: alert.threshold_days,
+            schoolSlug: access.school.slug,
+          }),
+        });
+        if (result.ok) outboxInserted += result.inserted;
+        else outboxErrors += 1;
+      }
+    }
+  }
+
   const response = NextResponse.json({
     alerts_considered: alerts.length,
     alerts_created: inserted,
+    outbox_inserted: outboxInserted,
+    outbox_errors: outboxErrors,
     sanctions_applied: 0,
   });
   if (access.session) setSessionCookies(response, access.session);
