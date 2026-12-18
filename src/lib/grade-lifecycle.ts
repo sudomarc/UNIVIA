@@ -42,6 +42,15 @@ export function checkGradeInput(input: {
     }
     return { allowed: true, score: null };
   }
+  // Présent sans note saisie : jamais un zéro inventé par conversion.
+  if (
+    input.score === undefined ||
+    input.score === null ||
+    (typeof input.score === "string" && input.score.trim() === "") ||
+    (typeof input.score !== "number" && typeof input.score !== "string")
+  ) {
+    return { allowed: false, error: "note_invalide" };
+  }
   const score = typeof input.score === "number" ? input.score : Number(input.score);
   if (!Number.isFinite(score) || score < 0) {
     return { allowed: false, error: "note_invalide" };

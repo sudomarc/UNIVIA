@@ -22,6 +22,11 @@ export function getSchoolNavigation(
   if (academic && !pilotMode) {
     items.push({ href: `/${slug}/scolarite`, label: "Scolarité" });
   }
+  // Grille de saisie des notes (#185) : module post-pilote, gelée hors
+  // navigation pendant le pilote comme la Scolarité.
+  if ((academic || role === "teacher") && !pilotMode) {
+    items.push({ href: `/${slug}/grades`, label: "Notes" });
+  }
   if (academic) {
     items.push(
       { href: `/${slug}/qr`, label: "QR" },
@@ -61,7 +66,7 @@ export function getSchoolNavigationSections(slug: string, role: SchoolRole): Sch
     const href = item.href;
     let section: SchoolNavigationSection["label"];
     if (href.endsWith("/dashboard")) section = "Pilotage";
-    else if (href.endsWith("/qr") || href.endsWith("/classes") || href.endsWith("/scolarite")) section = "Gestion académique";
+    else if (href.endsWith("/qr") || href.endsWith("/classes") || href.endsWith("/scolarite") || href.endsWith("/grades")) section = "Gestion académique";
     else if (href.endsWith("/attendance") || href.endsWith("/school-life")) section = "Présences";
     else if (href.endsWith("/accounting")) section = "Finances";
     else if (href.endsWith("/team")) section = "Administration";
