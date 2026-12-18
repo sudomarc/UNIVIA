@@ -9,6 +9,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { Demo1Role } from "@/lib/demo1-fixtures";
 import {
+  DEMO1_ACTION_INBOX,
   DEMO1_CANDIDATES,
   DEMO1_CATALOGUE,
   DEMO1_CREDIT_LEDGER,
@@ -28,11 +29,14 @@ import {
   DEMO1_SCHOLARSHIP_REQUESTS,
   DEMO1_SESSIONS,
   DEMO1_STUDENT_PORTAL,
+  demo1ActionInboxForRole,
+  demo1ActionStatus,
   demo1CandidateStatus,
   demo1GradeDisplay,
   demo1ParitySummary,
   demo1PendingPaymentStatus,
   demo1ScholarshipStatus,
+  type Demo1ActionDecision,
   type Demo1CandidateDecision,
   type Demo1ParityState,
   type Demo1PaymentDecision,
@@ -47,6 +51,7 @@ import {
 import styles from "./Demo1Workspace.module.css";
 
 export type Demo1ParityHandlers = {
+  onActionDecision: (itemId: string, decision: Demo1ActionDecision) => void;
   onPaymentDecision: (paymentId: string, decision: Demo1PaymentDecision) => void;
   onScholarshipDecision: (requestId: string, decision: Demo1ScholarshipDecision) => void;
   onCandidateDecision: (candidateId: string, decision: Demo1CandidateDecision) => void;
@@ -585,5 +590,58 @@ export function Demo1DormantModulesSection() {
         ))}
       </div>
     </>
+  );
+}
+
+/** Boîte d'actions (#533) : décider au lieu de regarder, simulation locale. */
+export function Demo1ActionInboxSection({
+  role,
+  state,
+  handlers,
+}: {
+  role: Demo1Role;
+  state: Demo1ParityState;
+  handlers: Demo1ParityHandlers;
+}) {
+  const pending = demo1ActionInboxForRole(role, state);
+  const mine = DEMO1_ACTION_INBOX.filter((item) => item.handlerRole === role || role === "admin");
+  return (
+    <Panel
+      title="Boîte d'actions"
+      subtitle={
+        pending.length > 0
+          ? pending.length + " demande(s) fictive(s) attendent votre décision."
+          : "Aucune demande fictive en attente pour ce rôle."
+      }
+    >
+      {mine.length === 0 ? (
+        <p className={styles.helper}>Ce rôle n’a pas de file de traitement dans la démo.</p>
+      ) : (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead><tr><th>Demande</th><th>Demandeur</th><th>Détail</th><th>Statut</th><th>Action</th></tr></thead>
+            <tbody>
+              {mine.map((item) => (
+                <tr key={item.id}>
+                  <td><strong>{item.label}</strong>{item.amountGnf ? " — " + gnf(item.amountGnf) : ""}</td>
+                  <td>{item.requester}</td>
+                  <td>{item.detail}</td>
+                  <td><StatusBadge label={demo1ActionStatus(item.id, state)} /></td>
+                  <td>
+                    {!state.actionDecisions[item.id] && (
+                      <>
+                        <button type="button" onClick={() => handlers.onActionDecision(item.id, "approved")}>Approuver</button>{" "}
+                        <button type="button" onClick={() => handlers.onActionDecision(item.id, "rejected")}>Refuser</button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className={styles.helper}>Simulation locale : aucune décision réelle, aucune notification envoyée.</p>
+    </Panel>
   );
 }

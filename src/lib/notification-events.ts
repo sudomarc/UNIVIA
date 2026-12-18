@@ -69,6 +69,11 @@ export const NOTIFICATION_EVENT_CATALOG: Record<
     channels: ["in_app"],
     payloadKeys: ["reference", "deadline", "threshold"],
   },
+  "action_request.decided": {
+    mandatory: true,
+    channels: ["in_app"],
+    payloadKeys: ["reference", "status", "type"],
+  },
   "schedule.changed": {
     mandatory: false,
     channels: ["in_app"],

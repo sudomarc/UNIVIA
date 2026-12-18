@@ -8,7 +8,10 @@ export type Demo1PaymentDecision = "validated" | "rejected";
 export type Demo1ScholarshipDecision = "approved" | "refused";
 export type Demo1CandidateDecision = "admitted" | "waitlisted";
 
+export type Demo1ActionDecision = "approved" | "rejected" | "completed";
+
 export type Demo1ParityState = {
+  actionDecisions: Record<string, Demo1ActionDecision>;
   paymentDecisions: Record<string, Demo1PaymentDecision>;
   scholarshipDecisions: Record<string, Demo1ScholarshipDecision>;
   candidateDecisions: Record<string, Demo1CandidateDecision>;
@@ -19,6 +22,7 @@ export type Demo1ParityState = {
 export const DEMO1_PARITY_STORAGE_KEY = "univia-demo1-parity-v1";
 
 export const DEMO1_PARITY_INITIAL_STATE: Demo1ParityState = {
+  actionDecisions: {},
   paymentDecisions: {},
   scholarshipDecisions: {},
   candidateDecisions: {},
@@ -238,4 +242,28 @@ export function demo1ParitySummary(state: Demo1ParityState) {
     ).length,
     dormantModules: DEMO1_DORMANT_MODULES.length,
   };
+}
+
+/** Boîte d'actions par rôle (#533) : demandes fictives routées vers le rôle traitant. */
+export const DEMO1_ACTION_INBOX = [
+  { id: "demo1-action-001", handlerRole: "registrar", requester: "Mamadou Diallo (étudiant fictif)", label: "Demande d'attestation", detail: "Attestation de scolarité pour stage fictif", amountGnf: null },
+  { id: "demo1-action-002", handlerRole: "registrar", requester: "Kadiatou Camara (étudiante fictive)", label: "Justificatif d'absence", detail: "Absence du 2026-12-16, pièce fictive jointe", amountGnf: null },
+  { id: "demo1-action-003", handlerRole: "accountant", requester: "Mohamed Keita (étudiant fictif)", label: "Paiement déclaré", detail: "Tranche 1 déclarée, reçu fictif joint", amountGnf: 1_200_000 },
+  { id: "demo1-action-004", handlerRole: "director", requester: "Comptabilité (fictive)", label: "Remise de frais à approuver", detail: "Réduction sociale proposée, justificatif fictif", amountGnf: 750_000 },
+  { id: "demo1-action-005", handlerRole: "director", requester: "Enseignant fictif", label: "Demande de congé", detail: "Deux jours, remplacement proposé", amountGnf: null },
+  { id: "demo1-action-006", handlerRole: "registrar", requester: "Enseignant fictif", label: "Changement de salle", detail: "Séance du jeudi, salle trop petite", amountGnf: null },
+] as const;
+
+export function demo1ActionInboxForRole(role: string, state: Demo1ParityState) {
+  return DEMO1_ACTION_INBOX.filter(
+    (item) => (item.handlerRole === role || role === "admin") && !state.actionDecisions[item.id],
+  );
+}
+
+export function demo1ActionStatus(itemId: string, state: Demo1ParityState): string {
+  const decision = state.actionDecisions[itemId];
+  if (decision === "approved") return "Approuvée (simulation locale)";
+  if (decision === "rejected") return "Refusée avec motif (simulation locale)";
+  if (decision === "completed") return "Traitée (simulation locale)";
+  return "En attente de votre décision";
 }
