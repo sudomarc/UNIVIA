@@ -100,3 +100,115 @@ export function scolariteActionsForRole(role: string): readonly string[] {
 export function canAccessScolariteWorkspace(role: string): boolean {
   return scolariteActionsForRole(role).length > 0;
 }
+
+/**
+ * Écrans de traitement Scolarité (#201) : logique pure des actions
+ * proposées par tâche et par rôle, alignée sur les gardes serveur
+ * existantes (inscriptions #171, notes #185, délibérations #187).
+ * L'écran ne décide de rien : chaque action passe par l'API tenant,
+ * qui revérifie rôle, statut et historique côté serveur.
+ */
+
+export type ScolariteTaskKind = "enrollment" | "grade" | "result";
+
+export type ScolariteTaskItem = {
+  id: string;
+  kind: ScolariteTaskKind;
+  studentName: string;
+  detail: string;
+  status: string;
+};
+
+export type ScolariteTaskAction = {
+  key: string;
+  label: string;
+  /** Valeur envoyée à l'API (to_status inscription, action note/résultat). */
+  apiValue: string;
+};
+
+const ACADEMIC_TREATMENT_ROLES: readonly string[] = ["registrar", "director", "admin"];
+const PUBLICATION_ROLES: readonly string[] = ["director", "admin"];
+
+/**
+ * Actions proposées pour une tâche, séparation saisie / validation /
+ * publication respectée : le registrar valide mais ne publie pas.
+ */
+export function scolariteTaskActions(
+  item: Pick<ScolariteTaskItem, "kind" | "status">,
+  role: string
+): readonly ScolariteTaskAction[] {
+  if (!ACADEMIC_TREATMENT_ROLES.includes(role)) return [];
+  if (item.kind === "enrollment") {
+    if (item.status === "draft") {
+      return [{ key: "submit", label: "Soumettre à validation", apiValue: "pending" }];
+    }
+    if (item.status === "pending") {
+      return [
+        { key: "validate", label: "Valider l'inscription", apiValue: "validated" },
+        { key: "return", label: "Renvoyer en brouillon", apiValue: "draft" },
+      ];
+    }
+    return [];
+  }
+  if (item.kind === "grade") {
+    return item.status === "submitted"
+      ? [{ key: "validate", label: "Valider la note", apiValue: "validate" }]
+      : [];
+  }
+  if (item.status === "calculated") {
+    return [{ key: "validate", label: "Valider en délibération", apiValue: "validate" }];
+  }
+  if (item.status === "validated" && PUBLICATION_ROLES.includes(role)) {
+    return [{ key: "publish", label: "Publier le résultat", apiValue: "publish" }];
+  }
+  return [];
+}
+
+export const SCOLARITE_TASK_LABELS: Record<
+  ScolariteTaskKind,
+  { title: string; empty: string }
+> = {
+  enrollment: {
+    title: "Inscriptions à traiter",
+    empty: "Aucune inscription en brouillon ou en attente.",
+  },
+  grade: {
+    title: "Notes soumises à valider",
+    empty: "Aucune note soumise en attente de validation.",
+  },
+  result: {
+    title: "Résultats à délibérer / publier",
+    empty: "Aucun résultat calculé ou validé en attente.",
+  },
+};
+
+/** Libellés français des codes d'erreur des API de traitement académique. */
+export function scolariteTreatmentErrorLabel(code: string): string {
+  const labels: Record<string, string> = {
+    permission_academique_requise:
+      "Ton rôle ne permet pas cette action académique.",
+    role_non_autorise:
+      "Ton rôle ne permet pas cette action (publication réservée à la Direction).",
+    fonctionnalite_non_deployee:
+      "Fonctionnalité non déployée : la migration correspondante n'est pas encore appliquée sur cet environnement.",
+    inscription_introuvable: "Inscription introuvable dans cet établissement.",
+    inscription_deja_modifiee:
+      "Cette inscription vient d'être modifiée. Recharge la page pour voir la file à jour.",
+    transition_interdite: "Cette transition d'inscription n'est pas autorisée.",
+    transition_sans_changement: "L'inscription est déjà dans cet état.",
+    motif_requis: "Un motif écrit est requis pour cette décision.",
+    note_introuvable: "Note introuvable dans cet établissement.",
+    note_deja_traitee: "Cette note vient d'être traitée. Recharge la page.",
+    note_non_soumise: "Cette note n'est plus en attente de validation.",
+    resultat_introuvable: "Résultat introuvable dans cet établissement.",
+    resultat_deja_traite: "Ce résultat vient d'être traité. Recharge la page.",
+    resultat_non_calculable: "Ce résultat n'est plus en attente de délibération.",
+    resultat_non_valide: "Seul un résultat validé en délibération peut être publié.",
+    moyenne_absente: "Moyenne absente : délibération impossible en l'état.",
+    historique_impossible:
+      "L'historique de la décision n'a pas pu être écrit ; rien n'a été appliqué.",
+    trop_de_requetes: "Trop de demandes. Réessaie dans une minute.",
+    erreur_base: "Erreur de base de données. Réessaie dans un instant.",
+  };
+  return labels[code] ?? "Une erreur est survenue. Vérifie et réessaie.";
+}
