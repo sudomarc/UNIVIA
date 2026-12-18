@@ -64,6 +64,11 @@ export const NOTIFICATION_EVENT_CATALOG: Record<
     channels: ["in_app"],
     payloadKeys: ["reference", "status"],
   },
+  "payment.overdue_alert": {
+    mandatory: true,
+    channels: ["in_app"],
+    payloadKeys: ["reference", "deadline", "threshold"],
+  },
   "schedule.changed": {
     mandatory: false,
     channels: ["in_app"],

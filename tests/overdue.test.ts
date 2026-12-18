@@ -79,3 +79,72 @@ test("route is accountant-only, excludes pending payments, applies no sanction",
   assert.match(route, /sanctions_applied: 0/);
   assert.match(route, /todayInTimezone/);
 });
+
+test("alerte échéance via outbox : événement catalogue dédupliqué par palier", async () => {
+  const { overdueAlertEvent, emitNotificationEvent } = await import(
+    "../src/lib/notification-emit.ts"
+  );
+  const { validateNotificationEvent } = await import(
+    "../src/lib/notification-events.ts"
+  );
+  const event = overdueAlertEvent({
+    studentId: "11111111-1111-4111-8111-111111111111",
+    feeId: "22222222-2222-4222-8222-222222222222",
+    dueDate: "2026-12-01",
+    thresholdDays: 7,
+    schoolSlug: "demo-ecole",
+  });
+  assert.equal(event.event_code, "payment.overdue_alert");
+  assert.equal(validateNotificationEvent(event, "demo-ecole").ok, true);
+  // Même palier rejoué : même clé, aucun doublon outbox.
+  assert.equal(
+    overdueAlertEvent({
+      studentId: "11111111-1111-4111-8111-111111111111",
+      feeId: "22222222-2222-4222-8222-222222222222",
+      dueDate: "2026-12-01",
+      thresholdDays: 7,
+      schoolSlug: "demo-ecole",
+    }).dedupe_key,
+    event.dedupe_key
+  );
+  const seen = new Set<string>();
+  const deps = {
+    getPreferences: async () => ({ in_app_enabled: false, email_enabled: false }),
+    insertOutbox: async (rows: { dedupe_key: string; channel: string }[]) => {
+      let inserted = 0;
+      for (const row of rows) {
+        const key = `${row.dedupe_key}:${row.channel}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          inserted += 1;
+        }
+      }
+      return { inserted };
+    },
+  };
+  const input = {
+    schoolId: "33333333-3333-4333-8333-333333333333",
+    schoolSlug: "demo-ecole",
+    recipientUserId: "44444444-4444-4444-8444-444444444444",
+    event,
+  };
+  // Obligatoire : le désabonnement ne supprime pas l'alerte comptable.
+  const first = await emitNotificationEvent(deps, input);
+  assert.equal(first.ok, true);
+  if (first.ok) assert.equal(first.inserted, 1);
+  const replay = await emitNotificationEvent(deps, input);
+  assert.equal(replay.ok, true);
+  if (replay.ok) assert.equal(replay.replayed, true);
+});
+
+test("route échéances : émission outbox comptables, zéro sanction", () => {
+  const route = readFileSync(
+    "src/app/api/schools/[slug]/accounting/overdue/route.ts",
+    "utf8"
+  );
+  assert.match(route, /emitNotificationFromServer/);
+  assert.match(route, /overdueAlertEvent/);
+  assert.match(route, /\.eq\("role", "accountant"\)/);
+  assert.match(route, /outbox_inserted/);
+  assert.match(route, /sanctions_applied: 0/);
+});
