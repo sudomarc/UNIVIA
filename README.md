@@ -110,6 +110,12 @@ npm test
 npm run lint
 ```
 
+Harnais PostgreSQL éphémère (base jetable locale PGlite, données fictives, stubs Auth/Storage) : applique `supabase/schema.sql` et toutes les migrations dans l'ordre, vérifie l'inventaire RLS et l'isolation deux tenants, et échoue bruyamment si une migration casse. Commande séparée de `npm test` :
+
+```bash
+npm run db:check:ephemeral
+```
+
 Vérifier les scripts réels dans les manifests avant de les exécuter. La CI de pull request exécute les contrôles définis dans `.github/workflows/ci.yml`. Un build, des tests unitaires ou une validation de configuration E2E ne remplacent pas une recette métier complète, un test RLS réel ou un essai de scan sur un appareil Android.
 
 ## Déploiement
