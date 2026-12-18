@@ -34,7 +34,7 @@ test("every school navigation destination is a real App Router page for each rol
 
 test("school navigation respects role capabilities", () => {
   const accountant = getSchoolNavigation(slug, "accountant");
-  assert.deepEqual(accountant.map((item) => item.label), ["Vue générale", "Comptabilité", "Rapports", "Support"]);
+  assert.deepEqual(accountant.map((item) => item.label), ["Aujourd’hui", "Comptabilité", "Rapports", "Support"]);
 
   for (const role of ["director", "admin"] as const) {
     const labels = getSchoolNavigation(slug, role).map((item) => item.label);
@@ -49,10 +49,10 @@ test("school navigation respects role capabilities", () => {
   assert.ok(!registrar.some((item) => item.label === "Personnel"));
 
   const teacher = getSchoolNavigation(slug, "teacher");
-  assert.deepEqual(teacher.map((item) => item.label), ["Vue générale", "Mon espace pédagogique", "Support"]);
+  assert.deepEqual(teacher.map((item) => item.label), ["Aujourd’hui", "Mon espace pédagogique", "Support"]);
 
   const admissions = getSchoolNavigation(slug, "admissions");
-  assert.deepEqual(admissions.map((item) => item.label), ["Vue générale", "Support"]);
+  assert.deepEqual(admissions.map((item) => item.label), ["Aujourd’hui", "Support"]);
 });
 
 test("every school page resolves the requested membership and enforces server-side role rules", () => {

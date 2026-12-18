@@ -17,7 +17,7 @@ export function getSchoolNavigation(
   const academic = roleCanAccess(role, "academic_write");
   const admin = role === "director" || role === "admin";
 
-  const items: SchoolNavigationItem[] = [{ href: `/${slug}/dashboard`, label: "Vue générale" }];
+  const items: SchoolNavigationItem[] = [{ href: `/${slug}/dashboard`, label: "Aujourd’hui" }];
 
   if (academic && !pilotMode) {
     items.push({ href: `/${slug}/scolarite`, label: "Scolarité" });

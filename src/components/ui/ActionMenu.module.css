@@ -1,0 +1,25 @@
+.root { position: relative; display: inline-flex; }
+.trigger {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border: 1px solid transparent; border-radius: 999px;
+  background: transparent; color: var(--univia-ink-soft); cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.trigger:hover { background: var(--univia-surface-muted); color: var(--univia-ink); }
+.trigger:focus-visible { outline: 2px solid var(--univia-blue); outline-offset: 2px; }
+.menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40;
+  min-width: 200px; padding: 6px; border: 1px solid var(--univia-border);
+  border-radius: 12px; background: var(--univia-surface);
+  box-shadow: 0 12px 32px rgba(19, 43, 72, .14);
+}
+.item, .dangerItem {
+  display: flex; width: 100%; align-items: center; gap: 8px;
+  padding: 9px 12px; border: 0; border-radius: 8px; background: transparent;
+  font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+  color: var(--univia-ink);
+}
+.item:hover { background: var(--univia-surface-muted); }
+.dangerItem { color: var(--univia-danger); }
+.dangerItem:hover { background: var(--univia-danger-bg); }
+.item:disabled, .dangerItem:disabled { opacity: .5; cursor: not-allowed; }
