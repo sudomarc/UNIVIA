@@ -1,0 +1,383 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import { ActionMenu } from "@/components/ui/ActionMenu";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
+import {
+  ACTION_REQUEST_CATALOG,
+  isActionRequestType,
+  type ActionRequestStatus,
+  type ActionRequestType,
+  type ActorRole,
+} from "@/lib/action-requests";
+
+/**
+ * Boîte d'actions « Aujourd'hui » (#533) : demandes en attente du rôle
+ * traitant, décisions via menu contextuel (approuver / prendre en
+ * charge / refuser motivé / terminer), mes demandes, et création d'une
+ * demande routée vers le rôle traitant du catalogue. Passe par l'API
+ * tenant existante /action-requests, qui revérifie rôle et transitions.
+ */
+
+type ActionRequest = {
+  id: string;
+  type: string;
+  status: ActionRequestStatus;
+  requester_role: string;
+  handler_role: string;
+  title: string;
+  details: string;
+  amount_gnf: number | null;
+  decision_reason: string | null;
+  created_at: string;
+};
+
+const STATUS_LABEL: Record<ActionRequestStatus, string> = {
+  pending: "En attente",
+  in_review: "En cours",
+  approved: "Approuvée",
+  rejected: "Refusée",
+  completed: "Terminée",
+  cancelled: "Annulée",
+};
+
+const ROLE_LABEL: Record<string, string> = {
+  director: "Direction",
+  admin: "Administration",
+  registrar: "Scolarité",
+  accountant: "Comptabilité",
+  teacher: "Enseignant",
+  admissions: "Admissions",
+  attendance_agent: "Agent de pointage",
+  student: "Étudiant",
+  candidate: "Candidat",
+};
+
+function money(value: number): string {
+  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value) + " GNF";
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  const body = (await response.json().catch(() => ({}))) as { error?: string };
+  if (!response.ok) throw new Error(body.error ?? "erreur");
+  return body as T;
+}
+
+export default function ActionInbox({
+  slug,
+  actorRole,
+  onChanged,
+}: {
+  slug: string;
+  actorRole: ActorRole;
+  /** Notifié après une décision/création (rafraîchir les indicateurs). */
+  onChanged?: () => void;
+}) {
+  const base = `/api/schools/${encodeURIComponent(slug)}/action-requests`;
+  const [inbox, setInbox] = useState<ActionRequest[]>([]);
+  const [mine, setMine] = useState<ActionRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState<ActionRequest | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [createType, setCreateType] = useState<ActionRequestType | "">("");
+  const [createTitle, setCreateTitle] = useState("");
+  const [createDetails, setCreateDetails] = useState("");
+  const [createAmount, setCreateAmount] = useState("");
+
+  const creatableTypes = useMemo(
+    () =>
+      (Object.entries(ACTION_REQUEST_CATALOG) as [ActionRequestType, (typeof ACTION_REQUEST_CATALOG)[ActionRequestType]][])
+        .filter(([, rule]) => !rule.dormant && rule.requesters.includes(actorRole))
+        .map(([type]) => type),
+    [actorRole]
+  );
+
+  const load = useCallback(async () => {
+    try {
+      const result = await readJson<{ inbox: ActionRequest[]; mine: ActionRequest[] }>(
+        await fetch(base, { credentials: "same-origin", cache: "no-store" })
+      );
+      setInbox(result.inbox ?? []);
+      setMine(result.mine ?? []);
+      setError("");
+    } catch {
+      setError("Boîte d'actions indisponible pour le moment.");
+    } finally {
+      setLoading(false);
+    }
+  }, [base]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
+
+  async function decide(request: ActionRequest, decision: string, reason?: string) {
+    if (busyId) return;
+    setBusyId(request.id);
+    setError("");
+    setNotice("");
+    try {
+      await readJson(
+        await fetch(base, {
+          method: "PATCH",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ request_id: request.id, decision, reason: reason ?? null }),
+        })
+      );
+      setNotice(
+        decision === "approved"
+          ? `Approuvée : ${request.title}`
+          : decision === "rejected"
+            ? `Refusée : ${request.title}`
+            : `Mise à jour : ${request.title}`
+      );
+      setRejecting(null);
+      setRejectReason("");
+      await load();
+      onChanged?.();
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "erreur";
+      setError(
+        code === "motif_refus_requis"
+          ? "Le refus exige un motif."
+          : code === "decision_reservee_au_role_traitant"
+            ? "Seul le rôle traitant peut décider cette demande."
+            : "La décision n'a pas pu être enregistrée."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!createType || busyId) return;
+    setBusyId("create");
+    setError("");
+    setNotice("");
+    try {
+      const rule = ACTION_REQUEST_CATALOG[createType];
+      await readJson(
+        await fetch(base, {
+          method: "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: createType,
+            title: createTitle.trim(),
+            details: createDetails.trim(),
+            amount_gnf: rule.amountExpected ? Number(createAmount) : null,
+            idempotency_key: `inbox-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+          }),
+        })
+      );
+      setNotice(`Demande envoyée à ${ROLE_LABEL[rule.handler] ?? rule.handler} : ${createTitle.trim()}`);
+      setShowCreate(false);
+      setCreateType("");
+      setCreateTitle("");
+      setCreateDetails("");
+      setCreateAmount("");
+      await load();
+      onChanged?.();
+    } catch {
+      setError("La demande n'a pas pu être envoyée. Vérifiez le titre, les détails et le montant.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const labelOf = (request: ActionRequest) =>
+    isActionRequestType(request.type)
+      ? ACTION_REQUEST_CATALOG[request.type].label
+      : "Demande";
+
+  const renderRequest = (request: ActionRequest, decidable: boolean) => (
+    <li key={request.id} className={styles.listRow}>
+      <div className={styles.listMain}>
+        <span className={styles.listTitle}>{request.title}</span>
+        <span className={styles.listMeta}>
+          {labelOf(request)} · de {ROLE_LABEL[request.requester_role] ?? request.requester_role}
+          {request.amount_gnf ? ` · ${money(request.amount_gnf)}` : ""} ·{" "}
+          {STATUS_LABEL[request.status]}
+          {request.decision_reason ? ` — ${request.decision_reason}` : ""}
+        </span>
+        <span className={styles.listMeta}>{request.details}</span>
+      </div>
+      {decidable ? (
+        <ActionMenu
+          label={`Actions pour ${request.title}`}
+          items={[
+            ...(request.status === "pending"
+              ? [
+                  { label: "Approuver", disabled: busyId !== null, onSelect: () => void decide(request, "approved") },
+                  { label: "Prendre en charge", disabled: busyId !== null, onSelect: () => void decide(request, "in_review") },
+                  { label: "Refuser…", danger: true, disabled: busyId !== null, onSelect: () => setRejecting(request) },
+                ]
+              : [
+                  { label: "Approuver", disabled: busyId !== null, onSelect: () => void decide(request, "approved") },
+                  { label: "Terminer", disabled: busyId !== null, onSelect: () => void decide(request, "completed") },
+                  { label: "Refuser…", danger: true, disabled: busyId !== null, onSelect: () => setRejecting(request) },
+                ]),
+          ]}
+        />
+      ) : request.status === "pending" ? (
+        <ActionMenu
+          label={`Actions pour ${request.title}`}
+          items={[
+            { label: "Annuler ma demande", danger: true, disabled: busyId !== null, onSelect: () => void decide(request, "cancelled") },
+          ]}
+        />
+      ) : null}
+    </li>
+  );
+
+  return (
+    <section className={styles.panel} aria-label="Boîte d'actions">
+      <div className={styles.panelHeader}>
+        <div>
+          <h2 className={styles.panelTitle}>À traiter</h2>
+          <p className={styles.panelHint}>
+            {inbox.length} demande{inbox.length > 1 ? "s" : ""} en attente de votre décision
+          </p>
+        </div>
+        {creatableTypes.length > 0 ? (
+          <button type="button" className={styles.button} onClick={() => setShowCreate(true)}>
+            Nouvelle demande
+          </button>
+        ) : null}
+      </div>
+      <div className={styles.panelBody}>
+        {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+        {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
+        {loading ? (
+          <p className={styles.panelHint}>Chargement…</p>
+        ) : inbox.length === 0 ? (
+          <EmptyState title="Rien à traiter" description="Aucune demande n'attend votre décision." />
+        ) : (
+          <ul className={styles.panelList}>{inbox.map((request) => renderRequest(request, true))}</ul>
+        )}
+        {mine.length > 0 ? (
+          <>
+            <h3 className={styles.panelTitle}>Mes demandes</h3>
+            <ul className={styles.panelList}>{mine.map((request) => renderRequest(request, false))}</ul>
+          </>
+        ) : null}
+      </div>
+
+      <Modal
+        isOpen={rejecting !== null}
+        onClose={() => setRejecting(null)}
+        title="Refuser la demande"
+        description={rejecting?.title}
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (rejecting) void decide(rejecting, "rejected", rejectReason.trim());
+          }}
+        >
+          <label className={styles.field}>
+            <span>Motif du refus</span>
+            <textarea
+              className={styles.textarea}
+              value={rejectReason}
+              onChange={(event) => setRejectReason(event.target.value)}
+              required
+              minLength={3}
+              rows={3}
+            />
+          </label>
+          <div className={styles.actions}>
+            <button type="button" className={styles.buttonSecondary} onClick={() => setRejecting(null)}>
+              Annuler
+            </button>
+            <button type="submit" className={styles.buttonDanger} disabled={busyId !== null}>
+              Refuser
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={showCreate}
+        onClose={() => setShowCreate(false)}
+        title="Nouvelle demande"
+        description="Elle part dans la boîte d'actions du rôle traitant."
+      >
+        <form onSubmit={create}>
+          <label className={styles.field}>
+            <span>Type de demande</span>
+            <select
+              className={styles.input}
+              value={createType}
+              onChange={(event) => setCreateType(event.target.value as ActionRequestType)}
+              required
+            >
+              <option value="">Choisir…</option>
+              {creatableTypes.map((type) => (
+                <option key={type} value={type}>
+                  {ACTION_REQUEST_CATALOG[type].label} → {ROLE_LABEL[ACTION_REQUEST_CATALOG[type].handler]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span>Titre</span>
+            <input
+              className={styles.input}
+              value={createTitle}
+              onChange={(event) => setCreateTitle(event.target.value)}
+              required
+              minLength={3}
+              maxLength={160}
+            />
+          </label>
+          <label className={styles.field}>
+            <span>Détails</span>
+            <textarea
+              className={styles.textarea}
+              value={createDetails}
+              onChange={(event) => setCreateDetails(event.target.value)}
+              required
+              minLength={3}
+              rows={3}
+            />
+          </label>
+          {createType && ACTION_REQUEST_CATALOG[createType].amountExpected ? (
+            <label className={styles.field}>
+              <span>Montant (GNF)</span>
+              <input
+                className={styles.input}
+                type="number"
+                min={1}
+                value={createAmount}
+                onChange={(event) => setCreateAmount(event.target.value)}
+                required
+              />
+            </label>
+          ) : null}
+          <div className={styles.actions}>
+            <button type="button" className={styles.buttonSecondary} onClick={() => setShowCreate(false)}>
+              Annuler
+            </button>
+            <button type="submit" className={styles.button} disabled={busyId !== null}>
+              Envoyer
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </section>
+  );
+}

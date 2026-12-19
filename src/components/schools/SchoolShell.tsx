@@ -7,6 +7,7 @@ import {
   getSchoolNavigation,
   getSchoolNavigationSections,
   isSchoolNavigationItemActive,
+  type SchoolNavigationItem,
 } from "@/lib/school-navigation";
 import type { SchoolRole } from "@/lib/school-permissions";
 import { Button } from "@/components/ui/Button";
@@ -18,6 +19,16 @@ type Props = {
   slug: string;
   role: SchoolRole;
   email: string | null;
+  /**
+   * Mode démo (parité démo = app) : navigation interne interceptée par
+   * l'hôte démo au lieu du routeur, aucun appel réseau réel. Sans ces
+   * props, le comportement de l'application est inchangé.
+   */
+  currentPath?: string;
+  onNavigate?: (href: string) => void;
+  pilotMode?: boolean;
+  extraNavigation?: SchoolNavigationItem[];
+  demoMode?: boolean;
 };
 
 type NotificationPreviewRow = {
@@ -189,8 +200,20 @@ function itemIcon(href: string): NavigationIconName {
   return "support";
 }
 
-export default function SchoolShell({ children, schoolName, slug, role, email }: Props) {
-  const pathname = usePathname();
+export default function SchoolShell({
+  children,
+  schoolName,
+  slug,
+  role,
+  email,
+  currentPath,
+  onNavigate,
+  pilotMode,
+  extraNavigation,
+  demoMode = false,
+}: Props) {
+  const routerPathname = usePathname();
+  const pathname = currentPath ?? routerPathname;
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
@@ -224,8 +247,20 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
   const [pending, setPending] = useState<{ href: string; from: string } | null>(null);
   const pendingHref = pending && pending.from === pathname ? pending.href : null;
   const setPendingHref = (href: string) => setPending({ href, from: pathname });
-  const navigation = getSchoolNavigation(slug, role);
-  const sections = getSchoolNavigationSections(slug, role);
+  const navigation = [
+    ...getSchoolNavigation(slug, role, pilotMode),
+    ...(extraNavigation ?? []),
+  ];
+  const sections = getSchoolNavigationSections(slug, role, pilotMode, extraNavigation ?? []);
+  // En démo, l'hôte intercepte les liens du shell pour rester dans la
+  // démo (état écran local) ; dans l'app, les liens Next restent natifs.
+  const navClick = (href: string, close?: () => void) => (event: { preventDefault: () => void }) => {
+    close?.();
+    if (onNavigate) {
+      event.preventDefault();
+      onNavigate(href);
+    }
+  };
   const current = navigation.find((item) => isSchoolNavigationItemActive(pathname, item.href)) ?? navigation[0];
   const currentLabel = pathname.endsWith("/notifications") ? "Notifications" : current.label;
   const searchResults = navigation.filter(
@@ -297,6 +332,10 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
   }
 
   async function handleLogout() {
+    if (demoMode) {
+      onNavigate?.("/demo");
+      return;
+    }
     if (loggingOut) return;
     setLoggingOut(true);
     setLogoutError("");
@@ -331,7 +370,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
           href={navigation[0].href}
           className={styles.brand}
           aria-label="Accueil UNIVIA"
-          onClick={() => setMobileNavOpen(false)}
+          onClick={navClick(navigation[0].href, () => setMobileNavOpen(false))}
         >
           <span className={styles.brandMark} aria-hidden="true">U</span>
           <span className={styles.brandCopy}>
@@ -364,10 +403,10 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
                   <Link
                     key={item.href}
                     href={item.href}
-                    prefetch
+                    prefetch={!demoMode}
                     className={className}
                     aria-current={active ? "page" : undefined}
-                    onClick={() => { setPendingHref(item.href); setMobileNavOpen(false); }}
+                    onClick={navClick(item.href, () => { setPendingHref(item.href); setMobileNavOpen(false); })}
                   >
                     <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span>
                     <span>{item.label}</span>
@@ -457,7 +496,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
                         <Link
                           className={styles.notificationPreviewLink}
                           href={notificationDestination(notification.action_url)}
-                          onClick={() => setNotificationsOpen(false)}
+                          onClick={navClick(notificationDestination(notification.action_url), () => setNotificationsOpen(false))}
                         >
                           <strong>{notification.title}</strong>
                           <span>{notification.body}</span>
@@ -477,7 +516,7 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
                     ))}
                   </div>
                   <footer className={styles.popoverFooter}>
-                    <Link href={`/${slug}/notifications`} prefetch onClick={() => setNotificationsOpen(false)}>Tout voir</Link>
+                    <Link href={`/${slug}/notifications`} prefetch={!demoMode} onClick={navClick(`/${slug}/notifications`, () => setNotificationsOpen(false))}>Tout voir</Link>
                   </footer>
                 </section>
               )}
@@ -513,13 +552,13 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
                     <span><strong>{ROLE_LABEL[role]}</strong><small>{email ?? "Compte connecté"}</small></span>
                   </div>
                   <div className={styles.accountPopoverLinks}>
-                    {canManageAccounts && <Link role="menuitem" href={`/${slug}/team`} prefetch onClick={() => setAccountMenuOpen(false)}>Comptes</Link>}
-                    {canManageSettings && <Link role="menuitem" href={`/${slug}/settings`} prefetch onClick={() => setAccountMenuOpen(false)}>Paramètres</Link>}
-                    {canViewSubscription && <Link role="menuitem" href={`/${slug}/subscription`} prefetch onClick={() => setAccountMenuOpen(false)}>Abonnement</Link>}
+                    {canManageAccounts && <Link role="menuitem" href={`/${slug}/team`} prefetch={!demoMode} onClick={navClick(`/${slug}/team`, () => setAccountMenuOpen(false))}>Comptes</Link>}
+                    {canManageSettings && <Link role="menuitem" href={`/${slug}/settings`} prefetch={!demoMode} onClick={navClick(`/${slug}/settings`, () => setAccountMenuOpen(false))}>Paramètres</Link>}
+                    {canViewSubscription && <Link role="menuitem" href={`/${slug}/subscription`} prefetch={!demoMode} onClick={navClick(`/${slug}/subscription`, () => setAccountMenuOpen(false))}>Abonnement</Link>}
                   </div>
                   <div className={styles.accountPopoverFooter}>
                     <Button variant="danger" size="sm" onClick={() => void handleLogout()} disabled={loggingOut} fullWidth>
-                      {loggingOut ? "Déconnexion…" : "Se déconnecter"}
+                      {demoMode ? "Quitter la démo" : loggingOut ? "Déconnexion…" : "Se déconnecter"}
                     </Button>
                   </div>
                 </section>
@@ -563,9 +602,9 @@ export default function SchoolShell({ children, schoolName, slug, role, email }:
                   <Link
                     key={item.href}
                     href={item.href}
-                    prefetch
+                    prefetch={!demoMode}
                     className={styles.searchResult}
-                    onClick={() => { setPendingHref(item.href); setSearchOpen(false); }}
+                    onClick={navClick(item.href, () => { setPendingHref(item.href); setSearchOpen(false); })}
                   >
                     <span>{item.label}</span>
                     <span aria-hidden="true">›</span>
