@@ -109,10 +109,11 @@ function FinanceOverview({ finance, state }: {
   );
 }
 
-function PriorityTasks({ counts, state, slug }: {
+function PriorityTasks({ counts, state, slug, isDemo }: {
   counts: DirectorApplicationCounts | null;
   state: Props["admissionsState"];
   slug: string;
+  isDemo: boolean;
 }) {
   const tasks = counts ? [
     ...(counts.submitted > 0 ? [{ id: "submitted", title: "Examiner les candidatures", detail: `${counts.submitted.toLocaleString("fr-FR")} dossiers` }] : []),
@@ -129,13 +130,13 @@ function PriorityTasks({ counts, state, slug }: {
         : state === "unavailable" ? <p className={styles.empty}>Les données des admissions sont indisponibles actuellement.</p>
         : tasks.length === 0 ? <p className={styles.empty}>Aucune candidature ne nécessite actuellement une action de la direction.</p>
         : <div className={styles.priorityList}>{tasks.map((task) => (
-          <Link className={styles.priorityItem} href={`/${slug}/admissions`} key={task.id} prefetch>
+          <Link className={styles.priorityItem} href={`/${slug}/admissions`} key={task.id} prefetch={!isDemo}>
             <span className={styles.priorityMarker} aria-hidden="true" />
             <span className={styles.priorityText}><strong>{task.title}</strong><small>{task.detail}</small></span>
             <span className={styles.arrow} aria-hidden="true">›</span>
           </Link>
         ))}</div>}
-      {state === "available" ? <Link className={styles.panelLinkBottom} href={`/${slug}/admissions`} prefetch>Toutes les admissions</Link> : null}
+      {state === "available" ? <Link className={styles.panelLinkBottom} href={`/${slug}/admissions`} prefetch={!isDemo}>Toutes les admissions</Link> : null}
     </section>
   );
 }
@@ -186,7 +187,7 @@ export default function DirectorDashboardLive({
 
       <DirectorGlobalSearch slug={slug} enabled={searchEnabled} />
 
-      <PriorityTasks counts={applicationCounts} state={admissionsState} slug={slug} />
+      <PriorityTasks counts={applicationCounts} state={admissionsState} slug={slug} isDemo={isDemo} />
 
       <section className={styles.metrics} aria-label="Indicateurs de direction">
         <MetricCard label="Étudiants" value={summary.activeStudents.toLocaleString("fr-FR")} />
@@ -203,7 +204,7 @@ export default function DirectorDashboardLive({
           </header>
           {quickActions.length
             ? <div className={styles.quickActions}>{quickActions.map((action) => (
-              <Link className={styles.quickAction} href={action.href} key={action.href} prefetch>
+              <Link className={styles.quickAction} href={action.href} key={action.href} prefetch={!isDemo}>
                 <span><strong>{action.label}</strong></span>
                 <span className={styles.arrow} aria-hidden="true">›</span>
               </Link>

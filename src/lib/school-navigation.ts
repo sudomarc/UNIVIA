@@ -52,7 +52,12 @@ export function getSchoolNavigation(
   return items;
 }
 
-export function getSchoolNavigationSections(slug: string, role: SchoolRole): SchoolNavigationSection[] {
+export function getSchoolNavigationSections(
+  slug: string,
+  role: SchoolRole,
+  pilotMode?: boolean,
+  extraItems: SchoolNavigationItem[] = []
+): SchoolNavigationSection[] {
   const groups: SchoolNavigationSection[] = [
     { label: "Pilotage", icon: "pilotage", items: [] },
     { label: "Gestion académique", icon: "academic", items: [] },
@@ -63,11 +68,11 @@ export function getSchoolNavigationSections(slug: string, role: SchoolRole): Sch
     { label: "Assistance", icon: "support", items: [] },
   ];
 
-  for (const item of getSchoolNavigation(slug, role)) {
+  for (const item of [...getSchoolNavigation(slug, role, pilotMode), ...extraItems]) {
     const href = item.href;
     let section: SchoolNavigationSection["label"];
     if (href.endsWith("/dashboard")) section = "Pilotage";
-    else if (href.endsWith("/qr") || href.endsWith("/classes") || href.endsWith("/scolarite") || href.endsWith("/grades") || href.endsWith("/sessions")) section = "Gestion académique";
+    else if (href.endsWith("/qr") || href.endsWith("/classes") || href.endsWith("/scolarite") || href.endsWith("/grades") || href.endsWith("/sessions") || href.endsWith("/admissions") || href.endsWith("/academic-structure") || href.endsWith("/school-life")) section = "Gestion académique";
     else if (href.endsWith("/attendance") || href.endsWith("/school-life")) section = "Présences";
     else if (href.endsWith("/accounting")) section = "Finances";
     else if (href.endsWith("/team")) section = "Administration";

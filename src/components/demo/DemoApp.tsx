@@ -1,0 +1,1048 @@
+"use client";
+
+/**
+ * Démo parité app (/demo/etablissement-1).
+ *
+ * Rend les MÊMES composants que l'application : SchoolShell (navigation
+ * par rôle via getSchoolNavigation), DirectorDashboardLive /
+ * RoleDashboardInsights et les workspaces réels de
+ * src/components/schools/. Leurs appels /api/* sont interceptés
+ * localement (aucun réseau, jamais Production) et répondus depuis un
+ * état fictif unique partagé entre rôles : l'action d'un rôle impacte
+ * la vision des autres quand on change de rôle dans le sélecteur.
+ * La navigation interne reste dans la démo (écran local synchronisé
+ * avec le hash #rôle/écran).
+ */
+import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import QRCode from "qrcode";
+import SchoolShell from "@/components/schools/SchoolShell";
+import ActionInbox from "@/components/schools/ActionInbox";
+import DirectorDashboardLive from "@/components/dashboard/DirectorDashboardLive";
+import RoleDashboardInsights from "@/components/dashboard/RoleDashboardInsights";
+import AcademicStructureManager from "@/components/schools/AcademicStructureManager";
+import AcademicStructureWorkspace from "@/components/schools/AcademicStructureWorkspace";
+import AccountingWorkspace from "@/components/schools/AccountingWorkspace";
+import AccountSecurityWorkspace from "@/components/schools/AccountSecurityWorkspace";
+import AdmissionsWorkspace from "@/components/schools/AdmissionsWorkspace";
+import AttendanceWorkspace from "@/components/schools/AttendanceWorkspace";
+import FeeManager from "@/components/schools/FeeManager";
+import FeeObligationGeneration from "@/components/schools/FeeObligationGeneration";
+import GradeEntryGrid, { type GradeGridComponent } from "@/components/schools/GradeEntryGrid";
+import LocalizationSettings from "@/components/schools/LocalizationSettings";
+import NotificationCenter from "@/components/schools/NotificationCenter";
+import PaymentMethodAdmin from "@/components/schools/PaymentMethodAdmin";
+import PaymentValidationQueue from "@/components/schools/PaymentValidationQueue";
+import ProgressionCohort from "@/components/schools/ProgressionCohort";
+import QrWorkspace from "@/components/schools/QrWorkspace";
+import ReportsWorkspace from "@/components/schools/ReportsWorkspace";
+import ScholarshipDocuments from "@/components/schools/ScholarshipDocuments";
+import ScolariteTreatment from "@/components/schools/ScolariteTreatment";
+import StudentImport from "@/components/schools/StudentImport";
+import StudentManager from "@/components/schools/StudentManager";
+import StudentPortal from "@/components/schools/StudentPortal";
+import SubscriptionWorkspace from "@/components/schools/SubscriptionWorkspace";
+import SupportWorkspace from "@/components/schools/SupportWorkspace";
+import TeacherWorkspace from "@/components/schools/TeacherWorkspace";
+import TeachingSessions, { type SessionRow } from "@/components/schools/TeachingSessions";
+import TeamManager from "@/components/schools/TeamManager";
+import CandidatePortal from "@/components/admissions/CandidatePortal";
+import { invalidateListCache } from "@/components/schools/listCache";
+import styles from "@/components/schools/SchoolWorkspace.module.css";
+import barStyles from "./DemoApp.module.css";
+import { handleDemoApi } from "@/lib/demo-app-api";
+import {
+  DEMO_ACTORS,
+  DEMO_SCHOOL_NAME,
+  DEMO_SLUG,
+  DEMO_TEACHER_ID,
+  className,
+  createDemoState,
+  demoCollected,
+  demoExpensesTotal,
+  demoScheduledFees,
+  studentName,
+  type DemoActor,
+  type DemoState,
+} from "@/lib/demo-app-store";
+import { buildDirectorDashboardSummary } from "@/lib/director-dashboard";
+import { buildClassDistribution, buildFinancePeriodTrend } from "@/lib/role-dashboard";
+import {
+  ACCOUNTING_OUT_OF_SCOPE,
+  buildAccountingQueues,
+  type PaymentQueueItem,
+} from "@/lib/accounting-workspace";
+import {
+  buildScolariteQueues,
+  totalPendingTasks,
+  type ScolariteCounts,
+  type ScolariteTaskItem,
+} from "@/lib/scolarite-workspace";
+import { roleCanAccess, type SchoolRole } from "@/lib/school-permissions";
+import type { SchoolNavigationItem } from "@/lib/school-navigation";
+import { DEFAULT_LOCALIZATION } from "@/lib/localization";
+import type { ProgressionCohortRow } from "@/lib/progression-cohort";
+import type { TeacherAssignmentDisplay } from "@/lib/teacher-workspace";
+
+// État partagé au niveau module : survit aux router.refresh() des
+// workspaces et aux changements de rôle, comme une vraie session.
+let sharedState: DemoState | null = null;
+let sharedActor: DemoActor = "director";
+function demoState(): DemoState {
+  if (!sharedState) sharedState = createDemoState();
+  return sharedState;
+}
+
+const ROLE_ORDER: DemoActor[] = [
+  "director",
+  "registrar",
+  "accountant",
+  "teacher",
+  "admissions",
+  "attendance_agent",
+  "student",
+  "candidate",
+];
+
+type Screen =
+  | "dashboard" | "scolarite" | "grades" | "sessions" | "qr" | "classes"
+  | "attendance" | "school-life" | "accounting" | "team" | "reports"
+  | "support" | "admissions" | "academic-structure" | "notifications"
+  | "settings" | "subscription" | "portal";
+
+const SCREENS: Screen[] = [
+  "dashboard", "scolarite", "grades", "sessions", "qr", "classes",
+  "attendance", "school-life", "accounting", "team", "reports",
+  "support", "admissions", "academic-structure", "notifications",
+  "settings", "subscription", "portal",
+];
+
+function allowedScreens(actor: DemoActor): Screen[] {
+  if (actor === "student" || actor === "candidate") return ["portal"];
+  const role = actor as SchoolRole;
+  const academic = roleCanAccess(role, "academic_write");
+  const admin = role === "director" || role === "admin";
+  const screens: Screen[] = ["dashboard", "support", "notifications"];
+  if (admin || role === "registrar") screens.push("scolarite");
+  if (academic || role === "teacher") screens.push("grades", "sessions");
+  if (academic) screens.push("qr", "classes", "attendance", "school-life");
+  if (role === "teacher") screens.push("attendance", "school-life");
+  if (role === "accountant") screens.push("accounting");
+  if (admin) screens.push("team", "settings", "academic-structure");
+  if (admin || role === "accountant") screens.push("subscription");
+  if (role !== "teacher" && role !== "admissions" && role !== "attendance_agent") screens.push("reports");
+  if (roleCanAccess(role, "admissions_read")) screens.push("admissions");
+  if (role === "attendance_agent") screens.push("attendance");
+  return screens;
+}
+
+function extraNavigation(actor: DemoActor): SchoolNavigationItem[] {
+  if (actor === "student" || actor === "candidate") return [];
+  const role = actor as SchoolRole;
+  const items: SchoolNavigationItem[] = [];
+  if (roleCanAccess(role, "admissions_read")) {
+    items.push({ href: `/${DEMO_SLUG}/admissions`, label: "Admissions" });
+  }
+  if (roleCanAccess(role, "academic_write")) {
+    items.push({ href: `/${DEMO_SLUG}/school-life`, label: "Vie scolaire" });
+  }
+  if (role === "director" || role === "admin") {
+    items.push({ href: `/${DEMO_SLUG}/academic-structure`, label: "Structure LMD" });
+  }
+  if (role === "attendance_agent") {
+    items.push({ href: `/${DEMO_SLUG}/attendance`, label: "Présences" });
+  }
+  items.push({ href: `/${DEMO_SLUG}/notifications`, label: "Notifications" });
+  return items;
+}
+
+/** QR réel généré localement (aucun appel à l'API cartes). */
+function localQrImageSrc(code: string): string {
+  try {
+    const qr = QRCode.create(code, { errorCorrectionLevel: "M" }) as unknown as {
+      modules: { size: number; data: Uint8Array };
+    };
+    const { size, data } = qr.modules;
+    const quiet = 2;
+    const total = size + quiet * 2;
+    let rects = "";
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        if (data[y * size + x]) rects += `<rect x="${x + quiet}" y="${y + quiet}" width="1" height="1"/>`;
+      }
+    }
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}"><rect width="${total}" height="${total}" fill="#fff"/><g fill="#000">${rects}</g></svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  } catch {
+    return "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E";
+  }
+}
+
+function money(value: number): string {
+  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value) + " GNF";
+}
+
+function Metric({ label, value, hint }: { label: string; value: string | number; hint: string }) {
+  return (
+    <article className={styles.metric}>
+      <div className={styles.metricLabel}>{label}</div>
+      <div className={styles.metricValue}>{value}</div>
+      <div className={styles.metricHint}>{hint}</div>
+    </article>
+  );
+}
+
+function PageHeader({ eyebrow, title, lead }: { eyebrow: string; title: string; lead: string }) {
+  return (
+    <header className={styles.pageHeader}>
+      <div className={styles.pageIntro}>
+        <p className={styles.eyebrow}>{eyebrow}</p>
+        <h1 className={styles.title}>{title}</h1>
+        <p className={styles.lead}>{lead}</p>
+      </div>
+      <span className={styles.context}>{DEMO_SCHOOL_NAME}</span>
+    </header>
+  );
+}
+
+export default function DemoApp() {
+  const router = useRouter();
+  const [ready, setReady] = useState(false);
+  const [actor, setActor] = useState<DemoActor>("director");
+  const [screen, setScreen] = useState<Screen>("dashboard");
+  const [version, setVersion] = useState(0);
+
+  const navigate = useCallback((nextActor: DemoActor, nextScreen: Screen) => {
+    sharedActor = nextActor;
+    setActor(nextActor);
+    setScreen(nextScreen);
+    invalidateListCache("");
+    const hash = `#${nextActor}/${nextScreen}`;
+    if (window.location.hash !== hash) window.history.replaceState(null, "", hash);
+  }, []);
+
+  // Installation de l'interception fetch AVANT le rendu des workspaces.
+  useEffect(() => {
+    const originalFetch = window.fetch.bind(window);
+    const demoFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const url = new URL(rawUrl, window.location.origin);
+      if (url.pathname.startsWith(`/${DEMO_SLUG}/`)) {
+        // Prefetch RSC des liens du shell : jamais de requête vers les
+        // pages tenant réelles depuis la démo.
+        return new Response(null, { status: 204 });
+      }
+      if (!url.pathname.startsWith("/api/")) {
+        return originalFetch(input, init);
+      }
+      if (init?.signal?.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+      const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+      let body: Record<string, unknown> = {};
+      const rawBody = init?.body;
+      if (typeof rawBody === "string" && rawBody) {
+        try {
+          body = JSON.parse(rawBody) as Record<string, unknown>;
+        } catch {
+          body = {};
+        }
+      } else if (rawBody instanceof FormData) {
+        for (const [key, value] of rawBody.entries()) {
+          if (value instanceof File) {
+            body.file_name = value.name;
+            body.file_size = value.size;
+            body.mime_type = value.type;
+          } else {
+            body[key] = value;
+          }
+        }
+      }
+      const result = handleDemoApi(demoState(), sharedActor, method, url.pathname + url.search, body);
+      if (method !== "GET") {
+        invalidateListCache("");
+        // Re-rend les indicateurs calculés depuis l'état partagé.
+        window.setTimeout(() => setVersion((value) => value + 1), 0);
+      }
+      return new Response(result.text ?? JSON.stringify(result.json ?? {}), {
+        status: result.status,
+        headers: { "Content-Type": result.contentType ?? "application/json" },
+      });
+    };
+    window.fetch = demoFetch as typeof window.fetch;
+
+    const fromHash = () => {
+      const match = window.location.hash.replace(/^#/, "").split("/");
+      const hashActor = ROLE_ORDER.includes(match[0] as DemoActor) ? (match[0] as DemoActor) : null;
+      const hashScreen = SCREENS.includes(match[1] as Screen) ? (match[1] as Screen) : null;
+      if (hashActor) {
+        const fallback: Screen = hashActor === "student" || hashActor === "candidate" ? "portal" : "dashboard";
+        const target = hashScreen && allowedScreens(hashActor).includes(hashScreen) ? hashScreen : fallback;
+        sharedActor = hashActor;
+        setActor(hashActor);
+        setScreen(target);
+      }
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- L'interception fetch doit être installée avant le premier rendu des workspaces.
+    setReady(true);
+    return () => {
+      window.fetch = originalFetch;
+      window.removeEventListener("hashchange", fromHash);
+    };
+  }, []);
+
+  const state = demoState();
+  void version;
+
+  const onNavigate = useCallback(
+    (href: string) => {
+      if (href === "/demo") {
+        router.push("/demo");
+        return;
+      }
+      const match = href.match(new RegExp(`^/${DEMO_SLUG}/([a-z-]+)`));
+      const target = match && SCREENS.includes(match[1] as Screen) ? (match[1] as Screen) : "dashboard";
+      navigate(actor, allowedScreens(actor).includes(target) ? target : "dashboard");
+    },
+    [actor, navigate, router]
+  );
+
+  // Filet de sécurité : tout lien interne /{slug}/... des workspaces
+  // (actions rapides, files, liens contextuels) reste dans la démo.
+  const onClickCapture = (event: MouseEvent<HTMLDivElement>) => {
+    const anchor = (event.target as HTMLElement).closest?.("a[href]");
+    if (!anchor) return;
+    const href = anchor.getAttribute("href") ?? "";
+    if (href.startsWith(`/${DEMO_SLUG}/`) || href === `/${DEMO_SLUG}`) {
+      event.preventDefault();
+      onNavigate(href);
+    }
+  };
+
+  const switchActor = (next: DemoActor) => {
+    const fallback: Screen = next === "student" || next === "candidate" ? "portal" : "dashboard";
+    navigate(next, allowedScreens(next).includes(screen) ? screen : fallback);
+  };
+
+  const reset = () => {
+    sharedState = createDemoState();
+    invalidateListCache("");
+    setVersion((value) => value + 1);
+    navigate(actor, screen);
+  };
+
+  const summary = useMemo(
+    () =>
+      buildDirectorDashboardSummary({
+        students: state.students
+          .filter((student) => !student.archived_at)
+          .map((student) => ({ id: student.id, classe_id: String(student.classe_id) })),
+        courses: state.courses
+          .filter((course) => Number(course.jour_semaine) === state.weekday)
+          .map((course) => ({
+            id: course.id,
+            nom: String(course.nom),
+            classe_id: String(course.classe_id),
+            salle: (course.salle as string) ?? null,
+            heure_debut: String(course.heure_debut),
+            heure_fin: String(course.heure_fin),
+          })),
+        classes: state.classes.map((classe) => ({ id: classe.id, nom: String(classe.nom) })),
+        attendance: state.attendance
+          .filter((entry) => String(entry.scanned_at).startsWith(state.today))
+          .map((entry) => ({
+            student_id: String(entry.student_id),
+            course_id: String(entry.course_id),
+            statut: String(entry.statut),
+            source: String(entry.source ?? "manual"),
+          })),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state, version]
+  );
+
+  const financeTrend = useMemo(
+    () =>
+      buildFinancePeriodTrend(
+        state.today,
+        state.payments
+          .filter((payment) => payment.validation_status === "validated" || payment.validation_status === "legacy")
+          .map((payment) => ({ montant_gnf: Number(payment.montant_gnf ?? 0), recu_le: String(payment.recu_le) })),
+        state.expenses.map((expense) => ({
+          montant_gnf: Number(expense.montant_gnf ?? 0),
+          date_depense: String(expense.date_depense),
+        }))
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state, version]
+  );
+
+  const classDistribution = useMemo(
+    () =>
+      buildClassDistribution(
+        state.classes.map((classe) => ({ id: classe.id, nom: String(classe.nom) })),
+        state.students.filter((student) => !student.archived_at).map((student) => ({ classe_id: String(student.classe_id) }))
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state, version]
+  );
+
+  const bump = useCallback(() => setVersion((value) => value + 1), []);
+
+  const classes = state.classes.map((classe) => ({ id: classe.id, nom: String(classe.nom) }));
+  const attendanceStudents = state.students
+    .filter((student) => !student.archived_at)
+    .map((student) => ({
+      id: student.id,
+      nom: String(student.nom),
+      prenom: (student.prenom as string) ?? null,
+      classe_id: String(student.classe_id),
+      code_qr: String(student.code_qr),
+    }));
+  const attendanceCourses = (onlyTeacher: boolean) =>
+    state.courses
+      .filter((course) => !onlyTeacher || course.teacher_id === DEMO_TEACHER_ID)
+      .map((course) => ({
+        id: course.id,
+        nom: String(course.nom),
+        classe_id: String(course.classe_id),
+        jour_semaine: Number(course.jour_semaine),
+        heure_debut: String(course.heure_debut),
+        heure_fin: String(course.heure_fin),
+      }));
+
+  function renderDashboard(role: SchoolRole): ReactNode {
+    const inbox = <ActionInbox slug={DEMO_SLUG} actorRole={role} onChanged={bump} />;
+    if (role === "director") {
+      const counts = {
+        submitted: state.applications.filter((app) => app.status === "submitted").length,
+        underReview: state.applications.filter((app) => app.status === "under_review").length,
+        additionalDocsRequested: state.applications.filter((app) => app.status === "additional_docs_requested").length,
+      };
+      return (
+        <>
+          {inbox}
+          <DirectorDashboardLive
+            slug={DEMO_SLUG}
+            schoolName={DEMO_SCHOOL_NAME}
+            date={`${state.today}T08:00:00.000Z`}
+            isDemo
+            summary={summary}
+            applicationCounts={counts}
+            admissionsState="available"
+            finance={{
+              collected: demoCollected(state),
+              expenses: demoExpensesTotal(state),
+              paymentsCount: state.payments.length,
+              scheduledFees: demoScheduledFees(state),
+              trend: financeTrend,
+            }}
+            financeState="available"
+            recentActivity={state.activity.slice(0, 8).map((row) => ({
+              id: row.id,
+              actor_role: (row.actor_role as string) ?? null,
+              action: String(row.action),
+              entity_table: String(row.entity_table),
+              entity_id: (row.entity_id as string) ?? null,
+              created_at: String(row.created_at),
+            }))}
+            quickActions={[
+              { href: `/${DEMO_SLUG}/admissions`, label: "Admissions", description: "" },
+              { href: `/${DEMO_SLUG}/classes`, label: "Classes & cours", description: "" },
+              { href: `/${DEMO_SLUG}/attendance`, label: "Présences", description: "" },
+              { href: `/${DEMO_SLUG}/team`, label: "Équipe", description: "" },
+              { href: `/${DEMO_SLUG}/reports`, label: "Rapports", description: "" },
+            ]}
+            searchEnabled
+          />
+          <RoleDashboardInsights role="director" classDistribution={classDistribution} />
+        </>
+      );
+    }
+
+    const title =
+      role === "teacher"
+        ? "Mon espace pédagogique"
+        : role === "accountant"
+          ? "Situation financière"
+          : role === "registrar"
+            ? "Pilotage de la scolarité"
+            : role === "admin"
+              ? "Administration opérationnelle"
+              : role === "admissions"
+                ? "Admissions"
+                : "Pointage du jour";
+    const lead =
+      role === "teacher"
+        ? "Votre planning et vos classes, limités aux affectations de votre compte."
+        : role === "accountant"
+          ? "Suivi des encaissements, des dépenses et des frais de cet établissement."
+          : role === "registrar"
+            ? "Vue de travail des effectifs et de l'organisation pédagogique."
+            : "Indicateurs de votre périmètre (données fictives).";
+    const teacherCourses = state.courses.filter((course) => course.teacher_id === DEMO_TEACHER_ID);
+
+    return (
+      <div className={styles.page}>
+        <PageHeader eyebrow={`${DEMO_ACTORS[role].label.toUpperCase()} · TABLEAU DE BORD`} title={title} lead={lead} />
+        <div className={styles.demoNotice}>
+          Environnement de démonstration : les données de cet établissement sont fictives.
+        </div>
+        {inbox}
+        {role === "teacher" ? (
+          <>
+            <section className={styles.metrics} aria-label="Indicateurs pédagogiques">
+              <Metric label="Cours affectés" value={teacherCourses.length} hint="Cours rattachés à votre fiche enseignant" />
+              <Metric label="Classes concernées" value={new Set(teacherCourses.map((course) => course.classe_id)).size} hint="Classes de vos cours" />
+            </section>
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <div>
+                  <h2 className={styles.panelTitle}>Mon emploi du temps</h2>
+                  <p className={styles.panelHint}>Cours qui vous sont personnellement affectés.</p>
+                </div>
+              </div>
+              <div className={styles.panelList}>
+                {teacherCourses.map((course) => (
+                  <div className={styles.listRow} key={course.id}>
+                    <div className={styles.listMain}>
+                      <span className={styles.listTitle}>{String(course.nom)}</span>
+                      <span className={styles.listMeta}>{className(state, course.classe_id)}</span>
+                    </div>
+                    <span className={styles.scheduleTime}>
+                      {String(course.heure_debut)}–{String(course.heure_fin)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+            <RoleDashboardInsights role="teacher" attendance={summary} />
+          </>
+        ) : null}
+        {role === "accountant" ? (
+          <>
+            <section className={styles.metrics} aria-label="Indicateurs financiers">
+              <Metric label="Encaissements" value={money(demoCollected(state))} hint="Total des encaissements de l'établissement" />
+              <Metric label="Dépenses" value={money(demoExpensesTotal(state))} hint="Total des dépenses de l'établissement" />
+              <Metric label="Solde net" value={money(demoCollected(state) - demoExpensesTotal(state))} hint="Encaissements moins dépenses" />
+              <Metric label="Frais programmés" value={money(demoScheduledFees(state))} hint="Total des grilles de frais, hors impayés" />
+            </section>
+            <RoleDashboardInsights role="accountant" financeTrend={financeTrend} />
+          </>
+        ) : null}
+        {role === "registrar" || role === "admin" ? (
+          <>
+            <section className={styles.metrics} aria-label="Indicateurs">
+              <Metric label="Élèves" value={state.students.filter((s) => !s.archived_at).length} hint="Dossiers actifs de l'établissement" />
+              <Metric label="Classes" value={state.classes.length} hint="Classes non archivées" />
+              <Metric label="Enseignants" value={state.teachers.length} hint="Fiches actives" />
+              <Metric label="Cours" value={state.courses.length} hint="Cours non archivés" />
+            </section>
+            <RoleDashboardInsights role={role} classDistribution={classDistribution} attendance={summary} />
+          </>
+        ) : null}
+        {role === "admissions" ? (
+          <section className={styles.metrics} aria-label="Indicateurs admissions">
+            <Metric label="Candidatures" value={state.applications.length} hint="Dossiers reçus (démo)" />
+            <Metric label="À examiner" value={state.applications.filter((app) => ["submitted", "under_review"].includes(String(app.status))).length} hint="Soumises ou en examen" />
+            <Metric label="Pièces demandées" value={state.applications.filter((app) => app.status === "additional_docs_requested").length} hint="En attente des candidats" />
+          </section>
+        ) : null}
+        {role === "attendance_agent" ? (
+          <section className={styles.metrics} aria-label="Indicateurs de pointage">
+            <Metric label="Présents aujourd'hui" value={summary.presentStudents} hint="Pointages enregistrés (démo)" />
+            <Metric label="Scans QR" value={summary.qrScans} hint="Scans du jour" />
+            <Metric label="Cours du jour" value={summary.plannedCourses} hint="Cours programmés aujourd'hui" />
+          </section>
+        ) : null}
+      </div>
+    );
+  }
+
+  function renderAccounting(role: SchoolRole): ReactNode {
+    const collected = demoCollected(state);
+    const spent = demoExpensesTotal(state);
+    const queues = buildAccountingQueues({
+      payments_pending: state.payments.filter((p) => p.validation_status === "pending").length,
+      payments_rejected: state.payments.filter((p) => p.validation_status === "rejected").length,
+      payments_legacy: state.payments.filter((p) => p.validation_status === "legacy").length,
+    });
+    const validationItems: PaymentQueueItem[] = state.payments
+      .filter((payment) => ["pending", "legacy", "rejected"].includes(String(payment.validation_status)))
+      .map((payment) => {
+        const fee = state.fees.find((item) => item.id === payment.fee_id);
+        return {
+          id: payment.id,
+          studentName: studentName(state, payment.student_id),
+          feeLabel: fee ? `${String(fee.libelle)} · ${String(fee.annee_scolaire)}` : "Frais introuvables",
+          amountGnf: Number(payment.montant_gnf ?? 0),
+          receivedOn: String(payment.recu_le),
+          status: payment.validation_status as PaymentQueueItem["status"],
+          rejectionReason: (payment.rejection_reason as string) ?? null,
+        };
+      });
+    const recentPayments = state.payments
+      .filter((payment) => payment.validation_status === "validated" || payment.validation_status === "legacy")
+      .slice(0, 8);
+    return (
+      <div className={styles.page}>
+        <PageHeader eyebrow="UNIVIA · FINANCES" title="Comptabilité" lead={`Suivi des règlements, des dépenses et des frais programmés de ${DEMO_SCHOOL_NAME}.`} />
+        <div className={styles.demoNotice}>Données de démonstration : les opérations affichées sont fictives.</div>
+        <section className={styles.metrics} aria-label="Synthèse financière">
+          <Metric label="Encaissements" value={money(collected)} hint="Paiements validés ou historiques" />
+          <Metric label="Dépenses" value={money(spent)} hint="Total des dépenses" />
+          <Metric label="Solde" value={money(collected - spent)} hint="Encaissements moins dépenses" />
+          <Metric label="Frais programmés" value={money(demoScheduledFees(state))} hint="Grilles de frais, pas un montant impayé" />
+        </section>
+        <section className={styles.twoColumns}>
+          <article className={styles.panel}>
+            <div className={styles.panelHeader}>
+              <div><h2 className={styles.panelTitle}>Derniers encaissements</h2><p className={styles.panelHint}>Règlements validés récents.</p></div>
+            </div>
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead><tr><th>Élève</th><th>Date</th><th>Montant</th></tr></thead>
+                <tbody>
+                  {recentPayments.map((payment) => (
+                    <tr key={payment.id}>
+                      <td>{studentName(state, payment.student_id)}</td>
+                      <td>{String(payment.recu_le)}</td>
+                      <td className={styles.money}>{money(Number(payment.montant_gnf ?? 0))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </article>
+          <article className={styles.panel}>
+            <div className={styles.panelHeader}>
+              <div><h2 className={styles.panelTitle}>Dernières dépenses</h2><p className={styles.panelHint}>Dépenses récentes.</p></div>
+            </div>
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead><tr><th>Dépense</th><th>Date</th><th>Montant</th></tr></thead>
+                <tbody>
+                  {state.expenses.slice(0, 8).map((expense) => (
+                    <tr key={expense.id}>
+                      <td>{String(expense.libelle)}<div className={styles.listMeta}>{String(expense.categorie ?? "Autre")}</div></td>
+                      <td>{String(expense.date_depense)}</td>
+                      <td className={styles.money}>{money(Number(expense.montant_gnf ?? 0))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+        <section className={styles.panel} aria-label="Files comptables">
+          <div className={styles.panelBody}>
+            <ul className={styles.panelList}>
+              {queues.map((queue) => (
+                <li key={queue.key} className={styles.listRow}>
+                  <div className={styles.listMain}>
+                    <span className={styles.listTitle}>{queue.label}</span>
+                    <span className={styles.listMeta}>Action : {queue.action}</span>
+                  </div>
+                  <span className={styles.pill}>{queue.count ?? "—"}</span>
+                </li>
+              ))}
+            </ul>
+            <p className={styles.panelHint}>Hors périmètre de cet espace : {ACCOUNTING_OUT_OF_SCOPE.join(" · ")}.</p>
+          </div>
+        </section>
+        <section className={styles.sectionStack} aria-label="Validation comptable">
+          <PaymentValidationQueue slug={DEMO_SLUG} items={validationItems} available />
+        </section>
+        <section className={styles.sectionStack} aria-label="Génération des obligations">
+          <FeeObligationGeneration slug={DEMO_SLUG} role={role} />
+        </section>
+        <section className={styles.sectionStack} aria-label="Moyens de paiement">
+          <PaymentMethodAdmin slug={DEMO_SLUG} role={role} />
+        </section>
+        <section className={styles.sectionStack} aria-label="Justificatifs de bourse">
+          <ScholarshipDocuments slug={DEMO_SLUG} role={role} />
+        </section>
+        <section className={styles.sectionStack} aria-label="Opérations comptables">
+          <div>
+            <p className={styles.eyebrow}>SAISIE ET SUIVI</p>
+            <h2 className={styles.panelTitle}>Opérations comptables</h2>
+          </div>
+          <AccountingWorkspace slug={DEMO_SLUG} />
+        </section>
+      </div>
+    );
+  }
+
+  function renderScolarite(role: SchoolRole): ReactNode {
+    const counts: ScolariteCounts = {
+      enrollments_draft: state.enrollments.filter((row) => row.status === "draft").length,
+      enrollments_pending: state.enrollments.filter((row) => row.status === "pending").length,
+      grades_submitted: state.gradeTasks.filter((row) => row.status === "submitted").length,
+      results_calculated: state.results.filter((row) => row.status === "calculated").length,
+      results_validated: state.results.filter((row) => row.status === "validated").length,
+      applications_submitted: state.applications.filter((app) => ["submitted", "under_review"].includes(String(app.status))).length,
+      applications_additional_docs: state.applications.filter((app) => app.status === "additional_docs_requested").length,
+    };
+    const queues = buildScolariteQueues(counts);
+    const items: ScolariteTaskItem[] = [
+      ...state.enrollments
+        .filter((row) => ["draft", "pending"].includes(String(row.status)))
+        .map((row) => ({
+          id: row.id,
+          kind: "enrollment" as const,
+          studentName: studentName(state, row.student_id),
+          detail: `Inscription ${String(row.enrollment_number ?? "")}`,
+          status: String(row.status),
+        })),
+      ...state.gradeTasks
+        .filter((row) => row.status === "submitted")
+        .map((row) => ({
+          id: row.id,
+          kind: "grade" as const,
+          studentName: studentName(state, row.student_id),
+          detail: `Score ${String(row.score)}`,
+          status: String(row.status),
+        })),
+      ...state.results
+        .filter((row) => ["calculated", "validated"].includes(String(row.status)))
+        .map((row) => ({
+          id: row.id,
+          kind: "result" as const,
+          studentName: studentName(state, row.student_id),
+          detail: `Moyenne ${String(row.average)} · décision ${String(row.decision ?? "")}`,
+          status: String(row.status),
+        })),
+    ];
+    const rule = state.collections["academic-rules"]?.[0];
+    const cohortRows: ProgressionCohortRow[] = state.results
+      .filter((row) => ["validated", "published"].includes(String(row.status)))
+      .map((row) => ({
+        resultId: row.id,
+        pathId: String(row.path_id ?? `demo1-path-${row.id}`),
+        academicYearId: String(row.academic_year_id ?? "demo1-year-2026"),
+        studentName: studentName(state, row.student_id),
+        resultStatus: String(row.status),
+        resultDecision: (row.decision as string) ?? null,
+        creditsEarned: Number(row.credits_earned ?? 0),
+        rule: rule
+          ? {
+              is_active: true,
+              min_credits_to_progress: Number(rule.min_credits_to_progress ?? 48),
+              allow_repeat_year: Boolean(rule.allow_repeat_year),
+              max_repeat_count: Number(rule.max_repeat_count ?? 2),
+              allow_makeup_exams: Boolean(rule.allow_makeup_exams),
+            }
+          : null,
+        repeatCount: 0,
+        decidedOutcome:
+          (state.progressions.find((entry) => entry.result_id === row.id)?.outcome as ProgressionCohortRow["decidedOutcome"]) ?? null,
+      }));
+    return (
+      <div className={styles.page}>
+        <PageHeader
+          eyebrow="GESTION ACADÉMIQUE"
+          title="Scolarité"
+          lead={`${totalPendingTasks(counts)} tâche(s) en attente. Saisie, validation et publication restent des actions séparées, chacune tracée.`}
+        />
+        <section className={styles.panel}>
+          <div className={styles.panelBody}>
+            <ul className={styles.panelList}>
+              {queues.map((queue) => (
+                <li key={queue.key} className={styles.listRow}>
+                  <div className={styles.listMain}>
+                    <span className={styles.listTitle}>{queue.label}</span>
+                    <span className={styles.listMeta}>Action : {queue.action}</span>
+                  </div>
+                  <span className={styles.pill}>{queue.count}</span>
+                  <a className={styles.inlineLink} href={`/${DEMO_SLUG}${queue.href_suffix}`}>Ouvrir</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+        <ScolariteTreatment slug={DEMO_SLUG} role={role} items={items} unavailableKinds={[]} />
+        <ProgressionCohort slug={DEMO_SLUG} rows={cohortRows} unavailable={false} />
+      </div>
+    );
+  }
+
+  function renderSchoolLife(role: SchoolRole): ReactNode {
+    if (role === "teacher") {
+      const assignments: TeacherAssignmentDisplay[] = state.courses
+        .filter((course) => course.teacher_id === DEMO_TEACHER_ID)
+        .map((course) => ({
+          id: `demo1-assignment-${course.id}`,
+          label: `${String(course.nom)} · ${className(state, course.classe_id)}`,
+          groupLabel: className(state, course.classe_id),
+          startsOn: "2026-10-01",
+          endsOn: "2027-07-31",
+          isActive: true,
+          closedAt: null,
+        }));
+      return (
+        <div className={styles.page}>
+          <PageHeader eyebrow="UNIVIA · ESPACE ENSEIGNANT" title="Mon espace pédagogique" lead={DEMO_SCHOOL_NAME} />
+          <TeacherWorkspace slug={DEMO_SLUG} assignments={assignments} assignmentsUnavailable={false} today={state.today} />
+          <section className={styles.sectionStack} aria-label="Présences de mes cours">
+            <div>
+              <p className={styles.eyebrow}>SUIVI QUOTIDIEN</p>
+              <h2 className={styles.panelTitle}>Présences de mes cours</h2>
+            </div>
+            <AttendanceWorkspace slug={DEMO_SLUG} today={state.today} students={attendanceStudents} courses={attendanceCourses(true)} />
+          </section>
+        </div>
+      );
+    }
+    return (
+      <div className={styles.page}>
+        <PageHeader eyebrow="ADMINISTRATION ACADÉMIQUE" title="Vie scolaire" lead={`Élèves, structure, frais et présences de ${DEMO_SCHOOL_NAME} (données fictives).`} />
+        <section className={styles.sectionStack} aria-label="Élèves">
+          <div>
+            <p className={styles.eyebrow}>DOSSIERS SCOLAIRES</p>
+            <h2 className={styles.panelTitle}>Élèves</h2>
+            <p className={styles.lead}>Gestion des dossiers et rattachement aux classes.</p>
+          </div>
+          <StudentManager slug={DEMO_SLUG} classes={classes} />
+        </section>
+        <section className={styles.sectionStack} aria-label="Structure académique">
+          <div>
+            <p className={styles.eyebrow}>STRUCTURE ACADÉMIQUE</p>
+            <h2 className={styles.panelTitle}>Organisation des études</h2>
+          </div>
+          <AcademicStructureManager slug={DEMO_SLUG} role={role as "director" | "admin" | "registrar"} />
+        </section>
+        <section className={styles.sectionStack} aria-label="Frais scolaires">
+          <div>
+            <p className={styles.eyebrow}>FRAIS SCOLAIRES</p>
+            <h2 className={styles.panelTitle}>Grilles de frais</h2>
+          </div>
+          <FeeManager slug={DEMO_SLUG} classes={classes} />
+          {role === "director" || role === "admin" ? <PaymentMethodAdmin slug={DEMO_SLUG} role={role} /> : null}
+          {role === "director" ? <ScholarshipDocuments slug={DEMO_SLUG} role={role} /> : null}
+        </section>
+        <section className={styles.sectionStack} aria-label="Présences">
+          <div>
+            <p className={styles.eyebrow}>SUIVI QUOTIDIEN</p>
+            <h2 className={styles.panelTitle}>Suivi des présences</h2>
+          </div>
+          <AttendanceWorkspace slug={DEMO_SLUG} today={state.today} students={attendanceStudents} courses={attendanceCourses(false)} />
+        </section>
+      </div>
+    );
+  }
+
+  function renderStaffScreen(role: SchoolRole): ReactNode {
+    switch (screen) {
+      case "dashboard":
+        return renderDashboard(role);
+      case "accounting":
+        return renderAccounting(role);
+      case "scolarite":
+        return renderScolarite(role);
+      case "school-life":
+        return renderSchoolLife(role);
+      case "classes":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="STRUCTURE ACADÉMIQUE" title="Classes & cours" lead={`Gérez les classes, les enseignants et les emplois du temps de ${DEMO_SCHOOL_NAME}.`} />
+            <AcademicStructureManager slug={DEMO_SLUG} role={role as "director" | "admin" | "registrar"} />
+          </div>
+        );
+      case "attendance":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="SUIVI QUOTIDIEN" title="Présences" lead={`Consultez l'historique et saisissez les présences de ${DEMO_SCHOOL_NAME}.`} />
+            <AttendanceWorkspace
+              slug={DEMO_SLUG}
+              today={state.today}
+              students={attendanceStudents}
+              courses={attendanceCourses(role === "teacher")}
+            />
+          </div>
+        );
+      case "qr":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="IDENTIFICATION DES ÉLÈVES" title="QR" lead="Consultez la liste des élèves et affichez leurs codes QR." />
+            <QrWorkspace slug={DEMO_SLUG} classes={classes} qrImageSrc={localQrImageSrc} />
+            <StudentImport slug={DEMO_SLUG} classes={classes} />
+          </div>
+        );
+      case "team":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="ADMINISTRATION DES ACCÈS" title="Personnel" lead="Comptes et rôles de l'établissement (données fictives)." />
+            <TeamManager slug={DEMO_SLUG} actorRole={role as "director" | "admin"} />
+          </div>
+        );
+      case "reports":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="ANALYSES ET EXPLOITATION DES DONNÉES" title="Rapports" lead="Indicateurs et exports de l'établissement (données fictives)." />
+            <ReportsWorkspace
+              slug={DEMO_SLUG}
+              canAcademic={roleCanAccess(role, "academic_write")}
+              canFinance={roleCanAccess(role, "finance_read")}
+              initialDate={state.today}
+            />
+          </div>
+        );
+      case "support":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="ASSISTANCE ET INCIDENTS" title="Support" lead="Demandes d'assistance et incidents (données fictives)." />
+            <SupportWorkspace slug={DEMO_SLUG} canManage={role === "director" || role === "admin"} />
+          </div>
+        );
+      case "admissions":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="ADMISSIONS ET CANDIDATURES" title="Admissions" lead="Examinez les dossiers, vérifiez les pièces et consignez les décisions d'admission." />
+            <AdmissionsWorkspace slug={DEMO_SLUG} role={role as "director" | "admin" | "admissions"} />
+          </div>
+        );
+      case "academic-structure":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="ORGANISATION UNIVERSITAIRE" title="Structure LMD" lead="Organisez les facultés, les départements, les formations, les années académiques et les maquettes pédagogiques." />
+            <AcademicStructureWorkspace slug={DEMO_SLUG} />
+          </div>
+        );
+      case "notifications":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="CENTRE DE COMMUNICATION" title="Notifications" lead="Vos notifications et préférences (données fictives)." />
+            <NotificationCenter />
+          </div>
+        );
+      case "settings":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="ESPACE ÉTABLISSEMENT · PARAMÈTRES" title="Paramètres et sécurité" lead="Localisation et sécurité du compte (données fictives)." />
+            <LocalizationSettings
+              slug={DEMO_SLUG}
+              initialSettings={{
+                school_id: "demo1-school",
+                school_name: DEMO_SCHOOL_NAME,
+                slug: DEMO_SLUG,
+                ...DEFAULT_LOCALIZATION,
+              }}
+            />
+            <AccountSecurityWorkspace />
+          </div>
+        );
+      case "subscription":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="FACTURATION DE L'ÉTABLISSEMENT" title="Abonnement" lead="Forfait et usage (données fictives, aucun paiement réel)." />
+            <SubscriptionWorkspace slug={DEMO_SLUG} />
+          </div>
+        );
+      case "grades": {
+        const components: GradeGridComponent[] = (state.collections["assessment-components"] ?? []).map((component) => ({
+          id: component.id,
+          code: String(component.code),
+          label: String(component.label),
+          assessmentType: String(component.assessmentType),
+          maxScore: Number(component.maxScore ?? 20),
+          ueId: (component.ueId as string) ?? null,
+          ecId: null,
+          ueLabel: String(component.ueLabel ?? ""),
+          rows: state.students
+            .filter((student) => !student.archived_at)
+            .slice(0, 8)
+            .map((student) => ({
+              enrollmentId: `demo1-enrollment-${student.id}`,
+              studentName: studentName(state, student.id),
+              existing: null,
+            })),
+        }));
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="GESTION ACADÉMIQUE" title="Saisie des notes" lead="Saisie, soumission, puis validation Scolarité (données fictives)." />
+            <GradeEntryGrid slug={DEMO_SLUG} role={role} components={components} unavailable={false} />
+          </div>
+        );
+      }
+      case "sessions": {
+        const assignments = state.courses.map((course) => ({
+          id: `demo1-assignment-${course.id}`,
+          label: `${String(course.nom)} · ${className(state, course.classe_id)}`,
+        }));
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="GESTION ACADÉMIQUE" title="Séances" lead="Séances d'enseignement programmées (données fictives)." />
+            <TeachingSessions
+              slug={DEMO_SLUG}
+              canManage={role !== "teacher"}
+              assignments={assignments}
+              initialSessions={state.teachingSessions as unknown as SessionRow[]}
+              unavailable={false}
+            />
+          </div>
+        );
+      }
+      default:
+        return renderDashboard(role);
+    }
+  }
+
+  return (
+    <div className={barStyles.root} onClickCapture={onClickCapture}>
+      <div className={barStyles.bar} role="navigation" aria-label="Sélecteur de rôle de la démo">
+        <span className={barStyles.barLabel}>Démo UNIVIA</span>
+        <span className={barStyles.barHint}>Même application, données fictives — changez de rôle pour voir l&apos;impact des actions.</span>
+        <div className={barStyles.roles}>
+          {ROLE_ORDER.map((role) => (
+            <button
+              key={role}
+              type="button"
+              aria-pressed={actor === role}
+              className={`${barStyles.roleButton} ${actor === role ? barStyles.roleButtonActive : ""}`}
+              onClick={() => switchActor(role)}
+            >
+              {DEMO_ACTORS[role].label}
+            </button>
+          ))}
+          <button type="button" className={barStyles.resetButton} onClick={reset}>
+            Réinitialiser
+          </button>
+        </div>
+      </div>
+      {!ready ? (
+        <p className={barStyles.loading}>Chargement de la démo…</p>
+      ) : actor === "student" ? (
+        <div key="student">
+          <StudentPortal slug={DEMO_SLUG} />
+          <div className={barStyles.studentWrap}>
+            <ActionInbox slug={DEMO_SLUG} actorRole="student" onChanged={bump} />
+          </div>
+        </div>
+      ) : actor === "candidate" ? (
+        <div key="candidate">
+          <CandidatePortal />
+          <div className={barStyles.studentWrap}>
+            <ActionInbox slug={DEMO_SLUG} actorRole="candidate" onChanged={bump} />
+          </div>
+        </div>
+      ) : (
+        <SchoolShell
+          schoolName={DEMO_SCHOOL_NAME}
+          slug={DEMO_SLUG}
+          role={actor}
+          email={DEMO_ACTORS[actor].email}
+          currentPath={`/${DEMO_SLUG}/${screen}`}
+          onNavigate={onNavigate}
+          pilotMode={false}
+          extraNavigation={extraNavigation(actor)}
+          demoMode
+        >
+          <div key={`${actor}:${screen}`}>{renderStaffScreen(actor)}</div>
+        </SchoolShell>
+      )}
+    </div>
+  );
+}

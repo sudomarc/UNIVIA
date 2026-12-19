@@ -90,7 +90,7 @@ test("school shell exposes accessible route navigation and current page state", 
   const shell = readFileSync("src/components/schools/SchoolShell.tsx", "utf8");
   assert.match(shell, /aria-label="Navigation de l'établissement"/);
   assert.match(shell, /aria-current=\{active \? "page" : undefined\}/);
-  assert.match(shell, /getSchoolNavigation\(slug, role\)/);
+  assert.match(shell, /getSchoolNavigation\(slug, role, pilotMode\)/);
 });
 
 test("navigation highlights an exact page and its nested routes only", () => {
