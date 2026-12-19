@@ -18,7 +18,7 @@
     "test:e2e": "playwright test --config e2e/playwright.config.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0",
+    "@supabase/supabase-js": "^2.120.1",
     "@vercel/analytics": "^2.0.1",
     "html5-qrcode": "^2.3.8",
     "next": "^16.4.6",
