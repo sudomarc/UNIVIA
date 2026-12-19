@@ -14,6 +14,7 @@ import DirectorDashboardLive from "@/components/dashboard/DirectorDashboardLive"
 import RoleDashboardInsights from "@/components/dashboard/RoleDashboardInsights";
 import { buildClassDistribution, buildFinancePeriodTrend, type ClassDistributionRow, type FinancePeriodRow } from "@/lib/role-dashboard";
 import SchoolShell from "@/components/schools/SchoolShell";
+import ActionInbox from "@/components/schools/ActionInbox";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 export const metadata = { title: "Tableau de bord — UNIVIA" };
@@ -25,6 +26,7 @@ const ROLE_LABEL: Record<string, string> = {
   registrar: "Responsable scolarité",
   teacher: "Enseignant",
   admissions: "Admissions",
+  attendance_agent: "Agent de pointage",
 };
 
 type CourseRow = {
@@ -508,7 +510,9 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
     financeTrend = buildFinancePeriodTrend(today.jour, payments, expenses);
   }
 
-  const title = role === "teacher"
+  const title = role === "attendance_agent"
+    ? "Pointage du jour"
+    : role === "teacher"
     ? "Mon espace pédagogique"
     : role === "accountant"
       ? "Situation financière"
@@ -518,7 +522,9 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
           ? "Administration opérationnelle"
           : "Pilotage de l’établissement";
 
-  const lead = role === "teacher"
+  const lead = role === "attendance_agent"
+    ? "Vos demandes et le pointage de vos cours assignés."
+    : role === "teacher"
     ? "Votre planning et vos classes, limités aux affectations de votre compte."
     : role === "accountant"
       ? "Suivi des encaissements, des dépenses et des frais de cet établissement."
@@ -548,6 +554,12 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
         {school.is_demo && role !== "director" ? (
           <div className={styles.demoNotice}>Environnement de démonstration : les données de cet établissement sont identifiées comme données de test.</div>
         ) : null}
+
+        {/* Boîte d'actions (#532/#533) : chaque rôle personnel ouvre
+            « Aujourd'hui » sur ce qui attend sa décision, branché sur
+            l'API tenant du moteur de demandes. La Direction la voit
+            juste avant son tableau de bord, ci-dessous. */}
+        {role !== "director" ? <ActionInbox slug={slug} actorRole={role} /> : null}
 
         {role === "teacher" ? (
           <>
@@ -627,6 +639,8 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
             </section>
           </>
         ) : null}
+
+        {role === "director" ? <ActionInbox slug={slug} actorRole={role} /> : null}
 
         {role === "director" && directorSummary ? (
           <DirectorDashboardLive

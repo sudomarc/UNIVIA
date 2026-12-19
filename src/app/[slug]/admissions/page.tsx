@@ -5,6 +5,7 @@ import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import AdmissionsWorkspace from "@/components/schools/AdmissionsWorkspace";
 import SchoolShell from "@/components/schools/SchoolShell";
+import ActionInbox from "@/components/schools/ActionInbox";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 export const metadata = { title: "Admissions — UNIVIA" };
@@ -46,6 +47,9 @@ export default async function SchoolAdmissionsPage({ params }: { params: Promise
         {access.school.is_demo ? (
           <div className={styles.demoNotice}>Environnement de démonstration : les candidatures affichées sont des données de test.</div>
         ) : null}
+        {/* Boîte d'actions (#532/#533) : demandes candidats routées
+            vers les Admissions, avant la liste des dossiers. */}
+        <ActionInbox slug={slug} actorRole={access.role} />
         <AdmissionsWorkspace slug={slug} role={access.role} />
       </div>
     </SchoolShell>
