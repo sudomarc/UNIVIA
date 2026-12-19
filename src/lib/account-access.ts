@@ -4,12 +4,13 @@ import { createServerSupabase } from "@/lib/auth";
 import { accountHomePath } from "@/lib/redirect";
 import { resolveSchoolMembership } from "@/lib/school-membership-policy";
 
-export type SignedInRole = "admin" | "dev" | "director" | "accountant" | "registrar" | "teacher" | "admissions" | "attendance_agent";
+export type SignedInRole = "admin" | "dev" | "director" | "accountant" | "registrar" | "teacher" | "admissions" | "attendance_agent" | "student";
 export type SignedInAccount = {
   user: { id: string; email: string | null };
   role: SignedInRole;
   school: { id: string; name: string; slug: string; status: string; is_demo: boolean } | null;
   teacherId: string | null;
+  studentId?: string | null;
   session?: { access_token: string; refresh_token: string };
 };
 
@@ -112,7 +113,40 @@ export async function resolveSignedInAccountWithStatus(
   }
 
   if (resolution.kind !== "school_member") {
-    return { account: null, invalidSession: false };
+    // Student accounts have no school_memberships row: identity comes from
+    // the active account↔student link created by the institution (#203).
+    // RLS only exposes the caller's own active link. The "student" role is
+    // deliberately absent from SchoolRole, so every staff route resolved
+    // through resolveSchoolAccess stays closed to it.
+    const { data: link, error: linkError } = await supabase
+      .from("student_account_links")
+      .select("school_id,student_id,status")
+      .eq("user_id", user.id)
+      .eq("status", "active")
+      .maybeSingle();
+    if (linkError || !link) return { account: null, invalidSession: false };
+
+    const { data: studentSchool, error: studentSchoolError } = await supabase
+      .from("schools")
+      .select("id,name,slug,status,is_demo")
+      .eq("id", link.school_id)
+      .eq("status", "active")
+      .maybeSingle();
+    if (studentSchoolError || !studentSchool) {
+      return { account: null, invalidSession: false };
+    }
+
+    return {
+      account: {
+        user: { id: user.id, email: user.email ?? null },
+        role: "student",
+        school: studentSchool,
+        teacherId: null,
+        studentId: link.student_id,
+        session,
+      },
+      invalidSession: false,
+    };
   }
   const membership = resolution.membership;
 
