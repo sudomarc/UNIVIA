@@ -195,3 +195,8 @@ test("real role capabilities keep school roles separate from platform DEV", () =
   assert.equal(isSchoolRole("dev"), false);
   assert.equal(resolveTenantRole("dev", null, "universite-alpha"), null);
 });
+test("student portal account is not a staff school role, even in its own school", () => {
+  assert.equal(isSchoolRole("student"), false);
+  assert.equal(resolveTenantRole("student", "principal", "principal"), null);
+  assert.equal(resolveTenantRole("student", "principal", "autre-ecole"), null);
+});

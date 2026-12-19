@@ -28,3 +28,8 @@ test("the admissions role lands directly in the admissions workspace", () => {
 test("legacy platform ADMIN keeps the legacy dashboard", () => {
   assert.equal(accountHomePath("admin", null), "/dashboard");
 });
+
+test("the student lands only in their own portal", () => {
+  assert.equal(accountHomePath("student", "principal"), "/principal/student-portal");
+  assert.equal(accountHomePath("student", null), "/login");
+});

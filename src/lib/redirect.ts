@@ -13,5 +13,7 @@ export function safeNext(value: string | null | undefined): string {
 export function accountHomePath(role: string, schoolSlug: string | null): string {
   if (role === "dev") return "/platform/schools";
   if (role === "admissions" && schoolSlug) return `/${schoolSlug}/admissions`;
+  if (role === "student" && schoolSlug) return `/${schoolSlug}/student-portal`;
+  if (role === "student") return "/login";
   return schoolSlug ? "/" + schoolSlug : "/dashboard";
 }
