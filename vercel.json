@@ -44,5 +44,10 @@
       "destination": "/api/health"
     }
   ],
-  "crons": []
+  "crons": [
+    {
+      "path": "/api/cron/finance-monthly-reports",
+      "schedule": "0 1 1 * *"
+    }
+  ]
 }
