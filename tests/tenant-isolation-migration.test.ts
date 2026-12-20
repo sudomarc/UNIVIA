@@ -216,7 +216,7 @@ test("every corrective statement is guarded so the file applies to a smaller sch
   const body = withoutComments(corrective);
   const guarded = [
     ...body.matchAll(
-      /do \$\$\nbegin\n {2}if to_regclass\('([a-z]+\.[a-z_]+)'\) is null then/g
+      /do \$\$\r?\nbegin\r?\n {2}if to_regclass\('([a-z]+\.[a-z_]+)'\) is null then/g
     ),
   ];
   assert.ok(
