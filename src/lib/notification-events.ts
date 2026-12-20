@@ -79,6 +79,11 @@ export const NOTIFICATION_EVENT_CATALOG: Record<
     channels: ["in_app"],
     payloadKeys: ["reference", "starts_at"],
   },
+  "guardian.monthly_attendance_report": {
+    mandatory: true,
+    channels: ["in_app"],
+    payloadKeys: ["reference", "period"],
+  },
 };
 
 export type NotificationEventInput = {
