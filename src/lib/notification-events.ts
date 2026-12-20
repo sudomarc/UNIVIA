@@ -84,6 +84,11 @@ export const NOTIFICATION_EVENT_CATALOG: Record<
     channels: ["in_app"],
     payloadKeys: ["reference", "period"],
   },
+  "finance.monthly_report_generated": {
+    mandatory: true,
+    channels: ["in_app"],
+    payloadKeys: ["reference", "period"],
+  },
 };
 
 export type NotificationEventInput = {
