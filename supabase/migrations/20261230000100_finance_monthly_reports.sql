@@ -1,4 +1,4 @@
-﻿-- UNIVIA — Rapport financier mensuel automatique (instantané idempotent).
+-- UNIVIA — Rapport financier mensuel automatique (instantané idempotent).
 -- Migration additive. Application Production uniquement après autorisation
 -- explicite, sauvegarde vérifiée, plan de retour et revue humaine (#130).
 
