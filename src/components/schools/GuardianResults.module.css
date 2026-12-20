@@ -1,0 +1,10 @@
+﻿.wrap { display:grid; gap:1.5rem; max-width:980px; margin:0 auto; padding:2rem 1.25rem 4rem; }
+.header { display:grid; gap:.35rem; }
+.eyebrow { margin:0; color:var(--muted,#64748b); font-size:.75rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+.subtitle,.notice { color:var(--muted,#64748b); }
+.card { overflow:hidden; border:1px solid var(--border,#e2e8f0); border-radius:.9rem; background:var(--surface,#fff); padding:1.25rem; }
+.tableWrap { overflow-x:auto; }
+.table { width:100%; border-collapse:collapse; font-size:.9rem; }
+.table th,.table td { padding:.7rem .6rem; border-bottom:1px solid var(--border,#e2e8f0); text-align:left; white-space:nowrap; }
+.table th { color:var(--muted,#64748b); font-size:.75rem; letter-spacing:.04em; text-transform:uppercase; }
+.error { padding:.9rem 1rem; border-radius:.6rem; background:#fef2f2; color:#991b1b; }
