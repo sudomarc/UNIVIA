@@ -122,7 +122,7 @@ test("only active, validated, consented presence links expose students", () => {
 
 test("migration stores immutable tenant-scoped snapshots and aligns outbox events", () => {
   const sql = readFileSync(
-    "supabase/migrations/20261230000000_guardian_monthly_attendance_reports.sql",
+    "supabase/migrations/20261230000200_guardian_monthly_attendance_reports.sql",
     "utf8"
   );
   assert.match(sql, /create table if not exists public\.guardian_monthly_attendance_reports/);

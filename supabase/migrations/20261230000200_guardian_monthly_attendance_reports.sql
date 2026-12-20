@@ -128,7 +128,8 @@ alter table public.notification_outbox
     'candidate.stage_changed', 'enrollment.validated',
     'grade.results_published', 'payment.validated', 'payment.overdue_alert',
     'action_request.decided', 'schedule.changed',
-    'guardian.monthly_attendance_report'
+    'guardian.monthly_attendance_report',
+    'finance.monthly_report_generated'
   ));
 
 commit;
