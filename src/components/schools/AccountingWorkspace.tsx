@@ -380,7 +380,7 @@ export default function AccountingWorkspace({
           <div>
             <h2 className={styles.panelTitle}>Registre des dépenses</h2>
             <p className={styles.panelHint}>
-              {expenses.length} dépense{expenses.length > 1 ? "s" : ""} chargée{expenses.length > 1 ? "s" : ""} · correction et annulation traçables.
+              {expenses.length} dépense{expenses.length > 1 ? "s" : ""} chargée{expenses.length > 1 ? "s" : ""} · {expenseTraceabilityAvailable ? "correction et annulation traçables." : "consultation seule jusqu'au déploiement de la traçabilité."}
             </p>
           </div>
           <div className={styles.headerActions}>
@@ -406,7 +406,7 @@ export default function AccountingWorkspace({
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
-                <tr><th>Dépense</th><th>Date</th><th>Montant</th><th>État</th><th><span className="sr-only">Actions</span></th></tr>
+                <tr><th>Dépense</th><th>Date</th><th>Montant</th><th>État</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 {expenses
