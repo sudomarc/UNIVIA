@@ -48,7 +48,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
   const [payments, expenses] = await Promise.all([
     access.supabase.from("payments").select("id,montant_gnf,recu_le,validation_status,validated_at,rejection_reason").eq("school_id", schoolId),
     canExcludeCancelledExpenses
-      ? access.supabase.from("expenses").select("id,montant_gnf,date_depense,categorie,libelle,cancelled_at").eq("school_id", schoolId).is("cancelled_at", null)
+      ? access.supabase.from("expenses").select("id,montant_gnf,date_depense,categorie,libelle,cancelled_at").eq("school_id", schoolId)
       : access.supabase.from("expenses").select("id,montant_gnf,date_depense,categorie,libelle").eq("school_id", schoolId),
   ]);
   if (payments.error || expenses.error) {
