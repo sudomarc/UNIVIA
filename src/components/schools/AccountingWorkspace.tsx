@@ -58,6 +58,13 @@ function errorLabel(code: string): string {
     permission_finance_requise: "Tu n'as pas l'autorisation d'effectuer cette opération.",
     recherche_invalide: "Saisis au moins deux caractères valides pour rechercher un élève.",
     motif_requis: "Un motif d'au moins 3 caractères est obligatoire.",
+    libelle_requis: "Le libellé doit comporter entre 2 et 120 caractères.",
+    libelle_invalide: "Le libellé doit comporter entre 2 et 120 caractères.",
+    categorie_invalide: "Sélectionne une catégorie valide.",
+    montant_invalide: "Le montant doit être un entier positif.",
+    date_invalide: "Saisis une date valide.",
+    note_invalide: "La note ne peut pas dépasser 500 caractères.",
+    aucune_modification: "Aucune modification n'a été détectée.",
     depense_annulee: "Cette dépense est déjà annulée et ne peut plus être modifiée.",
     depense_introuvable: "Cette dépense n'existe plus dans cet établissement.",
     correction_impossible: "La correction n'a pas pu être enregistrée.",
@@ -464,7 +471,7 @@ export default function AccountingWorkspace({
       >
         <form onSubmit={saveExpenseCorrection} className={styles.manager}>
           <label className={styles.field}>Libellé
-            <input className={styles.input} required minLength={2} maxLength={160} value={editExpenseLabel} onChange={(event) => setEditExpenseLabel(event.target.value)} disabled={savingExpenseAction} />
+            <input className={styles.input} required minLength={2} maxLength={120} value={editExpenseLabel} onChange={(event) => setEditExpenseLabel(event.target.value)} disabled={savingExpenseAction} />
           </label>
           <label className={styles.field}>Catégorie
             <select className={styles.select} value={editExpenseCategory} onChange={(event) => setEditExpenseCategory(event.target.value)} disabled={savingExpenseAction}>
@@ -522,7 +529,7 @@ export default function AccountingWorkspace({
       <Modal isOpen={showExpense} onClose={() => setShowExpense(false)} title="Nouvelle dépense" size="md">
           <form onSubmit={recordExpense} className={styles.manager}>
             <label className={styles.field}>Libellé
-              <input className={styles.input} required minLength={2} maxLength={160} value={expenseLabel} onChange={(event) => setExpenseLabel(event.target.value)} />
+              <input className={styles.input} required minLength={2} maxLength={120} value={expenseLabel} onChange={(event) => setExpenseLabel(event.target.value)} />
             </label>
             <label className={styles.field}>Catégorie
               <select className={styles.select} value={expenseCategory} onChange={(event) => setExpenseCategory(event.target.value)}>
