@@ -34,7 +34,7 @@ import {
   type Row,
 } from "./demo-app-store.ts";
 import { roleCanAccess, type SchoolRole } from "./school-permissions.ts";
-import { CATEGORIES_DEPENSE } from "./comptabilite.ts";
+import { CATEGORIES_DEPENSE, validateDepense } from "./comptabilite.ts";
 
 export type DemoApiResult = {
   status: number;
@@ -757,12 +757,9 @@ export function handleDemoApi(
     }
     if (sub === "expenses" && method === "POST") {
       if (actor !== "accountant") return fail("permission_finance_requise", 403);
+      const valid = validateDepense(body);
+      if (!valid.ok) return fail(valid.error, 400);
       const amount = Number(body.montant_gnf);
-      if (typeof body.libelle !== "string" || body.libelle.trim().length < 2 || body.libelle.trim().length > 120 ||
-          !Number.isSafeInteger(amount) || amount <= 0 ||
-          typeof body.date_depense !== "string" || !body.date_depense) {
-        return fail("champs_invalides", 400);
-      }
       const expense: Row = {
         id: nextDemoId(state, "demo1-expense"),
         libelle: body.libelle.trim(),
@@ -822,6 +819,10 @@ export function handleDemoApi(
         changes.note = typeof body.note === "string" ? body.note.trim() || null : null;
       }
       if (Object.keys(changes).length === 0) return fail("aucune_modification", 400);
+      if (["libelle", "categorie", "montant_gnf", "date_depense"].every((key) => body[key] !== undefined)) {
+        const valid = validateDepense(body);
+        if (!valid.ok) return fail(valid.error, 400);
+      }
 
       Object.assign(expense, changes, {
         corrected_by: DEMO_ACTORS[actor].userId,
