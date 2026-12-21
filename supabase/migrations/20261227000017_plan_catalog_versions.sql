@@ -77,13 +77,13 @@ drop policy if exists "authenticated read module dependencies"
 create policy "authenticated read module dependencies"
   on public.module_dependencies
   for select to authenticated
-  using (true);
+  using (auth.uid() is not null);
 
 drop policy if exists "authenticated read plan versions"
   on public.plan_versions;
 create policy "authenticated read plan versions"
   on public.plan_versions
   for select to authenticated
-  using (true);
+  using (auth.uid() is not null);
 
 commit;
