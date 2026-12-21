@@ -4,6 +4,10 @@ import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { sumPagedAmounts } from "@/lib/paged-financial-totals";
 
+function missingColumn(error: { code?: string } | null | undefined): boolean {
+  return error?.code === "42703" || error?.code === "PGRST204";
+}
+
 export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
   const auth = await resolveSchoolAccess(requestAccessToken(request), slug);
@@ -18,6 +22,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
     .select("cancelled_at")
     .eq("school_id", schoolId)
     .limit(1);
+  if (cancellationColumn.error && !missingColumn(cancellationColumn.error)) {
+    return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+  }
   const canExcludeCancelledExpenses = !cancellationColumn.error;
   const sumSchoolTable = (table: "payments" | "expenses" | "fees") =>
     sumPagedAmounts(async (afterId, pageSize) => {
