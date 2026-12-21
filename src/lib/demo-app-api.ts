@@ -762,7 +762,7 @@ export function handleDemoApi(
       const amount = Number(body.montant_gnf);
       const expense: Row = {
         id: nextDemoId(state, "demo1-expense"),
-        libelle: body.libelle.trim(),
+        libelle: String(body.libelle),
         categorie: typeof body.categorie === "string" ? body.categorie : "autre",
         montant_gnf: amount,
         date_depense: body.date_depense,

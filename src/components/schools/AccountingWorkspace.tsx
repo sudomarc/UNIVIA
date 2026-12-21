@@ -402,7 +402,7 @@ export default function AccountingWorkspace({
         </div>
         {!expenseTraceabilityAvailable ? (
           <p className={styles.demoNotice} role="status">
-            La migration de traçabilité n'est pas disponible dans cet environnement. La création reste accessible, mais la correction et l'annulation sont désactivées jusqu'à son déploiement autorisé.
+            La migration de traçabilité n&apos;est pas disponible dans cet environnement. La création reste accessible, mais la correction et l&apos;annulation sont désactivées jusqu&apos;à son déploiement autorisé.
           </p>
         ) : null}
         {expenses.filter((expense) => showCancelledExpenses || !expense.cancelled_at).length === 0 ? (
@@ -514,6 +514,7 @@ export default function AccountingWorkspace({
               {cancellingExpense.libelle} · {MONEY(Number(cancellingExpense.montant_gnf ?? 0))}
             </p>
           ) : null}
+          {/* eslint-disable-next-line react/no-unescaped-entities */}
           <label className={styles.field}>Motif d'annulation
             <textarea className={styles.input} required minLength={3} maxLength={500} value={cancelExpenseReason} onChange={(event) => setCancelExpenseReason(event.target.value)} disabled={savingExpenseAction} rows={3} />
           </label>
