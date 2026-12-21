@@ -75,10 +75,13 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
       .select("id,montant_gnf,recu_le")
       .eq("school_id", access.school.id).order("recu_le", { ascending: false }).limit(100);
   }
-  let expensesResult = await access.supabase.from("expenses")
+  let expensesResult: { data: ExpenseRow[] | null; error: { code?: string } | null } = await access.supabase.from("expenses")
     .select("id,libelle,categorie,montant_gnf,date_depense,note,corrected_at,correction_reason,cancelled_at,cancellation_reason")
     .eq("school_id", access.school.id).order("date_depense", { ascending: false }).limit(100);
   const expenseTraceabilityAvailable = !expensesResult.error;
+  if (expensesResult.error && !["42703", "PGRST204"].includes(expensesResult.error.code ?? "")) {
+    throw new Error("Impossible de charger les données comptables.");
+  }
   if (expensesResult.error) {
     // Les migrations de traçabilité ne sont jamais supposées appliquées
     // en Production : garder la consultation, mais désactiver les mutations
