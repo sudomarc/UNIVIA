@@ -652,7 +652,9 @@ export function demoCollected(state: DemoState): number {
 }
 
 export function demoExpensesTotal(state: DemoState): number {
-  return state.expenses.reduce((sum, expense) => sum + Number(expense.montant_gnf ?? 0), 0);
+  return state.expenses
+    .filter((expense) => !expense.cancelled_at)
+    .reduce((sum, expense) => sum + Number(expense.montant_gnf ?? 0), 0);
 }
 
 export function demoScheduledFees(state: DemoState): number {
