@@ -12,6 +12,10 @@ export type SchoolFinanceSummary = {
   scheduledFees: number;
 };
 
+function missingColumn(error: { code?: string } | null | undefined): boolean {
+  return error?.code === "42703" || error?.code === "PGRST204";
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
@@ -39,6 +43,9 @@ export async function getSchoolFinanceSummary(
     .select("cancelled_at")
     .eq("school_id", schoolId)
     .limit(1);
+  if (cancellationColumn.error && !missingColumn(cancellationColumn.error)) {
+    throw new Error("school_finance_expense_status_unavailable");
+  }
   const canExcludeCancelledExpenses = !cancellationColumn.error;
   const sumSchoolTable = (table: "payments" | "expenses" | "fees") =>
     sumPagedAmounts(async (afterId, pageSize) => {
@@ -108,6 +115,9 @@ export async function getSchoolFinanceDashboard(
     .select("cancelled_at")
     .eq("school_id", schoolId)
     .limit(1);
+  if (cancellationColumn.error && !missingColumn(cancellationColumn.error)) {
+    throw new Error("school_finance_expense_status_unavailable");
+  }
   const canExcludeCancelledExpenses = !cancellationColumn.error;
   const pageSize = 500;
   const payments: PaymentPeriodRecord[] = [];
