@@ -474,6 +474,11 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
     const PAGE_SIZE = 1000;
     const payments: Array<{ montant_gnf: number | string | null; recu_le: string }> = [];
     const expenses: Array<{ montant_gnf: number | string | null; date_depense: string }> = [];
+    const cancellationColumn = await supabase.from("expenses")
+      .select("cancelled_at")
+      .eq("school_id", school.id)
+      .limit(1);
+    const canExcludeCancelledExpenses = !cancellationColumn.error;
 
     const loadPayments = async () => {
     for (let offset = 0; ; offset += PAGE_SIZE) {
@@ -492,13 +497,13 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
     };
     const loadExpenses = async () => {
     for (let offset = 0; ; offset += PAGE_SIZE) {
-      const result = await supabase.from("expenses")
+      let query = supabase.from("expenses")
         .select("id,montant_gnf,date_depense")
         .eq("school_id", school.id)
         .gte("date_depense", startDate)
-        .lt("date_depense", endDate)
-        .order("id")
-        .range(offset, offset + PAGE_SIZE - 1);
+        .lt("date_depense", endDate);
+      if (canExcludeCancelledExpenses) query = query.is("cancelled_at", null);
+      const result = await query.order("id").range(offset, offset + PAGE_SIZE - 1);
       if (result.error) throw new Error("Impossible de charger les tendances de dépenses.");
       const page = result.data ?? [];
       expenses.push(...page);
