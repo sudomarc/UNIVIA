@@ -63,6 +63,7 @@ export type DepenseRow = {
   montant_gnf: number;
   date_depense: string; // date ISO (YYYY-MM-DD)
   note?: string | null;
+  cancelled_at?: string | null;
 };
 
 export type EcritureType = "recette" | "depense";
@@ -111,7 +112,7 @@ export function buildComptabilite(
         montant_gnf: r.montant_gnf,
       })),
     ...raw.depenses
-      .filter((d) => inRange(d.date_depense))
+      .filter((d) => !d.cancelled_at && inRange(d.date_depense))
       .map<Ecriture>((d) => ({
         id: `depense-${d.id}`,
         date: d.date_depense,
