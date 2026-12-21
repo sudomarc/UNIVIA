@@ -186,7 +186,7 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
   // Encaissés = validés ou historiques uniquement (#302) : pending et
   // rejected ne gonflent jamais les rapports.
   const collected = sum(payments.filter((payment) => countsAsCollected(payment.validation_status)));
-  const spent = sum(expenses);
+  const spent = sum(expenses.filter((expense) => !expense.cancelled_at));
   const scheduled = scheduledFees.amount;
   const metric = (label: string, value: number, hint: string) => (
     <article className={styles.metric} key={label}>
