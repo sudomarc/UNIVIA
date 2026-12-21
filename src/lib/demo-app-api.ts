@@ -34,6 +34,7 @@ import {
   type Row,
 } from "./demo-app-store.ts";
 import { roleCanAccess, type SchoolRole } from "./school-permissions.ts";
+import { CATEGORIES_DEPENSE } from "./comptabilite.ts";
 
 export type DemoApiResult = {
   status: number;
@@ -757,7 +758,7 @@ export function handleDemoApi(
     if (sub === "expenses" && method === "POST") {
       if (actor !== "accountant") return fail("permission_finance_requise", 403);
       const amount = Number(body.montant_gnf);
-      if (typeof body.libelle !== "string" || body.libelle.trim().length < 2 || body.libelle.trim().length > 160 ||
+      if (typeof body.libelle !== "string" || body.libelle.trim().length < 2 || body.libelle.trim().length > 120 ||
           !Number.isSafeInteger(amount) || amount <= 0 ||
           typeof body.date_depense !== "string" || !body.date_depense) {
         return fail("champs_invalides", 400);
@@ -796,13 +797,15 @@ export function handleDemoApi(
 
       const changes: Record<string, unknown> = {};
       if (body.libelle !== undefined) {
-        if (typeof body.libelle !== "string" || body.libelle.trim().length < 2 || body.libelle.trim().length > 160) {
+        if (typeof body.libelle !== "string" || body.libelle.trim().length < 2 || body.libelle.trim().length > 120) {
           return fail("libelle_invalide", 400);
         }
         changes.libelle = body.libelle.trim();
       }
       if (body.categorie !== undefined) {
-        if (typeof body.categorie !== "string") return fail("categorie_invalide", 400);
+        if (typeof body.categorie !== "string" || !CATEGORIES_DEPENSE.includes(body.categorie as (typeof CATEGORIES_DEPENSE)[number])) {
+          return fail("categorie_invalide", 400);
+        }
         changes.categorie = body.categorie;
       }
       if (body.montant_gnf !== undefined) {
