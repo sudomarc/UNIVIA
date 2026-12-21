@@ -478,6 +478,9 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
       .select("cancelled_at")
       .eq("school_id", school.id)
       .limit(1);
+    if (cancellationColumn.error && !["42703", "PGRST204"].includes(cancellationColumn.error.code ?? "")) {
+      throw new Error("Impossible de vérifier les dépenses annulées.");
+    }
     const canExcludeCancelledExpenses = !cancellationColumn.error;
 
     const loadPayments = async () => {
