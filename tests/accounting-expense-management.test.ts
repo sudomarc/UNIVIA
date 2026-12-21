@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createDemoState, DEMO_SLUG } from "../src/lib/demo-app-store.ts";
+import { createDemoState, DEMO_SLUG, demoExpensesTotal } from "../src/lib/demo-app-store.ts";
+import { buildComptabilite } from "../src/lib/comptabilite.ts";
 import { handleDemoApi } from "../src/lib/demo-app-api.ts";
 
 const api = (
@@ -89,4 +90,27 @@ test("démo : un autre rôle ne peut pas corriger une dépense", () => {
     { libelle: "Non autorisé", reason: "Test" }
   );
   assert.equal(result.status, 403);
+});
+
+test("totaux de la démo : les dépenses annulées sont exclues sans supprimer l'historique", () => {
+  const state = createDemoState();
+  const before = demoExpensesTotal(state);
+  const expense = state.expenses[0];
+  assert.ok(expense);
+  expense.cancelled_at = "2026-12-21T10:00:00.000Z";
+  assert.equal(demoExpensesTotal(state), before - Number(expense.montant_gnf ?? 0));
+  assert.ok(state.expenses.some((item) => item.id === expense.id));
+
+  const cancellation = buildComptabilite({
+    recettes: [],
+    depenses: [{
+      id: expense.id,
+      libelle: String(expense.libelle),
+      categorie: "fournitures",
+      montant_gnf: Number(expense.montant_gnf),
+      date_depense: String(expense.date_depense),
+      cancelled_at: String(expense.cancelled_at),
+    }],
+  });
+  assert.equal(cancellation.totaux.depenses_gnf, 0);
 });
