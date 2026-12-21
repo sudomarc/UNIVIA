@@ -22,7 +22,7 @@ import DirectorDashboardLive from "@/components/dashboard/DirectorDashboardLive"
 import RoleDashboardInsights from "@/components/dashboard/RoleDashboardInsights";
 import AcademicStructureManager from "@/components/schools/AcademicStructureManager";
 import AcademicStructureWorkspace from "@/components/schools/AcademicStructureWorkspace";
-import AccountingWorkspace from "@/components/schools/AccountingWorkspace";
+import AccountingWorkspace, { type ExpenseRecord } from "@/components/schools/AccountingWorkspace";
 import AccountSecurityWorkspace from "@/components/schools/AccountSecurityWorkspace";
 import AdmissionsWorkspace from "@/components/schools/AdmissionsWorkspace";
 import AttendanceWorkspace from "@/components/schools/AttendanceWorkspace";
@@ -670,7 +670,22 @@ export default function DemoApp() {
             <p className={styles.eyebrow}>SAISIE ET SUIVI</p>
             <h2 className={styles.panelTitle}>Opérations comptables</h2>
           </div>
-          <AccountingWorkspace slug={DEMO_SLUG} />
+          <AccountingWorkspace
+            slug={DEMO_SLUG}
+            initialExpenses={state.expenses.map((expense): ExpenseRecord => ({
+              id: expense.id,
+              libelle: String(expense.libelle ?? ""),
+              categorie: typeof expense.categorie === "string" ? expense.categorie : null,
+              montant_gnf: Number(expense.montant_gnf ?? 0),
+              date_depense: String(expense.date_depense ?? state.today),
+              note: typeof expense.note === "string" ? expense.note : null,
+              corrected_at: typeof expense.corrected_at === "string" ? expense.corrected_at : null,
+              correction_reason: typeof expense.correction_reason === "string" ? expense.correction_reason : null,
+              cancelled_at: typeof expense.cancelled_at === "string" ? expense.cancelled_at : null,
+              cancellation_reason: typeof expense.cancellation_reason === "string" ? expense.cancellation_reason : null,
+            }))}
+            expenseTraceabilityAvailable
+          />
         </section>
       </div>
     );
