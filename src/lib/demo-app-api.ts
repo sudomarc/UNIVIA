@@ -788,6 +788,7 @@ export function handleDemoApi(
 
       if (body.cancel === true) {
         expense.cancelled_at = nowIso(state);
+        expense.cancelled_by = DEMO_ACTORS[actor].userId;
         expense.cancellation_reason = reason;
         logActivity(state, actor, "UPDATE", "expenses", expense.id);
         return ok({ expense });
@@ -820,6 +821,7 @@ export function handleDemoApi(
       if (Object.keys(changes).length === 0) return fail("aucune_modification", 400);
 
       Object.assign(expense, changes, {
+        corrected_by: DEMO_ACTORS[actor].userId,
         corrected_at: nowIso(state),
         correction_reason: reason,
       });
