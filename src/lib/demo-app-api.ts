@@ -1078,6 +1078,39 @@ export function handleDemoApi(
     }
   }
 
+  if (head === "guardian" && method === "GET" && ["overview", "attendance", "payments", "announcements"].includes(rest[1] ?? "")) {
+    // Parité #583 : espace parents en consultation uniquement.
+    if (actor !== "guardian") return fail("acces_refuse", 403);
+    const requested = params.get("student_id");
+    if (requested !== null && requested !== DEMO_STUDENT_ID) return fail("acces_refuse", 403);
+    if (rest[1] === "overview") {
+      const student = state.students.find((item) => item.id === DEMO_STUDENT_ID);
+      return ok({
+        school: { id: "demo1-school", name: DEMO_SCHOOL_NAME, slug: DEMO_SLUG },
+        students: student ? [{
+          id: student.id, nom: student.nom, prenom: student.prenom, matricule: student.matricule,
+          allowed_scopes: ["presence", "results_published", "communications"],
+          relationship: "parent",
+        }] : [],
+      });
+    }
+    if (rest[1] === "attendance") {
+      return ok({ attendance: state.attendance.filter((entry) => entry.student_id === DEMO_STUDENT_ID) });
+    }
+    if (rest[1] === "payments") {
+      const payments = state.payments
+        .filter((payment) => payment.student_id === DEMO_STUDENT_ID)
+        .map((payment) => ({
+          ...payment,
+          provider_reference: null,
+          payment_methods: { name: "Espèces", type: "cash" },
+          fees: { label: state.fees.find((fee) => fee.id === payment.fee_id)?.libelle ?? "Frais (démo)" },
+        }));
+      return ok({ payments });
+    }
+    return ok({ announcements: state.announcements.filter((item) => item.status === "published") });
+  }
+
   if (head === "guardian" && rest[1] === "results" && method === "GET") {
     // Parité #582 : résultats publiés de l'enfant, lecture seule,
     // nom de l'étudiant (jamais un identifiant technique).

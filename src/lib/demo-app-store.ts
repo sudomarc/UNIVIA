@@ -63,6 +63,7 @@ export type DemoState = {
   results: Row[];
   progressions: Row[];
   collections: Record<string, Row[]>;
+  announcements: Row[];
   activity: Row[];
   candidateNotifications: Row[];
   seq: number;
@@ -632,6 +633,10 @@ export function createDemoState(now: Date = new Date()): DemoState {
     ],
     progressions: [],
     collections,
+    announcements: [
+      { id: "demo1-announcement-001", title: "Rentrée et emploi du temps (démo)", body: "Les emplois du temps de la semaine sont affichés à la scolarité.", audience: "guardians", status: "published", published_at: at(shiftDate(today, -2), "08:00"), created_at: at(shiftDate(today, -2), "08:00") },
+      { id: "demo1-announcement-002", title: "Résultats publiés (démo)", body: "Les résultats publiés sont consultables dans l'espace parents.", audience: "guardians", status: "published", published_at: at(shiftDate(today, -5), "08:00"), created_at: at(shiftDate(today, -5), "08:00") },
+    ],
     activity: [
       { id: "demo1-activity-1", actor_role: "accountant", action: "UPDATE", entity_table: "payments", entity_id: "demo1-payment-001", created_at: at(shiftDate(today, -1), "16:00") },
       { id: "demo1-activity-2", actor_role: "registrar", action: "INSERT", entity_table: "students", entity_id: "demo1-student-012", created_at: at(shiftDate(today, -2), "10:00") },

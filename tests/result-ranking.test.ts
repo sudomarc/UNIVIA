@@ -68,5 +68,5 @@ test("demo parity: guardian sees published results read-only, staff sees ranking
   const ranking = handleDemoApi(state, "registrar", "GET", `/api/schools/${DEMO_SLUG}/student-results/ranking`);
   assert.equal(ranking.status, 200);
   const demo = readFileSync("src/components/demo/DemoApp.tsx", "utf8");
-  assert.match(demo, /GuardianResults/);
+  assert.match(demo, /ParentSpace/);
 });
