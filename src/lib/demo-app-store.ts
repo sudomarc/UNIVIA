@@ -627,7 +627,8 @@ export function createDemoState(now: Date = new Date()): DemoState {
     results: [
       { id: "demo1-result-001", student_id: "demo1-student-002", status: "calculated", average: 15.2, decision: "admis", credits_earned: 30, academic_year_id: "demo1-year-2026", academic_rule_id: "demo1-rule-1", path_id: "demo1-path-002", created_at: at(shiftDate(today, -3), "09:00") },
       { id: "demo1-result-002", student_id: DEMO_STUDENT_ID, status: "validated", average: 13.8, decision: "admis", credits_earned: 30, academic_year_id: "demo1-year-2026", academic_rule_id: "demo1-rule-1", path_id: "demo1-path-001", created_at: at(shiftDate(today, -4), "09:00") },
-      { id: "demo1-result-003", student_id: "demo1-student-004", status: "published", average: 16.1, decision: "admis", credits_earned: 30, academic_year_id: "demo1-year-2026", academic_rule_id: "demo1-rule-1", path_id: "demo1-path-004", created_at: at(shiftDate(today, -20), "09:00") },
+      { id: "demo1-result-003", student_id: "demo1-student-004", status: "published", average: 16.1, decision: "admis", credits_earned: 30, academic_year_id: "demo1-year-2026", academic_rule_id: "demo1-rule-1", path_id: "demo1-path-004", created_at: at(shiftDate(today, -20), "09:00"), published_at: at(shiftDate(today, -20), "09:00") },
+      { id: "demo1-result-004", student_id: DEMO_STUDENT_ID, status: "published", average: 12.9, decision: "admis", credits_earned: 30, academic_year_id: "demo1-year-2026", academic_rule_id: "demo1-rule-1", path_id: "demo1-path-001", created_at: at(shiftDate(today, -45), "09:00"), published_at: at(shiftDate(today, -45), "09:00") },
     ],
     progressions: [],
     collections,
