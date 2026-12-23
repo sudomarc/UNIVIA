@@ -35,6 +35,8 @@ test("démo parité : l'ancien code démo dupliqué a disparu, la démo rend les
     "AdmissionsWorkspace",
     "ScolariteTreatment",
     "StudentPortal",
+    "GuardianMonthlyReports",
+    "ParentSpace",
     "NotificationCenter",
     "CandidatePortal",
     "ActionInbox",
@@ -60,41 +62,44 @@ test("démo parité : aucun appel réseau réel, interception /api locale unique
   assert.equal(result.status, 404);
 });
 
-test("impact croisé : l'étudiant déclare un paiement, la comptabilité l'approuve, le portail le voit", () => {
+test("impact croisé lecture seule : la comptabilité encaisse, l'étudiant voit, il ne déclare rien", () => {
   const state = createDemoState();
   const portalBefore = json(api(state, "student", "GET", `/api/schools/${DEMO_SLUG}/student-portal`));
   const collectedBefore = portalBefore.finance.collected_gnf;
+  assert.ok(portalBefore.finance.pending_payments.length > 0);
 
-  const created = api(state, "student", "POST", `/api/schools/${DEMO_SLUG}/action-requests`, {
+  // L'étudiant ne peut plus déclarer un paiement (lecture seule).
+  const declared = api(state, "student", "POST", `/api/schools/${DEMO_SLUG}/action-requests`, {
     type: "payment_declaration",
     title: "Paiement déclaré — test",
     details: "Virement de test déclaré par l'étudiant.",
     amount_gnf: 400000,
     idempotency_key: "test-declaration-001",
   });
-  assert.equal(created.status, 201);
-  const requestId = json(created).request.id;
+  assert.equal(declared.status, 403);
+  assert.equal(json(declared).error, "lecture_seule_etudiant_parent");
 
-  // La demande est dans la boîte de la comptabilité, pas celle de la scolarité.
-  const accountantInbox = json(api(state, "accountant", "GET", `/api/schools/${DEMO_SLUG}/action-requests`));
-  assert.ok(accountantInbox.inbox.some((item: any) => item.id === requestId));
-  const registrarInbox = json(api(state, "registrar", "GET", `/api/schools/${DEMO_SLUG}/action-requests`));
-  assert.ok(!registrarInbox.inbox.some((item: any) => item.id === requestId));
-
-  const decided = api(state, "accountant", "PATCH", `/api/schools/${DEMO_SLUG}/action-requests`, {
-    request_id: requestId,
-    decision: "approved",
+  // La comptabilité encaisse au guichet pour l'étudiant de démo.
+  const fee = state.fees.find((item) => item.classe_id === state.students[0].classe_id) ?? state.fees[0];
+  const collected = api(state, "accountant", "POST", `/api/schools/${DEMO_SLUG}/accounting/payments`, {
+    student_id: "demo1-student-001",
+    fee_id: fee.id,
+    montant_gnf: 400000,
+    recu_le: state.today,
+    note: "Encaissement guichet (test démo)",
   });
-  assert.equal(decided.status, 200);
+  assert.equal(collected.status, 201);
 
   const portalAfter = json(api(state, "student", "GET", `/api/schools/${DEMO_SLUG}/student-portal`));
   assert.equal(portalAfter.finance.collected_gnf, collectedBefore + 400000);
 
-  // L'étudiant voit sa demande approuvée et une notification.
-  const mine = json(api(state, "student", "GET", `/api/schools/${DEMO_SLUG}/action-requests`));
-  assert.equal(mine.mine.find((item: any) => item.id === requestId).status, "approved");
+  // Étudiant et parent sont notifiés, en consultation uniquement.
   const notifications = json(api(state, "student", "GET", "/api/notifications?limit=10&offset=0"));
-  assert.ok(notifications.notifications.length > 0);
+  assert.ok(notifications.notifications.some((item: any) => String(item.title).includes("encaissé")));
+  const guardianNotifications = json(api(state, "guardian", "GET", "/api/notifications?limit=10&offset=0"));
+  assert.ok(guardianNotifications.notifications.some((item: any) => String(item.title).includes("encaissé")));
+  const report = json(api(state, "guardian", "GET", `/api/schools/${DEMO_SLUG}/guardian/monthly-reports`));
+  assert.equal(report.reports.length, 1);
 });
 
 test("impact croisé : la Direction approuve une remise, la bourse apparaît côté comptabilité", () => {
@@ -202,6 +207,13 @@ test("démo parité : les écrans principaux répondent depuis l'état fictif", 
     ["director", `/api/schools/${DEMO_SLUG}/faculties`],
     ["director", `/api/schools/${DEMO_SLUG}/subscription`],
     ["student", `/api/schools/${DEMO_SLUG}/student-portal`],
+    ["guardian", `/api/schools/${DEMO_SLUG}/guardian/monthly-reports`],
+    ["guardian", `/api/schools/${DEMO_SLUG}/guardian/results`],
+    ["registrar", `/api/schools/${DEMO_SLUG}/student-results/ranking`],
+    ["guardian", `/api/schools/${DEMO_SLUG}/guardian/overview`],
+    ["guardian", `/api/schools/${DEMO_SLUG}/guardian/attendance?student_id=demo1-student-001`],
+    ["guardian", `/api/schools/${DEMO_SLUG}/guardian/payments?student_id=demo1-student-001`],
+    ["guardian", `/api/schools/${DEMO_SLUG}/guardian/announcements`],
     ["candidate", "/api/admissions/programs"],
     ["candidate", "/api/admissions/candidates/auth/session"],
     ["director", "/api/notifications?limit=6&offset=0"],

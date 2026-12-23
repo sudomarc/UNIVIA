@@ -7,7 +7,7 @@ import {
   checkStudentActionInput,
 } from "../src/lib/student-actions.ts";
 
-/** #538 — étudiant qui agit : ses demandes, routées, jamais celles d'autrui. */
+/** Lecture seule étudiant (2026-12-23) : consultation, aucune demande web. */
 
 const base = {
   title: "Attestation de scolarité",
@@ -15,36 +15,33 @@ const base = {
   idempotency_key: "stu-test-0001",
 };
 
-test("les actions étudiant couvrent attestation, justificatif, paiement, contestation", () => {
+test("aucune action étudiant créable, libellés historiques conservés", () => {
+  assert.deepEqual(STUDENT_ACTION_TYPES, []);
   for (const type of ["attestation", "absence_justification", "payment_declaration", "grade_contestation", "appointment"]) {
-    assert.ok(STUDENT_ACTION_TYPES.includes(type as never), type);
     assert.ok(STUDENT_ACTION_LABELS[type], type);
   }
 });
 
-test("routage étudiant : scolarité sauf paiement déclaré vers comptabilité", () => {
-  const attestation = checkStudentActionInput({ ...base, type: "attestation" });
-  assert.equal(attestation.ok && attestation.handler, "registrar");
+test("toute création étudiant est refusée en lecture seule explicite", () => {
+  for (const type of ["attestation", "certificate", "absence_justification", "grade_contestation", "option_enrollment", "appointment", "leave_request", "scholarship_approval"]) {
+    const result = checkStudentActionInput({ ...base, type, amount_gnf: 250000 });
+    assert.equal(result.ok, false, type);
+    assert.equal(!result.ok && result.error, "lecture_seule_etudiant_parent", type);
+    assert.equal(!result.ok && result.status, 403, type);
+  }
   const payment = checkStudentActionInput({ ...base, type: "payment_declaration", amount_gnf: 250000 });
-  assert.equal(payment.ok && payment.handler, "accountant");
+  assert.equal(payment.ok, false);
 });
 
-test("un étudiant ne crée ni congé ni approbation de bourse", () => {
-  assert.equal(checkStudentActionInput({ ...base, type: "leave_request" }).ok, false);
-  assert.equal(
-    checkStudentActionInput({ ...base, type: "scholarship_approval", amount_gnf: 1000 }).ok,
-    false
-  );
-});
-
-test("route : identité depuis le lien, student_id client différent refusé, repli 503", () => {
+test("route : GET consultation conservée, POST/PATCH refusés sans écriture", () => {
   const route = readFileSync(
     new URL("../src/app/api/schools/[slug]/student-actions/route.ts", import.meta.url),
     "utf8"
   );
   assert.match(route, /student_account_links/);
-  assert.match(route, /dossier_autre_etudiant_interdit/);
-  assert.match(route, /fonctionnalite_non_deployee/);
-  assert.match(route, /requester_role: "student"/);
+  assert.match(route, /export async function GET/);
+  assert.match(route, /READ_ONLY_ERROR/);
+  assert.match(route, /status: 403/);
+  assert.doesNotMatch(route, /\.insert\(|\.update\(/);
   assert.doesNotMatch(route, /service_role|createSupabaseAdmin/);
 });

@@ -11,3 +11,9 @@ next-env.d.ts
 # État local de la CLI Supabase (réf. projet, URLs de pooler) — non versionné.
 supabase/.temp/
 supabase/.branches/
+
+# Sauvegardes locales d'environnement — jamais versionnées (incident PR #577).
+.env.*
+!.env.example
+!.env.local.example
+.env*.save

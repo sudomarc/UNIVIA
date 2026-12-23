@@ -44,7 +44,11 @@ export function getSchoolNavigation(
   if (admin) {
     items.push({ href: `/${slug}/team`, label: "Équipe" });
   }
-  if (role !== "teacher" && role !== "admissions" && role !== "attendance_agent") {
+  // Rapports (#588) : les KPI y vivent, l'accueil ne montre que la
+  // file. Agent de pointage exclu : périmètre scan uniquement, aucun
+  // rapport (garde existante). Autres rôles : capacités revérifiées
+  // par la page et les API.
+  if (role !== "attendance_agent") {
     items.push({ href: `/${slug}/reports`, label: "Rapports" });
   }
   items.push({ href: `/${slug}/support`, label: "Support" });
@@ -88,4 +92,40 @@ export function getSchoolNavigationSections(
 
 export function isSchoolNavigationItemActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+/**
+ * Navigation quotidienne (#593) : 4-5 entrées visibles maximum par
+ * rôle, choisies selon sa journée ; le reste vit dans le menu « Plus »
+ * et la recherche, sans perte de fonctionnalité. L'ordre de priorité
+ * est par rôle ; tout item non prioritaire part en secondaire.
+ */
+const DAILY_PRIORITY: Record<SchoolRole, readonly string[]> = {
+  director: ["dashboard", "attendance", "admissions", "classes", "reports"],
+  admin: ["dashboard", "scolarite", "attendance", "team", "reports"],
+  registrar: ["dashboard", "scolarite", "qr", "classes", "attendance"],
+  accountant: ["dashboard", "accounting", "reports", "support"],
+  teacher: ["dashboard", "school-life", "grades", "sessions", "attendance"],
+  admissions: ["dashboard", "admissions", "reports", "support"],
+  attendance_agent: ["dashboard", "attendance", "qr", "reports"],
+};
+
+export const DAILY_NAV_MAX = 5;
+
+export function splitDailyNavigation(
+  items: readonly SchoolNavigationItem[],
+  role: SchoolRole
+): { primary: SchoolNavigationItem[]; secondary: SchoolNavigationItem[] } {
+  const suffix = (href: string) => href.split("/").filter(Boolean).pop() ?? "";
+  const priority = DAILY_PRIORITY[role];
+  const rank = (item: SchoolNavigationItem) => {
+    const index = priority.indexOf(suffix(item.href));
+    return index === -1 ? priority.length : index;
+  };
+  const sorted = [...items].sort((a, b) => rank(a) - rank(b));
+  const primary = sorted.slice(0, DAILY_NAV_MAX);
+  const primaryHrefs = new Set(primary.map((item) => item.href));
+  return {
+    primary,
+    secondary: items.filter((item) => !primaryHrefs.has(item.href)),
+  };
 }

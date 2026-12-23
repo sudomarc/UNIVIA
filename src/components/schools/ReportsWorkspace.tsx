@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
@@ -11,6 +11,24 @@ type Overview = {
   finance: { collected: number; expenses: number; paymentsCount: number } | null;
 };
 
+type FinanceMonthlyReport = {
+  id: string;
+  month: string;
+  collected_count: number;
+  collected_amount_gnf: number;
+  pending_count: number;
+  pending_amount_gnf: number;
+  rejected_count: number;
+  rejected_amount_gnf: number;
+  digital_collected_count: number;
+  digital_collected_amount_gnf: number;
+  digital_reference_count: number;
+  overdue_count: number;
+  overdue_amount_gnf: number;
+  transaction_count: number;
+  generated_at: string;
+};
+
 function money(value: number): string {
   return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value) + " GNF";
 }
@@ -20,9 +38,9 @@ async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const code = (body as { error?: string }).error ?? "erreur";
     const labels: Record<string, string> = {
-      permission_presence_requise: "Votre rôle ne permet pas d'exporter les présences.",
-      permission_finance_requise: "Votre rôle ne permet pas de consulter les données financières.",
-      erreur_base: "Les données du rapport sont indisponibles.",
+      permission_presence_requise: "Votre r��le ne permet pas d'exporter les prǸsences.",
+      permission_finance_requise: "Votre r��le ne permet pas de consulter les donnǸes financi��res.",
+      erreur_base: "Les donnǸes du rapport sont indisponibles.",
     };
     throw new Error(labels[code] ?? "Impossible de charger le rapport.");
   }
@@ -46,6 +64,8 @@ export default function ReportsWorkspace({
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [financeReports, setFinanceReports] = useState<FinanceMonthlyReport[]>([]);
+  const [financeReportsError, setFinanceReportsError] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -65,10 +85,26 @@ export default function ReportsWorkspace({
     }
   }, [slug]);
 
+  const loadFinanceReports = useCallback(async () => {
+    if (!canFinance) return;
+    setFinanceReportsError("");
+    try {
+      const result = await readJson<{ reports: FinanceMonthlyReport[] }>(
+        await fetch(`/api/schools/${encodeURIComponent(slug)}/reports/finance-monthly`, {
+          credentials: "same-origin",
+          cache: "no-store",
+        })
+      );
+      setFinanceReports(result.reports ?? []);
+    } catch (cause) {
+      setFinanceReportsError(cause instanceof Error ? cause.message : "Rapport financier mensuel indisponible.");
+    }
+  }, [canFinance, slug]);
+
   useEffect(() => {
-    const timer = window.setTimeout(() => { void load(); }, 0);
+    const timer = window.setTimeout(() => { void load(); void loadFinanceReports(); }, 0);
     return () => window.clearTimeout(timer);
-  }, [load]);
+  }, [load, loadFinanceReports]);
 
   async function exportAttendance() {
     if (!date || exporting) return;
@@ -83,11 +119,11 @@ export default function ReportsWorkspace({
       if (!response.ok) {
         const body = await response.json().catch(() => ({})) as { error?: string };
         const labels: Record<string, string> = {
-          permission_presence_requise: "Votre rôle ne permet pas d'exporter les présences.",
-          date_invalide: "La date sélectionnée est invalide.",
-          erreur_base: "Les données de présence sont indisponibles.",
+          permission_presence_requise: "Votre r��le ne permet pas d'exporter les prǸsences.",
+          date_invalide: "La date sǸlectionnǸe est invalide.",
+          erreur_base: "Les donnǸes de prǸsence sont indisponibles.",
         };
-        throw new Error(labels[body.error ?? ""] ?? "L'export des présences a échoué.");
+        throw new Error(labels[body.error ?? ""] ?? "L'export des prǸsences a ǸchouǸ.");
       }
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
@@ -98,9 +134,9 @@ export default function ReportsWorkspace({
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-      setNotice("Export des présences téléchargé.");
+      setNotice("Export des prǸsences tǸlǸchargǸ.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "L'export des présences a échoué.");
+      setError(cause instanceof Error ? cause.message : "L'export des prǸsences a ǸchouǸ.");
     } finally {
       setExporting(false);
     }
@@ -123,7 +159,7 @@ export default function ReportsWorkspace({
         <div className={styles.manager}>
           {canAcademic && overview.metrics ? (
             <div className={styles.metrics}>
-              <article className={styles.metric}><span className={styles.metricLabel}>Étudiants actifs</span><strong className={styles.metricValue}>{new Intl.NumberFormat("fr-FR").format(overview.metrics.students)}</strong></article>
+              <article className={styles.metric}><span className={styles.metricLabel}>�%tudiants actifs</span><strong className={styles.metricValue}>{new Intl.NumberFormat("fr-FR").format(overview.metrics.students)}</strong></article>
               <article className={styles.metric}><span className={styles.metricLabel}>Classes actives</span><strong className={styles.metricValue}>{new Intl.NumberFormat("fr-FR").format(overview.metrics.classes)}</strong></article>
               <article className={styles.metric}><span className={styles.metricLabel}>Enseignants actifs</span><strong className={styles.metricValue}>{new Intl.NumberFormat("fr-FR").format(overview.metrics.teachers)}</strong></article>
             </div>
@@ -132,8 +168,8 @@ export default function ReportsWorkspace({
           {canFinance && overview.finance ? (
             <div className={styles.metrics}>
               <article className={styles.metric}><span className={styles.metricLabel}>Encaissements</span><strong className={styles.metricValue}>{money(overview.finance.collected)}</strong></article>
-              <article className={styles.metric}><span className={styles.metricLabel}>Dépenses</span><strong className={styles.metricValue}>{money(overview.finance.expenses)}</strong></article>
-              <article className={styles.metric}><span className={styles.metricLabel}>Solde net</span><strong className={styles.metricValue}>{money(overview.finance.collected - overview.finance.expenses)}</strong><span className={styles.metricHint}>{new Intl.NumberFormat("fr-FR").format(overview.finance.paymentsCount)} règlements</span></article>
+              <article className={styles.metric}><span className={styles.metricLabel}>DǸpenses</span><strong className={styles.metricValue}>{money(overview.finance.expenses)}</strong></article>
+              <article className={styles.metric}><span className={styles.metricLabel}>Solde net</span><strong className={styles.metricValue}>{money(overview.finance.collected - overview.finance.expenses)}</strong><span className={styles.metricHint}>{new Intl.NumberFormat("fr-FR").format(overview.finance.paymentsCount)} r��glements</span></article>
             </div>
           ) : null}
         </div>
@@ -142,17 +178,47 @@ export default function ReportsWorkspace({
       {canAcademic ? (
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
-            <div><h2 className={styles.panelTitle}>Présences du jour</h2></div>
+            <div><h2 className={styles.panelTitle}>PrǸsences du jour</h2></div>
           </div>
           <div className={styles.panelBody}>
             <div className={styles.toolbar}>
-              <label className={styles.field}>Journée
+              <label className={styles.field}>JournǸe
                 <input className={styles.input} type="date" value={date} onChange={(event) => setDate(event.target.value)} max={initialDate} />
               </label>
               <button type="button" className={styles.button} onClick={() => void exportAttendance()} disabled={exporting || !date}>
-                {exporting ? "Préparation…" : "Exporter en CSV"}
+                {exporting ? "PrǸparation�?�" : "Exporter en CSV"}
               </button>
             </div>
+          </div>
+        </section>
+      ) : null}
+
+      {canFinance ? (
+        <section className={styles.panel}>
+          <div className={styles.panelHeader}>
+            <div><h2 className={styles.panelTitle}>Rapport financier mensuel automatique</h2><p className={styles.panelHint}>Encaissements, paiements numériques, en attente et arriérés sur les mois clos.</p></div>
+          </div>
+          <div className={styles.panelBody}>
+            {financeReportsError ? <p role="alert" className={styles.error}>{financeReportsError}</p> : null}
+            {financeReports.length === 0 ? <p className={styles.empty}>Aucun rapport financier mensuel généré pour le moment.</p> : (
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead><tr><th>Mois</th><th>Transactions</th><th>Encaissés</th><th>Numériques reçus</th><th>En attente</th><th>Arriérés</th></tr></thead>
+                  <tbody>
+                    {financeReports.map((report) => (
+                      <tr key={report.id}>
+                        <td>{report.month}</td>
+                        <td>{report.transaction_count}</td>
+                        <td>{money(report.collected_amount_gnf)} ({report.collected_count})</td>
+                        <td>{money(report.digital_collected_amount_gnf)} ({report.digital_collected_count})</td>
+                        <td>{money(report.pending_amount_gnf)} ({report.pending_count})</td>
+                        <td>{money(report.overdue_amount_gnf)} ({report.overdue_count})</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </section>
       ) : null}
@@ -164,16 +230,17 @@ export default function ReportsWorkspace({
         <div className={styles.moduleList}>
           {[
             ["Effectifs", canAcademic, ""],
-            ["Présences quotidiennes", canAcademic, ""],
-            ["Recettes et dépenses", canFinance, ""],
-            ["Résultats et taux de réussite", false, ""],
+            ["PrǸsences quotidiennes", canAcademic, ""],
+            ["Recettes et dǸpenses", canFinance, ""],
+            ["Rapport financier mensuel automatique", canFinance, ""],
+            ["RǸsultats et taux de rǸussite", false, ""],
             ["Admissions par programme", false, ""],
             ["Paie des enseignants", false, ""],
             ["Exports PDF", false, ""],
           ].map(([title, available]) => (
             <div className={styles.moduleRow} key={String(title)}>
               <strong>{title}</strong>
-              <span className={available ? styles.statusSuccess : styles.status}>{available ? "Disponible" : "Bientôt"}</span>
+              <span className={available ? styles.statusSuccess : styles.status}>{available ? "Disponible" : "Bient��t"}</span>
             </div>
           ))}
         </div>

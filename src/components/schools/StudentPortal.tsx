@@ -47,6 +47,11 @@ type PortalData = {
       montant_gnf: number;
       recu_le: string | null;
     }[];
+    pending_payments?: {
+      id: string;
+      montant_gnf: number;
+      recu_le: string | null;
+    }[];
   };
 };
 
@@ -183,6 +188,10 @@ export default function StudentPortal({ slug }: { slug: string }) {
             Hors ligne — dernier chargement affiché.
           </p>
         ) : null}
+        <p className={styles.text}>
+          Consultation uniquement : pour un paiement, une attestation ou
+          une contestation, passez au guichet de l&apos;école.
+        </p>
       </header>
 
       <section className={styles.card} aria-label="Résultats publiés">
@@ -239,6 +248,27 @@ export default function StudentPortal({ slug }: { slug: string }) {
             ))}
           </ul>
         )}
+        {(data.finance.pending_payments ?? []).length > 0 ? (
+          <>
+            <h3 className={styles.cardTitle}>Paiements en attente</h3>
+            <ul className={styles.list}>
+              {(data.finance.pending_payments ?? []).map((payment) => (
+                <li key={payment.id} className={styles.row}>
+                  <span>
+                    En attente de validation par la comptabilité
+                    {payment.recu_le ? (
+                      <span className={styles.meta}>
+                        {" "}
+                        · {formatDate(payment.recu_le)}
+                      </span>
+                    ) : null}
+                  </span>
+                  <strong>{formatGnf(payment.montant_gnf)}</strong>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
       </section>
 
       <section className={styles.card} aria-label="Mes documents">

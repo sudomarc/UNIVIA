@@ -2,8 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabase, requestAccessToken } from "@/lib/auth";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { resolvePortalStudent } from "@/lib/student-portal";
-import { checkStudentActionInput } from "@/lib/student-actions";
-import { checkActionDecision } from "@/lib/action-requests";
+import { READ_ONLY_ERROR } from "@/lib/action-requests";
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -15,12 +14,12 @@ function isMissingTable(code: string | undefined): boolean {
 }
 
 /**
- * Actions étudiant (#538) sur le moteur #533.
- * GET   : mes demandes uniquement.
- * POST  : créer une demande (attestation, justificatif, paiement
- *         déclaré, contestation, option, rendez-vous), routée vers
- *         scolarité/comptabilité, idempotente.
- * PATCH : annuler ma propre demande en attente.
+ * Demandes étudiant — lecture seule (décision Patrick, 2026-12-23, #595).
+ * GET   : mes anciennes demandes uniquement (consultation).
+ * POST  : refus explicite 403 — aucune création depuis le web
+ *         (attestation, justificatif, paiement déclaré, contestation,
+ *         option, rendez-vous se font au guichet, l'école saisit).
+ * PATCH : refus explicite 403 — pas d'annulation non plus.
  * Identité depuis le lien compte ↔ étudiant ; repli 503 pré-migration.
  */
 async function resolveStudent(request: NextRequest, slug: string) {
@@ -69,99 +68,16 @@ export async function GET(request: NextRequest, context: Context) {
   return NextResponse.json({ requests: data ?? [] });
 }
 
-export async function POST(request: NextRequest, context: Context) {
-  const { slug } = await context.params;
-  const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "tenant:student-actions:create" });
-  if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
-  const auth = await resolveStudent(request, slug);
-  if (!auth.ok) return auth.response;
-  let body: Record<string, unknown> | null = null;
-  try {
-    const parsed = await request.json();
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed;
-  } catch { body = null; }
-  if (!body) return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
-  if (typeof body.student_id === "string" && body.student_id !== auth.studentId) {
-    return NextResponse.json({ error: "dossier_autre_etudiant_interdit" }, { status: 403 });
-  }
-  const checked = checkStudentActionInput(body);
-  if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: checked.status });
 
-  const { data, error } = await auth.supabase
-    .from("action_requests")
-    .insert({
-      school_id: auth.school.id,
-      type: checked.input.type,
-      requester_user_id: auth.user.id,
-      requester_role: "student",
-      handler_role: checked.handler,
-      student_id: auth.studentId,
-      title: checked.input.title,
-      details: checked.input.details,
-      amount_gnf: checked.input.amountGnf,
-      attachment_ref: checked.input.attachmentRef,
-      idempotency_key: checked.input.idempotencyKey,
-    })
-    .select(COLUMNS).single();
-  if (error) {
-    if (error.code === "23505") {
-      const { data: existing } = await auth.supabase
-        .from("action_requests").select(COLUMNS)
-        .eq("school_id", auth.school.id)
-        .eq("requester_user_id", auth.user.id)
-        .eq("idempotency_key", checked.input.idempotencyKey)
-        .maybeSingle();
-      if (existing) return NextResponse.json({ request: existing, replayed: true });
-    }
-    const missing = isMissingTable(error.code);
-    return NextResponse.json({ error: missing ? "fonctionnalite_non_deployee" : "demande_non_enregistree" }, { status: missing ? 503 : 500 });
-  }
-  await auth.supabase.from("action_request_events").insert({
-    school_id: auth.school.id, request_id: data.id,
-    actor_user_id: auth.user.id, actor_role: "student",
-    from_status: null, to_status: "pending",
-  });
-  return NextResponse.json({ request: data }, { status: 201 });
+/** Lecture seule : refus explicite, avant toute écriture. */
+function readOnlyRefusal() {
+  return NextResponse.json({ error: READ_ONLY_ERROR }, { status: 403 });
 }
 
-export async function PATCH(request: NextRequest, context: Context) {
-  const { slug } = await context.params;
-  const rl = applyRateLimit(request, { max: 30, windowMs: 60_000, keyPrefix: "tenant:student-actions:cancel" });
-  if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
-  const auth = await resolveStudent(request, slug);
-  if (!auth.ok) return auth.response;
-  let body: Record<string, unknown> | null = null;
-  try {
-    const parsed = await request.json();
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed;
-  } catch { body = null; }
-  if (!body || typeof body.request_id !== "string") {
-    return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
-  }
-  const { data: current, error: readError } = await auth.supabase
-    .from("action_requests").select(COLUMNS)
-    .eq("id", body.request_id).eq("school_id", auth.school.id)
-    .eq("requester_user_id", auth.user.id).maybeSingle();
-  if (readError) {
-    const missing = isMissingTable(readError.code);
-    return NextResponse.json({ error: missing ? "fonctionnalite_non_deployee" : "demande_indisponible" }, { status: missing ? 503 : 500 });
-  }
-  if (!current) return NextResponse.json({ error: "demande_introuvable" }, { status: 404 });
-  const checked = checkActionDecision({
-    request: current, actorUserId: auth.user.id, actorRole: "student",
-    decision: "cancelled", reason: body.reason,
-  });
-  if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: checked.status });
-  const { data: updated, error: updateError } = await auth.supabase
-    .from("action_requests")
-    .update({ status: "cancelled", updated_at: new Date().toISOString() })
-    .eq("id", current.id).eq("status", current.status)
-    .select(COLUMNS).maybeSingle();
-  if (updateError || !updated) return NextResponse.json({ error: "annulation_non_enregistree" }, { status: 409 });
-  await auth.supabase.from("action_request_events").insert({
-    school_id: auth.school.id, request_id: current.id,
-    actor_user_id: auth.user.id, actor_role: "student",
-    from_status: current.status, to_status: "cancelled",
-  });
-  return NextResponse.json({ request: updated });
+export async function POST() {
+  return readOnlyRefusal();
+}
+
+export async function PATCH() {
+  return readOnlyRefusal();
 }

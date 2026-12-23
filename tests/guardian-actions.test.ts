@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { GUARDIAN_ACTION_TYPES, checkGuardianActionInput } from "../src/lib/guardian-actions.ts";
 
-/** #540 — parent dormant : fermé par défaut, fail-closed partout. */
+/** Lecture seule parent (2026-12-23) : consultation, aucune demande web. */
 
 const base = {
   type: "outing_authorization",
@@ -21,32 +21,33 @@ const link = {
   validated_by: "registrar-1",
 };
 
-test("désactivé par défaut : refus même avec un lien parfait", () => {
-  const result = checkGuardianActionInput(base, link, { schoolId: "school-a", studentId: "student-1" }, false);
-  assert.equal(result.ok, false);
-  assert.equal(!result.ok && result.error, "module_dormant_desactive");
+test("aucune action parent créable", () => {
+  assert.deepEqual(GUARDIAN_ACTION_TYPES, []);
 });
 
-test("activé mais lien sans consentement ou hors périmètre : refus", () => {
-  const noConsent = checkGuardianActionInput(
-    base, { ...link, consent_status: "not_recorded" },
-    { schoolId: "school-a", studentId: "student-1" }, true
-  );
-  assert.equal(noConsent.ok, false);
-  const wrongStudent = checkGuardianActionInput(
-    base, link, { schoolId: "school-a", studentId: "student-2" }, true
-  );
-  assert.equal(wrongStudent.ok, false);
+test("refus lecture seule : désactivé, activé, lien parfait ou non", () => {
+  for (const enabled of [false, true]) {
+    for (const candidate of [link, { ...link, consent_status: "not_recorded" }, null]) {
+      const result = checkGuardianActionInput(
+        base, candidate, { schoolId: "school-a", studentId: "student-1" }, enabled
+      );
+      assert.equal(result.ok, false);
+      assert.equal(result.error, "lecture_seule_etudiant_parent");
+      assert.equal(result.status, 403);
+    }
+  }
+  for (const type of ["guardian_absence_justification", "guardian_payment_declaration", "guardian_message"]) {
+    const result = checkGuardianActionInput(
+      { ...base, type, amount_gnf: 100000 }, link,
+      { schoolId: "school-a", studentId: "student-1" }, true
+    );
+    assert.equal(result.ok, false, type);
+  }
 });
 
-test("activé + lien valide : demande routée vers la scolarité", () => {
-  const result = checkGuardianActionInput(base, link, { schoolId: "school-a", studentId: "student-1" }, true);
-  assert.equal(result.ok && result.handler, "registrar");
-  assert.ok(GUARDIAN_ACTION_TYPES.includes("guardian_payment_declaration"));
-});
-
-test("route : garde dormante avant toute écriture", () => {
+test("route : refus explicite avant toute écriture, aucune insertion", () => {
   const route = readFileSync(new URL("../src/app/api/guardian/actions/route.ts", import.meta.url), "utf8");
-  assert.match(route, /guardianPortalEnabled\(\)/);
-  assert.ok(route.indexOf("module_dormant_desactive") < route.indexOf("action_requests"));
+  assert.match(route, /READ_ONLY_ERROR/);
+  assert.match(route, /status: 403/);
+  assert.doesNotMatch(route, /\.insert\(|action_requests/);
 });

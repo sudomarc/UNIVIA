@@ -14,6 +14,21 @@ import type { SchoolRole } from "./school-permissions.ts";
 
 export type ActorRole = SchoolRole | "student" | "candidate" | "guardian";
 
+/**
+ * Décision Patrick (2026-12-23, #595) : parents et élèves/étudiants
+ * consultent uniquement sur le web (notes, informations de l'école,
+ * paiements en attente). Aucune écriture métier de leur part : les
+ * demandes se font au guichet, l'école saisit et agit. Le candidat
+ * reste un cas à part non tranché (trou 8 de la matrice) : son
+ * comportement ne change pas dans cette étape.
+ */
+export const READ_ONLY_ACTOR_ROLES: readonly ActorRole[] = ["student", "guardian"];
+export const READ_ONLY_ERROR = "lecture_seule_etudiant_parent";
+
+export function isReadOnlyActor(role: unknown): boolean {
+  return role === "student" || role === "guardian";
+}
+
 export type ActionRequestStatus =
   | "pending"
   | "in_review"
@@ -23,7 +38,7 @@ export type ActionRequestStatus =
   | "cancelled";
 
 export type ActionRequestType =
-  // Étudiant (#538)
+  // Étudiant (#538) — fermé en lecture seule (2026-12-23) : types historiques, aucun demandeur web, guichet uniquement
   | "attestation"
   | "certificate"
   | "absence_justification"
@@ -45,7 +60,7 @@ export type ActionRequestType =
   | "application_completion"
   | "candidate_appointment"
   | "application_fee_declaration"
-  // Parent, dormant (#540)
+  // Parent (#540) — fermé en lecture seule (2026-12-23) : types historiques dormants, aucun demandeur web
   | "guardian_absence_justification"
   | "guardian_payment_declaration"
   | "outing_authorization"
@@ -65,13 +80,13 @@ export type ActionRequestRule = {
 };
 
 export const ACTION_REQUEST_CATALOG: Record<ActionRequestType, ActionRequestRule> = {
-  attestation: { requesters: ["student"], handler: "registrar", label: "Demande d'attestation" },
-  certificate: { requesters: ["student"], handler: "registrar", label: "Demande de certificat" },
-  absence_justification: { requesters: ["student"], handler: "registrar", label: "Justificatif d'absence" },
-  payment_declaration: { requesters: ["student"], handler: "accountant", label: "Paiement déclaré", amountExpected: true },
-  grade_contestation: { requesters: ["student"], handler: "registrar", label: "Contestation de note" },
-  option_enrollment: { requesters: ["student"], handler: "registrar", label: "Inscription à une option" },
-  appointment: { requesters: ["student"], handler: "registrar", label: "Rendez-vous scolarité" },
+  attestation: { requesters: [], handler: "registrar", label: "Demande d'attestation" },
+  certificate: { requesters: [], handler: "registrar", label: "Demande de certificat" },
+  absence_justification: { requesters: [], handler: "registrar", label: "Justificatif d'absence" },
+  payment_declaration: { requesters: [], handler: "accountant", label: "Paiement déclaré", amountExpected: true },
+  grade_contestation: { requesters: [], handler: "registrar", label: "Contestation de note" },
+  option_enrollment: { requesters: [], handler: "registrar", label: "Inscription à une option" },
+  appointment: { requesters: [], handler: "registrar", label: "Rendez-vous scolarité" },
   room_change: { requesters: ["teacher"], handler: "registrar", label: "Changement de salle" },
   schedule_change: { requesters: ["teacher"], handler: "registrar", label: "Changement d'horaire" },
   student_alert: { requesters: ["teacher"], handler: "registrar", label: "Signalement étudiant en difficulté" },
@@ -83,10 +98,10 @@ export const ACTION_REQUEST_CATALOG: Record<ActionRequestType, ActionRequestRule
   application_completion: { requesters: ["candidate"], handler: "admissions", label: "Dossier candidat complété" },
   candidate_appointment: { requesters: ["candidate"], handler: "admissions", label: "Rendez-vous candidat" },
   application_fee_declaration: { requesters: ["candidate"], handler: "accountant", label: "Frais de dossier déclarés", amountExpected: true },
-  guardian_absence_justification: { requesters: ["guardian"], handler: "registrar", label: "Justificatif d'absence (parent)", dormant: true },
-  guardian_payment_declaration: { requesters: ["guardian"], handler: "accountant", label: "Paiement déclaré (parent)", amountExpected: true, dormant: true },
-  outing_authorization: { requesters: ["guardian"], handler: "registrar", label: "Autorisation de sortie", dormant: true },
-  guardian_message: { requesters: ["guardian"], handler: "registrar", label: "Message parent à l'école", dormant: true },
+  guardian_absence_justification: { requesters: [], handler: "registrar", label: "Justificatif d'absence (parent)", dormant: true },
+  guardian_payment_declaration: { requesters: [], handler: "accountant", label: "Paiement déclaré (parent)", amountExpected: true, dormant: true },
+  outing_authorization: { requesters: [], handler: "registrar", label: "Autorisation de sortie", dormant: true },
+  guardian_message: { requesters: [], handler: "registrar", label: "Message parent à l'école", dormant: true },
 };
 
 export function isActionRequestType(value: unknown): value is ActionRequestType {
@@ -114,6 +129,9 @@ export function checkActionRequestInput(
   requesterRole: ActorRole,
   options: { dormantEnabled?: boolean } = {}
 ): { ok: true; input: ActionRequestInput; handler: SchoolRole } | { ok: false; error: string; status: 400 | 403 } {
+  if (isReadOnlyActor(requesterRole)) {
+    return { ok: false, error: READ_ONLY_ERROR, status: 403 };
+  }
   if (!isActionRequestType(body.type)) return { ok: false, error: "type_demande_invalide", status: 400 };
   const rule = ACTION_REQUEST_CATALOG[body.type];
   if (rule.dormant && !options.dormantEnabled) {
@@ -179,7 +197,7 @@ export type ActionRequestRow = {
 
 /**
  * Règle de décision : seul le rôle traitant décide (l'admin peut
- * suppléer), seul le demandeur annule sa propre demande en attente,
+ * suppléer), seul le demandeur non lecture-seule annule sa propre demande en attente (étudiant/parent : aucune écriture, annulation comprise),
  * un refus exige un motif. Aucune transition hors machine à états.
  */
 export function checkActionDecision(input: {
@@ -192,6 +210,9 @@ export function checkActionDecision(input: {
   const decisions: readonly string[] = ["in_review", "approved", "rejected", "completed", "cancelled"];
   if (typeof input.decision !== "string" || !decisions.includes(input.decision)) {
     return { ok: false, error: "decision_invalide", status: 400 };
+  }
+  if (isReadOnlyActor(input.actorRole)) {
+    return { ok: false, error: READ_ONLY_ERROR, status: 403 };
   }
   const to = input.decision as ActionDecision;
   const reason = typeof input.reason === "string" && input.reason.trim() ? input.reason.trim() : null;
