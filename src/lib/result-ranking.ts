@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Classement et bulletin des résultats (#results).
  * Calculs purs : pas d'accès base.
  */

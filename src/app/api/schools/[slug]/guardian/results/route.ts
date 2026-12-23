@@ -1,4 +1,4 @@
-﻿import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabase, requestAccessToken } from "@/lib/auth";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { canGuardianSee, guardianPortalEnabled, type GuardianLink } from "@/lib/guardian-portal";
@@ -63,5 +63,20 @@ export async function GET(request: NextRequest, context: Context) {
     return NextResponse.json({ error: missingTable(error.code) ? "fonctionnalite_non_deployee" : "resultats_indisponibles" }, { status: missingTable(error.code) ? 503 : 500 });
   }
 
-  return NextResponse.json({ school: { id: school.id, name: school.name, slug: school.slug }, results: data ?? [] });
+  const { data: students } = await admin
+    .from("students")
+    .select("id,nom,prenom,matricule")
+    .eq("school_id", school.id)
+    .in("id", studentIds);
+  const byId = new Map((students ?? []).map((student) => [student.id, student]));
+  const results = (data ?? []).map((row) => {
+    const student = byId.get(row.student_id);
+    return {
+      ...row,
+      student_name: student ? [student.prenom, student.nom].filter(Boolean).join(" ") : "Étudiant",
+      student_matricule: student?.matricule ?? null,
+    };
+  });
+
+  return NextResponse.json({ school: { id: school.id, name: school.name, slug: school.slug }, results });
 }

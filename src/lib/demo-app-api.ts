@@ -36,6 +36,7 @@ import {
   type Row,
 } from "./demo-app-store.ts";
 import { roleCanAccess, type SchoolRole } from "./school-permissions.ts";
+import { formatBulletinLines, rankResults } from "./result-ranking.ts";
 
 export type DemoApiResult = {
   status: number;
@@ -1077,6 +1078,23 @@ export function handleDemoApi(
     }
   }
 
+  if (head === "guardian" && rest[1] === "results" && method === "GET") {
+    // Parité #582 : résultats publiés de l'enfant, lecture seule,
+    // nom de l'étudiant (jamais un identifiant technique).
+    if (actor !== "guardian") return fail("acces_refuse", 403);
+    const requested = params.get("student_id");
+    if (requested !== null && requested !== DEMO_STUDENT_ID) return fail("acces_refuse", 403);
+    const results = state.results
+      .filter((result) => result.student_id === DEMO_STUDENT_ID && result.status === "published")
+      .map((result) => ({
+        ...result,
+        student_name: studentName(state, result.student_id),
+        student_matricule: state.students.find((item) => item.id === result.student_id)?.matricule ?? null,
+        published_at: result.published_at ?? result.created_at ?? null,
+      }));
+    return ok({ school: { id: "demo1-school", name: DEMO_SCHOOL_NAME, slug: DEMO_SLUG }, results });
+  }
+
   if (head === "guardian" && rest[1] === "monthly-reports" && method === "GET") {
     // Consultation parent (lecture seule) : rapport mensuel de
     // présence de son enfant, calculé depuis l'état fictif partagé.
@@ -1213,12 +1231,61 @@ export function handleDemoApi(
     }
   }
 
+  if (head === "student-results" && rest[1] === "ranking" && method === "GET") {
+    // Parité #582 : classement école (personnel académique).
+    if (actor === "student" || actor === "guardian" || actor === "candidate" || !roleCanAccess(actor as SchoolRole, "academic_read")) {
+      return fail("permission_requise", 403);
+    }
+    const rows = state.results.filter((result) =>
+      ["calculated", "validated", "published"].includes(String(result.status))
+    );
+    const ranked = rankResults(rows.map((row) => ({
+      student_id: String(row.student_id),
+      average: row.average === null || row.average === undefined ? null : Number(row.average),
+      status: String(row.status),
+    })));
+    const byStudent = new Map(ranked.map((row) => [row.student_id, row]));
+    const ranking = rows.map((row) => ({
+      ...row,
+      student_name: studentName(state, row.student_id),
+      student_matricule: state.students.find((item) => item.id === row.student_id)?.matricule ?? null,
+      rank: byStudent.get(String(row.student_id))?.rank ?? null,
+      tie: byStudent.get(String(row.student_id))?.tie ?? false,
+    })).sort((a, b) => (a.rank ?? 999999) - (b.rank ?? 999999));
+    return ok({ ranking, total_ranked: ranked.filter((row) => row.rank !== null).length });
+  }
+
+  if (head === "student-results" && rest[2] === "bulletin" && method === "GET") {
+    if (actor === "student" || actor === "guardian" || actor === "candidate" || !roleCanAccess(actor as SchoolRole, "academic_read")) {
+      return fail("permission_requise", 403);
+    }
+    const result = state.results.find((item) => item.id === rest[1]);
+    if (!result) return fail("resultat_introuvable", 404);
+    const ranked = rankResults(state.results
+      .filter((row) => ["calculated", "validated", "published"].includes(String(row.status)))
+      .map((row) => ({ student_id: String(row.student_id), average: row.average === null || row.average === undefined ? null : Number(row.average), status: String(row.status) })));
+    const mine = ranked.find((row) => row.student_id === result.student_id);
+    const lines = formatBulletinLines({
+      schoolName: DEMO_SCHOOL_NAME,
+      studentName: studentName(state, result.student_id),
+      periodLabel: "Semestre (démo)",
+      average: result.average === null || result.average === undefined ? null : Number(result.average),
+      creditsEarned: result.credits_earned === null || result.credits_earned === undefined ? null : Number(result.credits_earned),
+      decision: (result.decision as string) ?? null,
+      rank: mine?.rank ?? null,
+      totalRanked: ranked.filter((row) => row.rank !== null).length,
+      status: String(result.status),
+    });
+    return { status: 200, text: lines.join("\n"), contentType: "text/plain" };
+  }
+
   if (head === "student-results" && method === "POST") {
     const result = state.results.find((item) => item.id === body.result_id);
     if (!result) return fail("resultat_introuvable", 404);
     if (body.action === "validate") result.status = "validated";
     if (body.action === "publish") {
       result.status = "published";
+      result.published_at = nowIso(state);
       if (result.student_id === DEMO_STUDENT_ID) {
         notifyRole(state, "student", "Résultat publié", "Votre résultat est disponible dans votre portail (démo).", `/${DEMO_SLUG}/student-portal`);
       }

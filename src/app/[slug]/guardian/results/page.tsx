@@ -1,4 +1,4 @@
-﻿import GuardianResults from "@/components/schools/GuardianResults";
+import GuardianResults from "@/components/schools/GuardianResults";
 
 export const metadata = { title: "Résultats publiés — UNIVIA" };
 

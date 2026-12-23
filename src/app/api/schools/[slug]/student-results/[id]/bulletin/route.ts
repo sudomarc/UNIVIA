@@ -1,4 +1,4 @@
-﻿import { Buffer } from "node:buffer";
+import { Buffer } from "node:buffer";
 import type { NextRequest } from "next/server";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { authorizeAcademicRequest, tenantJson, UUID_PATTERN } from "@/lib/academic-route-auth";

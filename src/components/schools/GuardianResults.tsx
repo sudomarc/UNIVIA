@@ -1,9 +1,9 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import styles from "./GuardianResults.module.css";
 
-type Result = { id: string; student_id: string; average: number | null; credits_earned: number | null; decision: string | null; status: string; published_at: string | null };
+type Result = { id: string; student_id: string; student_name?: string; student_matricule?: string | null; average: number | null; credits_earned: number | null; decision: string | null; status: string; published_at: string | null };
 
 export default function GuardianResults({ slug }: { slug: string }) {
   const [results, setResults] = useState<Result[]>([]);
@@ -49,7 +49,7 @@ export default function GuardianResults({ slug }: { slug: string }) {
                 <tbody>
                   {results.map((row) => (
                     <tr key={row.id}>
-                      <td>{row.student_id}</td>
+                      <td>{row.student_name ?? "Étudiant"}{row.student_matricule ? ` (${row.student_matricule})` : ""}</td>
                       <td>{row.average === null ? "—" : Number(row.average).toFixed(2)}</td>
                       <td>{row.credits_earned ?? 0}</td>
                       <td>{row.decision ?? "—"}</td>

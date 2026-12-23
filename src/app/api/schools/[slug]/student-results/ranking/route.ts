@@ -1,4 +1,4 @@
-﻿import type { NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { authorizeAcademicRequest, tenantJson, UUID_PATTERN } from "@/lib/academic-route-auth";
 import { rankResults } from "@/lib/result-ranking";
@@ -37,7 +37,21 @@ export async function GET(request: NextRequest, context: Context) {
   const rows = (data ?? []) as Array<{ student_id: string; average: number | null; status: string; id: string; administrative_enrollment_id: string; credits_earned: number | null; decision: string | null }>;
   const ranked = rankResults(rows.map((row) => ({ student_id: row.student_id, average: row.average, status: row.status })));
   const rankByStudent = new Map(ranked.map((row) => [row.student_id, row]));
-  const result = rows.map((row) => ({ ...row, ...(rankByStudent.get(row.student_id) ?? { rank: null, tie: false }) }))
+  const { data: students } = await access.supabase
+    .from("students")
+    .select("id,nom,prenom,matricule")
+    .eq("school_id", access.school.id)
+    .in("id", [...new Set(rows.map((row) => row.student_id))]);
+  const byId = new Map((students ?? []).map((student) => [student.id, student]));
+  const result = rows.map((row) => {
+      const student = byId.get(row.student_id);
+      return {
+        ...row,
+        student_name: student ? [student.prenom, student.nom].filter(Boolean).join(" ") : "Étudiant",
+        student_matricule: student?.matricule ?? null,
+        ...(rankByStudent.get(row.student_id) ?? { rank: null, tie: false }),
+      };
+    })
     .sort((a, b) => (a.rank ?? 999999) - (b.rank ?? 999999) || (b.average ?? -1) - (a.average ?? -1));
 
   return tenantJson(access, { ranking: result, total_ranked: ranked.filter((row) => row.rank !== null).length });

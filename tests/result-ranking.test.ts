@@ -1,4 +1,4 @@
-﻿import { test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { formatBulletinLines, rankResults } from "../src/lib/result-ranking.ts";
@@ -41,4 +41,32 @@ test("guardian results route is fail-closed and only published results are expos
   assert.match(route, /results_published/);
   assert.match(route, /eq\("status", "published"\)/);
   assert.match(route, /eq\("school_id", school\.id\)/);
+});
+
+test("guardian results expose student name, never only the UUID", () => {
+  const route = readFileSync("src/app/api/schools/[slug]/guardian/results/route.ts", "utf8");
+  assert.match(route, /student_name/);
+  assert.match(route, /student_matricule/);
+  const component = readFileSync("src/components/schools/GuardianResults.tsx", "utf8");
+  assert.match(component, /student_name/);
+  assert.doesNotMatch(component, /<td>\{row\.student_id\}<\/td>/);
+  const ranking = readFileSync("src/app/api/schools/[slug]/student-results/ranking/route.ts", "utf8");
+  assert.match(ranking, /student_name/);
+});
+
+test("demo parity: guardian sees published results read-only, staff sees ranking", async () => {
+  const { createDemoState, DEMO_SLUG } = await import("../src/lib/demo-app-store.ts");
+  const { handleDemoApi } = await import("../src/lib/demo-app-api.ts");
+  const state = createDemoState();
+  const res = handleDemoApi(state, "guardian", "GET", `/api/schools/${DEMO_SLUG}/guardian/results`);
+  assert.equal(res.status, 200);
+  const body = res.json as { results: Array<{ student_name: string; status: string }> };
+  assert.ok(body.results.length >= 1);
+  assert.ok(body.results.every((row) => row.status === "published" && row.student_name.length > 0));
+  const denied = handleDemoApi(state, "guardian", "GET", `/api/schools/${DEMO_SLUG}/guardian/results?student_id=demo1-student-002`);
+  assert.equal(denied.status, 403);
+  const ranking = handleDemoApi(state, "registrar", "GET", `/api/schools/${DEMO_SLUG}/student-results/ranking`);
+  assert.equal(ranking.status, 200);
+  const demo = readFileSync("src/components/demo/DemoApp.tsx", "utf8");
+  assert.match(demo, /GuardianResults/);
 });
