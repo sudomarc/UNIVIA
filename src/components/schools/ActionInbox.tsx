@@ -8,17 +8,28 @@ import { Modal } from "@/components/ui/Modal";
 import {
   ACTION_REQUEST_CATALOG,
   isActionRequestType,
+  type ActionDecision,
   type ActionRequestStatus,
   type ActionRequestType,
   type ActorRole,
 } from "@/lib/action-requests";
+import {
+  ageLabel,
+  planBulkDecision,
+  sortWorkQueue,
+  summarizeBulkResults,
+  type BulkResultLine,
+} from "@/lib/work-queue";
 
 /**
- * Boîte d'actions « Aujourd'hui » (#533) : demandes en attente du rôle
- * traitant, décisions via menu contextuel (approuver / prendre en
- * charge / refuser motivé / terminer), mes demandes, et création d'une
- * demande routée vers le rôle traitant du catalogue. Passe par l'API
- * tenant existante /action-requests, qui revérifie rôle et transitions.
+ * File de travail « Aujourd'hui » (#533, #588, #589) : demandes du
+ * rôle traitant triées par urgence puis ancienneté, décision en un tap
+ * depuis l'accueil (approuver / prendre en charge / refuser motivé /
+ * terminer), sélection multiple + action de masse avec confirmation
+ * claire et résultat ligne par ligne, mes demandes, création routée.
+ * Passe par l'API tenant /action-requests, qui revérifie tenant, rôle
+ * et transitions ligne par ligne. Étudiant/parent : lecture seule,
+ * aucune sélection ni décision.
  */
 
 type ActionRequest = {
@@ -90,6 +101,13 @@ export default function ActionInbox({
   const [createTitle, setCreateTitle] = useState("");
   const [createDetails, setCreateDetails] = useState("");
   const [createAmount, setCreateAmount] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkConfirm, setBulkConfirm] = useState<ActionDecision | null>(null);
+  const [bulkReason, setBulkReason] = useState("");
+  const [bulkResults, setBulkResults] = useState<BulkResultLine[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [nowMs, setNowMs] = useState(0);
+  const readOnly = actorRole === "student" || actorRole === "guardian";
 
   const creatableTypes = useMemo(
     () =>
@@ -104,8 +122,12 @@ export default function ActionInbox({
       const result = await readJson<{ inbox: ActionRequest[]; mine: ActionRequest[] }>(
         await fetch(base, { credentials: "same-origin", cache: "no-store" })
       );
-      setInbox(result.inbox ?? []);
+      const now = Date.now();
+      setNowMs(now);
+      const sorted = sortWorkQueue(result.inbox ?? [], now);
+      setInbox(sorted);
       setMine(result.mine ?? []);
+      setSelected((current) => new Set([...current].filter((id) => sorted.some((r) => r.id === id))));
       setError("");
     } catch {
       setError("Boîte d'actions indisponible pour le moment.");
@@ -161,6 +183,50 @@ export default function ActionInbox({
     }
   }
 
+  const bulkPlan = bulkConfirm
+    ? planBulkDecision({
+        items: inbox,
+        selectedIds: [...selected],
+        decision: bulkConfirm,
+        reason: bulkReason,
+        actorRole,
+      })
+    : null;
+
+  async function runBulk() {
+    if (!bulkConfirm || !bulkPlan || bulkBusy || bulkPlan.eligible.length === 0) return;
+    setBulkBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await readJson<{ results: BulkResultLine[] }>(
+        await fetch(base, {
+          method: "PATCH",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            request_ids: bulkPlan.eligible.map((item) => item.id),
+            decision: bulkConfirm,
+            reason: bulkConfirm === "rejected" ? bulkReason.trim() : null,
+          }),
+        })
+      );
+      const lines = result.results ?? [];
+      setBulkResults(lines);
+      setNotice(summarizeBulkResults(lines).label);
+      setBulkConfirm(null);
+      setBulkReason("");
+      setSelected(new Set());
+      await load();
+      onChanged?.();
+    } catch {
+      setError("L'action groupée n'a pas pu être envoyée. Aucune ligne n'est présentée comme traitée.");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!createType || busyId) return;
@@ -206,6 +272,22 @@ export default function ActionInbox({
 
   const renderRequest = (request: ActionRequest, decidable: boolean) => (
     <li key={request.id} className={styles.listRow}>
+      {decidable && !readOnly ? (
+        <input
+          type="checkbox"
+          className={styles.queueCheck}
+          aria-label={`Sélectionner ${request.title}`}
+          checked={selected.has(request.id)}
+          onChange={(event) =>
+            setSelected((current) => {
+              const next = new Set(current);
+              if (event.target.checked) next.add(request.id);
+              else next.delete(request.id);
+              return next;
+            })
+          }
+        />
+      ) : null}
       <div className={styles.listMain}>
         <span className={styles.listTitle}>{request.title}</span>
         <span className={styles.listMeta}>
@@ -213,6 +295,11 @@ export default function ActionInbox({
           {request.amount_gnf ? ` · ${money(request.amount_gnf)}` : ""} ·{" "}
           {STATUS_LABEL[request.status]}
           {request.decision_reason ? ` — ${request.decision_reason}` : ""}
+        </span>
+        <span>
+          <span className={nowMs - Date.parse(request.created_at) > 48 * 3_600_000 ? `${styles.agePill} ${styles.agePillOld}` : styles.agePill}>
+            {ageLabel(request.created_at, nowMs || Date.parse(request.created_at))}
+          </span>
         </span>
         <span className={styles.listMeta}>{request.details}</span>
       </div>
@@ -245,12 +332,14 @@ export default function ActionInbox({
   );
 
   return (
-    <section className={styles.panel} aria-label="Boîte d'actions">
+    <section className={styles.panel} aria-label="Boîte d'actions" id="a-traiter">
       <div className={styles.panelHeader}>
         <div>
           <h2 className={styles.panelTitle}>À traiter</h2>
           <p className={styles.panelHint}>
-            {inbox.length} demande{inbox.length > 1 ? "s" : ""} en attente de votre décision
+            {inbox.length === 0
+              ? "Rien ne vous attend."
+              : `${inbox.length} demande${inbox.length > 1 ? "s" : ""} en attente de votre décision, triées par urgence puis ancienneté.`}
           </p>
         </div>
         {creatableTypes.length > 0 ? (
@@ -262,12 +351,47 @@ export default function ActionInbox({
       <div className={styles.panelBody}>
         {error ? <p role="alert" className={styles.error}>{error}</p> : null}
         {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
+        {bulkResults.some((line) => !line.ok) ? (
+          <div className={styles.bulkResults} role="status">
+            {bulkResults.filter((line) => !line.ok).map((line) => (
+              <span key={line.id}>Refusée : {inbox.find((r) => r.id === line.id)?.title ?? line.id} — {line.error ?? "erreur"}</span>
+            ))}
+          </div>
+        ) : null}
         {loading ? (
           <p className={styles.panelHint}>Chargement…</p>
         ) : inbox.length === 0 ? (
-          <EmptyState title="Rien à traiter" description="Aucune demande n'attend votre décision." />
+          <EmptyState title="Rien ne vous attend" description="Aucune demande n'attend votre décision." />
         ) : (
-          <ul className={styles.panelList}>{inbox.map((request) => renderRequest(request, true))}</ul>
+          <>
+            {!readOnly ? (
+              <div className={styles.bulkBar}>
+                <label>
+                  <input
+                    type="checkbox"
+                    className={styles.queueCheck}
+                    aria-label="Tout sélectionner"
+                    checked={selected.size === inbox.length && inbox.length > 0}
+                    onChange={(event) =>
+                      setSelected(event.target.checked ? new Set(inbox.map((r) => r.id)) : new Set())
+                    }
+                  />{" "}
+                  Tout
+                </label>
+                <span className={styles.bulkCount}>{selected.size} sélectionnée{selected.size > 1 ? "s" : ""}</span>
+                <button type="button" className={styles.button} disabled={selected.size === 0 || bulkBusy} onClick={() => setBulkConfirm("approved")}>
+                  Approuver la sélection
+                </button>
+                <button type="button" className={styles.buttonSecondary} disabled={selected.size === 0 || bulkBusy} onClick={() => setBulkConfirm("in_review")}>
+                  Prendre en charge
+                </button>
+                <button type="button" className={styles.buttonDanger} disabled={selected.size === 0 || bulkBusy} onClick={() => setBulkConfirm("rejected")}>
+                  Refuser…
+                </button>
+              </div>
+            ) : null}
+            <ul className={styles.panelList}>{inbox.map((request) => renderRequest(request, true))}</ul>
+          </>
         )}
         {mine.length > 0 ? (
           <>
@@ -309,6 +433,56 @@ export default function ActionInbox({
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={bulkConfirm !== null}
+        onClose={() => setBulkConfirm(null)}
+        title={
+          bulkConfirm === "approved"
+            ? "Approuver en masse ?"
+            : bulkConfirm === "rejected"
+              ? "Refuser en masse ?"
+              : "Prendre en charge en masse ?"
+        }
+        description="Confirmation claire avant exécution : rien n'est envoyé tant que vous ne confirmez pas."
+      >
+        {bulkPlan ? (
+          <div>
+            <p className={styles.panelHint}>
+              {bulkPlan.eligible.length} demande{bulkPlan.eligible.length > 1 ? "s" : ""} seront traitées
+              {bulkPlan.totalAmountGnf > 0 ? `, total ${money(bulkPlan.totalAmountGnf)}` : ""}.
+              {bulkPlan.excluded.length > 0
+                ? ` ${bulkPlan.excluded.length} exclue(s) : ${bulkPlan.excluded.map((e) => `${e.item.title} (${e.reason})`).join(" ; ")}`
+                : ""}
+            </p>
+            <ul className={styles.panelList}>
+              {bulkPlan.eligible.map((item) => (
+                <li key={item.id} className={styles.listRow}>
+                  <span className={styles.listTitle}>{item.title}</span>
+                  {item.amount_gnf ? <span className={styles.listMeta}>{money(item.amount_gnf)}</span> : null}
+                </li>
+              ))}
+            </ul>
+            {bulkConfirm === "rejected" ? (
+              <label className={styles.field}>
+                <span>Motif du refus (commun, obligatoire)</span>
+                <textarea className={styles.textarea} value={bulkReason} onChange={(e) => setBulkReason(e.target.value)} required minLength={3} rows={3} />
+              </label>
+            ) : null}
+            <div className={styles.actions}>
+              <button type="button" className={styles.buttonSecondary} onClick={() => setBulkConfirm(null)}>Annuler</button>
+              <button
+                type="button"
+                className={bulkConfirm === "rejected" ? styles.buttonDanger : styles.button}
+                disabled={bulkBusy || bulkPlan.eligible.length === 0 || (bulkConfirm === "rejected" && bulkReason.trim().length < 3)}
+                onClick={() => void runBulk()}
+              >
+                {bulkBusy ? "Traitement…" : `Confirmer (${bulkPlan.eligible.length})`}
+              </button>
+            </div>
+          </div>
+        ) : null}
       </Modal>
 
       <Modal
