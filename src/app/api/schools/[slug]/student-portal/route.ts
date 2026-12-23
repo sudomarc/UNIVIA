@@ -142,6 +142,11 @@ export async function GET(request: NextRequest, context: Context) {
             payment.validation_status === "legacy" ||
             payment.validation_status === null
         ),
+        // Consultation lecture seule : paiements en attente de
+        // validation par la comptabilité, visibles mais non modifiables.
+        pending_payments: payments.filter(
+          (payment) => payment.validation_status === "pending"
+        ),
       },
     },
     { headers: { "Cache-Control": "private, no-store, max-age=0" } }
