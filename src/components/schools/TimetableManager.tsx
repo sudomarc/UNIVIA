@@ -82,7 +82,9 @@ export default function TimetableManager({ slug, canManage, classes, teachers, r
   async function removeCourse(id: string) {
     if (!confirm("Supprimer ce créneau de l'emploi du temps ?")) return;
     setMessage(null);
-    const res = await fetch(`/api/schools/${encodeURIComponent(slug)}/courses/${encodeURIComponent(id)}`, { method: "DELETE" });
+    // Archivage doux via PATCH (la suppression définitive exige une
+    // confirmation renforcée et détruit l'historique).
+    const res = await fetch(`/api/schools/${encodeURIComponent(slug)}/courses/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ archived: true }) });
     const body = await res.json() as { error?: string };
     if (!res.ok) { setMessage({ kind: "error", text: errMsg(body.error) }); return; }
     setCourses((prev) => prev.filter((c) => c.id !== id));
