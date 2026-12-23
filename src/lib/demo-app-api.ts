@@ -37,6 +37,11 @@ import {
 } from "./demo-app-store.ts";
 import { roleCanAccess, type SchoolRole } from "./school-permissions.ts";
 import { formatBulletinLines, rankResults } from "./result-ranking.ts";
+import {
+  checkCashClosureInput,
+  closureDiscrepancy,
+  summarizeCashClosure,
+} from "./cash-closure.ts";
 
 export type DemoApiResult = {
   status: number;
@@ -799,6 +804,7 @@ export function handleDemoApi(
         validation_status: "validated",
         rejection_reason: null,
         note: (body.note as string) ?? null,
+        method: typeof body.method === "string" ? body.method : "especes",
       };
       state.payments.unshift(payment);
       logActivity(state, actor, "INSERT", "payments", payment.id);
@@ -921,6 +927,130 @@ export function handleDemoApi(
     }
   }
 
+  if (head === "cash-closure") {
+    // Parité app (#536) : clôture recalculée depuis les paiements
+    // validés du jour, écart explicite, une clôture par jour.
+    if (!["accountant", "director", "admin"].includes(actor)) {
+      return fail("permission_finance_requise", 403);
+    }
+    const closureDate = typeof body.closure_date === "string" ? body.closure_date : state.today;
+    const dayPayments = state.payments
+      .filter((payment) => String(payment.recu_le).startsWith(closureDate))
+      .map((payment) => ({
+        montant_gnf: Number(payment.montant_gnf ?? 0),
+        validation_status: payment.validation_status as "validated" | "pending" | "rejected" | "legacy",
+        method: (payment.method as string) ?? null,
+        recu_le: String(payment.recu_le),
+      }));
+    const summary = summarizeCashClosure(dayPayments);
+    if (method === "GET") {
+      return ok({ closure_date: closureDate, summary, closures: state.cashClosures });
+    }
+    if (method === "POST") {
+      if (state.cashClosures.some((item) => item.closure_date === closureDate)) {
+        return fail("cloture_deja_effectuee", 409);
+      }
+      const checked = checkCashClosureInput(body);
+      if (!checked.ok) return fail(checked.error);
+      const discrepancy = closureDiscrepancy(summary, checked.countedCashGnf);
+      if (discrepancy !== 0 && !checked.note) {
+        return { status: 400, json: { error: "note_requise_si_ecart", discrepancy_gnf: discrepancy } };
+      }
+      const closure: Row = {
+        id: nextDemoId(state, "demo1-closure"),
+        closure_date: closureDate,
+        collected_gnf: summary.collectedGnf,
+        cash_expected_gnf: summary.cashExpectedGnf,
+        counted_cash_gnf: checked.countedCashGnf,
+        discrepancy_gnf: discrepancy,
+        payments_count: summary.paymentsCount,
+        by_method: summary.byMethod,
+        note: checked.note,
+        closed_by: userId,
+        created_at: nowIso(state),
+      };
+      state.cashClosures.unshift(closure);
+      logActivity(state, actor, "INSERT", "cash_closures", closure.id);
+      notifyRole(state, "director", "Clôture de journée", `Encaissé ${summary.collectedGnf.toLocaleString("fr-FR")} GNF, écart ${discrepancy.toLocaleString("fr-FR")} GNF (démo).`, `/${DEMO_SLUG}/accounting`);
+      return ok({ closure }, 201);
+    }
+    return fail("methode_non_autorisee", 405);
+  }
+
+  if (head === "announcements") {
+    // Parité app (#534) : publication réservée à la Direction,
+    // consultation par les familles après coup.
+    if (method === "GET") {
+      return ok({ announcements: state.announcements.filter((item) => item.status === "published") });
+    }
+    if (actor !== "director" && actor !== "admin") {
+      return fail("publication_reservee_direction", 403);
+    }
+    if (method === "POST") {
+      const title = typeof body.title === "string" ? body.title.trim() : "";
+      const text = typeof body.body === "string" ? body.body.trim() : "";
+      if (title.length < 3 || text.length < 3) return fail("annonce_invalide");
+      const announcement: Row = {
+        id: nextDemoId(state, "demo1-announcement"),
+        title,
+        body: text,
+        audience: typeof body.audience === "string" ? body.audience : "guardians",
+        status: "published",
+        published_by: userId,
+        published_at: nowIso(state),
+        created_at: nowIso(state),
+      };
+      state.announcements.unshift(announcement);
+      notifyRole(state, "student", title, `${text} (démo)`, `/${DEMO_SLUG}/student-portal`);
+      notifyRole(state, "guardian", title, `${text} (démo)`, `/${DEMO_SLUG}/guardian/announcements`);
+      logActivity(state, actor, "INSERT", "announcements", announcement.id);
+      return ok({ announcement }, 201);
+    }
+    if (method === "PATCH") {
+      const announcement = state.announcements.find((item) => item.id === body.announcement_id);
+      if (!announcement || announcement.status !== "published") return fail("annonce_introuvable", 404);
+      announcement.status = "archived";
+      return ok({ announcement });
+    }
+    return fail("methode_non_autorisee", 405);
+  }
+
+  if (head === "scan" && method === "POST") {
+    // Parité app : le scan de la carte crée la présence, un rejeu
+    // (resynchronisation) ne crée jamais de doublon le même jour.
+    if (!["attendance_agent", "admin"].includes(actor)) {
+      return fail("pointage_reserve_agent", 403);
+    }
+    const code = typeof body.code_qr === "string" ? body.code_qr : "";
+    const student = state.students.find(
+      (item) => item.code_qr === code || item.id === body.student_id || item.matricule === code
+    );
+    if (!student) return fail("carte_inconnue", 404);
+    const course =
+      state.courses.find((item) => item.id === body.course_id) ??
+      state.courses.find((item) => item.classe_id === student.classe_id);
+    if (!course) return fail("cours_introuvable", 404);
+    const existing = state.attendance.find(
+      (item) =>
+        item.student_id === student.id &&
+        item.course_id === course.id &&
+        String(item.scanned_at).startsWith(state.today)
+    );
+    if (existing) return ok({ attendance: existing, deduplicated: true });
+    const entry: Row = {
+      id: nextDemoId(state, "demo1-attendance"),
+      student_id: student.id,
+      course_id: course.id,
+      scanned_at: `${state.today}T08:05:00.000Z`,
+      statut: "present",
+      motif: "Scan QR (démo)",
+      source: "qr",
+    };
+    state.attendance.unshift(entry);
+    logActivity(state, actor, "INSERT", "attendance", entry.id);
+    return ok({ attendance: entry, deduplicated: false }, 201);
+  }
+
   if (head === "school-life" && rest[1] === "fees") {
     if (method === "GET") return ok({ fees: state.fees });
     if (method === "POST") {
@@ -994,9 +1124,46 @@ export function handleDemoApi(
       const app = state.applications.find((item) => item.id === rest[2]);
       if (!app) return fail("candidature_introuvable", 404);
       if (rest[3] === "convert" && method === "POST") {
+        // Parité app : conversion = étudiant créé une seule fois,
+        // carte QR générable, échéancier de la classe rattaché.
+        if (app.status === "converted" && app.converted_student_id) {
+          const existing = state.students.find((item) => item.id === app.converted_student_id);
+          return ok({ application: applicationDetail(state, app), student: existing, deduplicated: true });
+        }
+        if (app.status !== "accepted") return fail("dossier_non_accepte", 409);
+        const fullName = String((app.candidate as Row)?.full_name ?? "Nouvel étudiant");
+        const [prenom, ...restName] = fullName.split(" ");
+        const program = state.programs.find((item) => item.id === app.program_id);
+        const classe =
+          state.classes.find((item) => String(program?.name ?? "").includes("Droit") && String(item.nom).includes("Droit")) ??
+          state.classes[0];
+        const matricule = `D1-26-${String(state.students.length + 1).padStart(3, "0")}`;
+        const student: Row = {
+          id: nextDemoId(state, "demo1-student"),
+          nom: restName.join(" ") || prenom,
+          prenom: restName.length ? prenom : null,
+          code_qr: `DEMO-QR-${matricule}`,
+          matricule,
+          classe_id: classe.id,
+          email: ((app.candidate as Row)?.email as string) ?? null,
+          telephone: null,
+          archived_at: null,
+          created_at: nowIso(state),
+          photo_url: null,
+        };
+        state.students.push(student);
         app.status = "converted";
         app.converted_at = nowIso(state);
-        return ok({ application: applicationDetail(state, app) });
+        app.converted_student_id = student.id;
+        notifyRole(state, "registrar", "Nouvel étudiant inscrit", `${fullName} (${matricule}) — carte QR à générer (démo).`, `/${DEMO_SLUG}/scolarite`);
+        notifyRole(state, "accountant", "Nouvel étudiant à facturer", `${fullName} (${matricule}) — échéancier à encaisser (démo).`, `/${DEMO_SLUG}/accounting`);
+        logActivity(state, actor, "INSERT", "students", student.id);
+        return ok({
+          application: applicationDetail(state, app),
+          student,
+          fee_schedule_id: state.feeSchedules[0]?.id ?? null,
+          deduplicated: false,
+        }, 201);
       }
       if (rest[3] === "admission-letter") {
         return ok({ letter: { reference: `ADM-${String(app.reference)}`, issued_at: nowIso(state) } });
@@ -1067,6 +1234,8 @@ export function handleDemoApi(
           ...body,
         };
         state.incidents.unshift(incident);
+        notifyRole(state, "registrar", "Incident signalé", `${String(incident.title ?? "Incident")} — à réorganiser (démo).`, `/${DEMO_SLUG}/scolarite`);
+        notifyRole(state, "director", "Incident signalé", `${String(incident.title ?? "Incident")} (démo).`, `/${DEMO_SLUG}/dashboard`);
         return ok({ incident }, 201);
       }
       if (method === "PATCH" && rest[2]) {
@@ -1098,6 +1267,9 @@ export function handleDemoApi(
       return ok({ attendance: state.attendance.filter((entry) => entry.student_id === DEMO_STUDENT_ID) });
     }
     if (rest[1] === "payments") {
+      const reductions = state.scholarships.filter(
+        (item) => item.student_id === DEMO_STUDENT_ID && item.status === "approved"
+      );
       const payments = state.payments
         .filter((payment) => payment.student_id === DEMO_STUDENT_ID)
         .map((payment) => ({
@@ -1106,7 +1278,11 @@ export function handleDemoApi(
           payment_methods: { name: "Espèces", type: "cash" },
           fees: { label: state.fees.find((fee) => fee.id === payment.fee_id)?.libelle ?? "Frais (démo)" },
         }));
-      return ok({ payments });
+      return ok({
+        payments,
+        reductions,
+        reductions_gnf: reductions.reduce((sum, item) => sum + Number(item.amount_gnf ?? 0), 0),
+      });
     }
     return ok({ announcements: state.announcements.filter((item) => item.status === "published") });
   }
@@ -1192,6 +1368,12 @@ export function handleDemoApi(
         { id: "demo1-doc-001", document_type: "attestation_scolarite", reference: "ATT-DEMO-001", issued_at: state.today },
       ],
       finance: {
+        reductions_gnf: state.scholarships
+          .filter((item) => item.student_id === DEMO_STUDENT_ID && item.status === "approved")
+          .reduce((sum, item) => sum + Number(item.amount_gnf ?? 0), 0),
+        reductions: state.scholarships.filter(
+          (item) => item.student_id === DEMO_STUDENT_ID && item.status === "approved"
+        ),
         collected_gnf: payments.reduce((sum, payment) => sum + payment.montant_gnf, 0),
         payments,
         pending_payments: state.payments
@@ -1238,6 +1420,9 @@ export function handleDemoApi(
       if (body.action === "cancel") {
         session.status = "cancelled";
         session.cancel_reason = (body.cancel_reason as string) ?? null;
+        const label = `Séance annulée : ${String(session.cancel_reason ?? "réorganisation")} (démo).`;
+        notifyRole(state, "student", "Séance annulée", label, `/${DEMO_SLUG}/student-portal`);
+        notifyRole(state, "guardian", "Séance annulée", label, `/${DEMO_SLUG}/guardian/announcements`);
       }
       return ok({ teaching_session: session });
     }
@@ -1315,13 +1500,21 @@ export function handleDemoApi(
   if (head === "student-results" && method === "POST") {
     const result = state.results.find((item) => item.id === body.result_id);
     if (!result) return fail("resultat_introuvable", 404);
-    if (body.action === "validate") result.status = "validated";
-    if (body.action === "publish") {
+    if (body.action === "validate") {
+      if (result.status !== "calculated") return fail("transition_interdite", 409);
+      result.status = "validated";
+    } else if (body.action === "publish") {
+      // Invisible avant publication : seul un résultat validé
+      // (délibérations) peut être publié.
+      if (result.status !== "validated") return fail("transition_interdite", 409);
       result.status = "published";
       result.published_at = nowIso(state);
       if (result.student_id === DEMO_STUDENT_ID) {
         notifyRole(state, "student", "Résultat publié", "Votre résultat est disponible dans votre portail (démo).", `/${DEMO_SLUG}/student-portal`);
+        notifyRole(state, "guardian", "Résultat publié", "Le résultat de votre enfant est consultable (démo).", `/${DEMO_SLUG}/guardian/results`);
       }
+    } else {
+      return fail("action_invalide");
     }
     return ok({ result });
   }
@@ -1390,7 +1583,7 @@ export function handleDemoApi(
     return ok({ ok: true, settings: body });
   }
 
-  if (head === "reports" || head === "scan") {
+  if (head === "reports") {
     return ok({ ok: true, demo: true });
   }
 
