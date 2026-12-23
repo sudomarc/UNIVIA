@@ -42,6 +42,9 @@ async function authorize(request: NextRequest, context: Context) {
 }
 
 type ObligationRow = {
+  key: string;
+  student_name: string | null;
+  class_name: string | null;
   student_id: string;
   fee_id: string;
   due_date: string;
@@ -119,6 +122,9 @@ async function loadObligations(access: SchoolAccess): Promise<{ ok: true; obliga
       today
     );
     obligations.push({
+      key: `${installment.student_id}:${installment.fee_id}:${installment.due_date}`,
+      student_name: null,
+      class_name: null,
       student_id: installment.student_id as string,
       fee_id: installment.fee_id as string,
       due_date: installment.due_date as string,
@@ -127,6 +133,28 @@ async function loadObligations(access: SchoolAccess): Promise<{ ok: true; obliga
       remaining_gnf: assessment.remaining_gnf,
       days_overdue: assessment.days_overdue,
     });
+  }
+  // Noms/classe pour la relance groupée (#589), tenant-scopés.
+  const studentIds = [...new Set(obligations.map((o) => o.student_id))];
+  if (studentIds.length > 0) {
+    const { data: students } = await access.supabase
+      .from("students")
+      .select("id,nom,prenom,classe_id")
+      .eq("school_id", schoolId)
+      .in("id", studentIds);
+    const classIds = [...new Set((students ?? []).map((st) => st.classe_id).filter(Boolean))];
+    const { data: classes } = classIds.length
+      ? await access.supabase.from("classes").select("id,nom").eq("school_id", schoolId).in("id", classIds)
+      : { data: [] as { id: string; nom: string }[] };
+    const classById = new Map((classes ?? []).map((c) => [c.id as string, c.nom as string]));
+    const studentById = new Map((students ?? []).map((st) => [st.id as string, st]));
+    for (const obligation of obligations) {
+      const student = studentById.get(obligation.student_id);
+      if (student) {
+        obligation.student_name = [student.prenom, student.nom].filter(Boolean).join(" ") || null;
+        obligation.class_name = student.classe_id ? classById.get(student.classe_id as string) ?? null : null;
+      }
+    }
   }
   return { ok: true, obligations, today };
 }
@@ -147,6 +175,15 @@ export async function GET(request: NextRequest, context: Context) {
 }
 
 export async function POST(request: NextRequest, context: Context) {
+  // Relance groupée (#589) : obligation_keys[] optionnel = sélection
+  // explicite ; absent = toutes les échéances en retard (comportement
+  // historique). Envoi simulé : outbox uniquement, aucun envoi réel.
+  const body = (await request.clone().json().catch(() => ({}))) as {
+    obligation_keys?: unknown;
+  };
+  const selectedKeys = Array.isArray(body.obligation_keys)
+    ? new Set(body.obligation_keys.filter((k): k is string => typeof k === "string"))
+    : null;
   const auth = await authorize(request, context);
   if (!auth.ok) return auth.response;
   const { access } = auth;
@@ -167,7 +204,12 @@ export async function POST(request: NextRequest, context: Context) {
   if (!result.ok) return NextResponse.json({ error: "echeances_indisponibles" }, { status: 500 });
 
   const alerts = result.obligations
-    .filter((obligation) => obligation.days_overdue > 0 && obligation.remaining_gnf > 0)
+    .filter(
+      (obligation) =>
+        obligation.days_overdue > 0 &&
+        obligation.remaining_gnf > 0 &&
+        (!selectedKeys || selectedKeys.has(obligation.key))
+    )
     .map((obligation) => {
       const threshold = overdueThresholdReached(obligation.days_overdue) ?? 1;
       return {
@@ -236,6 +278,12 @@ export async function POST(request: NextRequest, context: Context) {
   }
 
   const response = NextResponse.json({
+    simulated: true,
+    alerted: alerts.length,
+    results: alerts.map((alert) => ({
+      key: `${alert.student_id}:${alert.fee_id}:${alert.due_date}`,
+      ok: true,
+    })),
     alerts_considered: alerts.length,
     alerts_created: inserted,
     outbox_inserted: outboxInserted,

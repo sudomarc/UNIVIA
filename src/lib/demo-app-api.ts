@@ -217,6 +217,24 @@ function handleActionRequests(
     );
     return ok({ request }, 201);
   }
+  if (method === "PATCH" && Array.isArray(body.request_ids)) {
+    // Action de masse (#589), parité app : ligne par ligne, plafond 50.
+    const ids = [...new Set(body.request_ids.filter((id): id is string => typeof id === "string"))];
+    if (ids.length === 0 || ids.length > 50) return fail("lot_invalide");
+    if (body.decision === "cancelled") return fail("annulation_individuelle_uniquement");
+    const results = ids.map((id) => {
+      const line = handleActionRequests(state, actor, "PATCH", {
+        request_id: id,
+        decision: body.decision,
+        reason: body.reason,
+      });
+      const payload = line.json as { request?: { status?: string }; error?: string } | undefined;
+      return line.status < 300
+        ? { id, ok: true, status: payload?.request?.status }
+        : { id, ok: false, error: payload?.error ?? "erreur" };
+    });
+    return ok({ results });
+  }
   if (method === "PATCH") {
     const request = state.actionRequests.find((item) => item.id === body.request_id);
     if (!request) return fail("demande_introuvable", 404);
@@ -704,6 +722,56 @@ export function handleDemoApi(
 
   if (head === "accounting") {
     const sub = rest[1] ?? "";
+    if (sub === "overdue") {
+      // Relance groupée des impayés (#589), parité app, envoi simulé :
+      // obligations fictives dérivées des frais tranche 1 non soldés.
+      if (actor !== "accountant") return fail("permission_finance_requise", 403);
+      const obligations = state.students
+        .filter((student) => !student.archived_at)
+        .map((student) => {
+          const fee = state.fees.find(
+            (item) => item.classe_id === student.classe_id && String(item.libelle).includes("tranche 1")
+          );
+          if (!fee) return null;
+          const paid = state.payments
+            .filter(
+              (payment) =>
+                payment.student_id === student.id &&
+                payment.fee_id === fee.id &&
+                ["validated", "legacy"].includes(String(payment.validation_status))
+            )
+            .reduce((sum, payment) => sum + Number(payment.montant_gnf ?? 0), 0);
+          const remaining = Math.max(0, Number(fee.montant_gnf ?? 0) - paid);
+          if (remaining === 0) return null;
+          return {
+            key: `${student.id}:${fee.id}`,
+            student_id: student.id,
+            fee_id: fee.id,
+            student_name: studentName(state, student.id),
+            class_name: className(state, student.classe_id),
+            due_date: state.today,
+            amount_gnf: Number(fee.montant_gnf ?? 0),
+            remaining_gnf: remaining,
+            days_overdue: 12,
+            state: paid > 0 ? "partiellement_paye" : "en_retard",
+          };
+        })
+        .filter(Boolean);
+      if (method === "GET") return ok({ today: state.today, obligations, overdue: obligations });
+      if (method === "POST") {
+        const keys = Array.isArray(body.obligation_keys)
+          ? new Set(body.obligation_keys.filter((k): k is string => typeof k === "string"))
+          : null;
+        const selected = obligations.filter((o) => !keys || keys.has(o!.key));
+        logActivity(state, actor, "INSERT", "overdue_alerts", `demo-overdue-${selected.length}`);
+        return ok({
+          simulated: true,
+          alerted: selected.length,
+          results: selected.map((o) => ({ key: o!.key, ok: true })),
+        });
+      }
+      return fail("methode_non_autorisee", 405);
+    }
     if (sub === "lookup" && method === "GET") {
       const q = (params.get("q") ?? "").toLocaleLowerCase("fr");
       const results = state.students

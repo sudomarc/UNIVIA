@@ -5,8 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   getSchoolNavigation,
-  getSchoolNavigationSections,
   isSchoolNavigationItemActive,
+  splitDailyNavigation,
   type SchoolNavigationItem,
 } from "@/lib/school-navigation";
 import type { SchoolRole } from "@/lib/school-permissions";
@@ -218,6 +218,7 @@ export default function SchoolShell({
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -251,7 +252,9 @@ export default function SchoolShell({
     ...getSchoolNavigation(slug, role, pilotMode),
     ...(extraNavigation ?? []),
   ];
-  const sections = getSchoolNavigationSections(slug, role, pilotMode, extraNavigation ?? []);
+  // Navigation quotidienne (#593) : 4-5 entrées du rôle, reste en
+  // menu « Plus » et recherche. Aucune fonctionnalité retirée.
+  const { primary: primaryNav, secondary: secondaryNav } = splitDailyNavigation(navigation, role);
   // En démo, l'hôte intercepte les liens du shell pour rester dans la
   // démo (état écran local) ; dans l'app, les liens Next restent natifs.
   const navClick = (href: string, close?: () => void) => (event: { preventDefault: () => void }) => {
@@ -354,6 +357,34 @@ export default function SchoolShell({
     }
   }
 
+  const renderNavItem = (item: SchoolNavigationItem) => {
+    const active = !item.disabled && (pendingHref ? pendingHref === item.href : isSchoolNavigationItemActive(pathname, item.href));
+    const className = item.disabled
+      ? `${styles.navItem} ${styles.navItemDisabled}`
+      : active
+      ? `${styles.navItem} ${styles.navItemActive}`
+      : styles.navItem;
+    return item.disabled ? (
+      <div key={item.href} className={className} aria-disabled="true" title="Bientôt disponible">
+        <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span>
+        <span>{item.label}</span>
+        <span className={styles.navComingSoon}>Bientôt</span>
+      </div>
+    ) : (
+      <Link
+        key={item.href}
+        href={item.href}
+        prefetch={!demoMode}
+        className={className}
+        aria-current={active ? "page" : undefined}
+        onClick={navClick(item.href, () => { setPendingHref(item.href); setMobileNavOpen(false); })}
+      >
+        <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span>
+        <span>{item.label}</span>
+        {active && <span className={styles.activeMarker} aria-hidden="true" />}
+      </Link>
+    );
+  };
   return (
     <div className={styles.shell}>
       {mobileNavOpen && (
@@ -383,39 +414,25 @@ export default function SchoolShell({
         </div>
 
         <nav className={styles.navigation} aria-label="Navigation de l'établissement">
-          {sections.map((section) => (
-            <div className={styles.navSection} key={section.label}>
-              <span className={styles.navHeading}>{section.label}</span>
-              {section.items.map((item) => {
-                const active = !item.disabled && (pendingHref ? pendingHref === item.href : isSchoolNavigationItemActive(pathname, item.href));
-                const className = item.disabled
-                  ? `${styles.navItem} ${styles.navItemDisabled}`
-                  : active
-                  ? `${styles.navItem} ${styles.navItemActive}`
-                  : styles.navItem;
-                return item.disabled ? (
-                  <div key={item.href} className={className} aria-disabled="true" title="Bientôt disponible">
-                    <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span>
-                    <span>{item.label}</span>
-                    <span className={styles.navComingSoon}>Bientôt</span>
-                  </div>
-                ) : (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    prefetch={!demoMode}
-                    className={className}
-                    aria-current={active ? "page" : undefined}
-                    onClick={navClick(item.href, () => { setPendingHref(item.href); setMobileNavOpen(false); })}
-                  >
-                    <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span>
-                    <span>{item.label}</span>
-                    {active && <span className={styles.activeMarker} aria-hidden="true" />}
-                  </Link>
-                );
-              })}
+          <div className={styles.navSection}>
+            {primaryNav.map(renderNavItem)}
+          </div>
+          {secondaryNav.length > 0 ? (
+            <div className={styles.navSection}>
+              <button
+                type="button"
+                className={styles.navItem}
+                aria-expanded={moreOpen}
+                aria-label="Plus d'entrées de navigation"
+                onClick={() => setMoreOpen((open) => !open)}
+              >
+                <span className={styles.navIcon}><NavigationIcon name="menu" /></span>
+                <span>Plus</span>
+                <span className={styles.navComingSoon}>{secondaryNav.length}</span>
+              </button>
+              {moreOpen ? secondaryNav.map(renderNavItem) : null}
             </div>
-          ))}
+          ) : null}
         </nav>
 
         <div className={styles.sidebarFooter}>
@@ -618,6 +635,24 @@ export default function SchoolShell({
         {logoutError && <p className={styles.logoutError} role="alert">{logoutError}</p>}
         <main className={styles.content}><div key={pathname} className={styles.view}>{children}</div></main>
       </div>
+      <nav className={styles.mobileBottomBar} aria-label="Navigation quotidienne mobile">
+        {primaryNav.map((item) => {
+          const active = !item.disabled && isSchoolNavigationItemActive(pathname, item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              prefetch={!demoMode}
+              className={active ? `${styles.mobileBottomItem} ${styles.mobileBottomActive}` : styles.mobileBottomItem}
+              aria-current={active ? "page" : undefined}
+              onClick={navClick(item.href, () => setPendingHref(item.href))}
+            >
+              <NavigationIcon name={itemIcon(item.href)} />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }

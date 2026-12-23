@@ -17,6 +17,7 @@ import FeeObligationGeneration from "@/components/schools/FeeObligationGeneratio
 import PaymentMethodAdmin from "@/components/schools/PaymentMethodAdmin";
 import ScholarshipDocuments from "@/components/schools/ScholarshipDocuments";
 import PaymentValidationQueue from "@/components/schools/PaymentValidationQueue";
+import OverdueBulkRelance from "@/components/schools/OverdueBulkRelance";
 import SchoolShell from "@/components/schools/SchoolShell";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
@@ -281,6 +282,10 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
             items={validationItems}
             available={validationAvailable}
           />
+        </section>
+
+        <section className={styles.sectionStack} aria-label="Relance des impayés">
+          <OverdueBulkRelance slug={slug} />
         </section>
 
         <section className={styles.sectionStack} aria-label="Génération des obligations">

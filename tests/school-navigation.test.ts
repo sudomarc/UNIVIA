@@ -49,10 +49,10 @@ test("school navigation respects role capabilities", () => {
   assert.ok(!registrar.some((item) => item.label === "Personnel"));
 
   const teacher = getSchoolNavigation(slug, "teacher");
-  assert.deepEqual(teacher.map((item) => item.label), ["Aujourd’hui", "Mon espace pédagogique", "Support"]);
+  assert.deepEqual(teacher.map((item) => item.label), ["Aujourd’hui", "Mon espace pédagogique", "Rapports", "Support"]);
 
   const admissions = getSchoolNavigation(slug, "admissions");
-  assert.deepEqual(admissions.map((item) => item.label), ["Aujourd’hui", "Support"]);
+  assert.deepEqual(admissions.map((item) => item.label), ["Aujourd’hui", "Rapports", "Support"]);
 });
 
 test("every school page resolves the requested membership and enforces server-side role rules", () => {
