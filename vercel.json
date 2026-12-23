@@ -44,5 +44,14 @@
       "destination": "/api/health"
     }
   ],
-  "crons": []
+  "crons": [
+    {
+      "path": "/api/cron/guardian-monthly-attendance-reports",
+      "schedule": "0 0 1 * *"
+    },
+    {
+      "path": "/api/cron/finance-monthly-reports",
+      "schedule": "0 1 1 * *"
+    }
+  ]
 }

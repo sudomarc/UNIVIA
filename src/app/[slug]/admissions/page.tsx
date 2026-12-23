@@ -6,6 +6,9 @@ import { roleCanAccess } from "@/lib/school-permissions";
 import AdmissionsWorkspace from "@/components/schools/AdmissionsWorkspace";
 import SchoolShell from "@/components/schools/SchoolShell";
 import ActionInbox from "@/components/schools/ActionInbox";
+import NowFocus from "@/components/schools/NowFocus";
+import { buildNowFocus } from "@/lib/work-queue";
+import { schoolInstant } from "@/lib/time";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 export const metadata = { title: "Admissions — UNIVIA" };
@@ -28,6 +31,20 @@ export default async function SchoolAdmissionsPage({ params }: { params: Promise
   const { access } = result;
   if (!roleCanAccess(access.role, "admissions_read")) redirect(`/${slug}/dashboard`);
 
+  // Écran « maintenant » Admissions (#590) : dossiers à instruire.
+  const { count: toReview } = await access.supabase
+    .from("applications")
+    .select("id", { count: "exact", head: true })
+    .eq("school_id", access.school.id)
+    .in("status", ["submitted", "under_review"]);
+  const focus = buildNowFocus({
+    role: "admissions",
+    slug,
+    heure: schoolInstant().heure,
+    coursesToday: [],
+    queueCount: toReview ?? 0,
+  });
+
   return (
     <SchoolShell
       schoolName={access.school.name}
@@ -49,6 +66,7 @@ export default async function SchoolAdmissionsPage({ params }: { params: Promise
         ) : null}
         {/* Boîte d'actions (#532/#533) : demandes candidats routées
             vers les Admissions, avant la liste des dossiers. */}
+        <NowFocus focus={focus} />
         <ActionInbox slug={slug} actorRole={access.role} />
         <AdmissionsWorkspace slug={slug} role={access.role} />
       </div>

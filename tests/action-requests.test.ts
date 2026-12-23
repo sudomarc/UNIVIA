@@ -22,16 +22,19 @@ const base = {
   idempotency_key: "req-test-0001",
 };
 
-test("routage : chaque type part vers le bon rôle traitant", () => {
-  const attestation = checkActionRequestInput({ ...base, type: "attestation" }, "student");
-  assert.equal(attestation.ok && attestation.handler, "registrar");
-  const payment = checkActionRequestInput(
-    { ...base, type: "payment_declaration", amount_gnf: 500000 },
-    "student"
-  );
-  assert.equal(payment.ok && payment.handler, "accountant");
+test("routage école : chaque type part vers le bon rôle traitant", () => {
   const leave = checkActionRequestInput({ ...base, type: "leave_request" }, "teacher");
   assert.equal(leave.ok && leave.handler, "director");
+  const discount = checkActionRequestInput(
+    { ...base, type: "fee_discount", amount_gnf: 500000 },
+    "accountant"
+  );
+  assert.equal(discount.ok && discount.handler, "director");
+  // Types historiques étudiant : handler conservé pour l'historique,
+  // mais aucun demandeur web (lecture seule, 2026-12-23).
+  assert.equal(ACTION_REQUEST_CATALOG.attestation.handler, "registrar");
+  assert.deepEqual(ACTION_REQUEST_CATALOG.attestation.requesters, []);
+  assert.deepEqual(ACTION_REQUEST_CATALOG.payment_declaration.requesters, []);
 });
 
 test("un rôle ne crée pas une demande réservée à un autre", () => {
@@ -40,31 +43,32 @@ test("un rôle ne crée pas une demande réservée à un autre", () => {
   assert.equal(!result.ok && result.status, 403);
 });
 
-test("montant requis pour les déclarations, borné et arrondi", () => {
+test("montant requis pour les demandes chiffrées, borné et arrondi", () => {
   assert.equal(
-    checkActionRequestInput({ ...base, type: "payment_declaration" }, "student").ok,
+    checkActionRequestInput({ ...base, type: "fee_discount" }, "accountant").ok,
     false
   );
   const ok = checkActionRequestInput(
-    { ...base, type: "payment_declaration", amount_gnf: 500000.4 },
-    "student"
+    { ...base, type: "fee_discount", amount_gnf: 500000.4 },
+    "accountant"
   );
   assert.equal(ok.ok && ok.input.amountGnf, 500000);
   assert.equal(
-    checkActionRequestInput({ ...base, type: "payment_declaration", amount_gnf: -5 }, "student").ok,
+    checkActionRequestInput({ ...base, type: "fee_discount", amount_gnf: -5 }, "accountant").ok,
     false
   );
 });
 
-test("types dormants parent refusés sans activation par l'école", () => {
+test("parent lecture seule : refusé même avec activation dormante", () => {
   const refused = checkActionRequestInput({ ...base, type: "outing_authorization" }, "guardian");
   assert.equal(refused.ok, false);
-  const allowed = checkActionRequestInput(
+  const stillRefused = checkActionRequestInput(
     { ...base, type: "outing_authorization" },
     "guardian",
     { dormantEnabled: true }
   );
-  assert.equal(allowed.ok, true);
+  assert.equal(stillRefused.ok, false);
+  assert.equal(!stillRefused.ok && stillRefused.error, "lecture_seule_etudiant_parent");
   for (const [type, rule] of Object.entries(ACTION_REQUEST_CATALOG)) {
     if (type.startsWith("guardian_") || type === "outing_authorization") {
       assert.equal(rule.dormant, true, type);
@@ -110,10 +114,17 @@ test("refus sans motif interdit, annulation réservée au demandeur", () => {
     request: pending, actorUserId: "reg-1", actorRole: "registrar", decision: "cancelled", reason: null,
   });
   assert.equal(otherCancel.ok, false);
+  // Lecture seule : même le demandeur étudiant n'annule plus rien.
   const ownCancel = checkActionDecision({
     request: pending, actorUserId: "student-1", actorRole: "student", decision: "cancelled", reason: null,
   });
-  assert.equal(ownCancel.ok, true);
+  assert.equal(ownCancel.ok, false);
+  assert.equal(!ownCancel.ok && ownCancel.error, "lecture_seule_etudiant_parent");
+  const candidateCancel = checkActionDecision({
+    request: { ...pending, requester_user_id: "cand-1" },
+    actorUserId: "cand-1", actorRole: "candidate", decision: "cancelled", reason: null,
+  });
+  assert.equal(candidateCancel.ok, true);
 });
 
 test("boîte d'actions : file du rôle, en attente/en cours seulement", () => {

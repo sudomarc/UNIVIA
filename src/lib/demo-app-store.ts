@@ -6,8 +6,9 @@
  * interceptés localement et répondus depuis cet état partagé entre
  * rôles (voir demo-app-api.ts). Aucun appel réseau réel, aucune donnée
  * réelle : tout est synthétique, dérivé des fixtures demo1 existantes.
- * Une mutation d'un rôle (déclaration de paiement étudiant, approbation
- * Direction, pointage…) modifie cet état, donc la vision des autres
+ * Une mutation d'un rôle école (encaissement comptabilité, approbation
+ * Direction, pointage…) modifie cet état ; étudiant et parent sont en
+ * lecture seule (décision 2026-12-23) et voient le résultat, donc la vision des autres
  * rôles quand on change de rôle dans le sélecteur.
  */
 import {
@@ -26,7 +27,7 @@ import type { SchoolRole } from "./school-permissions.ts";
 export const DEMO_SLUG = "etablissement-1";
 export const DEMO_SCHOOL_NAME = DEMO1_SCHOOL_NAME;
 
-export type DemoActor = SchoolRole | "student" | "candidate";
+export type DemoActor = SchoolRole | "student" | "guardian" | "candidate";
 
 export type Row = Record<string, unknown> & { id: string };
 
@@ -80,6 +81,7 @@ export const DEMO_ACTORS: Record<
   admissions: { userId: "demo1-user-admissions", name: "Mariama Sow", email: "admissions@demo1.univia.test", label: "Admissions" },
   attendance_agent: { userId: "demo1-user-agent", name: "Sékou Camara", email: "pointage@demo1.univia.test", label: "Agent de pointage" },
   student: { userId: "demo1-student-user-001", name: "Mamadou Diallo", email: "d1-26-001@demo1.univia.test", label: "Étudiant" },
+  guardian: { userId: "demo1-guardian-user-001", name: "Mariama Diallo", email: "parent@demo1.univia.test", label: "Parent" },
   candidate: { userId: "demo1-candidate-001", name: "Nènè Barry", email: "candidat@demo1.univia.test", label: "Candidat" },
 };
 
@@ -243,7 +245,7 @@ export function createDemoState(now: Date = new Date()): DemoState {
       recu_le: shiftDate(today, -1),
       validation_status: "pending",
       rejection_reason: null,
-      note: "Virement déclaré par l'étudiant (démo)",
+      note: "Virement présenté au guichet, à vérifier (démo)",
     },
     {
       id: "demo1-payment-pending-002",
@@ -254,6 +256,16 @@ export function createDemoState(now: Date = new Date()): DemoState {
       validation_status: "pending",
       rejection_reason: null,
       note: "Dépôt espèces à vérifier (démo)",
+    },
+    {
+      id: "demo1-payment-pending-003",
+      student_id: DEMO_STUDENT_ID,
+      fee_id: feeForStudent(DEMO_STUDENT_ID).id,
+      montant_gnf: 500000,
+      recu_le: today,
+      validation_status: "pending",
+      rejection_reason: null,
+      note: "Encaissement guichet en attente de validation (démo)",
     },
     {
       id: "demo1-payment-legacy-001",
@@ -410,9 +422,9 @@ export function createDemoState(now: Date = new Date()): DemoState {
     action("demo1-action-discount", "fee_discount", "accountant", "director", "Remise de frais — Mamadou Diallo", "Remise de 250 000 GNF sur la tranche 2, situation familiale (démo).", 250000, 1, DEMO_STUDENT_ID),
     action("demo1-action-expense", "expense_approval", "accountant", "director", "Achat de vidéoprojecteur", "Dépense d'équipement à approuver avant commande (démo).", 3500000, 3),
     action("demo1-action-leave", "leave_request", "teacher", "director", "Congé — Aminata Bah", "Deux jours pour raison familiale, cours reportés (démo).", null, 1),
-    action("demo1-action-payment", "payment_declaration", "student", "accountant", "Paiement déclaré — tranche 2", "Virement de 750 000 GNF déclaré par l'étudiant, référence DEMO-VIR-001.", 750000, 0, DEMO_STUDENT_ID),
-    action("demo1-action-attestation", "attestation", "student", "registrar", "Attestation de scolarité", "Attestation demandée pour un dossier de stage (démo).", null, 1, DEMO_STUDENT_ID),
-    action("demo1-action-absence", "absence_justification", "student", "registrar", "Justificatif d'absence", "Absence du cours de comptabilité, certificat déposé (démo).", null, 2, DEMO_STUDENT_ID),
+    action("demo1-action-deliberation", "deliberation_validation", "registrar", "director", "Délibérations Licence 1 Gestion", "Résultats du semestre prêts à valider avant publication (démo).", null, 0),
+    action("demo1-action-schedule", "schedule_change", "teacher", "registrar", "Changement d'horaire — Droit constitutionnel", "Décaler le cours du vendredi après-midi (démo).", null, 1),
+    action("demo1-action-alert", "student_alert", "teacher", "registrar", "Signalement — Mamadou Diallo", "Absences répétées signalées par l'enseignant, suivi à décider (démo).", null, 2, DEMO_STUDENT_ID),
     action("demo1-action-room", "room_change", "teacher", "registrar", "Changement de salle — Comptabilité générale", "La salle A-201 est trop petite pour la Licence 1 Gestion (démo).", null, 0),
     action("demo1-action-candidate-docs", "application_completion", "candidate", "admissions", "Dossier candidat complété", "Pièce d'identité ajoutée au dossier CAND-DEMO-001 (démo).", null, 0),
     action("demo1-action-candidate-fee", "application_fee_declaration", "candidate", "accountant", "Frais de dossier déclarés", "100 000 GNF de frais de dossier déclarés par le candidat (démo).", 100000, 0),
@@ -450,6 +462,7 @@ export function createDemoState(now: Date = new Date()): DemoState {
     notification("demo1-notif-teacher-1", "teacher", "Cours du jour", "Comptabilité générale, salle A-201 (démo).", `/${DEMO_SLUG}/school-life`, 0),
     notification("demo1-notif-admissions-1", "admissions", "Candidatures à examiner", "Des dossiers soumis attendent un examen (démo).", `/${DEMO_SLUG}/admissions`, 0),
     notification("demo1-notif-student-1", "student", "Paiement validé", "Votre tranche 1 est validée (démo).", `/${DEMO_SLUG}/student-portal`, 3),
+    notification("demo1-notif-guardian-1", "guardian", "Présence du jour", "Le rapport mensuel de présence de votre enfant est consultable (démo).", `/${DEMO_SLUG}/guardian/monthly-reports`, 1),
   ];
 
   const collections: Record<string, Row[]> = {
@@ -614,7 +627,8 @@ export function createDemoState(now: Date = new Date()): DemoState {
     results: [
       { id: "demo1-result-001", student_id: "demo1-student-002", status: "calculated", average: 15.2, decision: "admis", credits_earned: 30, academic_year_id: "demo1-year-2026", academic_rule_id: "demo1-rule-1", path_id: "demo1-path-002", created_at: at(shiftDate(today, -3), "09:00") },
       { id: "demo1-result-002", student_id: DEMO_STUDENT_ID, status: "validated", average: 13.8, decision: "admis", credits_earned: 30, academic_year_id: "demo1-year-2026", academic_rule_id: "demo1-rule-1", path_id: "demo1-path-001", created_at: at(shiftDate(today, -4), "09:00") },
-      { id: "demo1-result-003", student_id: "demo1-student-004", status: "published", average: 16.1, decision: "admis", credits_earned: 30, academic_year_id: "demo1-year-2026", academic_rule_id: "demo1-rule-1", path_id: "demo1-path-004", created_at: at(shiftDate(today, -20), "09:00") },
+      { id: "demo1-result-003", student_id: "demo1-student-004", status: "published", average: 16.1, decision: "admis", credits_earned: 30, academic_year_id: "demo1-year-2026", academic_rule_id: "demo1-rule-1", path_id: "demo1-path-004", created_at: at(shiftDate(today, -20), "09:00"), published_at: at(shiftDate(today, -20), "09:00") },
+      { id: "demo1-result-004", student_id: DEMO_STUDENT_ID, status: "published", average: 12.9, decision: "admis", credits_earned: 30, academic_year_id: "demo1-year-2026", academic_rule_id: "demo1-rule-1", path_id: "demo1-path-001", created_at: at(shiftDate(today, -45), "09:00"), published_at: at(shiftDate(today, -45), "09:00") },
     ],
     progressions: [],
     collections,

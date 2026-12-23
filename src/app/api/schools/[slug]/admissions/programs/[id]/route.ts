@@ -29,6 +29,92 @@ function isNotDeployed(code: string | undefined): boolean {
   return code === "42703" || code === "PGRST204" || code === "42501";
 }
 
+export async function GET(request: NextRequest, context: Context) {
+  const { slug, id } = await context.params;
+  if (!UUID.test(id)) return NextResponse.json({ error: "identifiant_invalide" }, { status: 400 });
+
+  const auth = await resolveSchoolAccess(
+    requestAccessToken(request),
+    slug,
+    request.cookies.get(REFRESH_COOKIE)?.value
+  );
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const { access } = auth;
+  if (!canAdministerCatalogue(access.role)) {
+    return NextResponse.json({ error: "permission_catalogue_requise" }, { status: 403 });
+  }
+
+  const { data, error } = await access.supabase
+    .from("admission_programs")
+    .select(COLUMNS)
+    .eq("id", id)
+    .eq("school_id", access.school.id)
+    .maybeSingle();
+  if (error) {
+    const missing = isNotDeployed(error.code);
+    return NextResponse.json(
+      { error: missing ? "fonctionnalite_non_deployee" : "catalogue_indisponible" },
+      { status: missing ? 503 : 500 }
+    );
+  }
+  if (!data) return NextResponse.json({ error: "programme_catalogue_introuvable" }, { status: 404 });
+
+  const response = NextResponse.json({ catalogue_entry: { ...data, etat: catalogueState(data, new Date()) } });
+  if (access.session) setSessionCookies(response, access.session);
+  return response;
+}
+
+export async function DELETE(request: NextRequest, context: Context) {
+  const { slug, id } = await context.params;
+  if (!UUID.test(id)) return NextResponse.json({ error: "identifiant_invalide" }, { status: 400 });
+
+  const auth = await resolveSchoolAccess(
+    requestAccessToken(request),
+    slug,
+    request.cookies.get(REFRESH_COOKIE)?.value
+  );
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const { access } = auth;
+  if (!canAdministerCatalogue(access.role)) {
+    return NextResponse.json({ error: "permission_catalogue_requise" }, { status: 403 });
+  }
+
+  const rateLimit = applyRateLimit(request, {
+    max: 10,
+    windowMs: 60_000,
+    keyPrefix: "tenant:admissions:catalogue-admin:delete",
+  });
+  if (!rateLimit.allowed) {
+    return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
+  }
+
+  const { count } = await access.supabase
+    .from("applications")
+    .select("id", { count: "exact", head: true })
+    .eq("admission_program_id", id)
+    .eq("school_id", access.school.id);
+  if ((count ?? 0) > 0) {
+    return NextResponse.json({ error: "programme_avec_candidatures" }, { status: 409 });
+  }
+
+  const { error } = await access.supabase
+    .from("admission_programs")
+    .delete()
+    .eq("id", id)
+    .eq("school_id", access.school.id);
+  if (error) {
+    const missing = isNotDeployed(error.code);
+    return NextResponse.json(
+      { error: missing ? "fonctionnalite_non_deployee" : "suppression_impossible" },
+      { status: missing ? 503 : 500 }
+    );
+  }
+
+  const response = NextResponse.json({ ok: true });
+  if (access.session) setSessionCookies(response, access.session);
+  return response;
+}
+
 export async function PATCH(request: NextRequest, context: Context) {
   const { slug, id } = await context.params;
   if (!UUID.test(id)) {

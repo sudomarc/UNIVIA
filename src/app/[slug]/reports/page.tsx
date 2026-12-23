@@ -4,6 +4,7 @@ import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import ReportsWorkspace from "@/components/schools/ReportsWorkspace";
+import RoleKpiSection from "@/components/schools/RoleKpiSection";
 import SchoolShell from "@/components/schools/SchoolShell";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { schoolInstant } from "@/lib/time";
@@ -26,7 +27,9 @@ export default async function SchoolReportsPage({ params }: { params: Promise<{ 
   }
 
   const { access } = result;
-  if (access.role === "teacher" || access.role === "admissions") redirect(`/${slug}/dashboard`);
+  // KPI ici (#588), capacités revérifiées par
+  // RoleKpiSection/ReportsWorkspace/API. Agent : scan uniquement.
+  if (access.role === "attendance_agent") redirect(`/${slug}/dashboard`);
 
   const canAcademic = roleCanAccess(access.role, "academic_write");
   const canFinance = roleCanAccess(access.role, "finance_read");
@@ -45,6 +48,7 @@ export default async function SchoolReportsPage({ params }: { params: Promise<{ 
         {access.school.is_demo ? (
           <div className={styles.demoNotice}>Environnement de démonstration : les indicateurs affichés appartiennent à cet établissement de test.</div>
         ) : null}
+        <RoleKpiSection slug={slug} access={access} />
         <ReportsWorkspace slug={slug} canAcademic={canAcademic} canFinance={canFinance} initialDate={schoolInstant().jour} />
       </div>
     </SchoolShell>
