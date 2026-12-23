@@ -41,6 +41,7 @@ import ScolariteTreatment from "@/components/schools/ScolariteTreatment";
 import StudentImport from "@/components/schools/StudentImport";
 import StudentManager from "@/components/schools/StudentManager";
 import StudentPortal from "@/components/schools/StudentPortal";
+import GuardianMonthlyReports from "@/components/schools/GuardianMonthlyReports";
 import SubscriptionWorkspace from "@/components/schools/SubscriptionWorkspace";
 import SupportWorkspace from "@/components/schools/SupportWorkspace";
 import TeacherWorkspace from "@/components/schools/TeacherWorkspace";
@@ -101,6 +102,7 @@ const ROLE_ORDER: DemoActor[] = [
   "admissions",
   "attendance_agent",
   "student",
+  "guardian",
   "candidate",
 ];
 
@@ -118,7 +120,7 @@ const SCREENS: Screen[] = [
 ];
 
 function allowedScreens(actor: DemoActor): Screen[] {
-  if (actor === "student" || actor === "candidate") return ["portal"];
+  if (actor === "student" || actor === "guardian" || actor === "candidate") return ["portal"];
   const role = actor as SchoolRole;
   const academic = roleCanAccess(role, "academic_write");
   const admin = role === "director" || role === "admin";
@@ -137,7 +139,7 @@ function allowedScreens(actor: DemoActor): Screen[] {
 }
 
 function extraNavigation(actor: DemoActor): SchoolNavigationItem[] {
-  if (actor === "student" || actor === "candidate") return [];
+  if (actor === "student" || actor === "guardian" || actor === "candidate") return [];
   const role = actor as SchoolRole;
   const items: SchoolNavigationItem[] = [];
   if (roleCanAccess(role, "admissions_read")) {
@@ -277,7 +279,7 @@ export default function DemoApp() {
       const hashActor = ROLE_ORDER.includes(match[0] as DemoActor) ? (match[0] as DemoActor) : null;
       const hashScreen = SCREENS.includes(match[1] as Screen) ? (match[1] as Screen) : null;
       if (hashActor) {
-        const fallback: Screen = hashActor === "student" || hashActor === "candidate" ? "portal" : "dashboard";
+        const fallback: Screen = hashActor === "student" || hashActor === "guardian" || hashActor === "candidate" ? "portal" : "dashboard";
         const target = hashScreen && allowedScreens(hashActor).includes(hashScreen) ? hashScreen : fallback;
         sharedActor = hashActor;
         setActor(hashActor);
@@ -323,7 +325,7 @@ export default function DemoApp() {
   };
 
   const switchActor = (next: DemoActor) => {
-    const fallback: Screen = next === "student" || next === "candidate" ? "portal" : "dashboard";
+    const fallback: Screen = next === "student" || next === "guardian" || next === "candidate" ? "portal" : "dashboard";
     navigate(next, allowedScreens(next).includes(screen) ? screen : fallback);
   };
 
@@ -1015,11 +1017,16 @@ export default function DemoApp() {
       {!ready ? (
         <p className={barStyles.loading}>Chargement de la démo…</p>
       ) : actor === "student" ? (
+        // Lecture seule (2026-12-23) : consultation du dossier, aucune
+        // boîte d'actions — les demandes se font au guichet.
         <div key="student">
           <StudentPortal slug={DEMO_SLUG} />
-          <div className={barStyles.studentWrap}>
-            <ActionInbox slug={DEMO_SLUG} actorRole="student" onChanged={bump} />
-          </div>
+        </div>
+      ) : actor === "guardian" ? (
+        // Lecture seule : le parent consulte les présences de son
+        // enfant, sans aucun formulaire d'action.
+        <div key="guardian">
+          <GuardianMonthlyReports slug={DEMO_SLUG} />
         </div>
       ) : actor === "candidate" ? (
         <div key="candidate">

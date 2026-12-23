@@ -52,6 +52,7 @@ const ROLE_LABEL: Record<string, string> = {
   admissions: "Admissions",
   attendance_agent: "Agent de pointage",
   student: "Étudiant",
+  guardian: "Parent",
   candidate: "Candidat",
 };
 
@@ -93,7 +94,7 @@ export default function ActionInbox({
   const creatableTypes = useMemo(
     () =>
       (Object.entries(ACTION_REQUEST_CATALOG) as [ActionRequestType, (typeof ACTION_REQUEST_CATALOG)[ActionRequestType]][])
-        .filter(([, rule]) => !rule.dormant && rule.requesters.includes(actorRole))
+        .filter(([, rule]) => !rule.dormant && actorRole !== "student" && actorRole !== "guardian" && rule.requesters.includes(actorRole))
         .map(([type]) => type),
     [actorRole]
   );
@@ -232,7 +233,7 @@ export default function ActionInbox({
                 ]),
           ]}
         />
-      ) : request.status === "pending" ? (
+      ) : request.status === "pending" && actorRole !== "student" && actorRole !== "guardian" ? (
         <ActionMenu
           label={`Actions pour ${request.title}`}
           items={[
