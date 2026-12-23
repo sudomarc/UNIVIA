@@ -5,6 +5,10 @@ import { buildComptabilite, buildComptabiliteCsv } from "@/lib/comptabilite";
 import { isIsoDate } from "@/lib/dashboard";
 import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
+function missingColumn(error: { code?: string } | null | undefined): boolean {
+  return error?.code === "42703" || error?.code === "PGRST204";
+}
+
 /**
  * GET /api/comptabilite/export — export CSV du grand livre (recettes + dépenses).
  * Params : from?, to?.
@@ -32,10 +36,25 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "periode_invalide" }, { status: 400 });
   }
 
-  const [recettesRes, depensesRes] = await Promise.all([
-    supabase.from("payments").select("id, montant_gnf, recu_le, validation_status").eq("school_id", schoolId),
-    supabase.from("expenses").select("id, libelle, categorie, montant_gnf, date_depense, note").eq("school_id", schoolId),
-  ]);
+  const cancellationColumn = await supabase.from("expenses")
+    .select("cancelled_at")
+    .eq("school_id", schoolId)
+    .limit(1);
+  if (cancellationColumn.error && !missingColumn(cancellationColumn.error)) {
+    return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+  }
+
+  const recettesRes = await supabase.from("payments")
+    .select("id, montant_gnf, recu_le, validation_status")
+    .eq("school_id", schoolId);
+  const depensesRes = cancellationColumn.error
+    ? await supabase.from("expenses")
+        .select("id, libelle, categorie, montant_gnf, date_depense, note")
+        .eq("school_id", schoolId)
+    : await supabase.from("expenses")
+        .select("id, libelle, categorie, montant_gnf, date_depense, note, cancelled_at")
+        .eq("school_id", schoolId)
+        .is("cancelled_at", null);
   if (recettesRes.error || depensesRes.error) {
     return NextResponse.json({ error: "erreur_base" }, { status: 500 });
   }
