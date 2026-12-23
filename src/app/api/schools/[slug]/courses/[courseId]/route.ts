@@ -5,11 +5,32 @@ import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { findScheduleConflict } from "@/lib/course-conflicts";
 import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
+import { emitNotificationFromServer } from "@/lib/notification-outbox-server";
 
 type Context = { params: Promise<{ slug: string; courseId: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+// Notification best-effort (#584) : un changement d'horaire émet
+// schedule.changed dans l'outbox, sans bloquer l'opération.
+async function notifyScheduleChanged(access: { school: { id: string; slug: string }; userId: string }, courseId: string, kind: string) {
+  try {
+    await emitNotificationFromServer({
+      schoolId: access.school.id,
+      schoolSlug: access.school.slug,
+      recipientUserId: access.userId,
+      event: {
+        event_code: "schedule.changed",
+        dedupe_key: `schedule:${kind}:${courseId}:${Date.now()}`,
+        payload: { reference: courseId, change: kind },
+        action_path: `/${access.school.slug}/timetable`,
+      },
+    });
+  } catch {
+    // best-effort
+  }
+}
 
 async function authorize(request: NextRequest, slug: string) {
   const result = await resolveSchoolAccess(
@@ -127,6 +148,7 @@ export async function PATCH(request: NextRequest, context: Context) {
     .select("id,nom,classe_id,salle,jour_semaine,heure_debut,heure_fin,enseignant,teacher_id,archived_at,is_demo").single();
   if (error?.code === "23P01") return NextResponse.json({ error: "conflit_horaire_concurrent" }, { status: 409 });
   if (error) return NextResponse.json({ error: "modification_impossible" }, { status: 500 });
+  await notifyScheduleChanged(access, courseId, body.archived === true ? "archived" : "updated");
   const response = NextResponse.json({ course: data });
   if (access.session) setSessionCookies(response, access.session);
   return response;
@@ -158,6 +180,7 @@ export async function DELETE(request: NextRequest, context: Context) {
   const { error } = await access.supabase.from("courses").delete().eq("id", courseId).eq("school_id", access.school.id).eq("is_demo", access.school.is_demo);
   if (error?.code === "23503") return NextResponse.json({ error: "cours_avec_activites_enseignant" }, { status: 409 });
   if (error) return NextResponse.json({ error: "suppression_impossible" }, { status: 500 });
+  await notifyScheduleChanged(access, courseId, "deleted");
 
   const response = NextResponse.json({ ok: true, history_deleted: true });
   if (access.session) setSessionCookies(response, access.session);

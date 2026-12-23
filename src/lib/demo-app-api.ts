@@ -36,6 +36,7 @@ import {
   type Row,
 } from "./demo-app-store.ts";
 import { roleCanAccess, type SchoolRole } from "./school-permissions.ts";
+import { CATEGORIES_DEPENSE, validateDepense } from "./comptabilite.ts";
 import { formatBulletinLines, rankResults } from "./result-ranking.ts";
 import {
   checkCashClosureInput,
@@ -842,17 +843,81 @@ export function handleDemoApi(
       return ok({ receipt: { reference: `REC-DEMO-${rest[2]}`, issued_at: nowIso(state) } });
     }
     if (sub === "expenses" && method === "POST") {
+      if (actor !== "accountant") return fail("permission_finance_requise", 403);
+      const valid = validateDepense(body);
+      if (!valid.ok) return fail(valid.error, 400);
+      const amount = Number(body.montant_gnf);
       const expense: Row = {
         id: nextDemoId(state, "demo1-expense"),
-        libelle: String(body.libelle ?? "Dépense"),
-        categorie: String(body.categorie ?? "autre"),
-        montant_gnf: Number(body.montant_gnf ?? 0),
-        date_depense: String(body.date_depense ?? state.today),
-        note: (body.note as string) ?? null,
+        libelle: String(body.libelle),
+        categorie: typeof body.categorie === "string" ? body.categorie : "autre",
+        montant_gnf: amount,
+        date_depense: body.date_depense,
+        note: typeof body.note === "string" ? body.note.trim() || null : null,
+        corrected_at: null,
+        correction_reason: null,
+        cancelled_at: null,
+        cancellation_reason: null,
       };
       state.expenses.unshift(expense);
       logActivity(state, actor, "INSERT", "expenses", expense.id);
       return ok({ expense }, 201);
+    }
+    if (sub === "expenses" && method === "PATCH" && rest[2]) {
+      if (actor !== "accountant") return fail("permission_finance_requise", 403);
+      const expense = state.expenses.find((item) => item.id === rest[2]);
+      if (!expense) return fail("depense_introuvable", 404);
+      if (expense.cancelled_at) return fail("depense_annulee", 409);
+      const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+      if (reason.length < 3 || reason.length > 500) return fail("motif_requis", 400);
+
+      if (body.cancel === true) {
+        expense.cancelled_at = nowIso(state);
+        expense.cancelled_by = DEMO_ACTORS[actor].userId;
+        expense.cancellation_reason = reason;
+        logActivity(state, actor, "UPDATE", "expenses", expense.id);
+        return ok({ expense });
+      }
+
+      const changes: Record<string, unknown> = {};
+      if (body.libelle !== undefined) {
+        if (typeof body.libelle !== "string" || body.libelle.trim().length < 2 || body.libelle.trim().length > 120) {
+          return fail("libelle_invalide", 400);
+        }
+        changes.libelle = body.libelle.trim();
+      }
+      if (body.categorie !== undefined) {
+        if (typeof body.categorie !== "string" || !CATEGORIES_DEPENSE.includes(body.categorie as (typeof CATEGORIES_DEPENSE)[number])) {
+          return fail("categorie_invalide", 400);
+        }
+        changes.categorie = body.categorie;
+      }
+      if (body.montant_gnf !== undefined) {
+        const amount = Number(body.montant_gnf);
+        if (!Number.isSafeInteger(amount) || amount <= 0) return fail("montant_invalide", 400);
+        changes.montant_gnf = amount;
+      }
+      if (body.date_depense !== undefined) {
+        if (typeof body.date_depense !== "string" || !body.date_depense) return fail("date_invalide", 400);
+        changes.date_depense = body.date_depense;
+      }
+      if (body.note !== undefined) {
+        if (body.note !== null && (typeof body.note !== "string" || body.note.length > 500)) return fail("note_invalide", 400);
+        changes.note = typeof body.note === "string" ? body.note.trim() || null : null;
+      }
+      if (Object.keys(changes).length === 0) return fail("aucune_modification", 400);
+      if (["libelle", "categorie", "montant_gnf", "date_depense"].every((key) => body[key] !== undefined)) {
+        const valid = validateDepense(body);
+        if (!valid.ok) return fail(valid.error, 400);
+      }
+
+      Object.assign(expense, changes, {
+        corrected_by: DEMO_ACTORS[actor].userId,
+        corrected_at: nowIso(state),
+        correction_reason: reason,
+      });
+      logActivity(state, actor, "UPDATE", "expenses", expense.id);
+      return ok({ expense });
     }
     if (sub === "payment-methods") {
       if (method === "GET") return ok({ payment_methods: state.paymentMethods });
