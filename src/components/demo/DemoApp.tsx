@@ -18,6 +18,8 @@ import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import SchoolShell from "@/components/schools/SchoolShell";
 import ActionInbox from "@/components/schools/ActionInbox";
+import NowFocus from "@/components/schools/NowFocus";
+import OverdueBulkRelance from "@/components/schools/OverdueBulkRelance";
 import DirectorDashboardLive from "@/components/dashboard/DirectorDashboardLive";
 import RoleDashboardInsights from "@/components/dashboard/RoleDashboardInsights";
 import AcademicStructureManager from "@/components/schools/AcademicStructureManager";
@@ -41,6 +43,8 @@ import ScolariteTreatment from "@/components/schools/ScolariteTreatment";
 import StudentImport from "@/components/schools/StudentImport";
 import StudentManager from "@/components/schools/StudentManager";
 import StudentPortal from "@/components/schools/StudentPortal";
+import GuardianMonthlyReports from "@/components/schools/GuardianMonthlyReports";
+import ParentSpace from "@/components/schools/ParentSpace";
 import SubscriptionWorkspace from "@/components/schools/SubscriptionWorkspace";
 import SupportWorkspace from "@/components/schools/SupportWorkspace";
 import TeacherWorkspace from "@/components/schools/TeacherWorkspace";
@@ -80,6 +84,8 @@ import {
 } from "@/lib/scolarite-workspace";
 import { roleCanAccess, type SchoolRole } from "@/lib/school-permissions";
 import type { SchoolNavigationItem } from "@/lib/school-navigation";
+import { buildNowFocus } from "@/lib/work-queue";
+import { schoolInstant } from "@/lib/time";
 import { DEFAULT_LOCALIZATION } from "@/lib/localization";
 import type { ProgressionCohortRow } from "@/lib/progression-cohort";
 import type { TeacherAssignmentDisplay } from "@/lib/teacher-workspace";
@@ -101,6 +107,7 @@ const ROLE_ORDER: DemoActor[] = [
   "admissions",
   "attendance_agent",
   "student",
+  "guardian",
   "candidate",
 ];
 
@@ -118,7 +125,7 @@ const SCREENS: Screen[] = [
 ];
 
 function allowedScreens(actor: DemoActor): Screen[] {
-  if (actor === "student" || actor === "candidate") return ["portal"];
+  if (actor === "student" || actor === "guardian" || actor === "candidate") return ["portal"];
   const role = actor as SchoolRole;
   const academic = roleCanAccess(role, "academic_write");
   const admin = role === "director" || role === "admin";
@@ -130,14 +137,14 @@ function allowedScreens(actor: DemoActor): Screen[] {
   if (role === "accountant") screens.push("accounting");
   if (admin) screens.push("team", "settings", "academic-structure");
   if (admin || role === "accountant") screens.push("subscription");
-  if (role !== "teacher" && role !== "admissions" && role !== "attendance_agent") screens.push("reports");
+  if (role !== "attendance_agent") screens.push("reports"); // KPI dans Rapports (#588), agent scan uniquement
   if (roleCanAccess(role, "admissions_read")) screens.push("admissions");
   if (role === "attendance_agent") screens.push("attendance");
   return screens;
 }
 
 function extraNavigation(actor: DemoActor): SchoolNavigationItem[] {
-  if (actor === "student" || actor === "candidate") return [];
+  if (actor === "student" || actor === "guardian" || actor === "candidate") return [];
   const role = actor as SchoolRole;
   const items: SchoolNavigationItem[] = [];
   if (roleCanAccess(role, "admissions_read")) {
@@ -277,7 +284,7 @@ export default function DemoApp() {
       const hashActor = ROLE_ORDER.includes(match[0] as DemoActor) ? (match[0] as DemoActor) : null;
       const hashScreen = SCREENS.includes(match[1] as Screen) ? (match[1] as Screen) : null;
       if (hashActor) {
-        const fallback: Screen = hashActor === "student" || hashActor === "candidate" ? "portal" : "dashboard";
+        const fallback: Screen = hashActor === "student" || hashActor === "guardian" || hashActor === "candidate" ? "portal" : "dashboard";
         const target = hashScreen && allowedScreens(hashActor).includes(hashScreen) ? hashScreen : fallback;
         sharedActor = hashActor;
         setActor(hashActor);
@@ -323,7 +330,7 @@ export default function DemoApp() {
   };
 
   const switchActor = (next: DemoActor) => {
-    const fallback: Screen = next === "student" || next === "candidate" ? "portal" : "dashboard";
+    const fallback: Screen = next === "student" || next === "guardian" || next === "candidate" ? "portal" : "dashboard";
     navigate(next, allowedScreens(next).includes(screen) ? screen : fallback);
   };
 
@@ -415,7 +422,50 @@ export default function DemoApp() {
       }));
 
   function renderDashboard(role: SchoolRole): ReactNode {
-    const inbox = <ActionInbox slug={DEMO_SLUG} actorRole={role} onChanged={bump} />;
+    // Accueil = « Maintenant » + file de travail uniquement (#588/#590),
+    // mêmes composants que l'app ; KPI dans Rapports (renderKpi).
+    const queueCount = state.actionRequests.filter(
+      (request) =>
+        (request.handler_role === role || role === "admin") &&
+        ["pending", "in_review"].includes(String(request.status))
+    ).length;
+    const focus = buildNowFocus({
+      role,
+      slug: DEMO_SLUG,
+      heure: schoolInstant().heure,
+      coursesToday: state.courses
+        .filter(
+          (course) =>
+            Number(course.jour_semaine) === state.weekday &&
+            (role !== "teacher" || course.teacher_id === DEMO_TEACHER_ID)
+        )
+        .map((course) => ({
+          nom: String(course.nom),
+          classe: className(state, course.classe_id),
+          salle: (course.salle as string) ?? null,
+          heure_debut: String(course.heure_debut).slice(0, 5),
+          heure_fin: String(course.heure_fin).slice(0, 5),
+        })),
+      queueCount,
+      paymentsPending: state.payments.filter((payment) => payment.validation_status === "pending").length,
+    });
+    return (
+      <div className={styles.page}>
+        <PageHeader
+          eyebrow={`${DEMO_ACTORS[role].label.toUpperCase()} · AUJOURD'HUI`}
+          title="Aujourd'hui"
+          lead="Ce qui attend votre action, rien d'autre. Les indicateurs sont dans Rapports."
+        />
+        <div className={styles.demoNotice}>
+          Environnement de démonstration : les données de cet établissement sont fictives.
+        </div>
+        <NowFocus focus={focus} onNavigate={onNavigate} />
+        <ActionInbox slug={DEMO_SLUG} actorRole={role} onChanged={bump} />
+      </div>
+    );
+  }
+
+  function renderKpi(role: SchoolRole): ReactNode {
     if (role === "director") {
       const counts = {
         submitted: state.applications.filter((app) => app.status === "submitted").length,
@@ -424,7 +474,6 @@ export default function DemoApp() {
       };
       return (
         <>
-          {inbox}
           <DirectorDashboardLive
             slug={DEMO_SLUG}
             schoolName={DEMO_SCHOOL_NAME}
@@ -485,13 +534,10 @@ export default function DemoApp() {
             : "Indicateurs de votre périmètre (données fictives).";
     const teacherCourses = state.courses.filter((course) => course.teacher_id === DEMO_TEACHER_ID);
 
+    void title;
+    void lead;
     return (
-      <div className={styles.page}>
-        <PageHeader eyebrow={`${DEMO_ACTORS[role].label.toUpperCase()} · TABLEAU DE BORD`} title={title} lead={lead} />
-        <div className={styles.demoNotice}>
-          Environnement de démonstration : les données de cet établissement sont fictives.
-        </div>
-        {inbox}
+      <div>
         {role === "teacher" ? (
           <>
             <section className={styles.metrics} aria-label="Indicateurs pédagogiques">
@@ -655,6 +701,9 @@ export default function DemoApp() {
         </section>
         <section className={styles.sectionStack} aria-label="Validation comptable">
           <PaymentValidationQueue slug={DEMO_SLUG} items={validationItems} available />
+        </section>
+        <section className={styles.sectionStack} aria-label="Relance des impayés">
+          <OverdueBulkRelance slug={DEMO_SLUG} />
         </section>
         <section className={styles.sectionStack} aria-label="Génération des obligations">
           <FeeObligationGeneration slug={DEMO_SLUG} role={role} />
@@ -897,6 +946,7 @@ export default function DemoApp() {
         return (
           <div className={styles.page}>
             <PageHeader eyebrow="ANALYSES ET EXPLOITATION DES DONNÉES" title="Rapports" lead="Indicateurs et exports de l'établissement (données fictives)." />
+            {renderKpi(role)}
             <ReportsWorkspace
               slug={DEMO_SLUG}
               canAcademic={roleCanAccess(role, "academic_write")}
@@ -1030,11 +1080,17 @@ export default function DemoApp() {
       {!ready ? (
         <p className={barStyles.loading}>Chargement de la démo…</p>
       ) : actor === "student" ? (
+        // Lecture seule (2026-12-23) : consultation du dossier, aucune
+        // boîte d'actions — les demandes se font au guichet.
         <div key="student">
           <StudentPortal slug={DEMO_SLUG} />
-          <div className={barStyles.studentWrap}>
-            <ActionInbox slug={DEMO_SLUG} actorRole="student" onChanged={bump} />
-          </div>
+        </div>
+      ) : actor === "guardian" ? (
+        // Lecture seule : le parent consulte les présences de son
+        // enfant, sans aucun formulaire d'action.
+        <div key="guardian">
+          <GuardianMonthlyReports slug={DEMO_SLUG} />
+          <ParentSpace slug={DEMO_SLUG} />
         </div>
       ) : actor === "candidate" ? (
         <div key="candidate">

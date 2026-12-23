@@ -53,6 +53,10 @@ export default function PaymentValidationQueue({
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [rejecting, setRejecting] = useState<PaymentQueueItem | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkConfirming, setBulkConfirming] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkFailures, setBulkFailures] = useState<string[]>([]);
 
   const queues = useMemo(() => groupPaymentsByQueue(items), [items]);
   const visible = queues[activeQueue];
@@ -137,6 +141,54 @@ export default function PaymentValidationQueue({
     }
   }
 
+  const selectedItems = visible.filter((item) => selected.has(item.id));
+  const selectedTotal = selectedItems.reduce((sum, item) => sum + item.amountGnf, 0);
+
+  /** Validation groupée (#589) : un appel tenant-scopé par ligne,
+   *  résultat détaillé, exceptions isolées, aucun échec silencieux. */
+  async function validateBulk() {
+    if (bulkBusy || selectedItems.length === 0) return;
+    setBulkBusy(true);
+    setError("");
+    setNotice("");
+    setBulkFailures([]);
+    const failures: string[] = [];
+    let succeeded = 0;
+    for (const item of selectedItems) {
+      try {
+        const response = await fetch(
+          `/api/schools/${encodeURIComponent(slug)}/accounting/payments/${encodeURIComponent(item.id)}/validation`,
+          {
+            method: "PATCH",
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "validate" }),
+          }
+        );
+        if (!response.ok) {
+          const body = (await response.json().catch(() => ({}))) as { error?: string };
+          failures.push(`${item.studentName} (${MONEY(item.amountGnf)}) : ${paymentValidationErrorLabel(body.error ?? "decision_impossible")}`);
+        } else {
+          succeeded += 1;
+          setItems((current) => current.filter((entry) => entry.id !== item.id));
+        }
+      } catch {
+        failures.push(`${item.studentName} (${MONEY(item.amountGnf)}) : réseau indisponible`);
+      }
+    }
+    setBulkFailures(failures);
+    setNotice(
+      failures.length === 0
+        ? `${succeeded} paiement(s) validé(s) en masse, aucun échec.`
+        : `${succeeded} paiement(s) validé(s), ${failures.length} refusé(s) — détail ci-dessous, ils restent dans la file.`
+    );
+    setSelected(new Set());
+    setBulkConfirming(false);
+    setBulkBusy(false);
+    router.refresh();
+  }
+
   if (!available) {
     return (
       <article className={styles.panel} aria-label="Validation comptable">
@@ -191,6 +243,38 @@ export default function PaymentValidationQueue({
         </p>
       ) : null}
 
+      {bulkFailures.length > 0 ? (
+        <div className={styles.bulkResults} role="status">
+          {bulkFailures.map((line) => <span key={line}>Refusé : {line}</span>)}
+        </div>
+      ) : null}
+      {decidable && visible.length > 0 ? (
+        <div className={styles.bulkBar}>
+          <label>
+            <input
+              type="checkbox"
+              className={styles.queueCheck}
+              aria-label="Tout sélectionner"
+              checked={selected.size === visible.length && visible.length > 0}
+              onChange={(event) =>
+                setSelected(event.target.checked ? new Set(visible.map((item) => item.id)) : new Set())
+              }
+            />{" "}
+            Tout
+          </label>
+          <span className={styles.bulkCount}>
+            {selectedItems.length} sélectionné{selectedItems.length > 1 ? "s" : ""} · {MONEY(selectedTotal)}
+          </span>
+          <button
+            type="button"
+            className={styles.button}
+            disabled={selectedItems.length === 0 || bulkBusy}
+            onClick={() => setBulkConfirming(true)}
+          >
+            Valider la sélection
+          </button>
+        </div>
+      ) : null}
       {visible.length === 0 ? (
         <div className={styles.panel}><EmptyState title={PAYMENT_QUEUE_LABELS[activeQueue].empty} /></div>
       ) : (
@@ -198,6 +282,7 @@ export default function PaymentValidationQueue({
           <table className={styles.table}>
             <thead>
               <tr>
+                {decidable ? <th aria-label="Sélection" /> : null}
                 <th>Étudiant</th>
                 <th>Frais</th>
                 <th>Date</th>
@@ -208,6 +293,24 @@ export default function PaymentValidationQueue({
             <tbody>
               {visible.slice(0, visibleCount).map((item) => (
                 <tr key={item.id}>
+                  {decidable ? (
+                    <td>
+                      <input
+                        type="checkbox"
+                        className={styles.queueCheck}
+                        aria-label={`Sélectionner le paiement de ${item.studentName}`}
+                        checked={selected.has(item.id)}
+                        onChange={(event) =>
+                          setSelected((current) => {
+                            const next = new Set(current);
+                            if (event.target.checked) next.add(item.id);
+                            else next.delete(item.id);
+                            return next;
+                          })
+                        }
+                      />
+                    </td>
+                  ) : null}
                   <td>{item.studentName}</td>
                   <td>{item.feeLabel}</td>
                   <td>{item.receivedOn}</td>
@@ -244,6 +347,26 @@ export default function PaymentValidationQueue({
           <button type="button" className={styles.buttonSecondary} onClick={() => setVisibleCount((value) => value + PAGE_SIZE)}>Afficher plus</button>
         </div>
       ) : null}
+      <Modal isOpen={bulkConfirming} onClose={() => setBulkConfirming(false)} title="Valider ces paiements ?" size="sm">
+        <p className={styles.hint}>
+          Confirmation claire : {selectedItems.length} paiement(s), total {MONEY(selectedTotal)}.
+          Chaque ligne est revérifiée côté serveur ; les non-conformes restent dans la file avec leur raison.
+        </p>
+        <ul className={styles.panelList}>
+          {selectedItems.slice(0, 20).map((item) => (
+            <li key={item.id} className={styles.listRow}>
+              <span className={styles.listTitle}>{item.studentName}</span>
+              <span className={styles.listMeta}>{item.feeLabel} · {MONEY(item.amountGnf)}</span>
+            </li>
+          ))}
+        </ul>
+        <div className={styles.actions}>
+          <button type="button" className={styles.buttonSecondary} onClick={() => setBulkConfirming(false)}>Annuler</button>
+          <button type="button" className={styles.button} disabled={bulkBusy} onClick={() => void validateBulk()}>
+            {bulkBusy ? "Validation…" : `Confirmer (${selectedItems.length})`}
+          </button>
+        </div>
+      </Modal>
       <Modal isOpen={rejecting !== null} onClose={() => setRejecting(null)} title="Rejeter le paiement" size="sm">
         {rejecting ? (
           <form

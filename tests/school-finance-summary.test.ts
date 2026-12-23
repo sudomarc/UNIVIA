@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 
 const helper = readFileSync("src/lib/school-finance-summary.ts", "utf8");
 const overview = readFileSync("src/app/api/schools/[slug]/overview/route.ts", "utf8");
-const dashboard = readFileSync("src/app/[slug]/dashboard/page.tsx", "utf8");
+// KPI relégués dans Rapports (#588) : la garde finance vit dans RoleKpiSection.
+const dashboard = readFileSync("src/components/schools/RoleKpiSection.tsx", "utf8");
 
 test("aggregate financial indicators require the caller to guard finance_read", () => {
   assert.match(overview, /roleCanAccess\(role,\s*"finance_read"\)/);
