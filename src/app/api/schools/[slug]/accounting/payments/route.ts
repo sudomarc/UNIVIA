@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from "next/server";
+﻿import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
@@ -10,6 +10,51 @@ import { parseProviderReference } from "@/lib/payment-method";
 
 type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function GET(request: NextRequest, context: Context) {
+  const { slug } = await context.params;
+  const auth = await resolveSchoolAccess(requestAccessToken(request), slug, request.cookies.get(REFRESH_COOKIE)?.value);
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const { access } = auth;
+  if (!roleCanAccess(access.role, "finance_read")) {
+    return NextResponse.json({ error: "permission_finance_requise" }, { status: 403 });
+  }
+  const rl = applyRateLimit(request, { max: 40, windowMs: 60_000, keyPrefix: "tenant:accounting:payments:list" });
+  if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
+
+  const params = request.nextUrl.searchParams;
+  const from = params.get("from");
+  const to = params.get("to");
+  const status = params.get("status");
+  const methodType = params.get("method_type");
+  const limit = Math.min(200, Math.max(1, Number(params.get("limit") ?? 100)));
+
+  let query = access.supabase
+    .from("payments")
+    .select("id,student_id,fee_id,montant_gnf,recu_le,note,validation_status,payment_method_id,provider_reference,proof_status,recorded_by,validated_at,created_at,payment_methods(name,type),students(nom,prenom,matricule),fees(label)")
+    .eq("school_id", access.school.id)
+    .order("recu_le", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (from && isIsoDate(from)) query = query.gte("recu_le", from);
+  if (to && isIsoDate(to)) query = query.lte("recu_le", to);
+  if (status && ["pending", "validated", "rejected", "legacy"].includes(status)) query = query.eq("validation_status", status);
+
+  const { data, error } = await query;
+  if (error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+
+  let rows = (data ?? []) as Array<Record<string, unknown>>;
+  if (methodType) {
+    rows = rows.filter((row) => {
+      const method = Array.isArray(row.payment_methods) ? row.payment_methods[0] : row.payment_methods;
+      return method && typeof method === "object" && (method as { type?: string }).type === methodType;
+    });
+  }
+
+  const response = NextResponse.json({ transactions: rows });
+  if (access.session) setSessionCookies(response, access.session);
+  return response;
+}
 
 export async function POST(request: NextRequest, context: Context) {
   const { slug } = await context.params;
@@ -57,8 +102,8 @@ export async function POST(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
 
-  // #313 : moyen configuré par l'établissement + référence prestataire
-  // optionnelle (preuve à examiner, jamais une validation automatique).
+  // #313 : moyen configurǸ par l'Ǹtablissement + rǸfǸrence prestataire
+  // optionnelle (preuve �� examiner, jamais une validation automatique).
   const providerReference = parseProviderReference(body.provider_reference);
   if (!providerReference.ok) {
     return NextResponse.json({ error: providerReference.error }, { status: 400 });
@@ -117,9 +162,9 @@ export async function POST(request: NextRequest, context: Context) {
     }, { status: 409 });
   }
 
-  // #302 : un paiement nouvellement enregistré reste en attente de
-  // validation comptable explicite ; il ne compte pas dans les encaissés
-  // et ne donne pas droit à un reçu avant décision.
+  // #302 : un paiement nouvellement enregistrǸ reste en attente de
+  // validation comptable explicite ; il ne compte pas dans les encaissǸs
+  // et ne donne pas droit �� un re��u avant dǸcision.
   const { data, error } = await access.supabase.from("payments").insert({
     school_id: access.school.id,
     student_id: body.student_id as string,
@@ -135,8 +180,8 @@ export async function POST(request: NextRequest, context: Context) {
     idempotency_key: typeof body.idempotency_key === "string" ? body.idempotency_key : null,
   }).select("id,student_id,fee_id,montant_gnf,recu_le,note,validation_status").single();
   if (error) {
-    // Retry technique avec la même clé d'idempotence : renvoyer la ligne
-    // déjà créée au lieu d'un doublon ou d'une erreur opaque.
+    // Retry technique avec la mǦme clǸ d'idempotence : renvoyer la ligne
+    // dǸj�� crǸǸe au lieu d'un doublon ou d'une erreur opaque.
     if (typeof body.idempotency_key === "string") {
       const { data: prior } = await access.supabase.from("payments")
         .select("id,student_id,fee_id,montant_gnf,recu_le,note,validation_status")

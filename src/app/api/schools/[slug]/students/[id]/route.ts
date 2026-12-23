@@ -194,10 +194,29 @@ export async function DELETE(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "confirmation_requise" }, { status: 400 });
   }
 
+  // Un étudiant porteur d'historique (paiements, inscriptions, présences,
+  // groupes) ne peut pas être supprimé physiquement : cela détruirait les
+  // données financières et académiques liées (cascades ON DELETE). On impose
+  // l'archivage via PATCH { archived: true } à la place.
+  const historyChecks = await Promise.all([
+    access.supabase.from("payments").select("id", { count: "exact", head: true }).eq("student_id", id).eq("school_id", access.school.id),
+    access.supabase.from("administrative_enrollments").select("id", { count: "exact", head: true }).eq("student_id", id).eq("school_id", access.school.id),
+    access.supabase.from("pedagogical_enrollments").select("id", { count: "exact", head: true }).eq("student_id", id).eq("school_id", access.school.id),
+    access.supabase.from("attendance").select("id", { count: "exact", head: true }).eq("student_id", id).eq("school_id", access.school.id),
+    access.supabase.from("student_group_memberships").select("id", { count: "exact", head: true }).eq("student_id", id).eq("school_id", access.school.id),
+  ]);
+  const hasHistory = historyChecks.some((result) => (result.count ?? 0) > 0);
+  if (hasHistory) {
+    return NextResponse.json(
+      { error: "suppression_historique_interdite", hint: "archivez_le_dossier" },
+      { status: 409 }
+    );
+  }
+
   const { error } = await access.supabase.from("students").delete().eq("id", id).eq("school_id", access.school.id).eq("is_demo", access.school.is_demo);
   if (error) return NextResponse.json({ error: "suppression_impossible" }, { status: 500 });
 
-  const response = NextResponse.json({ ok: true, history_deleted: true });
+  const response = NextResponse.json({ ok: true, history_deleted: false });
   if (access.session) setSessionCookies(response, access.session);
   return response;
 }
