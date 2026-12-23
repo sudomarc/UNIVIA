@@ -1,4 +1,4 @@
-﻿.wrap { display:grid; gap:1rem; max-width:1100px; margin:0 auto; padding:2rem 1.25rem 4rem; }
+.wrap { display:grid; gap:1rem; max-width:1100px; margin:0 auto; padding:2rem 1.25rem 4rem; }
 .header { display:grid; gap:.35rem; }
 .eyebrow { margin:0; color:var(--muted,#64748b); font-size:.75rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
 .subtitle,.notice { color:var(--muted,#64748b); margin:0; }
@@ -13,5 +13,3 @@
 .list { display:grid; gap:.75rem; }
 .item { border-top:1px solid var(--border,#e2e8f0); padding-top:.75rem; }
 .item p { margin:.25rem 0 0; }
-.form { display:grid; gap:.75rem; max-width:640px; }
-.button { justify-self:start; min-height:2.5rem; padding:0 1rem; border:0; border-radius:.55rem; background:#1f6feb; color:#fff; font:inherit; cursor:pointer; }

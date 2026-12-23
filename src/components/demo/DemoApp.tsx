@@ -44,7 +44,7 @@ import StudentImport from "@/components/schools/StudentImport";
 import StudentManager from "@/components/schools/StudentManager";
 import StudentPortal from "@/components/schools/StudentPortal";
 import GuardianMonthlyReports from "@/components/schools/GuardianMonthlyReports";
-import GuardianResults from "@/components/schools/GuardianResults";
+import ParentSpace from "@/components/schools/ParentSpace";
 import SubscriptionWorkspace from "@/components/schools/SubscriptionWorkspace";
 import SupportWorkspace from "@/components/schools/SupportWorkspace";
 import TeacherWorkspace from "@/components/schools/TeacherWorkspace";
@@ -1075,7 +1075,7 @@ export default function DemoApp() {
         // enfant, sans aucun formulaire d'action.
         <div key="guardian">
           <GuardianMonthlyReports slug={DEMO_SLUG} />
-          <GuardianResults slug={DEMO_SLUG} />
+          <ParentSpace slug={DEMO_SLUG} />
         </div>
       ) : actor === "candidate" ? (
         <div key="candidate">

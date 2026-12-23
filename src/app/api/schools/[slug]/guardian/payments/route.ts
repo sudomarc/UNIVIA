@@ -1,4 +1,4 @@
-﻿import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabase, requestAccessToken } from "@/lib/auth";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { canGuardianSee, guardianPortalEnabled, type GuardianLink } from "@/lib/guardian-portal";

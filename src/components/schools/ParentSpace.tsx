@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import styles from "./ParentSpace.module.css";
@@ -27,8 +27,6 @@ export default function ParentSpace({ slug }: { slug: string }) {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [sectionError, setSectionError] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState({ title: "", details: "" });
-  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -64,31 +62,16 @@ export default function ParentSpace({ slug }: { slug: string }) {
     void load<Announcement>("announcements", `/api/schools/${encodeURIComponent(slug)}/guardian/announcements`, setAnnouncements, "announcements", "communications");
   }, [overview, slug, studentId]);
 
-  async function sendMessage(e: React.FormEvent) {
-    e.preventDefault();
-    setNotice("");
-    const student = overview?.students.find((s) => s.id === studentId);
-    if (!student?.allowed_scopes.includes("communications")) { setNotice("Communication non autorisée."); return; }
-    const res = await fetch("/api/guardian/actions", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ type: "information_request", title: message.title, details: message.details, student_id: studentId }),
-    });
-    const body = await res.json() as { error?: string };
-    if (!res.ok) { setNotice(err(body.error)); return; }
-    setMessage({ title: "", details: "" });
-    setNotice("Message envoyé à l'administration.");
-  }
 
   if (loading) return <main className={styles.wrap}><p className={styles.notice}>Chargement…</p></main>;
   if (error || !overview) return <main className={styles.wrap}><p className={styles.error}>{error ?? "Données indisponibles."}</p></main>;
-  const student = overview.students.find((s) => s.id === studentId);
 
   return (
     <main className={styles.wrap}>
       <header className={styles.header}>
         <p className={styles.eyebrow}>Espace parents</p>
         <h1>{overview.school.name}</h1>
-        <p className={styles.subtitle}>Consultez les notes, absences, paiements et annonces pour vos enfants autorisés.</p>
+        <p className={styles.subtitle}>Consultez les notes, absences, paiements et annonces pour vos enfants autorisés. Consultation uniquement.</p>
       </header>
       <label className={styles.field}>Élève
         <select value={studentId} onChange={(e) => setStudentId(e.target.value)}>
@@ -126,15 +109,8 @@ export default function ParentSpace({ slug }: { slug: string }) {
         )}
       </section>
 
-      <section className={styles.card}><h2>Communiquer avec l&apos;administration</h2>
-        {student?.allowed_scopes.includes("communications") ? (
-          <form className={styles.form} onSubmit={(e) => void sendMessage(e)}>
-            <label className={styles.field}>Objet<input value={message.title} onChange={(e) => setMessage((p) => ({ ...p, title: e.target.value }))} maxLength={120} required /></label>
-            <label className={styles.field}>Message<textarea value={message.details} onChange={(e) => setMessage((p) => ({ ...p, details: e.target.value }))} maxLength={2000} rows={4} required /></label>
-            <button className={styles.button} type="submit">Envoyer</button>
-            {notice ? <p className={styles.notice}>{notice}</p> : null}
-          </form>
-        ) : <p className={styles.notice}>Communication non autorisée pour cet élève.</p>}
+      <section className={styles.card}><h2>Communication</h2>
+        <p className={styles.notice}>Espace en consultation uniquement : les annonces de l&apos;administration sont affichées ci-dessus. Pour une demande, adressez-vous au guichet de l&apos;établissement.</p>
       </section>
     </main>
   );
