@@ -16,6 +16,7 @@ const RESERVED_SLUGS = new Set([
   "www", "accounting", "school-life", "team", "students", "classes",
   "teachers", "courses", "attendance", "privacy", "terms", "contact",
   "settings", "help", "about", "tarifs", "demo", "parent", "essai",
+  "setup", "robots", "sitemap", "icon", "apple-icon", "manifest",
 ]);
 
 /** Durée par défaut de l'essai : 30 jours, sans carte. */
@@ -72,7 +73,7 @@ export type TrialRepository = {
     school_slug: string;
     email: string;
     trial_end: string;
-  }): Promise<{ access_url: string }> | { access_url: string };
+  }): Promise<{ invitation_sent: true }> | { invitation_sent: true };
   rollback?(school_id: string): Promise<void> | void;
 };
 
@@ -80,7 +81,7 @@ export type TrialStartResult = {
   school: TrialSchoolRecord;
   subscription: TrialSubscriptionRecord;
   entitlements: TrialEntitlementsRecord;
-  access_url: string;
+  invitation_sent: true;
   trial_end: string;
   card_required: false;
   manual_review_required: false;
@@ -150,7 +151,8 @@ export function buildTrialDates(now: Date): {
 
 /**
  * Démarre un essai libre immédiatement : établissement, abonnement en
- * essai, entitlements et accès directeur généré sans carte ni étape
+ * essai, entitlements et invitation directeur envoyée par e-mail (jamais
+ * de lien d'accès renvoyé à l'appelant) sans carte ni étape
  * d'approbation manuelle. Le dépôt réel peut échouer (SMTP, base) : le
  * service tente un retour arrière si fourni.
  */
@@ -222,7 +224,7 @@ export async function startFreeTrial(
         school,
         subscription,
         entitlements,
-        access_url: access.access_url,
+        invitation_sent: access.invitation_sent,
         trial_end: dates.trial_end,
         card_required: false,
         manual_review_required: false,
@@ -234,11 +236,9 @@ export async function startFreeTrial(
     } catch {
       // Le retour arrière est best-effort ; l'erreur initiale reste remontée.
     }
-    const message = error instanceof Error ? error.message : "essai_impossible";
-    return {
-      ok: false,
-      error: message === "directeur_deja_rattache" ? message : "essai_impossible",
-      status: message === "directeur_deja_rattache" ? 409 : 500,
-    };
+    // Erreur générique : ne jamais révéler si l'e-mail du directeur
+    // existe déjà ou est rattaché à un autre établissement.
+    void error;
+    return { ok: false, error: "essai_impossible", status: 500 };
   }
 }

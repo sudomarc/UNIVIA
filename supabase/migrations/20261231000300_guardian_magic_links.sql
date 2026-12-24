@@ -78,6 +78,8 @@ create index if not exists guardian_magic_links_school_idx
 create index if not exists guardian_magic_links_expiry_idx
   on public.guardian_magic_links (expires_at);
 
+create schema if not exists private;
+
 create or replace function private.check_guardian_magic_link_tenant()
 returns trigger
 language plpgsql
@@ -110,7 +112,8 @@ create trigger guardian_magic_links_tenant_guard
 -- le personnel passe par les routes API serveur (service_role).
 alter table public.guardian_magic_links enable row level security;
 revoke all on public.guardian_magic_links from anon, authenticated;
-revoke all on public.schools from anon;
+-- Ne PAS révoquer l'accès anon à public.schools : le catalogue public
+-- des candidatures en dépend (20261223000000, grant select to anon).
 grant all on public.guardian_magic_links to service_role;
 
 commit;

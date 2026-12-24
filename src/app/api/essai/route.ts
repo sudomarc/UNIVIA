@@ -14,13 +14,34 @@ import {
  *
  * Parcours public : l'établissement fournit uniquement son nom et
  * l'e-mail du directeur. Le serveur crée le tenant, l'abonnement en
- * essai, les entitlements et un lien d'accès directeur généré sans
- * envoi d'e-mail réel. Aucun champ de carte n'est demandé ni conservé.
- * Repli 503 si la configuration service_role ou les tables manquent ;
- * aucune mutation Production n'est exécutée par ce code tant que la
- * route n'est pas appelée sur un environnement autorisé.
+ * essai, les entitlements et envoie l'invitation directeur PAR E-MAIL à
+ * l'adresse fournie : aucun lien d'accès n'est jamais renvoyé à
+ * l'appelant (sinon n'importe qui créerait un compte directeur au nom
+ * d'un tiers). Aucun champ de carte n'est demandé ni conservé.
+ *
+ * Désactivé par défaut : exige UNIVIA_TRIAL_SIGNUP_ENABLED=true côté
+ * serveur (activation explicite par environnement, anti-abus) et une
+ * URL publique absolue pour le lien d'invitation. Repli 503 sinon.
  */
 export async function POST(request: NextRequest) {
+  if (process.env.UNIVIA_TRIAL_SIGNUP_ENABLED !== "true") {
+    return NextResponse.json({ error: "essai_non_active" }, { status: 503 });
+  }
+  const appOrigin = (() => {
+    const raw = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL;
+    try {
+      const url = new URL(raw ?? "");
+      return url.protocol === "https:" ? url.origin : null;
+    } catch {
+      return null;
+    }
+  })();
+  if (!appOrigin) {
+    return NextResponse.json(
+      { error: "configuration_admin_indisponible" },
+      { status: 503 }
+    );
+  }
   const rl = applyRateLimit(request, {
     max: 5,
     windowMs: 60_000,
@@ -115,15 +136,14 @@ export async function POST(request: NextRequest) {
       if (error) throw new Error("entitlements_essai_impossibles");
     },
     async createDirectorAccess(input) {
-      const { data, error } = await admin.auth.admin.generateLink({
-        type: "invite",
-        email: input.email,
-        options: {
-          redirectTo: "/auth/complete",
+      const { data, error } = await admin.auth.admin.inviteUserByEmail(
+        input.email,
+        {
+          redirectTo: `${appOrigin}/auth/complete`,
           data: { school_slug: input.school_slug, trial_end: input.trial_end },
-        },
-      });
-      if (error || !data?.user || !data.properties?.action_link) {
+        }
+      );
+      if (error || !data?.user) {
         throw new Error("invitation_directeur_impossible");
       }
       const { data: existingMembership, error: membershipError } = await admin
@@ -146,7 +166,7 @@ export async function POST(request: NextRequest) {
             : "membership_directeur_impossible"
         );
       }
-      return { access_url: data.properties.action_link };
+      return { invitation_sent: true as const };
     },
     async rollback(schoolId) {
       await admin.from("school_entitlements").delete().eq("school_id", schoolId);
@@ -179,7 +199,7 @@ export async function POST(request: NextRequest) {
         card_required: result.card_required,
         manual_review_required: result.manual_review_required,
         active_modules: result.entitlements.active_modules,
-        access_url: result.access_url,
+        invitation_sent: result.invitation_sent,
       },
       price_reference: {
         license: "licence_annuelle",

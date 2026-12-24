@@ -46,7 +46,7 @@ function memoryTrialRepo(): TrialRepository & {
     },
     createDirectorAccess: (input: { school_id: string; school_slug: string; email: string; trial_end: string }) => {
       state.invites.push(input);
-      return { access_url: `/auth/complete?essai=${input.school_slug}` };
+      return { invitation_sent: true as const };
     },
     rollback: (schoolId: string) => {
       state.rolledBack.push(schoolId);
@@ -88,6 +88,10 @@ test("page publique /tarifs : prix lisible, essai sans carte, démo et WhatsApp"
   const api = readFileSync("src/app/api/essai/route.ts", "utf8");
   assert.match(api, /createSupabaseAdmin/);
   assert.match(api, /Cache-Control.*no-store/);
+  assert.match(api, /UNIVIA_TRIAL_SIGNUP_ENABLED/);
+  assert.match(api, /inviteUserByEmail/);
+  assert.doesNotMatch(api, /access_url|generateLink/);
+  assert.doesNotMatch(form, /access_url|accessUrl/);
   assert.doesNotMatch(api, /card_number|cvv|payment_method/);
 });
 
@@ -151,7 +155,8 @@ test("essai démarré bout-en-bout sans carte ni intervention manuelle avec un �
     new Date(now.getTime() + FREE_TRIAL_DURATION_DAYS * 24 * 60 * 60 * 1000).toISOString()
   );
   assert.deepEqual([...started.result.entitlements.active_modules], ["core", "academic"]);
-  assert.equal(started.result.access_url, "/auth/complete?essai=institut-fictif-de-conakry");
+  assert.equal(started.result.invitation_sent, true);
+  assert.equal("access_url" in started.result, false);
   assert.equal(repo.schools.length, 1);
   assert.equal(repo.subscriptions.length, 1);
   assert.equal(repo.entitlements.length, 1);

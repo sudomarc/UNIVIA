@@ -1,10 +1,13 @@
 # Architecture local-first Windows (décision #595 / #208)
 
 Statut : décision actée le 2026-12-23 par Patrick. Ce document fixe
-l'architecture cible et les bibliothèques de référence livrées dans le
-dépôt. **Limites assumées** : aucun installateur Windows, aucun build
-Tauri, aucun test multi-postes LAN réel n'est produit dans ce dépôt à
-ce jour ; seul le modèle est acté et ses algorithmes cœur sont testés.
+l'architecture cible. **État au 2026-12-24** : socle fusionné sur
+`main` (PR #604) — parcours `/setup`, licence Ed25519
+(`src/lib/desktop-onboarding.ts`), serveur local SQLite WAL + outbox
+(`desktop/local-store.ts`, `desktop/sync-worker.ts`), shell Tauri 2.
+**Limites assumées** : aucun installateur Windows signé, aucune
+installation Windows réelle, aucun test multi-postes LAN réel n'est
+prouvé à ce jour.
 
 ## 1. Décision
 
@@ -20,18 +23,18 @@ UNIVIA pour écoles fonctionne **local-first sur Windows** :
   installation. **Postes illimités** dans l'établissement.
 - **Synchronisation quotidienne école → cloud** : push planifié du
   delta local vers le cloud Supabase via l'outbox idempotente (voir
-  `src/lib/local-first/sync-outbox.ts`).
+  `desktop/local-store.ts` et `desktop/sync-worker.ts`).
 - **Cloud en projection lecture seule** pour les étudiants et les
   parents (consultation web), et pour la sauvegarde. Le cloud ne
-  réécrit jamais dans l'école (voir
-  `src/lib/local-first/cloud-projection.ts`).
+  réécrit jamais dans l'école (projection cloud, migration
+  `20261231000200_cloud_projection.sql`).
 
 ## 2. Licence annuelle signée Ed25519
 
 - Une **licence annuelle liée à une école** (pair `school_id` /
   `school_slug`), signée **Ed25519** par l'éditeur ; seul le
   vérificateur à clé publique embarque dans le produit (voir
-  `src/lib/local-first/license.ts`).
+  `src/lib/desktop-onboarding.ts`, jeton `UNIVIA1`).
 - **Postes illimités** (`workstations: "unlimited"`), synchronisation
   cloud quotidienne et sauvegarde cloud **incluses**.
 - **Grâce de 30 jours** après expiration : l'application reste
@@ -81,13 +84,14 @@ Application Windows ─────┘              │
 
 | Élément | État |
 | --- | --- |
-| Modèle licence Ed25519 (vérification, grâce 30 j, lecture seule, jamais de blocage) | Livré + testé (`tests/local-first.test.ts`) |
-| Outbox idempotente (op_id, FIFO, backoff, dead letters conservées) | Livré + testé |
-| Manifeste de projection cloud lecture seule | Livré + testé |
+| Licence Ed25519 (vérification, grâce 30 j, lecture seule, jamais de blocage) | Livré + testé (`tests/desktop-onboarding.test.ts`) |
+| Outbox locale SQLite WAL idempotente | Livré + testé (`tests/local-sync.test.ts`) |
+| Projection cloud lecture seule | Livrée (migration + sync, PR #599) |
+| Parcours `/setup` local/cloud + shell Tauri 2 | Livré (PR #604), non déployé |
 | Décision d'architecture et garanties produit | Ce document |
-| Application Tauri 2 réelle, installateur Windows signé | **Non produit dans ce dépôt** |
-| Test multi-postes LAN réel / charge SQLite WAL | **Non produit dans ce dépôt** |
-| Job de planification quotidien réel (cron local) | **À produire** lors de l'implémentation Tauri |
+| Installateur Windows signé + auto-update signé | **Non prouvé** (MSI jamais compilé, CI bloquée facturation) |
+| Test multi-postes LAN réel / charge SQLite WAL | **Non produit** |
+| Job de planification quotidien réel (cron local) | **À produire** |
 
 Ces éléments restants ne sont pas prétendus livrés : aucune capture,
 aucun installateur et aucun test Windows ne sont avancés sans

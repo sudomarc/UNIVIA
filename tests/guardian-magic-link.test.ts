@@ -157,7 +157,7 @@ test("partage : URL assainie, message personnel et confidentiel, téléphone mas
 
 test("migration : haché uniquement, aucun accès anon/authenticated, aucun auto-rattachement", () => {
   const sql = readFileSync(
-    "supabase/migrations/20261231000100_guardian_magic_links.sql",
+    "supabase/migrations/20261231000300_guardian_magic_links.sql",
     "utf8"
   );
   assert.match(sql, /token_hash text not null unique\s*\n?\s*check \(token_hash ~ '\^\[0-9a-f\]\{64\}\$'\)/);

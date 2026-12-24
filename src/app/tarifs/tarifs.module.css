@@ -23,17 +23,6 @@
   text-decoration: none;
 }
 
-.brandMark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: var(--univia-navy);
-  color: #fff;
-}
-
 .nav {
   display: flex;
   gap: 18px;

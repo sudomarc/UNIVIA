@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import TrialSignupForm from "@/components/landing/TrialSignupForm";
+import UniviaLogo from "@/components/brand/UniviaLogo";
 import {
   ANNUAL_LICENSE,
   annualLicensePriceLabel,
@@ -35,8 +36,7 @@ export default function TarifsPage() {
     <main className={styles.page}>
       <header className={styles.header}>
         <Link href="/login" className={styles.brand}>
-          <span className={styles.brandMark} aria-hidden="true">U</span>
-          UNIVIA
+          <UniviaLogo size={32} />
         </Link>
         <nav aria-label="Liens publics" className={styles.nav}>
           <Link href="/demo/etablissement-1">Démo</Link>
@@ -103,9 +103,9 @@ export default function TarifsPage() {
           </h2>
           <p className={styles.lead}>
             Renseignez le nom de votre établissement et l&apos;e-mail du
-            directeur : l&apos;espace d&apos;essai et le lien d&apos;accès sont
-            générés immédiatement. Aucune donnée réelle d&apos;élève n&apos;est
-            demandée.
+            directeur : l&apos;espace d&apos;essai est créé et l&apos;invitation
+            d&apos;accès est envoyée à cette adresse. Aucune donnée réelle
+            d&apos;élève n&apos;est demandée.
           </p>
           <p className={styles.demoHint}>
             Vous préférez explorer sans créer ?{" "}

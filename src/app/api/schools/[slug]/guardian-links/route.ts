@@ -3,7 +3,6 @@ import { requestAccessToken } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { applyRateLimit } from "@/lib/rate-limit";
-import { GUARDIAN_SCOPES } from "@/lib/guardian-portal";
 import {
   buildGuardianShareMessage,
   buildGuardianShareUrl,
@@ -81,7 +80,10 @@ export async function POST(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "consentement_requis" }, { status: 400 });
   }
   const rawScopes = Array.isArray(body.allowed_scopes) ? body.allowed_scopes : ["presence"];
-  const scopes = GUARDIAN_SCOPES.filter((scope) => rawScopes.includes(scope));
+  // Seuls les scopes réellement servis par la consultation par lien :
+  // accorder "deadlines"/"communications" promettrait un contenu absent.
+  const LINK_SCOPES = ["presence", "results_published"] as const;
+  const scopes = LINK_SCOPES.filter((scope) => rawScopes.includes(scope));
   if (scopes.length === 0) {
     return NextResponse.json({ error: "scopes_invalides" }, { status: 400 });
   }
@@ -102,6 +104,20 @@ export async function POST(request: NextRequest, context: Context) {
     .maybeSingle();
   if (!student) {
     return NextResponse.json({ error: "etudiant_introuvable" }, { status: 404 });
+  }
+
+  // Origine de partage validée AVANT création : aucun domaine inventé
+  // en repli (un lien vers un domaine non attaché serait inutilisable).
+  const origin = sanitizeGuardianShareOrigin(
+    request.headers.get("origin") ??
+      process.env.NEXT_PUBLIC_APP_URL ??
+      process.env.NEXT_PUBLIC_SITE_URL
+  );
+  if (!origin) {
+    return NextResponse.json(
+      { error: "configuration_lien_indisponible" },
+      { status: 503 }
+    );
   }
 
   const now = new Date();
@@ -130,12 +146,6 @@ export async function POST(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "creation_lien_impossible" }, { status: 500 });
   }
 
-  const origin =
-    sanitizeGuardianShareOrigin(
-      request.headers.get("origin") ??
-        process.env.NEXT_PUBLIC_APP_URL ??
-        process.env.NEXT_PUBLIC_SITE_URL
-    ) ?? "https://univia.app";
   const shareUrl = buildGuardianShareUrl(origin, token.token);
   const studentName = [student.prenom, student.nom].filter(Boolean).join(" ");
   return NextResponse.json(

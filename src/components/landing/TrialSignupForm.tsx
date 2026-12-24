@@ -6,7 +6,8 @@ import styles from "./TrialSignupForm.module.css";
 
 /**
  * Formulaire public d'essai libre (#592) : deux champs, aucun champ carte.
- * L'API crée le tenant d'essai et renvoie un lien d'accès immédiat.
+ * L'API crée le tenant d'essai et envoie l'invitation par e-mail au
+ * directeur ; aucun lien d'accès n'est affiché ici.
  */
 export default function TrialSignupForm() {
   const [schoolName, setSchoolName] = useState("");
@@ -16,7 +17,6 @@ export default function TrialSignupForm() {
   const [success, setSuccess] = useState<{
     slug: string;
     trialEnd: string;
-    accessUrl: string;
     schoolName: string;
   } | null>(null);
 
@@ -39,15 +39,14 @@ export default function TrialSignupForm() {
         trial?: {
           school?: { name?: string; slug?: string };
           trial_end?: string;
-          access_url?: string;
         };
       };
       if (!response.ok || !body.trial) {
         const errors: Record<string, string> = {
           nom_etablissement_invalide: "Renseignez un nom d'établissement valide.",
           email_directeur_invalide: "Renseignez l'adresse e-mail du directeur.",
-          directeur_deja_rattache:
-            "Ce directeur est déjà rattaché à un établissement (un compte = un établissement).",
+          essai_non_active:
+            "L'essai libre n'est pas encore activé sur cet environnement. Contactez UNIVIA sur WhatsApp.", 
           trop_de_requetes: "Trop de demandes. Réessayez dans une minute.",
           configuration_admin_indisponible:
             "L'essai libre n'est pas disponible sur cet environnement pour le moment.",
@@ -59,7 +58,6 @@ export default function TrialSignupForm() {
         slug: body.trial.school?.slug ?? "",
         schoolName: body.trial.school?.name ?? schoolName,
         trialEnd: body.trial.trial_end ?? "",
-        accessUrl: body.trial.access_url ?? "",
       });
     } catch {
       setError("Serveur injoignable. Vérifiez votre réseau puis réessayez.");
@@ -75,7 +73,9 @@ export default function TrialSignupForm() {
         <h2 className={styles.title}>{success.schoolName}</h2>
         <p className={styles.text}>
           Votre espace d&apos;essai est prêt sans carte bancaire ni validation
-          manuelle. Fin de l&apos;essai :{" "}
+          manuelle. Une invitation vient d&apos;être envoyée à l&apos;adresse
+          e-mail du directeur : ouvrez-la pour activer votre accès. Fin de
+          l&apos;essai :{" "}
           <strong>
             {success.trialEnd
               ? new Date(success.trialEnd).toLocaleDateString("fr-FR")
@@ -84,11 +84,6 @@ export default function TrialSignupForm() {
           .
         </p>
         <div className={styles.actions}>
-          {success.accessUrl ? (
-            <a className={styles.primary} href={success.accessUrl}>
-              Ouvrir mon espace essai
-            </a>
-          ) : null}
           <Link className={styles.secondary} href="/demo/etablissement-1">
             Explorer la démo
           </Link>

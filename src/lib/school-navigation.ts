@@ -75,7 +75,12 @@ export function getSchoolNavigationSections(
     { label: "Assistance", icon: "support", items: [] },
   ];
 
-  for (const item of [...getSchoolNavigation(slug, role, pilotMode), ...extraItems]) {
+  for (const item of [
+    ...getSchoolNavigation(slug, role, pilotMode),
+    // #594 : même les entrées supplémentaires ne réintroduisent pas un
+    // module gelé dans la navigation.
+    ...extraItems.filter((item) => !isFrozenModuleNavigationHref(item.href)),
+  ]) {
     const href = item.href;
     let section: SchoolNavigationSection["label"];
     if (href.endsWith("/dashboard")) section = "Pilotage";
