@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "UNIVIA",
+  "version": "0.1.0",
+  "identifier": "com.carbone.univia",
+  "build": {
+    "devUrl": "http://localhost:3000/setup",
+    "frontendDist": "https://univiaschool.vercel.app/setup"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "security": {
+      "capabilities": []
+    },
+    "windows": [
+      {
+        "label": "main",
+        "title": "UNIVIA",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 980,
+        "minHeight": 680,
+        "resizable": true,
+        "center": true
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "category": "Education",
+    "publisher": "CARBONE",
+    "shortDescription": "Espace de travail des établissements UNIVIA",
+    "longDescription": "Application desktop UNIVIA connectée à l’espace cloud de l’établissement.",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "wix": {
+        "language": "fr-FR"
+      }
+    }
+  }
+}
