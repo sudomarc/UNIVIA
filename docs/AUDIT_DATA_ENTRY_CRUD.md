@@ -70,3 +70,46 @@ Ordre conservateur, petites PR, tests synthétiques uniquement :
 4. Tests de refus de permission et de cross-tenant pour chaque route modifiée.
 
 Les LOTs 2 à 8 restent conditionnés à la résolution des blocages P0 de sécurité et à la réconciliation des migrations, qui exigent une décision humaine.
+
+## 7. Re-vérification bloc E (2026-12-24, main dd419bc)
+
+Matrice entité × opération sur la surface tenant `schools/[slug]` (C=création,
+L=lecture, M=modification, A=archivage/annulation douce, S=suppression
+encadrée, ✓ présent, — absent, ~ partiel). Écrans : pages `[slug]/…`
+correspondantes présentes pour scolarité, comptabilité, admissions,
+présences, notes, vie scolaire ; aucun formulaire mort détecté par
+inspection (les écrans non déployés affichent un état « non déployée »
+explicite quand la migration n'est pas appliquée).
+
+| Entité | C | L | M | A | S | Audit/Export | Verdict |
+|---|---|---|---|---|---|---|---|
+| Étudiants | ✓ | ✓ | ✓ | ✓ `archived` | ✓ garde D1 | import ✓ | corrigé bloc E (voir ci-dessous) |
+| Enseignants | ✓ | ✓ | ✓ tenant | ✓ `archived` | — (archivage seul) | — | D3 corrigé (PATCH tenant) |
+| Cours | ✓ | ✓ | ✓ | ~ | ✓ si aucune activité | — | ok, confirmation requise |
+| Affectations | ✓ | ✓ | ✓ PATCH | — | — | — | pas d'annulation datée (#182) |
+| Admissions | candidat | ✓ | ✓ PATCH | — | — | lettre ✓ | conversion ✓ (#320 reste ouvert : audit complet) |
+| Conversion candidat | ✓ POST convert | — | — | — | — | — | idempotence à prouver en réel (#320) |
+| Notes | ✓ | ✓ | ~ validation | — | — | bulletin ✓ | correction post-publication (#185) |
+| Présences | ✓ scan/manuel | ✓ | ~ legacy seulement | — | — | export ✓ | correction tenant absente (à ajouter) |
+| Frais/barèmes | ✓ | ✓ | — | — | — | obligations ✓ | édition barème absente (#312) |
+| Paiements | ✓ | ✓ | validation ✓ | rejet ✓ | — | reçu PDF ✓ | D2 : cycle présent, preuve E2E réelle manquante (#302) |
+| Dépenses | ✓ | ✓ | ✓ motif requis | ✓ annulation douce | — | — | D4 corrigé |
+| Bourses | ✓ | ✓ | — | révocation ✓ | — | documents ✓ | édition absente (#314) |
+| Échéanciers | ✓ | ✓ | — | — | — | retards ✓ | modification/annulation absentes (#313) |
+| Documents officiels | ✓ | ✓ | — | révocation ✓ | — | vérification ✓ | #386 reste ouvert (modèles/signature) |
+
+Rôles (10) : director, admin, accountant, registrar, teacher, admissions,
+attendance_agent (capacités `school-permissions.ts`), étudiant et parent en
+lecture seule (portails dédiés, test `read-only-student-guardian`), Super
+Admin plateforme distinct. File d'actions par rôle : `action-requests`,
+`scolarite-queue`, file de validation paiements.
+
+### Défaut D1 re-prouvé et corrigé (bloc E)
+
+La garde tenant ne vérifiait que 5 tables et était **fail-open** (une erreur
+de comptage valait « aucun historique »), et la route legacy
+`DELETE /api/students/[id]` supprimait **sans filtre tenant ni contrôle
+d'historique** (`history_deleted: true`), contournant entièrement la garde.
+Correction : garde partagée `src/lib/student-deletion.ts` (15 tables
+d'historique, fail-closed 503, 409 si historique, 404 hors tenant) appliquée
+aux deux routes ; tests `tests/bloc-e-student-deletion-guard.test.ts`.

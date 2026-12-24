@@ -3,6 +3,7 @@ import { REFRESH_COOKIE, requestAccessToken, requireAdmin, createServerSupabase,
 import { isValidEmailAddress } from "@/lib/validation";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { resolveStudentPhotoUrlServer } from "@/lib/student-photo-url";
+import { checkStudentHistory, evaluateStudentDeletion } from "@/lib/student-deletion";
 
 type Context = { params: Promise<{ id: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -106,9 +107,33 @@ export async function DELETE(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "confirmation_requise" }, { status: 400 });
   }
   const supabase = createServerSupabase(auth.session?.access_token ?? accessToken);
-  const { error } = await supabase.from("students").delete().eq("id", id);
+  // Même garde que la surface tenant (D1) : pas de suppression physique
+  // d'un étudiant porteur d'historique, pas de delete hors tenant, et
+  // fail-closed si la vérification d'historique est impossible.
+  const { data: existing, error: readError } = await supabase.from("students")
+    .select("id").eq("id", id).eq("school_id", schoolId).maybeSingle();
+  if (readError) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+  if (!existing) return NextResponse.json({ error: "etudiant_introuvable" }, { status: 404 });
+
+  const decision = evaluateStudentDeletion(
+    await checkStudentHistory(supabase, schoolId, id)
+  );
+  if (!decision.allowed && decision.reason === "history_check_failed") {
+    return NextResponse.json(
+      { error: "verification_historique_impossible", hint: "archivez_le_dossier" },
+      { status: 503 }
+    );
+  }
+  if (!decision.allowed) {
+    return NextResponse.json(
+      { error: "suppression_historique_interdite", hint: "archivez_le_dossier" },
+      { status: 409 }
+    );
+  }
+
+  const { error } = await supabase.from("students").delete().eq("id", id).eq("school_id", schoolId);
   if (error) return NextResponse.json({ error: "suppression_impossible" }, { status: 500 });
-  const response = NextResponse.json({ ok: true, history_deleted: true });
+  const response = NextResponse.json({ ok: true, history_deleted: false });
   if (auth.session) setSessionCookies(response, auth.session);
   return response;
 }
