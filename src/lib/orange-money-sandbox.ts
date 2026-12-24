@@ -12,10 +12,10 @@
  * La comptabilité ne traite plus que les exceptions isolées : doublon,
  * montant partiel ou supérieur, référence inconnue, hors tenant.
  * Le rejeu d'un webhook est sans double crédit (idempotence par event_id
- * et transaction_id). Module contractuel en mémoire : aucune persistance
- * base de données, aucune route, aucun écran comptabilité branché ; le
- * solde retourné n'écrit rien. Le branchement réel exige compte marchand,
- * frais et autorisation explicite de Patrick (#587).
+ * et transaction_id). Branché à la comptabilité en sandbox uniquement
+ * (orange-money-reconcile.ts + orange-money-server.ts + routes, bloc F) :
+ * écriture traçable, reçu au registre, solde. Le paiement réel exige
+ * compte marchand, frais et autorisation explicite de Patrick (#587).
  */
 
 import { createHash } from "node:crypto";
