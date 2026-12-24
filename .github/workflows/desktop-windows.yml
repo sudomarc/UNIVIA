@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "src-tauri/**"
+      - "desktop/**"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/desktop-windows.yml"
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   build-msi:
-    name: Build unsigned Windows MSI
+    name: Build unsigned Windows installers (NSIS + MSI)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -33,13 +34,27 @@ jobs:
           npx tauri info
           cargo check --manifest-path src-tauri/Cargo.toml
 
-      - name: Build Windows MSI
-        run: npm run tauri:build:windows
+      # Sidecar Node SEA (même recette que scripts/build-windows.ps1).
+      # Aucune clé de signature ici : artefacts non signés, vérification technique.
+      - name: Build local server sidecar (Node SEA)
+        shell: pwsh
+        run: |
+          npm install --no-save esbuild postject
+          npx esbuild desktop/local-server.ts --bundle --platform=node --format=cjs --outfile=dist/univia-local-server.cjs
+          node --experimental-sea-config desktop/sea-config.json
+          New-Item -ItemType Directory -Force "src-tauri/binaries" | Out-Null
+          Copy-Item (Get-Command node).Source "src-tauri/binaries/univia-local-server-x86_64-pc-windows-msvc.exe" -Force
+          npx postject "src-tauri/binaries/univia-local-server-x86_64-pc-windows-msvc.exe" NODE_SEA_BLOB dist/sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
 
-      - name: Upload unsigned MSI for CI verification
+      - name: Build unsigned Windows installers (NSIS + MSI, no updater artifacts without signing key)
+        run: npx tauri build --bundles nsis,msi --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Upload unsigned installers for CI verification
         uses: actions/upload-artifact@v7
         with:
-          name: univia-windows-msi-unsigned
-          path: src-tauri/target/release/bundle/msi/*.msi
+          name: univia-windows-installers-unsigned
+          path: |
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 7

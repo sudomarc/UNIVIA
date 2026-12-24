@@ -11,11 +11,13 @@ import {
   probeCloud,
   probeLocalServer,
   verifyLicenseToken,
+  verifyRevocationListToken,
   type OnboardingState,
 } from "@/lib/desktop-onboarding";
 import styles from "./setup.module.css";
 
 const LICENSE_PUBLIC_KEY = process.env.NEXT_PUBLIC_UNIVIA_LICENSE_PUBLIC_KEY;
+const REVOCATION_LIST_TOKEN = process.env.NEXT_PUBLIC_UNIVIA_REVOCATION_LIST;
 const EMPTY_ONBOARDING_STATE = initialOnboardingState();
 
 function subscribeToOnboardingStorage(onChange: () => void) {
@@ -57,6 +59,7 @@ export default function SetupClient() {
   const state = stateOverride ?? storedState ?? EMPTY_ONBOARDING_STATE;
   const [licenseToken, setLicenseToken] = useState("");
   const [serverUrl, setServerUrl] = useState("");
+  const [setupToken, setSetupToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -92,7 +95,18 @@ export default function SetupClient() {
     setError(null);
     setNotice(null);
     try {
-      const result = await verifyLicenseToken(licenseToken.trim(), LICENSE_PUBLIC_KEY);
+      let revokedLicenseIds: string[] | undefined;
+      if (REVOCATION_LIST_TOKEN) {
+        const revocation = await verifyRevocationListToken(REVOCATION_LIST_TOKEN, LICENSE_PUBLIC_KEY);
+        if (!revocation.ok) {
+          setError("La liste de révocation des licences est illisible. Contactez le support UNIVIA.");
+          return;
+        }
+        revokedLicenseIds = revocation.revokedLicenseIds;
+      }
+      const result = await verifyLicenseToken(licenseToken.trim(), LICENSE_PUBLIC_KEY, {
+        revokedLicenseIds,
+      });
       if (!result.ok) {
         setError(LICENSE_ERRORS[result.error] ?? "Cette licence ne peut pas être activée.");
         return;
@@ -121,7 +135,9 @@ export default function SetupClient() {
     setError(null);
     setNotice(null);
     try {
-      const result = await probeLocalServer(serverUrl.trim(), state.schoolId);
+      const result = await probeLocalServer(serverUrl.trim(), state.schoolId, fetch, {
+        setupToken: setupToken.trim() || undefined,
+      });
       if (!result.ok) {
         const messages = {
           invalid_url: "Indiquez l’adresse du serveur de votre établissement.",
@@ -166,18 +182,22 @@ export default function SetupClient() {
       const endpoint = state.mode === "local" && state.localServer
         ? `${state.localServer.baseUrl}/api/auth/context`
         : "/api/auth/context";
-      const result = await probeAuthenticatedAdmin(endpoint, (input, init) =>
-        fetch(input, { ...init, credentials: "include" })
+      const result = await probeAuthenticatedAdmin(
+        endpoint,
+        (input, init) => fetch(input, { ...init, credentials: "include" }),
+        { expectedSchoolId: state.schoolId }
       );
       if (!result.ok) {
         setError(result.error === "unauthenticated"
           ? "Connectez-vous avec le compte directeur ou administrateur pour continuer."
-          : "Le compte administrateur n’a pas pu être vérifié. Réessayez.");
+          : result.error === "school_mismatch"
+            ? "Ce compte appartient à un autre établissement que la licence activée."
+            : "Le compte administrateur n’a pas pu être vérifié. Réessayez.");
         return;
       }
       apply({
         type: "admin_activated",
-        admin: { userId: result.userId, role: result.role, email: result.email },
+        admin: { userId: result.userId, role: result.role, email: result.email, schoolId: result.schoolId },
       });
     } finally {
       setPending(false);
@@ -190,11 +210,28 @@ export default function SetupClient() {
     setError(null);
     setNotice(null);
     try {
+      if (state.mode === "local" && state.localServer && state.schoolId) {
+        const server = await probeLocalServer(state.localServer.baseUrl, state.schoolId, fetch, {
+          setupToken: setupToken.trim() || undefined,
+        });
+        if (!server.ok) {
+          setError("Le serveur local ne répond plus comme avant. Vérifiez-le puis réessayez.");
+          return;
+        }
+      }
+      if (state.mode === "cloud") {
+        const cloud = await probeCloud();
+        if (!cloud.ok) {
+          setError("UNIVIA Cloud ne répond plus. Vérifiez la connexion puis réessayez.");
+          return;
+        }
+      }
       const result = await probeAuthenticatedAdmin(
         state.mode === "local" && state.localServer
           ? `${state.localServer.baseUrl}/api/auth/context`
           : "/api/auth/context",
-        (input, init) => fetch(input, { ...init, credentials: "include" })
+        (input, init) => fetch(input, { ...init, credentials: "include" }),
+        { expectedSchoolId: state.schoolId }
       );
       if (!result.ok || result.userId !== state.admin.userId) {
         setError("La session administrateur n’est plus valide. Reconnectez-vous puis réessayez.");
@@ -246,6 +283,9 @@ export default function SetupClient() {
           })}
         </ol>
         <p className={styles.sidebarNote}>Vos données restent dans la source de vérité que vous choisissez.</p>
+        <button className={styles.secondaryButton} type="button" onClick={() => { createBrowserOnboardingStorage().clear(); setStateOverride(initialOnboardingState()); setError(null); setNotice(null); }}>
+          Recommencer la configuration
+        </button>
       </aside>
 
       <section className={styles.content} aria-live="polite">
@@ -305,7 +345,9 @@ export default function SetupClient() {
             <form onSubmit={checkLocalServer} className={styles.form}>
               <label htmlFor="server-url">Adresse du serveur</label>
               <input id="server-url" type="url" required value={serverUrl || state.localServer?.baseUrl || ""} onChange={(event) => setServerUrl(event.target.value)} placeholder="https://serveur-de-lecole.local" autoComplete="url" />
-              <p className={styles.hint}>UNIVIA vérifiera l’identité de l’installation, l’établissement et la compatibilité avant toute connexion.</p>
+              <label htmlFor="setup-token">Code d’installation (affiché sur le poste serveur)</label>
+              <input id="setup-token" type="text" value={setupToken} onChange={(event) => setSetupToken(event.target.value)} placeholder="Code fourni par l’installateur" autoComplete="off" />
+              <p className={styles.hint}>UNIVIA vérifiera l’identité de l’installation, l’établissement et la compatibilité avant toute connexion. Sans ce code, le serveur ne révèle pas son identité sur le réseau.</p>
               <button className={styles.primaryButton} type="submit" disabled={pending}>
                 {pending ? "Vérification…" : "Vérifier le serveur"} <span aria-hidden="true">→</span>
               </button>

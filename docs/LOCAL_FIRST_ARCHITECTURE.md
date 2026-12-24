@@ -1,10 +1,11 @@
 # Architecture local-first Windows (décision #595 / #208)
 
 Statut : décision actée le 2026-12-23 par Patrick. Ce document fixe
-l'architecture cible. **État au 2026-12-24** : socle fusionné sur
-`main` (PR #604) — parcours `/setup`, licence Ed25519
-(`src/lib/desktop-onboarding.ts`), serveur local SQLite WAL + outbox
-(`desktop/local-store.ts`, `desktop/sync-worker.ts`), shell Tauri 2.
+l'architecture cible. **État au 2026-12-24 (Bloc D)** : parcours `/setup`
+durci, licence Ed25519 + révocation signée, serveur local complet
+(`desktop/` : rôles métier, auth, sauvegarde, journal, sync quotidienne,
+connecteur cloud lecture seule), Tauri bundlé local + sidecar préparé,
+NSIS+MSI configurés, guide `docs/INSTALLATION-WINDOWS.md`.
 **Limites assumées** : aucun installateur Windows signé, aucune
 installation Windows réelle, aucun test multi-postes LAN réel n'est
 prouvé à ce jour.

@@ -69,6 +69,7 @@ export type OnboardingState = {
     userId: string;
     role: "director" | "admin";
     email?: string;
+    schoolId?: string;
   };
   readinessCheckedAt?: string;
   tour?: "completed" | "skipped";
@@ -101,10 +102,12 @@ export type OnboardingEvent =
 export type TransitionFailure =
   | "invalid_transition"
   | "license_required"
+  | "license_revoked"
   | "mode_required"
   | "wrong_mode"
   | "environment_required"
-  | "admin_required";
+  | "admin_required"
+  | "school_mismatch";
 
 export type TransitionResult =
   | { ok: true; state: OnboardingState }
@@ -135,6 +138,7 @@ export function advanceOnboarding(
     if (current.step !== "license_pending" && current.step !== "welcome") {
       return transitionError("invalid_transition");
     }
+    if (event.license.status === "revoked") return transitionError("license_revoked");
     return {
       ok: true,
       state: {
@@ -188,6 +192,9 @@ export function advanceOnboarding(
     const environmentVerified =
       current.step === "local_server_verified" || current.step === "cloud_verified";
     if (!environmentVerified) return transitionError("environment_required");
+    if (event.admin.schoolId && current.schoolId && event.admin.schoolId !== current.schoolId) {
+      return transitionError("school_mismatch");
+    }
     return {
       ok: true,
       state: { ...current, step: "admin_activated", admin: event.admin, lastError: undefined },
@@ -210,7 +217,7 @@ export function advanceOnboarding(
       ok: true,
       state: {
         ...current,
-        step: event.type === "complete_tour" ? "tour_completed" : "ready",
+        step: "ready",
         tour: event.type === "complete_tour" ? "completed" : "skipped",
       },
     };
@@ -248,10 +255,12 @@ function isLicenseClaims(value: unknown): value is LicenseClaims {
     claims.version === 1 &&
     typeof claims.licenseId === "string" &&
     claims.licenseId.length >= 8 &&
+    claims.licenseId.length <= 128 &&
     typeof claims.schoolId === "string" &&
-    claims.schoolId.length >= 2 &&
+    /^[A-Za-z0-9._:-]{2,128}$/.test(claims.schoolId) &&
     typeof claims.schoolName === "string" &&
     claims.schoolName.trim().length >= 2 &&
+    claims.schoolName.length <= 200 &&
     typeof claims.issuedAt === "string" &&
     typeof claims.expiresAt === "string" &&
     (claims.graceDays === undefined || claims.graceDays === LICENSE_GRACE_DAYS) &&
@@ -267,11 +276,13 @@ function parseIsoDate(value: string): number | null {
 function licenseStatus(claims: LicenseClaims, now: number): LicenseStatus | null {
   const expiresAt = parseIsoDate(claims.expiresAt);
   const issuedAt = parseIsoDate(claims.issuedAt);
+  const MAX_LICENSE_MS = 400 * 24 * 60 * 60 * 1000; // licence annuelle + marge
   if (
     expiresAt === null ||
     issuedAt === null ||
     expiresAt <= issuedAt ||
-    issuedAt > now
+    expiresAt - issuedAt > MAX_LICENSE_MS ||
+    issuedAt > now + 5 * 60 * 1000
   ) {
     return null;
   }
@@ -306,8 +317,16 @@ export type LicenseVerificationResult =
 export async function verifyLicenseToken(
   token: string,
   publicKeyBase64Url: string | undefined,
-  options: { expectedSchoolId?: string; now?: Date } = {}
+  options: {
+    expectedSchoolId?: string;
+    now?: Date;
+    /** Identifiants révoqués, issus d'une liste signée vérifiée (verifyRevocationListToken). */
+    revokedLicenseIds?: Iterable<string>;
+  } = {}
 ): Promise<LicenseVerificationResult> {
+  if (typeof token !== "string" || token.length > 4096) {
+    return { ok: false, error: "invalid_format" };
+  }
   if (!token.startsWith(`${LICENSE_TOKEN_PREFIX}.`)) {
     return { ok: false, error: "invalid_format" };
   }
@@ -334,9 +353,6 @@ export async function verifyLicenseToken(
     return { ok: false, error: "invalid_claims" };
   }
   if (!isLicenseClaims(claims)) return { ok: false, error: "invalid_claims" };
-  if (options.expectedSchoolId && claims.schoolId !== options.expectedSchoolId) {
-    return { ok: false, error: "school_mismatch" };
-  }
 
   try {
     const key = await crypto.subtle.importKey(
@@ -353,7 +369,18 @@ export async function verifyLicenseToken(
       asBufferSource(payloadBytes)
     );
     if (!valid) return { ok: false, error: "invalid_signature" };
-    const status = licenseStatus(claims, options.now?.getTime() ?? Date.now());
+    // Signature d'abord : ne jamais révéler l'école d'un jeton non authentique.
+    if (options.expectedSchoolId && claims.schoolId !== options.expectedSchoolId) {
+      return { ok: false, error: "school_mismatch" };
+    }
+    const nowMs = options.now?.getTime() ?? Date.now();
+    if (options.revokedLicenseIds && new Set(options.revokedLicenseIds).has(claims.licenseId)) {
+      const fingerprint = encodeHex(
+        new Uint8Array(await crypto.subtle.digest("SHA-256", asBufferSource(payloadBytes)))
+      );
+      return { ok: true, license: { claims, fingerprint, status: "revoked" } };
+    }
+    const status = licenseStatus(claims, nowMs);
     if (!status) return { ok: false, error: "invalid_claims" };
     const fingerprint = encodeHex(
       new Uint8Array(await crypto.subtle.digest("SHA-256", asBufferSource(payloadBytes)))
@@ -361,6 +388,100 @@ export async function verifyLicenseToken(
     return { ok: true, license: { claims, fingerprint, status } };
   } catch {
     return { ok: false, error: "verification_unavailable" };
+  }
+}
+
+
+export const REVOCATION_TOKEN_PREFIX = "UNIVIA-REV1";
+
+/**
+ * Liste de révocation signée Ed25519 (même clé publique que les licences),
+ * distribuable hors ligne : c'est elle qui rend la révocation effective
+ * après émission, contrairement à un champ dans le jeton lui-même.
+ */
+export async function verifyRevocationListToken(
+  token: string,
+  publicKeyBase64Url: string | undefined
+): Promise<
+  | { ok: true; revokedLicenseIds: string[]; issuedAt: string }
+  | { ok: false; error: LicenseVerificationFailure }
+> {
+  if (typeof token !== "string" || token.length > 262144) {
+    return { ok: false, error: "invalid_format" };
+  }
+  const parts = token.split(".");
+  if (parts.length !== 3 || parts[0] !== REVOCATION_TOKEN_PREFIX) {
+    return { ok: false, error: "invalid_format" };
+  }
+  if (!publicKeyBase64Url) return { ok: false, error: "public_key_unavailable" };
+  const payloadBytes = decodeBase64Url(parts[1]);
+  const signatureBytes = decodeBase64Url(parts[2]);
+  const publicKeyBytes = decodeBase64Url(publicKeyBase64Url);
+  if (!payloadBytes || !signatureBytes || !publicKeyBytes) {
+    return { ok: false, error: "invalid_encoding" };
+  }
+  if (publicKeyBytes.length !== 32 || signatureBytes.length !== 64) {
+    return { ok: false, error: "invalid_encoding" };
+  }
+  let claims: unknown;
+  try {
+    claims = JSON.parse(new TextDecoder().decode(payloadBytes));
+  } catch {
+    return { ok: false, error: "invalid_claims" };
+  }
+  const record = claims as Record<string, unknown> | null;
+  if (
+    !record ||
+    record.issuer !== "univia" ||
+    record.version !== 1 ||
+    typeof record.issuedAt !== "string" ||
+    !Number.isFinite(Date.parse(record.issuedAt)) ||
+    !Array.isArray(record.revokedLicenseIds) ||
+    record.revokedLicenseIds.length > 10000 ||
+    !record.revokedLicenseIds.every(
+      (id) => typeof id === "string" && id.length >= 8 && id.length <= 128
+    )
+  ) {
+    return { ok: false, error: "invalid_claims" };
+  }
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw",
+      asBufferSource(publicKeyBytes),
+      { name: "Ed25519" },
+      false,
+      ["verify"]
+    );
+    const valid = await crypto.subtle.verify(
+      { name: "Ed25519" },
+      key,
+      asBufferSource(signatureBytes),
+      asBufferSource(payloadBytes)
+    );
+    if (!valid) return { ok: false, error: "invalid_signature" };
+    return {
+      ok: true,
+      revokedLicenseIds: record.revokedLicenseIds as string[],
+      issuedAt: record.issuedAt,
+    };
+  } catch {
+    return { ok: false, error: "verification_unavailable" };
+  }
+}
+
+/** fetch borné dans le temps : une sonde ne pend jamais l'assistant. */
+export async function fetchWithTimeout(
+  fetcher: typeof fetch,
+  input: string,
+  init: RequestInit = {},
+  timeoutMs = 5000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetcher(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -385,17 +506,24 @@ function protocolIsCompatible(version: string): boolean {
   const match = /^(\d+)\.(\d+)$/.exec(version);
   const expected = /^(\d+)\.(\d+)$/.exec(DESKTOP_PROTOCOL_VERSION);
   if (!match || !expected) return false;
-  return Number(match[1]) === Number(expected[1]) && Number(match[2]) >= Number(expected[2]);
+  const minor = Number(match[2]);
+  return (
+    Number(match[1]) === Number(expected[1]) &&
+    minor >= Number(expected[2]) &&
+    minor <= Number(expected[2]) + 2
+  );
 }
 
 export async function probeLocalServer(
   baseUrl: string,
   expectedSchoolId: string,
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  options: { timeoutMs?: number; setupToken?: string } = {}
 ): Promise<LocalServerProbe> {
   let url: URL;
   try {
     url = new URL(baseUrl);
+    if (url.username || url.password) return { ok: false, error: "invalid_url" };
     if (url.protocol !== "https:") return { ok: false, error: "tls_required" };
     url.pathname = `${url.pathname.replace(/\/$/, "")}/.well-known/univia/health`;
     url.search = "";
@@ -406,7 +534,17 @@ export async function probeLocalServer(
 
   let response: Response;
   try {
-    response = await fetcher(url.toString(), { headers: { Accept: "application/json" } });
+    response = await fetchWithTimeout(
+      fetcher,
+      url.toString(),
+      {
+        headers: {
+          Accept: "application/json",
+          ...(options.setupToken ? { "x-univia-setup-token": options.setupToken } : {}),
+        },
+      },
+      options.timeoutMs
+    );
   } catch {
     return { ok: false, error: "unreachable" };
   }
@@ -421,6 +559,8 @@ export async function probeLocalServer(
   if (
     health.status !== "ok" ||
     typeof health.installationId !== "string" ||
+    health.installationId.trim().length === 0 ||
+    health.installationId.length > 128 ||
     typeof health.schoolId !== "string" ||
     typeof health.protocolVersion !== "string"
   ) {
@@ -446,10 +586,16 @@ export type CloudProbe =
 
 export async function probeCloud(
   endpoint = "/api/health",
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  options: { timeoutMs?: number } = {}
 ): Promise<CloudProbe> {
   try {
-    const response = await fetcher(endpoint, { headers: { Accept: "application/json" } });
+    const response = await fetchWithTimeout(
+      fetcher,
+      endpoint,
+      { headers: { Accept: "application/json" } },
+      options.timeoutMs
+    );
     if (!response.ok) return { ok: false, error: "unreachable" };
     const body = (await response.json()) as { status?: unknown };
     if (body.status !== "ok") return { ok: false, error: "invalid_response" };
@@ -460,32 +606,55 @@ export async function probeCloud(
 }
 
 export type AuthenticatedAdmin =
-  | { ok: true; userId: string; role: "director" | "admin"; email?: string }
-  | { ok: false; error: "unauthenticated" | "unavailable" | "invalid_response" };
+  | { ok: true; userId: string; role: "director" | "admin"; email?: string; schoolId?: string }
+  | {
+      ok: false;
+      error: "unauthenticated" | "unavailable" | "invalid_response" | "school_mismatch";
+    };
 
 export async function probeAuthenticatedAdmin(
   endpoint = "/api/auth/context",
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  options: { expectedSchoolId?: string; timeoutMs?: number } = {}
 ): Promise<AuthenticatedAdmin> {
   try {
-    const response = await fetcher(endpoint, { headers: { Accept: "application/json" } });
+    const response = await fetchWithTimeout(
+      fetcher,
+      endpoint,
+      { headers: { Accept: "application/json" } },
+      options.timeoutMs
+    );
     if (response.status === 401) return { ok: false, error: "unauthenticated" };
     if (!response.ok) return { ok: false, error: "unavailable" };
     const body = (await response.json()) as {
       user?: { id?: unknown; email?: unknown };
       role?: unknown;
+      schoolId?: unknown;
+      school?: { id?: unknown } | null;
     };
     if (
       typeof body.user?.id !== "string" ||
+      body.user.id.length === 0 ||
       (body.role !== "director" && body.role !== "admin")
     ) {
       return { ok: false, error: "invalid_response" };
+    }
+    const schoolId =
+      typeof body.schoolId === "string"
+        ? body.schoolId
+        : typeof body.school?.id === "string"
+          ? body.school.id
+          : undefined;
+    // Un directeur d'une autre école ne valide jamais cette installation.
+    if (options.expectedSchoolId && schoolId !== options.expectedSchoolId) {
+      return { ok: false, error: "school_mismatch" };
     }
     return {
       ok: true,
       userId: body.user.id,
       role: body.role,
       email: typeof body.user.email === "string" ? body.user.email : undefined,
+      schoolId,
     };
   } catch {
     return { ok: false, error: "unavailable" };
@@ -518,6 +687,100 @@ function isStep(value: unknown): value is OnboardingStep {
   );
 }
 
+const STEP_ORDER: OnboardingStep[] = [
+  "welcome",
+  "license_pending",
+  "license_activated",
+  "mode_selected",
+  "local_server_verified",
+  "cloud_verified",
+  "admin_activated",
+  "readiness_checked",
+  "tour_completed",
+  "ready",
+];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isIsoDate(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+/**
+ * Validation stricte de l'état persisté : un localStorage falsifié en
+ * « ready » sans licence/mode/admin/preuve est rejeté, pas cru.
+ */
+export function validateOnboardingState(value: unknown): OnboardingState | null {
+  if (!isRecord(value)) return null;
+  if ("licenseToken" in value || "rawLicense" in value) return null;
+  if (value.version !== 1 || !isStep(value.step)) return null;
+  const step = value.step;
+  const atLeast = (target: OnboardingStep) =>
+    STEP_ORDER.indexOf(step) >= STEP_ORDER.indexOf(target);
+
+  if (value.mode !== undefined && value.mode !== "local" && value.mode !== "cloud") return null;
+  if (value.schoolId !== undefined && (typeof value.schoolId !== "string" || !value.schoolId)) return null;
+  if (value.schoolName !== undefined && typeof value.schoolName !== "string") return null;
+  if (value.tour !== undefined && value.tour !== "completed" && value.tour !== "skipped") return null;
+  if (value.readinessCheckedAt !== undefined && !isIsoDate(value.readinessCheckedAt)) return null;
+
+  if (atLeast("license_activated")) {
+    if (!value.schoolId || !isRecord(value.license)) return null;
+    const license = value.license;
+    if (
+      typeof license.fingerprint !== "string" ||
+      !/^[a-f0-9]{64}$/.test(license.fingerprint) ||
+      !isIsoDate(license.expiresAt) ||
+      !isIsoDate(license.lastVerifiedAt) ||
+      !["active", "grace", "read_only", "revoked"].includes(String(license.status))
+    ) {
+      return null;
+    }
+  }
+  if (atLeast("mode_selected") && !value.mode) return null;
+  if (step === "local_server_verified" || (atLeast("admin_activated") && value.mode === "local")) {
+    if (!isRecord(value.localServer)) return null;
+    const server = value.localServer;
+    if (
+      typeof server.baseUrl !== "string" ||
+      typeof server.installationId !== "string" ||
+      !server.installationId ||
+      typeof server.protocolVersion !== "string" ||
+      !isIsoDate(server.lastVerifiedAt)
+    ) {
+      return null;
+    }
+    try {
+      const url = new URL(server.baseUrl);
+      if (url.protocol !== "https:" || url.username || url.password) return null;
+    } catch {
+      return null;
+    }
+  }
+  if (atLeast("admin_activated")) {
+    if (!isRecord(value.admin)) return null;
+    const admin = value.admin;
+    if (
+      typeof admin.userId !== "string" ||
+      !admin.userId ||
+      (admin.role !== "director" && admin.role !== "admin")
+    ) {
+      return null;
+    }
+    if (admin.schoolId !== undefined && admin.schoolId !== value.schoolId) return null;
+  }
+  if (atLeast("readiness_checked") && !isIsoDate(value.readinessCheckedAt)) return null;
+  if (step === "ready" && !value.tour) return null;
+  return value as unknown as OnboardingState;
+}
+
+// Snapshot caché : useSyncExternalStore exige une référence stable tant que
+// le contenu stocké n'a pas changé.
+let cachedRaw: string | null = null;
+let cachedState: OnboardingState | null = null;
+
 /**
  * Stockage navigateur de reprise. Il ne persiste que des métadonnées et
  * refuse explicitement les anciennes formes qui auraient contenu un secret.
@@ -528,18 +791,13 @@ export function createBrowserOnboardingStorage(): OnboardingStorage {
     load() {
       try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
-        if (!raw) return null;
-        const value = JSON.parse(raw) as Record<string, unknown>;
-        if (
-          "licenseToken" in value ||
-          "rawLicense" in value ||
-          value.version !== 1 ||
-          !isStep(value.step)
-        ) {
-          return null;
-        }
-        return value as unknown as OnboardingState;
+        if (raw === cachedRaw) return cachedState;
+        cachedRaw = raw;
+        cachedState = raw ? validateOnboardingState(JSON.parse(raw) as unknown) : null;
+        return cachedState;
       } catch {
+        cachedRaw = null;
+        cachedState = null;
         return null;
       }
     },
@@ -550,10 +808,15 @@ export function createBrowserOnboardingStorage(): OnboardingStorage {
       };
       delete safeState.licenseToken;
       delete safeState.rawLicense;
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(safeState));
+      const raw = JSON.stringify(safeState);
+      window.localStorage.setItem(STORAGE_KEY, raw);
+      cachedRaw = raw;
+      cachedState = validateOnboardingState(safeState);
     },
     clear() {
       window.localStorage.removeItem(STORAGE_KEY);
+      cachedRaw = null;
+      cachedState = null;
     },
   };
 }

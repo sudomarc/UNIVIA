@@ -1,7 +1,7 @@
 {
   "name": "univia",
   "description": "Plateforme universitaire multi-établissements — Guinée (présences QR, scolarité, admissions, comptabilité)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,7 +18,8 @@
     "test:e2e": "playwright test --config e2e/playwright.config.ts",
     "desktop:local-server": "node desktop/local-server.ts",
     "tauri:dev": "tauri dev",
-    "tauri:build:windows": "tauri build --bundles msi"
+    "tauri:build:windows": "tauri build --bundles nsis,msi",
+    "desktop:test": "node --test tests/local-sync.test.ts tests/local-first-app.test.ts tests/desktop-onboarding.test.ts tests/tauri-desktop-shell.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

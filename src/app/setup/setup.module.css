@@ -18,7 +18,13 @@
   color: rgba(255, 255, 255, .7);
 }
 
+@keyframes welcomeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
 .welcomePanel {
+  animation: welcomeIn .45s ease-out;
   width: min(680px, calc(100% - 40px));
   padding: clamp(32px, 7vw, 72px);
   border: 1px solid rgba(255, 255, 255, .13);
@@ -226,6 +232,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .welcomePanel { animation: none; }
   .primaryButton,
   .secondaryButton,
   .modeCard { transition: none; }
