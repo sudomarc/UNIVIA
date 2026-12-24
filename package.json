@@ -15,7 +15,8 @@
     "db:types": "supabase gen types typescript --project-id $SUPABASE_PROJECT_ID > src/types/database.ts",
     "admin:bootstrap-dev": "node scripts/bootstrap-dev-user.mjs",
     "db:check:ephemeral": "node scripts/db-ephemeral-check.mjs",
-    "test:e2e": "playwright test --config e2e/playwright.config.ts"
+    "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "desktop:local-server": "node desktop/local-server.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

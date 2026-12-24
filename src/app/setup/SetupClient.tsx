@@ -1,0 +1,387 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
+import UniviaLogo from "@/components/brand/UniviaLogo";
+import {
+  advanceOnboarding,
+  createBrowserOnboardingStorage,
+  initialOnboardingState,
+  probeAuthenticatedAdmin,
+  probeCloud,
+  probeLocalServer,
+  verifyLicenseToken,
+  type OnboardingState,
+} from "@/lib/desktop-onboarding";
+import styles from "./setup.module.css";
+
+const LICENSE_PUBLIC_KEY = process.env.NEXT_PUBLIC_UNIVIA_LICENSE_PUBLIC_KEY;
+const EMPTY_ONBOARDING_STATE = initialOnboardingState();
+
+function subscribeToOnboardingStorage(onChange: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+
+const STEP_LABELS = [
+  ["license_pending", "Activation"],
+  ["mode_selected", "Mode"],
+  ["environment", "Connexion"],
+  ["admin", "Administrateur"],
+  ["readiness_checked", "Vérification"],
+  ["tour", "Prise en main"],
+] as const;
+
+const LICENSE_ERRORS: Record<string, string> = {
+  public_key_unavailable: "La validation des licences n’est pas encore configurée pour cette installation.",
+  invalid_format: "Cette clé n’a pas le format attendu. Vérifiez le document reçu.",
+  invalid_encoding: "Cette clé est illisible. Copiez-la à nouveau sans la modifier.",
+  invalid_signature: "Cette clé n’est pas authentique ou a été modifiée.",
+  invalid_claims: "Cette clé ne contient pas les informations attendues.",
+  school_mismatch: "Cette licence ne correspond pas à l’établissement configuré.",
+  verification_unavailable: "La vérification sécurisée est momentanément indisponible.",
+};
+
+function isEnvironmentStep(state: OnboardingState) {
+  return state.step === "mode_selected" || state.step === "local_server_verified" || state.step === "cloud_verified";
+}
+
+export default function SetupClient() {
+  const storedState = useSyncExternalStore(
+    subscribeToOnboardingStorage,
+    () => createBrowserOnboardingStorage().load(),
+    () => null
+  );
+  const [stateOverride, setStateOverride] = useState<OnboardingState | null>(null);
+  const state = stateOverride ?? storedState ?? EMPTY_ONBOARDING_STATE;
+  const [licenseToken, setLicenseToken] = useState("");
+  const [serverUrl, setServerUrl] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    createBrowserOnboardingStorage().save(state);
+  }, [state]);
+
+  const activeSection = useMemo(() => {
+    if (state.step === "welcome" || state.step === "license_pending" || state.step === "license_activated") return "license_pending";
+    if (state.step === "mode_selected") return "mode_selected";
+    if (isEnvironmentStep(state)) return "environment";
+    if (state.step === "admin_activated") return "admin";
+    if (state.step === "readiness_checked") return "readiness_checked";
+    return "tour";
+  }, [state]);
+
+  function apply(event: Parameters<typeof advanceOnboarding>[1]) {
+    const result = advanceOnboarding(state, event);
+    if (!result.ok) {
+      setError("Cette étape ne peut pas encore être validée. Revenez à l’étape indiquée et réessayez.");
+      return false;
+    }
+    setError(null);
+    setNotice(null);
+    setStateOverride(result.state);
+    return true;
+  }
+
+  async function activateLicense(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await verifyLicenseToken(licenseToken.trim(), LICENSE_PUBLIC_KEY);
+      if (!result.ok) {
+        setError(LICENSE_ERRORS[result.error] ?? "Cette licence ne peut pas être activée.");
+        return;
+      }
+      if (result.license.status === "revoked") {
+        setError("Cette licence a été révoquée. Contactez le support UNIVIA.");
+        return;
+      }
+      if (apply({ type: "license_activated", license: result.license })) {
+        setLicenseToken("");
+        if (result.license.status === "read_only") {
+          setNotice("La licence est expirée depuis plus de 30 jours. Les données resteront accessibles en lecture seule.");
+        } else if (result.license.status === "grace") {
+          setNotice("La licence est dans sa période de grâce. Renouvelez-la pour conserver les écritures.");
+        }
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function checkLocalServer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!state.schoolId) return;
+    setPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await probeLocalServer(serverUrl.trim(), state.schoolId);
+      if (!result.ok) {
+        const messages = {
+          invalid_url: "Indiquez l’adresse du serveur de votre établissement.",
+          tls_required: "La connexion au serveur doit être protégée.",
+          unreachable: "Le serveur ne répond pas. Vérifiez qu’il est allumé puis réessayez.",
+          invalid_response: "Le serveur ne fournit pas une installation UNIVIA compatible.",
+          school_mismatch: "Ce serveur est associé à un autre établissement.",
+          incompatible: "Le serveur doit être mis à jour avant de continuer.",
+        };
+        setError(messages[result.error]);
+        return;
+      }
+      apply({ type: "local_server_verified", server: result.server });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function checkCloud() {
+    setPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await probeCloud();
+      if (!result.ok) {
+        setError(result.error === "unreachable"
+          ? "UNIVIA Cloud est momentanément inaccessible. Vérifiez votre connexion puis réessayez."
+          : "UNIVIA Cloud a renvoyé une réponse inattendue.");
+        return;
+      }
+      apply({ type: "cloud_verified" });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function checkAdmin() {
+    setPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const endpoint = state.mode === "local" && state.localServer
+        ? `${state.localServer.baseUrl}/api/auth/context`
+        : "/api/auth/context";
+      const result = await probeAuthenticatedAdmin(endpoint, (input, init) =>
+        fetch(input, { ...init, credentials: "include" })
+      );
+      if (!result.ok) {
+        setError(result.error === "unauthenticated"
+          ? "Connectez-vous avec le compte directeur ou administrateur pour continuer."
+          : "Le compte administrateur n’a pas pu être vérifié. Réessayez.");
+        return;
+      }
+      apply({
+        type: "admin_activated",
+        admin: { userId: result.userId, role: result.role, email: result.email },
+      });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function checkReadiness() {
+    if (!state.admin) return;
+    setPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await probeAuthenticatedAdmin(
+        state.mode === "local" && state.localServer
+          ? `${state.localServer.baseUrl}/api/auth/context`
+          : "/api/auth/context",
+        (input, init) => fetch(input, { ...init, credentials: "include" })
+      );
+      if (!result.ok || result.userId !== state.admin.userId) {
+        setError("La session administrateur n’est plus valide. Reconnectez-vous puis réessayez.");
+        return;
+      }
+      apply({ type: "readiness_checked" });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (state.step === "welcome") {
+    return (
+      <main className={styles.welcome}>
+        <div className={styles.welcomePanel}>
+          <UniviaLogo size={56} />
+          <p className={styles.eyebrow}>PREMIÈRE CONFIGURATION</p>
+          <h1>Votre établissement, prêt à travailler.</h1>
+          <p className={styles.intro}>
+            Configurez UNIVIA en quelques étapes. Vous choisirez ensuite si votre équipe travaille
+            avec un serveur dans l’établissement ou directement avec UNIVIA Cloud.
+          </p>
+          <button className={styles.primaryButton} type="button" onClick={() => apply({ type: "begin_license" })}>
+            Commencer la configuration <span aria-hidden="true">→</span>
+          </button>
+          <p className={styles.support}>Besoin d’aide ? <Link href="/login">Accéder à la connexion</Link></p>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className={styles.shell}>
+      <aside className={styles.sidebar} aria-label="Progression de la configuration">
+        <UniviaLogo size={38} />
+        <div className={styles.sideCopy}>
+          <p className={styles.eyebrow}>CONFIGURATION</p>
+          <p>Un espace fiable pour chaque équipe.</p>
+        </div>
+        <ol className={styles.progress}>
+          {STEP_LABELS.map(([key, label], index) => {
+            const active = activeSection === key;
+            const completed = STEP_LABELS.findIndex(([item]) => item === activeSection) > index;
+            return (
+              <li key={key} className={`${active ? styles.progressActive : ""} ${completed ? styles.progressCompleted : ""}`}>
+                <span aria-hidden="true">{completed ? "✓" : index + 1}</span>{label}
+              </li>
+            );
+          })}
+        </ol>
+        <p className={styles.sidebarNote}>Vos données restent dans la source de vérité que vous choisissez.</p>
+      </aside>
+
+      <section className={styles.content} aria-live="polite">
+        {error ? <div className={styles.alertError} role="alert">{error}</div> : null}
+        {notice ? <div className={styles.alertNotice} role="status">{notice}</div> : null}
+
+        {state.step === "license_pending" ? (
+          <section className={styles.card}>
+            <p className={styles.eyebrow}>ÉTAPE 1 · LICENCE</p>
+            <h1>Activez la licence de votre établissement</h1>
+            <p className={styles.lead}>La licence est liée à une seule école et à sa durée de service. Elle ne contient pas votre mot de passe.</p>
+            <form onSubmit={activateLicense} className={styles.form}>
+              <label htmlFor="license">Clé d’activation</label>
+              <textarea
+                id="license"
+                required
+                rows={4}
+                value={licenseToken}
+                onChange={(event) => setLicenseToken(event.target.value.replace(/\s+/g, ""))}
+                placeholder="Collez ici la clé reçue par votre établissement"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <p className={styles.hint}>La clé est vérifiée localement. Elle n’est pas enregistrée ni ajoutée aux journaux.</p>
+              <button className={styles.primaryButton} type="submit" disabled={pending}>
+                {pending ? "Vérification…" : "Vérifier la licence"} <span aria-hidden="true">→</span>
+              </button>
+            </form>
+          </section>
+        ) : null}
+
+        {state.step === "license_activated" ? (
+          <section className={styles.card}>
+            <p className={styles.eyebrow}>ÉTAPE 2 · CHOIX DU MODE</p>
+            <h1>Comment votre établissement va-t-il travailler ?</h1>
+            <p className={styles.lead}>Ce choix définit la source de vérité. Il ne changera pas automatiquement si le réseau devient indisponible.</p>
+            <div className={styles.modeGrid}>
+              <button className={styles.modeCard} type="button" onClick={() => apply({ type: "select_mode", mode: "local" })}>
+                <span className={styles.modeIcon} aria-hidden="true">⌂</span>
+                <strong>Nous avons un serveur dans l’établissement</strong>
+                <span>Les équipes travaillent sur le réseau local. Les données se synchronisent vers le cloud lorsque vous le décidez.</span>
+              </button>
+              <button className={styles.modeCard} type="button" onClick={() => apply({ type: "select_mode", mode: "cloud" })}>
+                <span className={styles.modeIcon} aria-hidden="true">◌</span>
+                <strong>Nous utilisons UNIVIA Cloud</strong>
+                <span>Aucun serveur à installer. L’espace de travail utilise directement le service cloud.</span>
+              </button>
+            </div>
+          </section>
+        ) : null}
+
+        {state.step === "mode_selected" && state.mode === "local" ? (
+          <section className={styles.card}>
+            <p className={styles.eyebrow}>ÉTAPE 3 · SERVEUR LOCAL</p>
+            <h1>Reliez le serveur de votre établissement</h1>
+            <p className={styles.lead}>La découverte réseau est une aide, pas une preuve. Confirmez l’adresse du serveur fourni par votre établissement.</p>
+            <form onSubmit={checkLocalServer} className={styles.form}>
+              <label htmlFor="server-url">Adresse du serveur</label>
+              <input id="server-url" type="url" required value={serverUrl || state.localServer?.baseUrl || ""} onChange={(event) => setServerUrl(event.target.value)} placeholder="https://serveur-de-lecole.local" autoComplete="url" />
+              <p className={styles.hint}>UNIVIA vérifiera l’identité de l’installation, l’établissement et la compatibilité avant toute connexion.</p>
+              <button className={styles.primaryButton} type="submit" disabled={pending}>
+                {pending ? "Vérification…" : "Vérifier le serveur"} <span aria-hidden="true">→</span>
+              </button>
+            </form>
+          </section>
+        ) : null}
+
+        {state.step === "mode_selected" && state.mode === "cloud" ? (
+          <section className={styles.card}>
+            <p className={styles.eyebrow}>ÉTAPE 3 · UNIVIA CLOUD</p>
+            <h1>Vérifions la connexion à UNIVIA Cloud</h1>
+            <p className={styles.lead}>Aucune écriture n’est considérée comme enregistrée tant que le service n’a pas confirmé sa disponibilité.</p>
+            <div className={styles.checkRow}><span className={styles.checkIcon} aria-hidden="true">✓</span><div><strong>Licence : {state.schoolName}</strong><p>Établissement identifié par la licence activée.</p></div></div>
+            <button className={styles.primaryButton} type="button" onClick={() => void checkCloud()} disabled={pending}>
+              {pending ? "Connexion…" : "Vérifier la connexion"} <span aria-hidden="true">→</span>
+            </button>
+          </section>
+        ) : null}
+
+        {isEnvironmentStep(state) && state.step !== "mode_selected" && state.step !== "admin_activated" && state.step !== "readiness_checked" && state.step !== "ready" ? (
+          <section className={styles.card}>
+            <p className={styles.eyebrow}>ÉTAPE 4 · COMPTE ADMINISTRATEUR</p>
+            <h1>Activez votre accès administrateur</h1>
+            <p className={styles.lead}>Utilisez le compte directeur ou administrateur fourni par UNIVIA. Aucun mot de passe temporaire n’est créé par cet assistant.</p>
+            <div className={styles.checkRow}><span className={styles.checkIcon} aria-hidden="true">✓</span><div><strong>{state.mode === "local" ? "Serveur local vérifié" : "UNIVIA Cloud vérifié"}</strong><p>{state.schoolName}</p></div></div>
+            <div className={styles.actions}>
+              <Link className={styles.secondaryButton} href="/login?next=%2Fsetup">Ouvrir la connexion</Link>
+              <button className={styles.primaryButton} type="button" onClick={() => void checkAdmin()} disabled={pending}>{pending ? "Vérification…" : "J’ai terminé la connexion →"}</button>
+            </div>
+          </section>
+        ) : null}
+
+        {state.step === "admin_activated" ? (
+          <section className={styles.card}>
+            <p className={styles.eyebrow}>ÉTAPE 5 · VÉRIFICATION</p>
+            <h1>Vérifions que tout est prêt</h1>
+            <div className={styles.checkList}>
+              <div><span className={styles.checkIcon} aria-hidden="true">✓</span><span>Licence associée à {state.schoolName}</span></div>
+              <div><span className={styles.checkIcon} aria-hidden="true">✓</span><span>Mode {state.mode === "local" ? "serveur local" : "UNIVIA Cloud"} sélectionné</span></div>
+              <div><span className={styles.checkIcon} aria-hidden="true">✓</span><span>Compte {state.admin?.role === "director" ? "directeur" : "administrateur"} authentifié</span></div>
+            </div>
+            <button className={styles.primaryButton} type="button" onClick={() => void checkReadiness()} disabled={pending}>{pending ? "Vérification…" : "Terminer la vérification →"}</button>
+          </section>
+        ) : null}
+
+        {state.step === "readiness_checked" ? (
+          <section className={styles.card}>
+            <p className={styles.eyebrow}>ÉTAPE 6 · PRISE EN MAIN</p>
+            <h1>Découvrez les premières actions utiles</h1>
+            <p className={styles.lead}>Cette visite est facultative. Vous pourrez la reprendre depuis l’aide de votre espace.</p>
+            <div className={styles.tourGrid}>
+              <div><span>01</span><strong>Votre file de travail</strong><p>Retrouvez les tâches qui nécessitent votre attention.</p></div>
+              <div><span>02</span><strong>Vos équipes</strong><p>Invitez chaque collaborateur avec son propre accès.</p></div>
+              <div><span>03</span><strong>État de connexion</strong><p>Consultez toujours la source de vérité et la synchronisation.</p></div>
+            </div>
+            <div className={styles.actions}>
+              <button className={styles.secondaryButton} type="button" onClick={() => apply({ type: "skip_tour" })}>Passer la visite</button>
+              <button className={styles.primaryButton} type="button" onClick={() => apply({ type: "complete_tour" })}>Commencer la visite →</button>
+            </div>
+          </section>
+        ) : null}
+
+        {(state.step === "tour_completed" || state.step === "ready") ? (
+          <section className={styles.card}>
+            <p className={styles.eyebrow}>CONFIGURATION TERMINÉE</p>
+            <h1>Votre établissement est prêt.</h1>
+            <p className={styles.lead}>Vous pouvez maintenant ouvrir votre espace de travail. Le mode choisi reste explicite : aucune bascule silencieuse vers une autre source de données.</p>
+            <div className={styles.readySummary}>
+              <div><span>Établissement</span><strong>{state.schoolName}</strong></div>
+              <div><span>Mode</span><strong>{state.mode === "local" ? "Serveur local" : "UNIVIA Cloud"}</strong></div>
+              <div><span>Accès</span><strong>{state.admin?.email ?? state.admin?.role}</strong></div>
+            </div>
+            <Link className={styles.primaryButton} href={state.admin ? "/dashboard" : "/login"}>Ouvrir UNIVIA <span aria-hidden="true">→</span></Link>
+          </section>
+        ) : null}
+      </section>
+    </main>
+  );
+}
