@@ -10,12 +10,9 @@ const teacherRoute = read("src/app/api/schools/[slug]/teachers/[teacherId]/route
 const migration = read("supabase/migrations/20261230000000_expenses_traceability.sql");
 
 test("D1: la suppression d'un etudiant verifie l'historique lie avant delete", () => {
-  assert.match(studentRoute, /historyChecks/);
-  assert.match(studentRoute, /payments.*select\("id", \{ count: "exact", head: true \}\)/);
-  assert.match(studentRoute, /administrative_enrollments/);
-  assert.match(studentRoute, /pedagogical_enrollments/);
-  assert.match(studentRoute, /attendance/);
-  assert.match(studentRoute, /student_group_memberships/);
+  // Garde partagée fail-closed (bloc E) : voir bloc-e-student-deletion-guard.
+  assert.match(studentRoute, /checkStudentHistory/);
+  assert.match(studentRoute, /evaluateStudentDeletion/);
   assert.match(studentRoute, /suppression_historique_interdite/);
   assert.match(studentRoute, /status: 409/);
 });
