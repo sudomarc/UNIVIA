@@ -16,7 +16,9 @@
     "admin:bootstrap-dev": "node scripts/bootstrap-dev-user.mjs",
     "db:check:ephemeral": "node scripts/db-ephemeral-check.mjs",
     "test:e2e": "playwright test --config e2e/playwright.config.ts",
-    "desktop:local-server": "node desktop/local-server.ts"
+    "desktop:local-server": "node desktop/local-server.ts",
+    "tauri:dev": "tauri dev",
+    "tauri:build:windows": "tauri build --bundles msi"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -30,6 +32,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@playwright/test": "^1.66.1",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^26.6.11",
     "@types/qrcode": "^1.5.5",
     "@types/react": "^18.3.0",
