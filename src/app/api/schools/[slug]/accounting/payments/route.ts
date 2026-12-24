@@ -16,7 +16,10 @@ export async function GET(request: NextRequest, context: Context) {
   const auth = await resolveSchoolAccess(requestAccessToken(request), slug, request.cookies.get(REFRESH_COOKIE)?.value);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!roleCanAccess(access.role, "finance_read")) {
+  // Détail individuel des paiements : comptabilité seule (#304), comme la
+  // RLS accountant-only. finance_read (director/admin) ne donne que des
+  // agrégats via /overview et les rapports mensuels.
+  if (!roleCanAccess(access.role, "student_finance_read")) {
     return NextResponse.json({ error: "permission_finance_requise" }, { status: 403 });
   }
   const rl = applyRateLimit(request, { max: 40, windowMs: 60_000, keyPrefix: "tenant:accounting:payments:list" });

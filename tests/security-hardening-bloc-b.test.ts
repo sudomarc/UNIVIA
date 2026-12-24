@@ -58,3 +58,13 @@ test("migration transactionnelle, aucune donnée touchée", () => {
   assert.match(migration.trimEnd(), /commit;$/);
   assert.doesNotMatch(migration, /\b(delete from|update public\.|insert into public\.|drop table|truncate table)\b/i);
 });
+
+test("GET accounting/payments exige student_finance_read, pas finance_read (#304)", () => {
+  const route = readFileSync(
+    "src/app/api/schools/[slug]/accounting/payments/route.ts",
+    "utf8"
+  );
+  const get = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
+  assert.match(get, /roleCanAccess\(access\.role, "student_finance_read"\)/);
+  assert.doesNotMatch(get, /"finance_read"/);
+});
