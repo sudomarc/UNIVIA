@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { getCurrentPlatformNavigationItem, getPlatformNavigation } from "@/lib/platform-navigation";
 import { Button } from "@/components/ui/Button";
 import styles from "./PlatformShell.module.css";
+import UniviaLogo from "@/components/brand/UniviaLogo";
 
 type Props = {
   children: ReactNode;
@@ -115,7 +116,7 @@ export default function PlatformShell({ children, fullName, email }: Props) {
 
       <aside className={`${styles.sidebar} ${mobileNavOpen ? styles.sidebarOpen : ""}`}>
         <Link href="/platform/schools" prefetch className={styles.brand} onClick={() => setMobileNavOpen(false)}>
-          <span className={styles.brandMark} aria-hidden="true">U</span>
+          <UniviaLogo variant="icon" size={36} />
           <span className={styles.brandCopy}>
             <span className={styles.brandName}>UNIVIA</span>
           </span>

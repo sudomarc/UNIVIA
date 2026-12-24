@@ -12,6 +12,7 @@ import {
 import type { SchoolRole } from "@/lib/school-permissions";
 import { Button } from "@/components/ui/Button";
 import styles from "./SchoolShell.module.css";
+import UniviaLogo from "@/components/brand/UniviaLogo";
 
 type Props = {
   children: ReactNode;
@@ -403,7 +404,7 @@ export default function SchoolShell({
           aria-label="Accueil UNIVIA"
           onClick={navClick(navigation[0].href, () => setMobileNavOpen(false))}
         >
-          <span className={styles.brandMark} aria-hidden="true">U</span>
+          <UniviaLogo variant="icon" size={36} />
           <span className={styles.brandCopy}>
             <strong>UNIVIA</strong>
           </span>

@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeNext } from "@/lib/redirect";
 import styles from "./login.module.css";
+import UniviaLogo from "@/components/brand/UniviaLogo";
 
 const ERROR_LABELS: Record<string, string> = {
   identifiants_invalides: "Adresse e-mail ou mot de passe incorrect.",
@@ -63,7 +64,7 @@ export default function LoginForm() {
     <div className={styles.layout}>
       <form onSubmit={onSubmit} className={styles.card} aria-label="Connexion à UNIVIA">
         <div className={styles.brandLockup}>
-          <span className={styles.brandMark} aria-hidden="true">U</span>
+          <UniviaLogo variant="icon" size={60} />
           <span className={styles.brandName}>UNIVIA</span>
         </div>
         <h1 id="login-title" className={styles.title}>Bon retour</h1>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import styles from "./Footer.module.css";
+import UniviaLogo from "@/components/brand/UniviaLogo";
 import { DEMO_CONTACT_EMAIL, DEMO_REQUEST_HREF } from "./demoContact";
 
 const currentYear = new Date().getFullYear();
@@ -11,22 +12,7 @@ export default function Footer() {
         <div className={styles.grid}>
           <div className={styles.brand}>
             <Link href="/" className={styles.logo} aria-label="UNIVIA - Accueil">
-              <svg
-                className={styles.logoIcon}
-                viewBox="0 0 32 32"
-                fill="none"
-                aria-hidden="true"
-              >
-                <rect width="32" height="32" rx="8" fill="currentColor" />
-                <path
-                  d="M8 16L14 22L24 10"
-                  stroke="white"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span className={styles.logoText}>UNIVIA</span>
+              <UniviaLogo variant="light" size={36} />
             </Link>
             <p className={styles.tagline}>
               Outil de suivi des présences et de gestion opérationnelle pour les établissements d’enseignement.
