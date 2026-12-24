@@ -72,10 +72,10 @@ test("WhatsApp primaire, SMS en secours : journal simulé, jamais d'envoi réel"
     newId: makeIdFactory(),
   });
   assert.equal(enqueued.ok, true);
-  assert.equal(enqueued.ok && enqueued.inserted, 2);
+  assert.equal(enqueued.ok && enqueued.inserted, 1);
   assert.deepEqual(
     enqueued.ok && enqueued.rows.map((r) => r.channel),
-    ["whatsapp", "sms"]
+    ["whatsapp"]
   );
 
   const provider = createSimulatedProvider();
@@ -87,14 +87,14 @@ test("WhatsApp primaire, SMS en secours : journal simulé, jamais d'envoi réel"
     newId: makeIdFactory(),
   });
   assert.deepEqual(summary, {
-    processed: 2,
-    sent: 2,
+    processed: 1,
+    sent: 1,
     failed: 0,
     dead: 0,
     suppressed: 0,
     fallback_enqueued: 0,
   });
-  assert.equal(provider.journal.length, 2);
+  assert.equal(provider.journal.length, 1);
   assert.ok(provider.journal.every((a) => a.provider === "simulated" && a.real_send === false));
   assert.ok(
     provider.journal.every(
@@ -171,7 +171,7 @@ test("échec WhatsApp définitif : un seul repli SMS, sans doublon", async () =>
   enqueueSimulatedMessage(store, {
     tenant: TENANT_A,
     recipientUserId: "user-a",
-    preferences: { ...PREFERENCES, sms_enabled: false },
+    preferences: PREFERENCES,
     event: event(),
     mode: "simulated",
     nowIso: NOW,
@@ -293,7 +293,7 @@ test("isolation tenant : contenu tiers ou corps altéré supprimé, jamais envoy
     now: new Date(NOW),
     newId: makeIdFactory(),
   });
-  assert.equal(summary.suppressed, 2);
+  assert.equal(summary.suppressed, 1);
   assert.equal(summary.sent, 0);
   assert.equal(provider.journal.length, 0);
   assert.ok(store.attempts.every((a) => a.error_code === "message_hors_tenant"));
@@ -319,4 +319,38 @@ test("mode live refusé : aucun envoi réel sans décision Patrick", async () =>
     newId: makeIdFactory(),
   });
   assert.equal(summary.processed, 0);
+});
+
+test("repli SMS seulement si autorisé, rappel dormant par palier de 48 h", async () => {
+  const store = makeStore();
+  enqueueSimulatedMessage(store, {
+    tenant: TENANT_A,
+    recipientUserId: "user-a",
+    preferences: { ...PREFERENCES, sms_enabled: false },
+    event: event(),
+    mode: "simulated",
+    nowIso: NOW,
+    newId: makeIdFactory(),
+  });
+  const summary = await processSimulatedMessageOutbox({
+    store,
+    send: createSimulatedProvider({ failWith: "numero_non_inscrit" }).send,
+    mode: "simulated",
+    now: new Date(NOW),
+    newId: makeIdFactory(),
+  });
+  assert.equal(summary.fallback_enqueued, 0);
+  assert.equal(store.rows.some((r) => r.channel === "sms"), false);
+
+  assert.throws(() =>
+    dormantReminderEvent({ requestId: "req-123", schoolSlug: TENANT_A.school_slug, ageHours: 47 })
+  );
+  assert.equal(
+    dormantReminderEvent({ requestId: "req-123", schoolSlug: TENANT_A.school_slug, ageHours: 49 }).dedupe_key,
+    "dormant:req-123:48h"
+  );
+  assert.equal(
+    dormantReminderEvent({ requestId: "req-123", schoolSlug: TENANT_A.school_slug, ageHours: 100 }).dedupe_key,
+    "dormant:req-123:96h"
+  );
 });

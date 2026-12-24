@@ -9,7 +9,10 @@
  *
  * Le contenu d'un message est minimal : libellé d'événement, référence et
  * lien interne du tenant. Les noms d'élèves, montants, notes et données
- * d'un autre établissement n'y figurent jamais. Le lien est vérifié avec
+ * d'un autre établissement n'y figurent jamais. Module contractuel en
+ * mémoire : il n'est PAS branché à l'outbox base de données ni au worker
+ * de production ; le branchement réel exige la décision fournisseur/coût
+ * (#221) et un message reçu sur un vrai téléphone (#586). Le lien est vérifié avec
  * `isSafeActionPath` et le corps est recalculé côté serveur avant l'envoi,
  * ce qui empêche toute injection de contenu tiers dans la file.
  */
@@ -132,10 +135,11 @@ export function dormantReminderEvent(input: {
   if (!/^[A-Za-z0-9_-]{3,80}$/.test(input.requestId)) {
     throw new Error("identifiant_demande_invalide");
   }
-  if (!Number.isFinite(input.ageHours) || input.ageHours < 24) {
+  if (!Number.isFinite(input.ageHours) || input.ageHours < 48) {
     throw new Error("palier_rappel_invalide");
   }
-  const hours = Math.floor(input.ageHours);
+  // Palier de 48 h : un seul rappel par palier, jamais un par heure.
+  const hours = Math.floor(input.ageHours / 48) * 48;
   return {
     event_code: "action_request.dormant_reminder",
     dedupe_key: `dormant:${input.requestId}:${hours}h`,
@@ -264,11 +268,12 @@ export function resolveMessageDelivery(input: {
       decisions: [{ channel: null, status: "suppressed", reason: "numero_invalide" }],
     };
   }
+  // WhatsApp primaire : le SMS n'est qu'un repli après échec définitif
+  // WhatsApp (voir worker), jamais un second envoi simultané.
   const decisions: MessageDeliveryDecision[] = [];
   if (preferences.whatsapp_enabled) {
     decisions.push({ channel: "whatsapp", status: "queued", reason: null });
-  }
-  if (preferences.sms_enabled) {
+  } else if (preferences.sms_enabled) {
     decisions.push({ channel: "sms", status: "queued", reason: null });
   }
   if (decisions.length === 0) {
@@ -299,6 +304,8 @@ export type MessageOutboxRow = {
   last_error_code: string | null;
   sent_at: string | null;
   phone: string;
+  /** Repli SMS autorisé par les préférences au moment de l'inscription. */
+  sms_fallback_enabled: boolean;
   payload: Record<string, string>;
   body: string;
   action_path: string;
@@ -399,8 +406,10 @@ export type MessageOutboxStore = {
 
 /**
  * Insère une notification dans la file (idempotente par tenant,
- * destinataire, événement, clé et canal). Vérifie l'appartenance du
- * destinataire au tenant et la validité du lien d'action avant inscription.
+ * destinataire, événement, clé et canal). L'appelant doit avoir résolu le
+ * destinataire et ses préférences dans le tenant (ce module en mémoire ne
+ * peut pas vérifier l'appartenance en base) ; le lien d'action, lui, est
+ * revérifié ici contre le slug du tenant.
  */
 export function enqueueSimulatedMessage(
   store: MessageOutboxStore,
@@ -455,6 +464,7 @@ export function enqueueSimulatedMessage(
         last_error_code: item.reason,
         sent_at: null,
         phone: input.preferences.phone ?? "",
+        sms_fallback_enabled: input.preferences.sms_enabled,
         payload: validated.value.payload,
         body,
         action_path: validated.value.action_path,
@@ -491,6 +501,7 @@ export function enqueueSimulatedMessage(
       last_error_code: item.reason,
       sent_at: null,
       phone: input.preferences.phone ?? "",
+      sms_fallback_enabled: input.preferences.sms_enabled,
       payload: validated.value.payload,
       body,
       action_path: validated.value.action_path,
@@ -683,7 +694,7 @@ export async function processSimulatedMessageOutbox(
               r.dedupe_key === row.dedupe_key &&
               r.channel === "sms"
           );
-          if (!hasSms && /^\+[1-9]\d{6,14}$/.test(row.phone)) {
+          if (!hasSms && row.sms_fallback_enabled && /^\+[1-9]\d{6,14}$/.test(row.phone)) {
             deps.store.rows.push({
               ...row,
               id: deps.newId(),

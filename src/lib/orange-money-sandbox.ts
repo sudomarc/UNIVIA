@@ -12,7 +12,10 @@
  * La comptabilité ne traite plus que les exceptions isolées : doublon,
  * montant partiel ou supérieur, référence inconnue, hors tenant.
  * Le rejeu d'un webhook est sans double crédit (idempotence par event_id
- * et transaction_id).
+ * et transaction_id). Module contractuel en mémoire : aucune persistance
+ * base de données, aucune route, aucun écran comptabilité branché ; le
+ * solde retourné n'écrit rien. Le branchement réel exige compte marchand,
+ * frais et autorisation explicite de Patrick (#587).
  */
 
 import { createHash } from "node:crypto";
@@ -170,6 +173,9 @@ export async function initiateOrangeMoneySandbox(
   const transactionId = input.newTransactionId();
   if (!/^om-sbx-[A-Za-z0-9_-]{4,80}$/.test(transactionId)) {
     return { ok: false, error: "transaction_id_invalide" };
+  }
+  if (store.transactions.some((t) => t.transaction_id === transactionId)) {
+    return { ok: false, error: "doublon_rejete" };
   }
   const transaction: SandboxTransaction = {
     transaction_id: transactionId,
@@ -384,6 +390,9 @@ export async function confirmOrangeMoneySandboxWebhook(
   if (!isSandboxAuthorized(input.mode)) {
     return { ok: false, error: "paiement_reel_non_autorise" };
   }
+  if (typeof input.secret !== "string" || input.secret.length < 16) {
+    return { ok: false, error: "signature_invalide_ou_expiree" };
+  }
   if (
     !verifyWebhookSignature(
       input.secret,
@@ -435,7 +444,8 @@ export async function confirmOrangeMoneySandboxWebhook(
     (t) => t.transaction_id === envelope.data.transaction_id
   );
   if (!transaction) {
-    store.webhook_event_ids.add(envelope.id);
+    // Référence inconnue : event_id NON consommé, un webhook arrivé avant
+    // l'enregistrement local de la transaction pourra être rejoué.
     return {
       ok: true,
       status: "exception",
