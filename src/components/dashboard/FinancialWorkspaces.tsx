@@ -172,7 +172,7 @@ export function ScolariteWorkspace({
   async function createPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedStudent || !effectiveFeeId) {
-      setPaymentMessage("Sélectionne un élève et un frais de sa classe.");
+      setPaymentMessage("Sélectionnez un élève et un frais de sa classe.");
       return;
     }
     setSubmittingPayment(true);
@@ -206,7 +206,7 @@ export function ScolariteWorkspace({
         onChanged();
       }
     } catch {
-      setPaymentMessage("Réseau indisponible. Vérifie l'historique avant de ressaisir.");
+      setPaymentMessage("Réseau indisponible. Vérifiez l'historique avant de ressaisir.");
       await loadPaymentHistory(studentId).catch(() => undefined);
     } finally {
       setSubmittingPayment(false);

@@ -33,7 +33,7 @@ function friendlyError(code: string): string {
     classe_deja_existante: "Une classe porte déjà ce nom dans cet établissement.",
     classe_invalide: "La classe sélectionnée n'appartient pas à cet établissement.",
     creation_classe_impossible: "La classe n'a pas pu être créée.",
-    champs_invalides: "Vérifie les champs saisis.",
+    champs_invalides: "Vérifiez les champs saisis.",
     email_enseignant_duplique: "Cette adresse e-mail est déjà associée à un enseignant.",
     creation_enseignant_impossible: "L'enseignant n'a pas pu être créé.",
     enseignant_invalide: "L'enseignant sélectionné n'appartient pas à cet établissement.",
@@ -41,7 +41,7 @@ function friendlyError(code: string): string {
     conflit_horaire: "Ce créneau entre en conflit avec un autre cours : ",
     conflit_horaire_concurrent: "Un autre cours a été enregistré au même moment. Actualise la liste.",
     verification_conflits_indisponible: "Impossible de vérifier les conflits horaires.",
-    permission_scolarite_requise: "Tu n'as pas les droits nécessaires pour cette opération.",
+    permission_scolarite_requise: "Vous n'avez pas les droits nécessaires pour cette opération.",
     trop_de_requetes: "Trop de demandes. Réessaie dans une minute.",
   };
   return labels[code] ?? code;
@@ -152,7 +152,7 @@ export default function AcademicStructureManager({
       setTeacherPhone("");
       setHourlyRate("0");
       setForm(null);
-      setNotice("Enseignant créé. Invite son compte depuis Équipe.");
+      setNotice("Enseignant créé. Invitez son compte depuis Équipe.");
     } catch (cause) {
       setError(friendlyError(cause instanceof Error ? cause.message : "creation_enseignant_impossible"));
     } finally {
@@ -318,7 +318,7 @@ export default function AcademicStructureManager({
           </table>
         </div>
         {!courses.length ? (
-          <EmptyState title="Aucun cours" description={classes.length ? "Crée le premier cours." : "Crée d'abord une classe."} action={<button type="button" className={styles.button} onClick={() => setForm(classes.length ? "course" : "class")}>{classes.length ? "Nouveau cours" : "Nouvelle classe"}</button>} />
+          <EmptyState title="Aucun cours" description={classes.length ? "Créez le premier cours." : "Créez d'abord une classe."} action={<button type="button" className={styles.button} onClick={() => setForm(classes.length ? "course" : "class")}>{classes.length ? "Nouveau cours" : "Nouvelle classe"}</button>} />
         ) : null}
       </article>
       {courses.length > visibleCourses ? (

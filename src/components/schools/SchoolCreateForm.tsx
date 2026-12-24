@@ -38,7 +38,7 @@ export default function SchoolCreateForm({ onCreated }: { onCreated?: () => void
       };
       if (!response.ok || !result.school) {
         const messages: Record<string, string> = {
-          champs_invalides: "Vérifie le nom et le slug. Le slug doit contenir uniquement des minuscules, chiffres et tirets.",
+          champs_invalides: "Vérifiez le nom et le slug. Le slug doit contenir uniquement des minuscules, chiffres et tirets.",
           slug_deja_utilise: "Ce slug est déjà utilisé par un autre établissement.",
           creation_etablissement_impossible: "L'établissement n'a pas pu être créé.",
           trop_de_requetes: "Trop de créations. Réessaie dans une minute.",

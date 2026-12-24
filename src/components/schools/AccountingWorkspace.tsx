@@ -55,12 +55,12 @@ async function readResult<T>(response: Response): Promise<T> {
 
 function errorLabel(code: string): string {
   const labels: Record<string, string> = {
-    permission_finance_requise: "Tu n'as pas l'autorisation d'effectuer cette opération.",
+    permission_finance_requise: "Vous n'avez pas l'autorisation d'effectuer cette opération.",
     recherche_invalide: "Saisis au moins deux caractères valides pour rechercher un élève.",
     motif_requis: "Un motif d'au moins 3 caractères est obligatoire.",
     libelle_requis: "Le libellé doit comporter entre 2 et 120 caractères.",
     libelle_invalide: "Le libellé doit comporter entre 2 et 120 caractères.",
-    categorie_invalide: "Sélectionne une catégorie valide.",
+    categorie_invalide: "Sélectionnez une catégorie valide.",
     montant_invalide: "Le montant doit être un entier positif.",
     date_invalide: "Saisis une date valide.",
     note_invalide: "La note ne peut pas dépasser 500 caractères.",
@@ -77,7 +77,7 @@ function errorLabel(code: string): string {
     doublon_confirme: "Une saisie identique existe déjà. Confirme le règlement pour l'enregistrer quand même.",
     trop_de_requetes: "Trop de demandes. Réessaie dans une minute.",
   };
-  return labels[code] ?? "Une erreur est survenue. Vérifie les informations et réessaie.";
+  return labels[code] ?? "Une erreur est survenue. Vérifiez les informations et réessayez.";
 }
 
 export default function AccountingWorkspace({
@@ -146,7 +146,7 @@ export default function AccountingWorkspace({
         })
       );
       setResults(result.results);
-      if (!result.results.length) setNotice("Aucun élève correspondant. Vérifie le nom ou le matricule.");
+      if (!result.results.length) setNotice("Aucun élève correspondant. Vérifiez le nom ou le matricule.");
     } catch (cause) {
       setError(errorLabel(cause instanceof Error ? cause.message : "recherche_invalide"));
     } finally {
@@ -157,7 +157,7 @@ export default function AccountingWorkspace({
   async function recordPayment(event: FormEvent<HTMLFormElement>, confirmDuplicate = false) {
     event.preventDefault();
     if (!selectedStudent || !selectedFee) {
-      setError("Sélectionne un élève et ses frais avant d'enregistrer un règlement.");
+      setError("Sélectionnez un élève et ses frais avant d'enregistrer un règlement.");
       return;
     }
     setLoading("payment");
@@ -407,7 +407,7 @@ export default function AccountingWorkspace({
         ) : null}
         {expenses.filter((expense) => showCancelledExpenses || !expense.cancelled_at).length === 0 ? (
           <div className={styles.empty}>
-            {showCancelledExpenses ? "Aucune dépense enregistrée." : "Aucune dépense active. Utilise « Nouvelle dépense » pour enregistrer une sortie."}
+            {showCancelledExpenses ? "Aucune dépense enregistrée." : "Aucune dépense active. Utilisez « Nouvelle dépense » pour enregistrer une sortie."}
           </div>
         ) : (
           <div className={styles.tableWrap}>

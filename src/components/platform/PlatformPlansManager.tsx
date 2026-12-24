@@ -356,7 +356,7 @@ export default function PlatformPlansManager() {
             ))}
           </div>
         ) : null}
-        {!loading && !plans.length ? <EmptyState title="Aucun forfait" description="Crée le premier forfait." action={<button type="button" className={styles.button} onClick={beginCreate}>Nouveau forfait</button>} /> : null}
+        {!loading && !plans.length ? <EmptyState title="Aucun forfait" description="Créez le premier forfait." action={<button type="button" className={styles.button} onClick={beginCreate}>Nouveau forfait</button>} /> : null}
       </div>
 
       {selectedPlan ? (

@@ -227,7 +227,7 @@ export default function FeeObligationGeneration({
             </tbody>
           </table>
         </div>
-        {!schedules.length ? <EmptyState title="Aucune grille publiée" description="Publie d'abord une grille de frais." /> : null}
+        {!schedules.length ? <EmptyState title="Aucune grille publiée" description="Publiez d'abord une grille de frais." /> : null}
         </div>
       ) : null}
     </section>

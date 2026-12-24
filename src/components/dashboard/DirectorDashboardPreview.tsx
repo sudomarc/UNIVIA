@@ -867,7 +867,7 @@ export default function DirectorDashboardPreview() {
                       ) : (
                         <EmptyState
                           title="Aucun cours pour cette sélection"
-                          description="Essaie une autre date, classe ou cours."
+                          description="Essayez une autre date, classe ou cours."
                           action={
                             <Button variant="secondary" size="sm" onClick={resetFilters}>
                               Réinitialiser les filtres

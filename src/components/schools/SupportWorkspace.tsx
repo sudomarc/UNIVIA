@@ -300,7 +300,7 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
           </table>
         </div>
         {!tickets.length ? (
-          <EmptyState title="Aucune demande" description="Crée la première demande de support." action={<button type="button" className={styles.button} onClick={() => setShowTicketForm(true)}>Nouvelle demande</button>} />
+          <EmptyState title="Aucune demande" description="Créez la première demande de support." action={<button type="button" className={styles.button} onClick={() => setShowTicketForm(true)}>Nouvelle demande</button>} />
         ) : null}
       </article>
       {tickets.length > visibleTickets ? (

@@ -145,7 +145,7 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
           </table>
         </div>
         {!fees.length ? (
-          <EmptyState title="Aucune grille" description="Crée la première grille de frais." action={<button type="button" className={styles.button} onClick={() => setShowForm(true)}>Nouvelle grille</button>} />
+          <EmptyState title="Aucune grille" description="Créez la première grille de frais." action={<button type="button" className={styles.button} onClick={() => setShowForm(true)}>Nouvelle grille</button>} />
         ) : null}
       </article>
     </section>

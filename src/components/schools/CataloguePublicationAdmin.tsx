@@ -323,7 +323,7 @@ export default function CataloguePublicationAdmin({
             </table>
           </div>
           {!entries.length ? (
-            <EmptyState title="Aucune entrée de catalogue" description="Crée une première entrée, publiée quand tu le décides." action={<button type="button" className={styles.button} onClick={() => setShowForm(true)}>Nouvelle entrée</button>} />
+            <EmptyState title="Aucune entrée de catalogue" description="Créez une première entrée, publiée quand vous le décidez." action={<button type="button" className={styles.button} onClick={() => setShowForm(true)}>Nouvelle entrée</button>} />
           ) : null}
 
           <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Nouvelle entrée" size="lg">

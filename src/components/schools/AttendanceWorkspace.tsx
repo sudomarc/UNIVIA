@@ -28,12 +28,12 @@ async function readJson<T>(response: Response): Promise<T> {
 
 function errorLabel(code: string): string {
   const labels: Record<string, string> = {
-    champs_invalides: "Vérifie la date, l'heure, le cours, l'élève et le motif.",
+    champs_invalides: "Vérifiez la date, l'heure, le cours, l'élève et le motif.",
     contexte_academique_invalide: "Cet élève ne correspond pas à la classe ou au jour de ce cours.",
-    cours_non_attribue: "Tu ne peux enregistrer une présence que pour tes propres cours.",
+    cours_non_attribue: "Vous ne pouvez enregistrer une présence que pour vos propres cours.",
     presence_deja_enregistree: "Une présence existe déjà pour cet élève et ce cours.",
     profil_enseignant_non_associe: "Ce compte n'est pas associé à une fiche enseignant.",
-    permission_presence_requise: "Tu n'as pas l'autorisation de saisir les présences.",
+    permission_presence_requise: "Vous n'avez pas l'autorisation de saisir les présences.",
     trop_de_requetes: "Trop de saisies. Réessaie dans une minute.",
   };
   return labels[code] ?? "Impossible d'enregistrer la présence.";
@@ -250,7 +250,7 @@ export default function AttendanceWorkspace({
           </table>
         </div>
         {!history.length ? (
-          <EmptyState title="Aucun pointage" description="Pointe la première présence du jour." action={<button type="button" className={styles.button} onClick={() => setShowForm(true)}>Pointer</button>} />
+          <EmptyState title="Aucun pointage" description="Pointez la première présence du jour." action={<button type="button" className={styles.button} onClick={() => setShowForm(true)}>Pointer</button>} />
         ) : null}
       </article>
       <div className={styles.pagination}>

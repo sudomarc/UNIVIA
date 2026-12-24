@@ -166,7 +166,7 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
 
       {!loading && !error && !subscription ? (
         <article className={styles.panel}>
-          <EmptyState title="Aucun abonnement" description="Choisis une offre ci-dessus pour commencer." />
+          <EmptyState title="Aucun abonnement" description="Choisissez une offre ci-dessus pour commencer." />
         </article>
       ) : null}
 

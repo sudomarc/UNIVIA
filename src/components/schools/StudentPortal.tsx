@@ -134,7 +134,7 @@ export default function StudentPortal({ slug }: { slug: string }) {
       },
       "not-linked": {
         title: "Compte non associé",
-        text: "Ton compte n'est pas encore associé à un dossier. Contacte la scolarité.",
+        text: "Votre compte n'est pas encore associé à un dossier. Contactez la scolarité.",
       },
       "not-deployed": {
         title: "Bientôt disponible",
@@ -146,7 +146,7 @@ export default function StudentPortal({ slug }: { slug: string }) {
       },
       offline: {
         title: "Hors ligne",
-        text: "Ton dossier se chargera dès le retour du réseau.",
+        text: "Votre dossier se chargera dès le retour du réseau.",
       },
       error: {
         title: "Dossier indisponible",

@@ -207,7 +207,7 @@ export default function TeachingSessions({
       </div>
       {error && <p className={styles.error}>{error}</p>}
       {canManage && assignments.length === 0 ? (
-        <div className={styles.panel}><EmptyState title="Aucune affectation" description="Crée d'abord une affectation pour planifier des séances." /></div>
+        <div className={styles.panel}><EmptyState title="Aucune affectation" description="Créez d'abord une affectation pour planifier des séances." /></div>
       ) : null}
       {canManage && (
         <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Nouvelle séance" size="md">

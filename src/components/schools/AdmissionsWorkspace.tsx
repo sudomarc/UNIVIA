@@ -360,7 +360,7 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
           </div>
         ) : null}
         {!loading && !filteredApplications.length ? (
-          <EmptyState title="Aucune candidature" description={query ? "Essaie un autre terme de recherche." : "Les nouvelles candidatures apparaîtront ici."} />
+          <EmptyState title="Aucune candidature" description={query ? "Essayez un autre terme de recherche." : "Les nouvelles candidatures apparaîtront ici."} />
         ) : null}
       </div>
       <div className={styles.pagination}>

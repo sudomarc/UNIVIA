@@ -114,7 +114,7 @@ function errorText(error: unknown): string {
     email_enseignant_duplique: "Cette adresse e-mail est déjà utilisée par un enseignant actif.",
     creation_enseignant_impossible: "Impossible de créer la fiche enseignant.",
     modification_enseignant_impossible: "Impossible de modifier la fiche enseignant.",
-    champs_activite_invalides: "Vérifie la date, la matière, la classe et les heures (maximum 24 h).",
+    champs_activite_invalides: "Vérifiez la date, la matière, la classe et les heures (maximum 24 h).",
     paie_deja_finalisee: "La paie de ce mois est déjà finalisée ; les activités ne sont plus modifiables.",
     activite_deja_validee: "Cette activité est déjà validée.",
     validation_activite_impossible: "Impossible de valider cette activité.",
