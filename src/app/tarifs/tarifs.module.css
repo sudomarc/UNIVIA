@@ -1,0 +1,189 @@
+.page {
+  min-height: 100vh;
+  background: var(--univia-canvas);
+  color: var(--univia-ink);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 20px 24px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  color: var(--univia-navy);
+  text-decoration: none;
+}
+
+.nav {
+  display: flex;
+  gap: 18px;
+  font-size: 14px;
+}
+
+.hero {
+  max-width: 980px;
+  margin: 24px auto 0;
+  padding: 32px 24px 48px;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--univia-blue);
+}
+
+.title {
+  margin: 0 0 14px;
+  font-size: clamp(34px, 6vw, 58px);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: var(--univia-navy);
+}
+
+.lead {
+  max-width: 680px;
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--univia-ink-soft);
+}
+
+.priceCard {
+  margin-top: 28px;
+  padding: 28px;
+  border: 1px solid var(--univia-border);
+  border-radius: var(--vc-radius-lg);
+  background: var(--univia-surface);
+  box-shadow: var(--univia-shadow-md);
+}
+
+.price {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 38px);
+  color: var(--univia-navy);
+}
+
+.priceNote {
+  margin: 8px 0 18px;
+  color: var(--univia-ink-soft);
+}
+
+.features {
+  margin: 0 0 22px;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  color: var(--univia-ink);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.primaryButton,
+.secondaryButton,
+.whatsappButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: var(--univia-radius-pill);
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+
+.primaryButton {
+  background: var(--univia-navy);
+  color: #fff;
+}
+
+.primaryButton:hover {
+  background: var(--univia-navy-hover);
+  text-decoration: none;
+}
+
+.secondaryButton {
+  background: var(--univia-surface-muted);
+  color: var(--univia-navy);
+  border-color: var(--univia-border);
+}
+
+.whatsappButton {
+  background: #e8f7ee;
+  color: #166534;
+  border-color: #b9e4c9;
+}
+
+.contactNote {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--univia-ink-soft);
+}
+
+.trialSection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 24px 24px 64px;
+}
+
+.trialIntro {
+  padding-top: 8px;
+}
+
+.sectionTitle {
+  margin: 0 0 12px;
+  font-size: clamp(26px, 3vw, 36px);
+  line-height: 1.15;
+  color: var(--univia-navy);
+}
+
+.demoHint {
+  margin-top: 18px;
+  color: var(--univia-ink-soft);
+}
+
+.footer {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+  border-top: 1px solid var(--univia-border);
+  color: var(--univia-ink-soft);
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .trialSection {
+    grid-template-columns: 1fr;
+  }
+
+  .header {
+    padding: 16px;
+  }
+
+  .hero {
+    padding: 20px 16px 36px;
+  }
+
+  .priceCard {
+    padding: 20px;
+  }
+}

@@ -1,4 +1,5 @@
 import { roleCanAccess, type SchoolRole } from "./school-permissions.ts";
+import { isFrozenModuleNavigationHref } from "./frozen-modules.ts";
 
 export type SchoolNavigationItem = { href: string; label: string; disabled?: boolean };
 export type SchoolNavigationSection = {
@@ -53,7 +54,9 @@ export function getSchoolNavigation(
   }
   items.push({ href: `/${slug}/support`, label: "Support" });
 
-  return items;
+  // #594 — aucun module gelé dans la navigation quotidienne, même si une
+  // entrée était ajoutée par erreur ou par un mode avancé.
+  return items.filter((item) => !isFrozenModuleNavigationHref(item.href));
 }
 
 export function getSchoolNavigationSections(
@@ -72,7 +75,12 @@ export function getSchoolNavigationSections(
     { label: "Assistance", icon: "support", items: [] },
   ];
 
-  for (const item of [...getSchoolNavigation(slug, role, pilotMode), ...extraItems]) {
+  for (const item of [
+    ...getSchoolNavigation(slug, role, pilotMode),
+    // #594 : même les entrées supplémentaires ne réintroduisent pas un
+    // module gelé dans la navigation.
+    ...extraItems.filter((item) => !isFrozenModuleNavigationHref(item.href)),
+  ]) {
     const href = item.href;
     let section: SchoolNavigationSection["label"];
     if (href.endsWith("/dashboard")) section = "Pilotage";
@@ -92,6 +100,28 @@ export function getSchoolNavigationSections(
 
 export function isSchoolNavigationItemActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("fr")
+    .trim();
+}
+
+/**
+ * Recherche de pages accessibles (#593) : le menu « Plus » et la recherche
+ * Ctrl-K retrouvent tout item de la navigation du rôle, sans accent ni casse.
+ */
+export function searchSchoolNavigation(
+  items: readonly SchoolNavigationItem[],
+  query: string
+): SchoolNavigationItem[] {
+  const needle = normalizeSearchText(query);
+  return items.filter(
+    (item) => !item.disabled && (!needle || normalizeSearchText(item.label).includes(needle))
+  );
 }
 /**
  * Navigation quotidienne (#593) : 4-5 entrées visibles maximum par
