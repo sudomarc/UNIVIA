@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   getSchoolNavigation,
   isSchoolNavigationItemActive,
+  searchSchoolNavigation,
   splitDailyNavigation,
   type SchoolNavigationItem,
 } from "@/lib/school-navigation";
@@ -266,9 +267,7 @@ export default function SchoolShell({
   };
   const current = navigation.find((item) => isSchoolNavigationItemActive(pathname, item.href)) ?? navigation[0];
   const currentLabel = pathname.endsWith("/notifications") ? "Notifications" : current.label;
-  const searchResults = navigation.filter(
-    (item) => !item.disabled && item.label.toLocaleLowerCase("fr").includes(searchQuery.trim().toLocaleLowerCase("fr"))
-  );
+  const searchResults = searchSchoolNavigation(navigation, searchQuery);
   const canManageAccounts = role === "director" || role === "admin";
   const canManageSettings = role === "director" || role === "admin";
   const canViewSubscription = role === "director" || role === "admin" || role === "accountant";

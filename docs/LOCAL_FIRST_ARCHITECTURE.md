@@ -1,0 +1,94 @@
+# Architecture local-first Windows (décision #595 / #208)
+
+Statut : décision actée le 2026-12-23 par Patrick. Ce document fixe
+l'architecture cible et les bibliothèques de référence livrées dans le
+dépôt. **Limites assumées** : aucun installateur Windows, aucun build
+Tauri, aucun test multi-postes LAN réel n'est produit dans ce dépôt à
+ce jour ; seul le modèle est acté et ses algorithmes cœur sont testés.
+
+## 1. Décision
+
+UNIVIA pour écoles fonctionne **local-first sur Windows** :
+
+- **Application Windows** : Tauri 2 (WebView système, binaire léger).
+- **Serveur local dans l'établissement** : processus Node accompagné
+  d'une base **SQLite en mode WAL**, hébergée sur le poste-serveur de
+  l'école. La base locale est la **source de vérité**.
+- **Postes navigateur sur le LAN** : les autres postes de
+  l'établissement (secrétariat, salle des profs, salle de pointage)
+  accèdent au serveur local via un simple navigateur, sans
+  installation. **Postes illimités** dans l'établissement.
+- **Synchronisation quotidienne école → cloud** : push planifié du
+  delta local vers le cloud Supabase via l'outbox idempotente (voir
+  `src/lib/local-first/sync-outbox.ts`).
+- **Cloud en projection lecture seule** pour les étudiants et les
+  parents (consultation web), et pour la sauvegarde. Le cloud ne
+  réécrit jamais dans l'école (voir
+  `src/lib/local-first/cloud-projection.ts`).
+
+## 2. Licence annuelle signée Ed25519
+
+- Une **licence annuelle liée à une école** (pair `school_id` /
+  `school_slug`), signée **Ed25519** par l'éditeur ; seul le
+  vérificateur à clé publique embarque dans le produit (voir
+  `src/lib/local-first/license.ts`).
+- **Postes illimités** (`workstations: "unlimited"`), synchronisation
+  cloud quotidienne et sauvegarde cloud **incluses**.
+- **Grâce de 30 jours** après expiration : l'application reste
+  utilisable en écriture pendant la grâce, puis passe en **lecture
+  seule** (consultation et export toujours possibles).
+- **Les données de l'école ne sont jamais bloquées, verrouillées ni
+  supprimées**, quel que soit l'état de licence : lecture, export et
+  synchronisation vers le cloud restent toujours permis ; seule
+  l'écriture locale s'arrête après la grâce.
+- La licence est **indépendante des permissions utilisateurs** :
+  entitlements d'abonnement et permissions par rôle restent deux
+  contrôles séparés, conformément aux invariants du produit.
+
+## 3. Prix
+
+Licence annuelle **2 000 000 GNF / an** par établissement, **à titre
+provisoire** (décision du 2026-12-23, à réviser après le pilote) —
+affichée publiquement sur `/tarifs` via `src/lib/public-pricing.ts`.
+Les plans SaaS mensuels/annuels du catalogue restent non vendables
+(`PLANS_CATALOG`, prix `null`) tant que la tarification n'est pas
+validée commercialement.
+
+## 4. Chaînes de données
+
+```
+Postes navigateur (LAN) ─┐
+                         ├─▶ Serveur local Node + SQLite WAL  ──▶ Source de vérité école
+Application Windows ─────┘              │
+                                        │ outbox idempotente (push quotidien, op_id)
+                                        ▼
+                        Cloud Supabase — projection LECTURE SEULE
+                        (consultation étudiant/parent + sauvegarde)
+```
+
+- Aucune écriture étudiant/parent depuis le web, conformément à la
+  décision lecture seule du 2026-12-23 (#595) : la consultation web
+  étudiant/parent s'appuie sur la projection cloud, jamais sur des
+  mutations.
+- La synchronisation est **résiliente hors ligne** : les opérations
+  locales sont journalisées dans l'outbox et livrées à la reprise,
+  avec backoff et dead letters conservées ; rien n'est perdu
+  silencieusement.
+- Les cartes QR imprimables et le scanner PWA restent fonctionnels
+  sur le LAN : le pointage écrit dans la base locale.
+
+## 5. Ce qui est livré ici / ce qui reste à produire
+
+| Élément | État |
+| --- | --- |
+| Modèle licence Ed25519 (vérification, grâce 30 j, lecture seule, jamais de blocage) | Livré + testé (`tests/local-first.test.ts`) |
+| Outbox idempotente (op_id, FIFO, backoff, dead letters conservées) | Livré + testé |
+| Manifeste de projection cloud lecture seule | Livré + testé |
+| Décision d'architecture et garanties produit | Ce document |
+| Application Tauri 2 réelle, installateur Windows signé | **Non produit dans ce dépôt** |
+| Test multi-postes LAN réel / charge SQLite WAL | **Non produit dans ce dépôt** |
+| Job de planification quotidien réel (cron local) | **À produire** lors de l'implémentation Tauri |
+
+Ces éléments restants ne sont pas prétendus livrés : aucune capture,
+aucun installateur et aucun test Windows ne sont avancés sans
+production réelle.
