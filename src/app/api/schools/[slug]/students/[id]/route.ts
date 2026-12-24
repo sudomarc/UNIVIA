@@ -7,6 +7,7 @@ import { isValidEmailAddress } from "@/lib/validation";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { resolveStudentPhotoUrlServer } from "@/lib/student-photo-url";
 import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
+import { checkStudentHistory, evaluateStudentDeletion } from "@/lib/student-deletion";
 
 type Context = { params: Promise<{ slug: string; id: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -194,19 +195,28 @@ export async function DELETE(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "confirmation_requise" }, { status: 400 });
   }
 
-  // Un étudiant porteur d'historique (paiements, inscriptions, présences,
-  // groupes) ne peut pas être supprimé physiquement : cela détruirait les
-  // données financières et académiques liées (cascades ON DELETE). On impose
-  // l'archivage via PATCH { archived: true } à la place.
-  const historyChecks = await Promise.all([
-    access.supabase.from("payments").select("id", { count: "exact", head: true }).eq("student_id", id).eq("school_id", access.school.id),
-    access.supabase.from("administrative_enrollments").select("id", { count: "exact", head: true }).eq("student_id", id).eq("school_id", access.school.id),
-    access.supabase.from("pedagogical_enrollments").select("id", { count: "exact", head: true }).eq("student_id", id).eq("school_id", access.school.id),
-    access.supabase.from("attendance").select("id", { count: "exact", head: true }).eq("student_id", id).eq("school_id", access.school.id),
-    access.supabase.from("student_group_memberships").select("id", { count: "exact", head: true }).eq("student_id", id).eq("school_id", access.school.id),
-  ]);
-  const hasHistory = historyChecks.some((result) => (result.count ?? 0) > 0);
-  if (hasHistory) {
+  // Un étudiant porteur d'historique (paiements, échéanciers, crédits,
+  // bourses, inscriptions, présences, notes, résultats, documents…) ne peut
+  // pas être supprimé physiquement : les cascades ON DELETE détruiraient
+  // les données financières et académiques liées. On impose l'archivage via
+  // PATCH { archived: true } à la place. La garde est fail-closed : une
+  // vérification impossible refuse la suppression (jamais l'inverse).
+  const { data: existing, error: readError } = await access.supabase.from("students")
+    .select("id").eq("id", id).eq("school_id", access.school.id)
+    .eq("is_demo", access.school.is_demo).maybeSingle();
+  if (readError) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
+  if (!existing) return NextResponse.json({ error: "etudiant_introuvable" }, { status: 404 });
+
+  const decision = evaluateStudentDeletion(
+    await checkStudentHistory(access.supabase, access.school.id, id)
+  );
+  if (!decision.allowed && decision.reason === "history_check_failed") {
+    return NextResponse.json(
+      { error: "verification_historique_impossible", hint: "archivez_le_dossier" },
+      { status: 503 }
+    );
+  }
+  if (!decision.allowed) {
     return NextResponse.json(
       { error: "suppression_historique_interdite", hint: "archivez_le_dossier" },
       { status: 409 }
