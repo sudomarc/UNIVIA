@@ -308,6 +308,43 @@ await expectRefused(
   "payment_validation_transition_forbidden"
 );
 
+// Bloc B (#304/#308/#309) : état final après 20270101000000.
+const blocB = (await db.query(`
+  select
+    (select count(*) from pg_policies where schemaname='public'
+       and (coalesce(qual,'')||coalesce(with_check,'')) ilike '%is_platform_admin%') as platform_policies,
+    (select count(*) from pg_policies where schemaname='public'
+       and tablename='student_credit_usages'
+       and policyname='finance roles manage credit usages') as credit_or_policy,
+    (select count(*) from pg_policies where schemaname='public'
+       and tablename='cash_closures' and cmd='INSERT'
+       and coalesce(with_check,'') ilike '%admin%') as cash_admin_insert,
+    (select count(*) from pg_policies where schemaname='public'
+       and tablename='scholarship_documents'
+       and coalesce(with_check,'') ilike '%s.school_id = s.school_id%') as scholarship_tautology,
+    (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+       where n.nspname in ('public','private') and p.prosecdef
+       and (p.proconfig is null or not exists (
+         select 1 from unnest(p.proconfig) c where c='search_path=""'))) as secdef_search_path,
+    (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+       where n.nspname='public' and c.relkind in ('r','p','v','m','f')
+       and (has_table_privilege('authenticated',c.oid,'TRUNCATE')
+         or has_table_privilege('authenticated',c.oid,'REFERENCES')
+         or has_table_privilege('authenticated',c.oid,'TRIGGER')
+         or has_table_privilege('authenticated',c.oid,'MAINTAIN'))) as structural_grants,
+    (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+       where n.nspname='public' and c.relkind in ('r','p','v','m','f')
+       and has_table_privilege('anon',c.oid,'SELECT')) as anon_select
+`)).rows[0];
+check("aucune policy is_platform_admin (#309)", Number(blocB.platform_policies) === 0);
+check("student_credit_usages sans policy OR director/admin (#304)", Number(blocB.credit_or_policy) === 0);
+check("cash_closures insert sans admin", Number(blocB.cash_admin_insert) === 0);
+check("scholarship_documents sans tautologie cross-tenant", Number(blocB.scholarship_tautology) === 0);
+check("SECURITY DEFINER toutes search_path vide", Number(blocB.secdef_search_path) === 0,
+  `restantes=${blocB.secdef_search_path}`);
+check("aucun privilège structurel authenticated (#308)", Number(blocB.structural_grants) === 0);
+check("aucun SELECT anon sur les tables publiques", Number(blocB.anon_select) === 0);
+
 await db.close();
 
 if (failures > 0) {
