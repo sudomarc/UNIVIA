@@ -34,19 +34,6 @@
 }
 .brand:hover { text-decoration: none; }
 
-.brandMark {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: var(--univia-navy);
-  color: #fff;
-  font-size: 17px;
-  font-weight: 700;
-}
-
 .brandText { display: grid; gap: 1px; min-width: 0; }
 .brandText strong { font-size: 15px; letter-spacing: 0.04em; }
 .brandText small {

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import styles from "./Header.module.css";
+import UniviaLogo from "@/components/brand/UniviaLogo";
 import { DEMO_REQUEST_HREF } from "./demoContact";
 
 const navLinks = [
@@ -36,22 +37,7 @@ export default function Header() {
     >
       <div className={styles.container}>
         <Link href="/" className={styles.logo} aria-label="UNIVIA - Accueil">
-          <svg
-            className={styles.logoIcon}
-            viewBox="0 0 32 32"
-            fill="none"
-            aria-hidden="true"
-          >
-            <rect width="32" height="32" rx="8" fill="currentColor" />
-            <path
-              d="M8 16L14 22L24 10"
-              stroke="white"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span className={styles.logoText}>UNIVIA</span>
+          <UniviaLogo variant="horizontal" size={36} />
         </Link>
 
         <nav className={styles.nav} role="navigation" aria-label="Navigation principale">
