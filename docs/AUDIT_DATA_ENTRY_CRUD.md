@@ -90,7 +90,7 @@ explicite quand la migration n'est pas appliquée).
 | Admissions | candidat | ✓ | ✓ PATCH | — | — | lettre ✓ | conversion ✓ (#320 reste ouvert : audit complet) |
 | Conversion candidat | ✓ POST convert | — | — | — | — | — | idempotence à prouver en réel (#320) |
 | Notes | ✓ | ✓ | ~ validation | — | — | bulletin ✓ | correction post-publication (#185) |
-| Présences | ✓ scan/manuel | ✓ | ~ legacy seulement | — | — | export ✓ | correction tenant absente (à ajouter) |
+| Présences | ✓ scan/manuel | ✓ | ✓ tenant motif requis | — | — | export ✓ | correction tenant ajoutée bloc E |
 | Frais/barèmes | ✓ | ✓ | — | — | — | obligations ✓ | édition barème absente (#312) |
 | Paiements | ✓ | ✓ | validation ✓ | rejet ✓ | — | reçu PDF ✓ | D2 : cycle présent, preuve E2E réelle manquante (#302) |
 | Dépenses | ✓ | ✓ | ✓ motif requis | ✓ annulation douce | — | — | D4 corrigé |
