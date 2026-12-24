@@ -33,19 +33,6 @@
   text-decoration: none;
 }
 
-.logoIcon {
-  width: 36px;
-  height: 36px;
-  color: var(--vc-primary);
-}
-
-.logoText {
-  font-size: var(--vc-type-xl);
-  font-weight: var(--vc-weight-bold);
-  letter-spacing: -0.02em;
-  color: white;
-}
-
 .tagline {
   margin: 0 0 var(--vc-space-md);
   font-size: var(--vc-type-sm);

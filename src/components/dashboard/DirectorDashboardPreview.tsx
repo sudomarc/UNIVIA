@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import styles from './DirectorDashboardPreview.module.css';
+import UniviaLogo from "@/components/brand/UniviaLogo";
 import { DashboardInsights } from './DashboardInsights';
 import { DashboardSectionCharts } from './DashboardSectionCharts';
 import { ActionMenu } from '@/components/ui/ActionMenu';
@@ -554,7 +555,7 @@ export default function DirectorDashboardPreview() {
     <div className={styles.shell}>
       <aside className={styles.sidebar}>
         <Link className={styles.brand} href="/demo/dashboard-directeur" aria-label="UNIVIA, aujourd’hui" onClick={() => goTo('overview')}>
-          <span className={styles.brandMark}>U</span>
+          <UniviaLogo variant="icon" size={34} />
           <span className={styles.brandText}>
             <strong>UNIVIA</strong>
             <small>{currentRole.school}</small>

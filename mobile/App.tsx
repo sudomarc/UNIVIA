@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   AppState,
+  Image,
   SafeAreaView,
   StatusBar,
   StyleSheet,
@@ -166,9 +167,11 @@ export default function App() {
       <StatusBar barStyle="light-content" backgroundColor={theme.accent} />
       <View style={s.header}>
         <View style={s.brand}>
-          <View style={s.logoMark}>
-            <Text style={s.logoText}>UV</Text>
-          </View>
+          <Image
+            source={require("./assets/icon.png")}
+            style={s.logoMark}
+            accessibilityLabel="Logo UNIVIA"
+          />
           <View style={s.brandCopy}>
             <Text style={s.brandName}>UNIVIA</Text>
             <Text style={s.brandSubtitle}>SUIVI DES PRÉSENCES</Text>
@@ -243,13 +246,8 @@ const s = StyleSheet.create({
   logoMark: {
     width: 39,
     height: 39,
-    borderWidth: 1.5,
-    borderColor: "rgba(255,255,255,0.9)",
     borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
   },
-  logoText: { color: theme.white, fontWeight: "800", fontSize: 17 },
   brandCopy: { gap: 2 },
   brandName: { color: theme.white, fontSize: 18, fontWeight: "800", letterSpacing: -0.3 },
   brandSubtitle: { color: "#D7E3F0", fontSize: 9, fontWeight: "700", letterSpacing: 0.9 },

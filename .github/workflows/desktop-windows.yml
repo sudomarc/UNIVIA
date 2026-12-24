@@ -1,0 +1,45 @@
+name: Desktop Windows build
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src-tauri/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/desktop-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-msi:
+    name: Build unsigned Windows MSI
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Validate Tauri configuration and Rust project
+        run: |
+          npx tauri info
+          cargo check --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Windows MSI
+        run: npm run tauri:build:windows
+
+      - name: Upload unsigned MSI for CI verification
+        uses: actions/upload-artifact@v7
+        with:
+          name: univia-windows-msi-unsigned
+          path: src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+          retention-days: 7
