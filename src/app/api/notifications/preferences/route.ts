@@ -68,6 +68,7 @@ export async function PATCH(request: NextRequest) {
 
   const allowedFields = [
     "in_app_enabled", "email_enabled", "push_enabled", "sms_enabled",
+    "whatsapp_enabled", "phone_e164", "opted_out_events",
     "category_preferences", "quiet_hours_start", "quiet_hours_end", "digest_frequency",
   ];
 
@@ -81,6 +82,23 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: "digest_frequency_invalide" }, { status: 400 });
       }
       updates[field] = val;
+    } else if (field === "phone_e164") {
+      // Numéro explicite E.164 ou retrait (null) ; jamais deviné (#586).
+      const val = body[field] === null ? null : typeof body[field] === "string" ? body[field].trim() : "";
+      if (val !== null && !/^\+[1-9]\d{6,14}$/.test(val)) {
+        return NextResponse.json({ error: "numero_invalide" }, { status: 400 });
+      }
+      updates[field] = val;
+    } else if (field === "opted_out_events") {
+      const val = body[field];
+      if (
+        !Array.isArray(val) ||
+        val.length > 20 ||
+        val.some((item) => typeof item !== "string" || !/^[a-z_]+\.[a-z_]+$/.test(item))
+      ) {
+        return NextResponse.json({ error: "desabonnements_invalides" }, { status: 400 });
+      }
+      updates[field] = [...new Set(val)];
     } else if (field === "category_preferences") {
       if (typeof body[field] !== "object" || body[field] === null) {
         return NextResponse.json({ error: "category_preferences_invalide" }, { status: 400 });

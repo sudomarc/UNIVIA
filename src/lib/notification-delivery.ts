@@ -9,10 +9,11 @@
  *
  * Le contenu d'un message est minimal : libellé d'événement, référence et
  * lien interne du tenant. Les noms d'élèves, montants, notes et données
- * d'un autre établissement n'y figurent jamais. Module contractuel en
- * mémoire : il n'est PAS branché à l'outbox base de données ni au worker
- * de production ; le branchement réel exige la décision fournisseur/coût
- * (#221) et un message reçu sur un vrai téléphone (#586). Le lien est vérifié avec
+ * d'un autre établissement n'y figurent jamais. Branché à l'outbox base
+ * de données en simulation uniquement (notification-message.ts +
+ * notification-outbox-server.ts, bloc F) ; l'envoi réel exige la décision
+ * fournisseur/coût (#221) et un message reçu sur un vrai téléphone
+ * (#586). Le lien est vérifié avec
  * `isSafeActionPath` et le corps est recalculé côté serveur avant l'envoi,
  * ce qui empêche toute injection de contenu tiers dans la file.
  */
