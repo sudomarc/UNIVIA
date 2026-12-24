@@ -1,0 +1,100 @@
+.page {
+  min-height: 100vh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 48px 16px;
+  background: var(--univia-canvas);
+  color: var(--univia-ink);
+}
+
+.card {
+  width: 100%;
+  max-width: 640px;
+  padding: 28px;
+  border: 1px solid var(--univia-border);
+  border-radius: var(--vc-radius-lg);
+  background: var(--univia-surface);
+  box-shadow: var(--univia-shadow-sm);
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--univia-blue);
+}
+
+.title {
+  margin: 0 0 10px;
+  font-size: 26px;
+  color: var(--univia-navy);
+}
+
+.readOnly {
+  margin: 0 0 8px;
+  padding: 10px 14px;
+  border-radius: var(--vc-radius-sm);
+  background: var(--univia-blue-soft);
+  color: var(--univia-navy);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.meta {
+  margin: 0 0 18px;
+  font-size: 13px;
+  color: var(--univia-ink-muted);
+}
+
+.section {
+  margin-top: 20px;
+}
+
+.sectionTitle {
+  margin: 0 0 10px;
+  font-size: 18px;
+  color: var(--univia-navy);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--univia-border);
+  border-radius: var(--vc-radius-sm);
+  background: var(--univia-surface);
+  font-size: 14px;
+}
+
+.tag {
+  padding: 2px 10px;
+  border-radius: var(--univia-radius-pill);
+  background: var(--univia-fill);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pending {
+  font-size: 15px;
+  color: var(--univia-ink-soft);
+}
+
+.text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--univia-ink-soft);
+}

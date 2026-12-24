@@ -23,7 +23,19 @@ qu'un établissement pilote paie et demande la suite.
 Comptabilité, scolarité/frais, paie des enseignants, admissions, documents
 officiels, bourses/exonérations, crédit étudiant, échéanciers et moyens de
 paiement, alertes d'impayés, plans SaaS/entitlements, migration Laravel
-(#415).
+(#415), ainsi que les modules dormants explicitement gelés par #594 :
+
+- **Bibliothèque** (`library`, prêts/retours) ;
+- **Inventaire** (`inventory`, immobilisations et réservations) ;
+- **Stages, mémoires et alumni** (`career`) ;
+- **RH et paie du personnel** (`hr-payroll`) ;
+- **Multi-campus** (`campuses`) ;
+- **Services de campus** (`campus-services` : résidences, transport, restauration).
+
+Cette liste de référence vit dans `src/lib/frozen-modules.ts` et est couverte
+par `tests/frozen-modules.test.ts` : chaque module est désactivé par défaut
+(`enabled = false`) et aucune de ses entrées n'apparaît dans la navigation
+quotidienne, quel que soit le rôle ou le mode pilote.
 
 « Gelé » veut dire :
 
@@ -32,6 +44,15 @@ paiement, alertes d'impayés, plans SaaS/entitlements, migration Laravel
 - le code, les routes, les migrations et les données restent intacts et
   réactivables ;
 - les écrans gelés sont masqués de la navigation du pilote (voir ci-dessous).
+
+### Critère de dégel
+
+Un module dormant ne rouvre qu'après une **décision écrite** consécutive à une
+preuve réelle chez un établissement : boucle **paiement rapproché →
+notification réellement reçue → décision en une action → parcours téléphone
+(#420)** validée. Une PR, un test unitaire ou une démo ne suffisent pas. Le
+dégel doit nommer le module, le besoin validé par l'établissement et la
+référence de décision ; sinon le module reste gelé et désactivé par défaut.
 
 ## Navigation du pilote
 
