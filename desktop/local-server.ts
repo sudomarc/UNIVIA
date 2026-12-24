@@ -80,26 +80,29 @@ if (process.argv[1]?.endsWith("local-server.ts")) {
   } else {
     const tlsCertificate = process.env.UNIVIA_TLS_CERT_FILE;
     const tlsKey = process.env.UNIVIA_TLS_KEY_FILE;
-    const { server, store } = createLocalHealthServer({
-      dataDirectory,
-      schoolId,
-      schoolName,
-      protocolVersion: process.env.UNIVIA_PROTOCOL_VERSION,
-      tls: tlsCertificate && tlsKey
-        ? { certificateFile: tlsCertificate, keyFile: tlsKey }
-        : undefined,
-    });
-    const port = Number(process.env.UNIVIA_LOCAL_PORT ?? 47821);
-    server.listen(port, "0.0.0.0", () => {
-      console.log(`UNIVIA local server listening on ${tlsCertificate ? "https" : "http"} port ${port}`);
-    });
-    const shutdown = () => {
-      server.close(() => {
-        store.close();
-        process.exit(0);
+    if (!tlsCertificate || !tlsKey) {
+      console.error("UNIVIA_TLS_CERT_FILE et UNIVIA_TLS_KEY_FILE sont requis pour le service local.");
+      process.exitCode = 2;
+    } else {
+      const { server, store } = createLocalHealthServer({
+        dataDirectory,
+        schoolId,
+        schoolName,
+        protocolVersion: process.env.UNIVIA_PROTOCOL_VERSION,
+        tls: { certificateFile: tlsCertificate, keyFile: tlsKey },
       });
-    };
-    process.on("SIGINT", shutdown);
-    process.on("SIGTERM", shutdown);
+      const port = Number(process.env.UNIVIA_LOCAL_PORT ?? 47821);
+      server.listen(port, "0.0.0.0", () => {
+        console.log(`UNIVIA local server listening on https port ${port}`);
+      });
+      const shutdown = () => {
+        server.close(() => {
+          store.close();
+          process.exit(0);
+        });
+      };
+      process.on("SIGINT", shutdown);
+      process.on("SIGTERM", shutdown);
+    }
   }
 }
