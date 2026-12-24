@@ -12,6 +12,10 @@ export type SchoolFinanceSummary = {
   scheduledFees: number;
 };
 
+function missingColumn(error: { code?: string } | null | undefined): boolean {
+  return error?.code === "42703" || error?.code === "PGRST204";
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
@@ -35,6 +39,14 @@ export async function getSchoolFinanceSummary(
   }
 
   const admin = createSupabaseAdmin();
+  const cancellationColumn = await admin.from("expenses")
+    .select("cancelled_at")
+    .eq("school_id", schoolId)
+    .limit(1);
+  if (cancellationColumn.error && !missingColumn(cancellationColumn.error)) {
+    throw new Error("school_finance_expense_status_unavailable");
+  }
+  const canExcludeCancelledExpenses = !cancellationColumn.error;
   const sumSchoolTable = (table: "payments" | "expenses" | "fees") =>
     sumPagedAmounts(async (afterId, pageSize) => {
       let query = admin.from(table)
@@ -43,6 +55,9 @@ export async function getSchoolFinanceSummary(
       // #302 : encaissés = paiements validés ou historiques uniquement.
       if (table === "payments") {
         query = query.in("validation_status", ["validated", "legacy"]);
+      }
+      if (table === "expenses" && canExcludeCancelledExpenses) {
+        query = query.is("cancelled_at", null);
       }
       query = query
         .order("id", { ascending: true })
@@ -96,6 +111,14 @@ export async function getSchoolFinanceDashboard(
   const startDate = new Date(Date.UTC(year, month - 6, 1)).toISOString().slice(0, 10);
   const endDate = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
   const admin = createSupabaseAdmin();
+  const cancellationColumn = await admin.from("expenses")
+    .select("cancelled_at")
+    .eq("school_id", schoolId)
+    .limit(1);
+  if (cancellationColumn.error && !missingColumn(cancellationColumn.error)) {
+    throw new Error("school_finance_expense_status_unavailable");
+  }
+  const canExcludeCancelledExpenses = !cancellationColumn.error;
   const pageSize = 500;
   const payments: PaymentPeriodRecord[] = [];
   const expenses: ExpensePeriodRecord[] = [];
@@ -114,11 +137,13 @@ export async function getSchoolFinanceDashboard(
   }
 
   for (let offset = 0; ; offset += pageSize) {
-    const result = await admin.from("expenses")
+    let query = admin.from("expenses")
       .select("id,montant_gnf,date_depense")
       .eq("school_id", schoolId)
       .gte("date_depense", startDate)
-      .lt("date_depense", endDate)
+      .lt("date_depense", endDate);
+    if (canExcludeCancelledExpenses) query = query.is("cancelled_at", null);
+    const result = await query
       .order("id", { ascending: true })
       .range(offset, offset + pageSize - 1);
     if (result.error) throw new Error("school_finance_trend_expenses_unavailable");

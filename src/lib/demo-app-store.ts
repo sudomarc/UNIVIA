@@ -64,6 +64,7 @@ export type DemoState = {
   progressions: Row[];
   collections: Record<string, Row[]>;
   announcements: Row[];
+  cashClosures: Row[];
   activity: Row[];
   candidateNotifications: Row[];
   seq: number;
@@ -632,6 +633,7 @@ export function createDemoState(now: Date = new Date()): DemoState {
       { id: "demo1-result-004", student_id: DEMO_STUDENT_ID, status: "published", average: 12.9, decision: "admis", credits_earned: 30, academic_year_id: "demo1-year-2026", academic_rule_id: "demo1-rule-1", path_id: "demo1-path-001", created_at: at(shiftDate(today, -45), "09:00"), published_at: at(shiftDate(today, -45), "09:00") },
     ],
     progressions: [],
+    cashClosures: [],
     collections,
     announcements: [
       { id: "demo1-announcement-001", title: "Rentrée et emploi du temps (démo)", body: "Les emplois du temps de la semaine sont affichés à la scolarité.", audience: "guardians", status: "published", published_at: at(shiftDate(today, -2), "08:00"), created_at: at(shiftDate(today, -2), "08:00") },
@@ -671,7 +673,9 @@ export function demoCollected(state: DemoState): number {
 }
 
 export function demoExpensesTotal(state: DemoState): number {
-  return state.expenses.reduce((sum, expense) => sum + Number(expense.montant_gnf ?? 0), 0);
+  return state.expenses
+    .filter((expense) => !expense.cancelled_at)
+    .reduce((sum, expense) => sum + Number(expense.montant_gnf ?? 0), 0);
 }
 
 export function demoScheduledFees(state: DemoState): number {

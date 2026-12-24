@@ -7,6 +7,7 @@
 import { useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
@@ -43,6 +44,11 @@ export function LoginScreen({ onConnecte }: { onConnecte: (email: string) => voi
   return (
     <KeyboardAvoidingView style={s.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={s.card}>
+        <Image
+          source={require("../../assets/icon.png")}
+          style={s.brandLogo}
+          accessibilityLabel="Logo UNIVIA"
+        />
         <Text style={s.brand}>UNIVIA</Text>
         <Text style={s.subtitle}>Pointage scolaire · Conakry</Text>
 
@@ -108,6 +114,7 @@ const s = StyleSheet.create({
     shadowRadius: 2,
     elevation: 2,
   },
+  brandLogo: { width: 72, height: 72, borderRadius: 17, alignSelf: "center" },
   brand: {
     fontSize: theme.type.title,
     fontWeight: "700",

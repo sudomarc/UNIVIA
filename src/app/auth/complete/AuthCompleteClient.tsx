@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import styles from "@/app/login/login.module.css";
+import UniviaLogo from "@/components/brand/UniviaLogo";
 
 type InviteSession = { accessToken: string; refreshToken: string; type: "invite" | "recovery" };
 
@@ -85,7 +86,7 @@ export default function AuthCompleteClient() {
 
   return (
     <form onSubmit={submit} className={styles.card} aria-label="Finaliser le compte UNIVIA">
-      <p className={styles.brand}>UNIVIA · Gestion scolaire</p>
+      <div className={styles.brandLockup}><UniviaLogo variant="horizontal" size={40} /></div>
       <h1 className={styles.subtitle}>{invite?.type === "recovery" ? "Réinitialiser le mot de passe" : "Activer le compte"}</h1>
       {completed ? (
         <p role="status">Compte finalisé. Redirection vers le tableau de bord…</p>

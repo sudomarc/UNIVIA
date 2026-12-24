@@ -27,6 +27,20 @@ test("buildComptabilite : totaux recettes / dépenses / solde", () => {
   assert.equal(r.totaux.nb_ecritures, 5);
 });
 
+test("buildComptabilite : les dépenses annulées sont exclues du grand livre et des totaux", () => {
+  const r = buildComptabilite({
+    recettes: [],
+    depenses: [
+      { id: "active", libelle: "Dépense active", categorie: "energie", montant_gnf: 100000, date_depense: "2026-11-17" },
+      { id: "cancelled", libelle: "Dépense annulée", categorie: "fournitures", montant_gnf: 250000, date_depense: "2026-11-18", cancelled_at: "2026-11-19T10:00:00.000Z" },
+    ],
+  });
+  assert.deepEqual(r.ecritures.map((entry) => entry.id), ["depense-active"]);
+  assert.equal(r.totaux.depenses_gnf, 100000);
+  assert.equal(r.totaux.solde_gnf, -100000);
+  assert.deepEqual(r.par_categorie, [{ categorie: "energie", montant_gnf: 100000 }]);
+});
+
 test("buildComptabilite : grand livre trié par date décroissante", () => {
   const r = buildComptabilite({ recettes, depenses });
   assert.deepEqual(

@@ -39,19 +39,6 @@
   text-decoration: none;
 }
 
-.logoIcon {
-  width: 36px;
-  height: 36px;
-  color: var(--vc-primary);
-}
-
-.logoText {
-  font-size: var(--vc-type-xl);
-  font-weight: var(--vc-weight-bold);
-  letter-spacing: -0.02em;
-  color: var(--vc-primary);
-}
-
 .nav {
   display: none;
 }

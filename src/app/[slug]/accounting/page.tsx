@@ -35,6 +35,11 @@ type ExpenseRow = {
   categorie: string | null;
   montant_gnf: number | string | null;
   date_depense: string;
+  note?: string | null;
+  corrected_at?: string | null;
+  correction_reason?: string | null;
+  cancelled_at?: string | null;
+  cancellation_reason?: string | null;
 };
 
 function money(value: number): string {
@@ -71,9 +76,21 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
       .select("id,montant_gnf,recu_le")
       .eq("school_id", access.school.id).order("recu_le", { ascending: false }).limit(100);
   }
-  const expensesResult = await access.supabase.from("expenses")
-    .select("id,libelle,categorie,montant_gnf,date_depense")
+  let expensesResult: { data: ExpenseRow[] | null; error: { code?: string } | null } = await access.supabase.from("expenses")
+    .select("id,libelle,categorie,montant_gnf,date_depense,note,corrected_at,correction_reason,cancelled_at,cancellation_reason")
     .eq("school_id", access.school.id).order("date_depense", { ascending: false }).limit(100);
+  const expenseTraceabilityAvailable = !expensesResult.error;
+  if (expensesResult.error && !["42703", "PGRST204"].includes(expensesResult.error.code ?? "")) {
+    throw new Error("Impossible de charger les données comptables.");
+  }
+  if (expensesResult.error) {
+    // Les migrations de traçabilité ne sont jamais supposées appliquées
+    // en Production : garder la consultation, mais désactiver les mutations
+    // de correction/annulation tant que les colonnes ne sont pas disponibles.
+    expensesResult = await access.supabase.from("expenses")
+      .select("id,libelle,categorie,montant_gnf,date_depense,note")
+      .eq("school_id", access.school.id).order("date_depense", { ascending: false }).limit(100);
+  }
   if (paymentsResult.error || expensesResult.error) {
     throw new Error("Impossible de charger les données comptables.");
   }
@@ -173,7 +190,7 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
   // Encaissés = validés ou historiques uniquement (#302) : pending et
   // rejected ne gonflent jamais les rapports.
   const collected = sum(payments.filter((payment) => countsAsCollected(payment.validation_status)));
-  const spent = sum(expenses);
+  const spent = sum(expenses.filter((expense) => !expense.cancelled_at));
   const scheduled = scheduledFees.amount;
   const metric = (label: string, value: number, hint: string) => (
     <article className={styles.metric} key={label}>
@@ -306,7 +323,14 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
             <h2 className={styles.panelTitle}>Opérations comptables</h2>
             <p className={styles.lead}>Les formulaires ci-dessous conservent les contrôles et la validation du backend existant.</p>
           </div>
-          <AccountingWorkspace slug={slug} />
+          <AccountingWorkspace
+            slug={slug}
+            initialExpenses={expenses.map((expense) => ({
+              ...expense,
+              montant_gnf: Number(expense.montant_gnf ?? 0),
+            }))}
+            expenseTraceabilityAvailable={expenseTraceabilityAvailable}
+          />
         </section>
 
         <p className={styles.panelHint}>Le solde affiché est calculé sur les 100 règlements et les 100 dépenses les plus récents chargés par cette page. Les frais programmés représentent la somme des grilles de frais, pas les impayés individuels.</p>

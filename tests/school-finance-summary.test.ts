@@ -20,6 +20,8 @@ test("aggregate helper uses a server-only scoped query and returns totals only",
   assert.match(helper, /roleCanAccess\(access\.role,\s*"finance_read"\)/);
   assert.match(helper, /if \(!roleCanAccess\(access\.role,\s*"finance_read"\)\)/);
   assert.match(helper, /\.select\("id,montant_gnf"\)/);
+  assert.match(helper, /\.is\("cancelled_at", null\)/);
+  assert.match(helper, /missingColumn\(cancellationColumn\.error\)/);
   assert.match(helper, /\.eq\("school_id", schoolId\)/);
   assert.match(helper, /return \{[\s\S]*collected:[\s\S]*expenses:[\s\S]*paymentsCount:[\s\S]*scheduledFees:/);
   assert.doesNotMatch(helper, /\.select\("\*"/);

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useCallback, useEffect, useRef } from "react";
 import styles from "./Shell.module.css";
+import UniviaLogo from "@/components/brand/UniviaLogo";
 import { isDashboardViewEnabled, isDashboardViewVisible, isDeveloperView, type DashboardView } from "@/lib/dashboard-navigation";
 
 type Vue = DashboardView;
@@ -273,7 +274,7 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
         aria-label="Navigation principale"
       >
         <div className={styles.sidebarHead}>
-          <span className={styles.logoMark} aria-hidden="true">U</span>
+          <UniviaLogo variant="icon" size={36} />
           <div className={styles.logoText}>UNIVIA</div>
         </div>
 

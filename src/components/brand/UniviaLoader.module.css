@@ -1,0 +1,73 @@
+.screen, .inline {
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; text-align: center;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, Arial, sans-serif;
+  background: radial-gradient(120% 90% at 50% 38%, #16345c 0%, #0d2138 46%, #081627 100%);
+  -webkit-font-smoothing: antialiased;
+}
+.screen { min-height: 100svh; }
+.inline { min-height: 420px; border-radius: 24px; }
+
+.stage {
+  display: flex; flex-direction: column; align-items: center;
+  animation: stage 3.2s cubic-bezier(.22,1,.36,1) infinite;
+}
+@keyframes stage { 0% { opacity: 0; } 6% { opacity: 1; } 88% { opacity: 1; } 100% { opacity: 0; } }
+
+.mark {
+  width: 104px; height: 104px;
+  animation: mark 3.2s cubic-bezier(.22,1,.36,1) infinite;
+}
+@keyframes mark {
+  0% { transform: scale(.94) translateY(6px); opacity: 0; }
+  14% { transform: scale(1) translateY(0); opacity: 1; }
+  88% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(.995); opacity: 1; }
+}
+.tile { fill: #173b68; }
+.uPath, .goldPath {
+  fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 7;
+  stroke-dasharray: 100; stroke-dashoffset: 100;
+}
+.uPath { stroke: #fff; animation: draw 3.2s cubic-bezier(.65,0,.25,1) infinite; }
+.goldPath { stroke: #d9a441; animation: drawGold 3.2s cubic-bezier(.65,0,.25,1) infinite; }
+@keyframes draw { 0%, 8% { stroke-dashoffset: 100; } 38%, 100% { stroke-dashoffset: 0; } }
+@keyframes drawGold { 0%, 30% { stroke-dashoffset: 100; } 48%, 100% { stroke-dashoffset: 0; } }
+
+.word {
+  margin-top: 34px; font-size: 21px; font-weight: 700;
+  letter-spacing: .42em; text-indent: .42em; color: #f4f7fb;
+  animation: word 3.2s cubic-bezier(.22,1,.36,1) infinite;
+}
+@keyframes word {
+  0%, 26% { opacity: 0; transform: translateY(8px); letter-spacing: .55em; }
+  48%, 100% { opacity: 1; transform: translateY(0); letter-spacing: .42em; }
+}
+
+.sub {
+  margin-top: 12px; font-size: 12.5px; font-weight: 500;
+  letter-spacing: .14em; text-transform: uppercase; color: rgba(210,224,240,.55);
+  animation: sub 3.2s cubic-bezier(.22,1,.36,1) infinite;
+}
+@keyframes sub {
+  0%, 40% { opacity: 0; transform: translateY(6px); }
+  60%, 100% { opacity: 1; transform: translateY(0); }
+}
+
+.track {
+  margin-top: 44px; width: 168px; height: 3px; border-radius: 99px;
+  background: rgba(255,255,255,.14); overflow: hidden;
+  animation: sub 3.2s cubic-bezier(.22,1,.36,1) infinite;
+}
+.bar {
+  height: 100%; width: 42%; border-radius: 99px;
+  background: linear-gradient(90deg, #2f6fb4, #7db3e8);
+  animation: bar 1.5s cubic-bezier(.65,0,.35,1) infinite;
+}
+@keyframes bar { 0% { transform: translateX(-110%); } 100% { transform: translateX(400%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage, .mark, .word, .sub, .track { animation: none; opacity: 1; transform: none; }
+  .uPath, .goldPath { animation: none; stroke-dashoffset: 0; }
+  .bar { animation: none; width: 100%; }
+}

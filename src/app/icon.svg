@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="UNIVIA">
+  <rect width="64" height="64" rx="15" fill="#173b68"/>
+  <path d="M19 14 V33 C19 41.5 24 47 30.5 47 C35.5 47 39 44 40.5 39.5 L50 20" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44.5 31 L50 20" fill="none" stroke="#d9a441" stroke-width="7" stroke-linecap="round"/>
+</svg>
