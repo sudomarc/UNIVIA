@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNIVIA — serveur local de l'école</title>
+<style>
+  :root { color-scheme: light; --navy:#173b68; --gold:#d9a441; --ink:#17202b; --muted:#5b6b7d; --line:#dbe3ec; --bg:#f5f7fa; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--navy); color:#fff; padding:18px 24px; display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:22px; letter-spacing:.02em; }
+  header h1 span { color:var(--gold); }
+  main { max-width:980px; margin:0 auto; padding:24px 16px 48px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:20px; margin-bottom:16px; }
+  h2 { margin:0 0 12px; font-size:17px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input, select { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:9px; font-size:15px; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+  button { background:var(--navy); color:#fff; border:0; border-radius:9px; padding:11px 18px; font-size:15px; cursor:pointer; margin-top:14px; }
+  button.secondary { background:#fff; color:var(--navy); border:1px solid var(--navy); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
+  .muted { color:var(--muted); font-size:14px; }
+  .error { background:#fdecec; border:1px solid #f3b8b8; color:#7a1d1d; border-radius:9px; padding:10px 14px; margin-bottom:14px; }
+  .ok { background:#e8f6ec; border:1px solid #a9d8b6; color:#14532d; border-radius:9px; padding:10px 14px; margin-bottom:14px; }
+  ul { margin:8px 0; padding-left:20px; }
+  li { margin:6px 0; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  [hidden] { display:none !important; }
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>UNIVIA <span>·</span> serveur local</h1>
+  <div id="session" class="muted" style="color:#dbe3ec"></div>
+</header>
+<main>
+  <div id="message" role="status" aria-live="polite"></div>
+
+  <section class="card" id="login-card">
+    <h2>Connexion du personnel</h2>
+    <p class="muted">Chaque rôle a son compte. Les données restent sur le serveur de l'école, même sans Internet.</p>
+    <form id="login-form">
+      <div class="row">
+        <div><label for="username">Identifiant</label><input id="username" autocomplete="username" required></div>
+        <div><label for="password">Mot de passe</label><input id="password" type="password" autocomplete="current-password" required></div>
+      </div>
+      <button type="submit">Se connecter</button>
+    </form>
+  </section>
+
+  <section class="card" id="work-card" hidden>
+    <h2>Ma file de travail</h2>
+    <ul id="work-list"></ul>
+    <button class="secondary" id="refresh" type="button">Actualiser</button>
+    <button class="secondary" id="logout" type="button">Se déconnecter</button>
+  </section>
+
+  <section class="card" id="students-card" hidden>
+    <h2>Étudiants</h2>
+    <table><thead><tr><th>Matricule</th><th>Nom</th><th>Classe</th><th>Reste dû (GNF)</th></tr></thead>
+    <tbody id="students-body"></tbody></table>
+  </section>
+
+  <section class="card" id="action-card" hidden>
+    <h2>Action rapide</h2>
+    <p class="muted">Selon votre rôle : encaissement (Comptabilité), pointage (Agent), note (Enseignant), candidature (Admissions), nouvel étudiant (Scolarité).</p>
+    <form id="action-form">
+      <label for="action">Action</label>
+      <select id="action">
+        <option value="payment">Encaisser un paiement</option>
+        <option value="attendance">Pointer une présence (QR ou matricule)</option>
+        <option value="grade">Saisir une note</option>
+        <option value="application">Enregistrer une candidature</option>
+        <option value="student">Créer un étudiant</option>
+      </select>
+      <div class="row">
+        <div><label for="f1">Matricule ou nom</label><input id="f1" required></div>
+        <div><label for="f2">Montant / matière / classe</label><input id="f2"></div>
+        <div><label for="f3">Note /20 (si note)</label><input id="f3" type="number" min="0" max="20" step="0.25"></div>
+      </div>
+      <button type="submit">Enregistrer</button>
+    </form>
+  </section>
+
+  <section class="card" id="direction-card" hidden>
+    <h2>Direction</h2>
+    <p class="muted" id="status-line">État du serveur…</p>
+    <button id="sync" type="button">Synchroniser vers le cloud</button>
+    <button class="secondary" id="backup" type="button">Sauvegarder maintenant</button>
+  </section>
+</main>
+<script>
+"use strict";
+// Base API : même origine quand la page est servie par le serveur local ;
+// dans l'app Windows bundlée, le sidecar écoute sur 127.0.0.1:47821.
+var API = location.protocol.startsWith("http") && location.port ? "" : "http://127.0.0.1:47821";
+var token = sessionStorage.getItem("univia_local_token") || "";
+var me = null;
+function show(text, ok) {
+  var box = document.getElementById("message");
+  box.className = ok ? "ok" : "error";
+  box.textContent = text;
+}
+async function api(path, options) {
+  var res = await fetch(API + path, Object.assign({}, options || {}, {
+    headers: Object.assign({ "content-type": "application/json" },
+      token ? { authorization: "Bearer " + token } : {}),
+    credentials: "include"
+  }));
+  var body = await res.json().catch(function () { return {}; });
+  if (!res.ok) throw new Error(body.error || ("HTTP " + res.status));
+  return body;
+}
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+  return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
+async function refresh() {
+  if (!token) return;
+  me = await api("/api/auth/context");
+  document.getElementById("session").textContent =
+    me.user.username + " · " + me.localRole + " · " + me.school.name;
+  document.getElementById("login-card").hidden = true;
+  ["work-card","students-card","action-card"].forEach(function (id) {
+    document.getElementById(id).hidden = false;
+  });
+  document.getElementById("direction-card").hidden = me.localRole !== "direction";
+  var work = await api("/api/local/work");
+  document.getElementById("work-list").innerHTML = work.work.length
+    ? work.work.map(function (w) { return "<li><strong>" + esc(w.title) + "</strong> — " + esc(w.detail) + "</li>"; }).join("")
+    : "<li class='muted'>Rien en attente. Beau travail.</li>";
+  var students = await api("/api/local/students");
+  document.getElementById("students-body").innerHTML = students.students.map(function (s) {
+    return "<tr><td>" + esc(s.id) + "</td><td>" + esc(s.name) + "</td><td>" + esc(s.className) +
+      "</td><td>" + Number(s.balanceDue).toLocaleString("fr-FR") + "</td></tr>";
+  }).join("");
+  if (me.localRole === "direction") {
+    var st = await api("/api/local/status");
+    document.getElementById("status-line").textContent =
+      "Licence : " + st.licenseState + " · En attente de sync : " + st.pending +
+      " · Bloqués (dead-letter) : " + st.deadLetter +
+      " · Dernière sync : " + (st.lastSyncAt || "jamais") +
+      " · Dernière sauvegarde : " + (st.lastBackupAt || "jamais") +
+      " · Cloud : " + (st.cloudConfigured ? "configuré" : "non configuré");
+  }
+}
+document.getElementById("login-form").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  try {
+    var r = await api("/api/auth/login", { method: "POST", body: JSON.stringify({
+      username: document.getElementById("username").value,
+      password: document.getElementById("password").value }) });
+    token = r.token;
+    sessionStorage.setItem("univia_local_token", token);
+    show("Connecté.", true);
+    await refresh();
+  } catch (err) { show("Connexion refusée : " + err.message, false); }
+});
+document.getElementById("logout").addEventListener("click", async function () {
+  await api("/api/auth/logout", { method: "POST", body: "{}" }).catch(function () {});
+  token = ""; sessionStorage.removeItem("univia_local_token");
+  location.reload();
+});
+document.getElementById("refresh").addEventListener("click", function () {
+  refresh().catch(function (err) { show(err.message, false); });
+});
+document.getElementById("action-form").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  var action = document.getElementById("action").value;
+  var f1 = document.getElementById("f1").value.trim();
+  var f2 = document.getElementById("f2").value.trim();
+  var f3 = document.getElementById("f3").value;
+  try {
+    if (action === "payment") await api("/api/local/payments", { method:"POST",
+      body: JSON.stringify({ studentId: f1, amount: Number(f2), method: "Espèces" }) });
+    else if (action === "attendance") await api("/api/local/attendance", { method:"POST",
+      body: JSON.stringify({ qrPayload: f1, present: true }) });
+    else if (action === "grade") await api("/api/local/grades", { method:"POST",
+      body: JSON.stringify({ studentId: f1, subject: f2, score: Number(f3) }) });
+    else if (action === "application") await api("/api/local/applications", { method:"POST",
+      body: JSON.stringify({ name: f1, className: f2 }) });
+    else await api("/api/local/students", { method:"POST",
+      body: JSON.stringify({ name: f1, className: f2 }) });
+    show("Enregistré sur le serveur de l'école.", true);
+    await refresh();
+  } catch (err) { show("Refusé : " + err.message, false); }
+});
+document.getElementById("sync").addEventListener("click", async function () {
+  try { var r = await api("/api/local/sync", { method:"POST", body:"{}" });
+    show("Synchronisation : " + r.sent + " envoyé(s), " + r.remaining + " restant(s).", true);
+    await refresh();
+  } catch (err) { show("Sync impossible : " + err.message + " (rien n'est perdu)", false); }
+});
+document.getElementById("backup").addEventListener("click", async function () {
+  try { await api("/api/local/backup", { method:"POST", body:"{}" });
+    show("Sauvegarde vérifiée créée.", true); await refresh();
+  } catch (err) { show("Sauvegarde refusée : " + err.message, false); }
+});
+if (token) refresh().catch(function () { token = ""; sessionStorage.removeItem("univia_local_token"); });
+</script>
+</body>
+</html>

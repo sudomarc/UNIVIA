@@ -18,3 +18,5 @@ supabase/.branches/
 !.env.example
 !.env.local.example
 .env*.save
+src-tauri/binaries/univia-local-server*
+dist/

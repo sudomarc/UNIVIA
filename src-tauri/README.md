@@ -1,50 +1,33 @@
-# UNIVIA Desktop — premier shell Tauri
+# UNIVIA Desktop — shell Tauri local-first
 
-Ce shell Tauri 2 ouvre le parcours web UNIVIA existant dans une fenêtre
-Windows native. L’URL de production est configurée dans
-`tauri.conf.json` (`frontendDist`), plutôt que de copier une partie des
-routes Next.js dans un faux export statique.
+Fenêtre Windows native qui démarre le **sidecar serveur local**
+(`univia-local-server`, Node SEA, voir `scripts/build-windows.ps1`) et
+affiche l'**interface bundlée** (`desktop/ui`), sans aucun contenu distant.
+Les autres postes de l'école utilisent leur navigateur sur le réseau local.
 
-## Périmètre réellement fourni
+## Périmètre fourni (code + tests, pas encore prouvé sur Windows réel)
 
-- fenêtre Tauri 2 et icône UNIVIA ;
-- chargement HTTPS de `/setup` sur l’instance UNIVIA existante ;
-- MSI WiX en français ;
-- build Windows exécuté dans le workflow GitHub Actions dédié ;
-- aucune permission Tauri IPC accordée au contenu distant.
+- frontend local bundlé (`frontendDist: ../desktop/ui`), CSP restrictive ;
+- sidecar déclaré (`bundle.externalBin`), données dans
+  `%APPDATA%\com.carbone.univia\` (conservées à la désinstallation) ;
+- installeurs **NSIS + MSI** en français, WebView2 embarqué (pas de
+  téléchargement requis à l'installation) ;
+- updater Tauri préparé : endpoint + `createUpdaterArtifacts`, clé publique
+  **placeholder** à remplacer par Patrick, clé privée jamais dans le dépôt ;
+- capacités limitées : interface locale, exécution du seul sidecar, updater.
 
-Il s’agit d’un shell cloud. Il ne rend pas encore le mode local opérationnel :
-le serveur local présent dans `desktop/` ne sert pas les routes métier et
-l’interface distante ne dispose pas encore d’un adaptateur local compatible
-CORS/CSP. Le parcours « serveur dans l’établissement » ne doit pas être
-annoncé comme utilisable depuis cet installeur.
+## Développement / build
 
-## Développement
-
-Prérequis : Node.js 22, Rust stable et les dépendances système Tauri 2.
-
-```bash
-npm ci
-npm run dev
-npm run tauri:dev
-```
-
-Le shell charge le serveur Next.js local en développement et l’URL cloud
-configurée lors d’un build de distribution.
-
-## MSI Windows
+Prérequis : Node.js 22+, Rust stable, dépendances système Tauri 2.
+Guide complet : `docs/INSTALLATION-WINDOWS.md`.
 
 ```powershell
-npm ci
-npm run tauri:build:windows
+powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 ```
 
-Le MSI attend WiX sur un runner Windows. Le WebView2 bootstrapper est
-téléchargé par l’installeur si le runtime manque ; Windows 10 récent et
-Windows 11 incluent normalement le runtime.
+## Limites assumées
 
-Les artefacts CI sont **non signés et réservés à la vérification technique**.
-La signature Authenticode et la signature cryptographique de l’auto-update
-n’existent pas dans ce lot : elles nécessitent une identité de publication et
-des secrets de signature conservés hors du dépôt. Aucun auto-update n’est
-activé.
+Aucun build/installation Windows réel à ce jour (CI GitHub bloquée par la
+facturation, jamais déclarée verte sans exécution) ; pas de signature
+Authenticode (SmartScreen avertira) ; sans certificat TLS configuré, le
+sidecar n'écoute que 127.0.0.1 — le LAN exige le plan certificat du guide.

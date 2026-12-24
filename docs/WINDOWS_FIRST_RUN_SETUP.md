@@ -2,7 +2,7 @@
 
 **Issue :** #600  
 **Statut :** spécification d'implémentation, pas une preuve de fonctionnalité livrée.  
-**État au 2026-12-24 :** socle fusionné sur `main` (`f91c4cb`, PR #604) — parcours `/setup`, choix local/cloud persistant, licence Ed25519 (grâce 30 jours puis lecture seule), diagnostic LAN, SQLite WAL + outbox, shell Tauri 2. Restent non prouvés : build/installateur MSI Windows réel et signé, installation sur machine Windows, essai LAN multi-postes, auto-update signé, modes métier locaux complets. L'issue #600 reste donc ouverte.
+**État au 2026-12-24 (Bloc D) :** parcours `/setup` durci (licence Ed25519, révocation par liste signée, admin lié à l'école, état persisté validé), serveur local complet dans `desktop/` (6 rôles métier, auth locale, sauvegarde/restauration, journal, sync quotidienne planifiée, connecteur cloud lecture seule), Tauri bundlé local + sidecar préparé, NSIS+MSI configurés, guide `docs/INSTALLATION-WINDOWS.md`. Restent non prouvés : build/installateur Windows réel et signé, installation sur machine Windows, essai LAN multi-postes, auto-update signé. L'issue #600 reste donc ouverte.
 **Architecture parente :** #595 — Tauri 2, interface React, serveur Node.js + SQLite WAL en mode local.
 
 ## 1. Objectif produit

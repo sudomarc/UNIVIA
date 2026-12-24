@@ -1,0 +1,66 @@
+import type { LocalEvent } from "./local-store.ts";
+import type { ProjectionSink } from "./sync-worker.ts";
+
+/**
+ * Connecteur cloud lecture seule : pousse les événements + la projection
+ * familles vers l'endpoint UNIVIA, avec le jeton propre à l'école.
+ * Aucun pull, aucune écriture inverse : le cloud ne réécrit jamais l'école.
+ * Le jeton vient de l'environnement du service, jamais du dépôt.
+ */
+export function createCloudProjectionSink(config: {
+  endpoint: string;
+  schoolToken: string;
+  timeoutMs?: number;
+  fetcher?: typeof fetch;
+  projection?: () => unknown;
+  allowInsecureLoopback?: boolean;
+}): ProjectionSink {
+  const url = new URL(config.endpoint);
+  const loopback = ["127.0.0.1", "localhost", "::1"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(config.allowInsecureLoopback && loopback)) {
+    throw new Error("cloud_endpoint_tls_required");
+  }
+  if (url.username || url.password) throw new Error("cloud_endpoint_credentials_forbidden");
+  if (!config.schoolToken || config.schoolToken.length < 16) {
+    throw new Error("cloud_school_token_required");
+  }
+  const fetcher = config.fetcher ?? fetch;
+  const timeoutMs = config.timeoutMs ?? 30_000;
+
+  return {
+    async push({ schoolId, events }: { schoolId: string; events: LocalEvent[] }) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetcher(url.toString(), {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+            authorization: `Bearer ${config.schoolToken}`,
+          },
+          body: JSON.stringify({
+            schoolId,
+            events: events.map((event) => ({
+              eventId: event.eventId,
+              type: event.type,
+              payload: event.payload,
+              createdAt: event.createdAt,
+            })),
+            projection: config.projection ? config.projection() : undefined,
+          }),
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error(`cloud_http_${response.status}`);
+        const body = (await response.json()) as { acceptedEventIds?: unknown; accepted?: unknown };
+        const accepted = body.acceptedEventIds ?? body.accepted;
+        if (!Array.isArray(accepted) || !accepted.every((id) => typeof id === "string")) {
+          throw new Error("cloud_ack_invalid");
+        }
+        return { acceptedEventIds: accepted as string[] };
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+}

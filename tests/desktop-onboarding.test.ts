@@ -8,7 +8,10 @@ import {
   probeAuthenticatedAdmin,
   probeCloud,
   probeLocalServer,
+  validateOnboardingState,
   verifyLicenseToken,
+  verifyRevocationListToken,
+  REVOCATION_TOKEN_PREFIX,
   type OnboardingEvent,
   type OnboardingState,
 } from "../src/lib/desktop-onboarding.ts";
@@ -162,4 +165,158 @@ test("les sondes cloud et compte distinguent indisponibilité et session absente
     new Response(null, { status: 401 })
   );
   assert.deepEqual(auth, { ok: false, error: "unauthenticated" });
+});
+
+test("complete_tour et skip_tour mènent à ready (pas d'état terminal incohérent)", () => {
+  const license = {
+    claims: {
+      issuer: "univia" as const, version: 1 as const, licenseId: "lic-synthetic-001",
+      schoolId: "school-alpha", schoolName: "Institut Alpha",
+      issuedAt: "2026-01-01T00:00:00.000Z", expiresAt: "2027-01-01T00:00:00.000Z",
+    },
+    fingerprint: "a".repeat(64), status: "active" as const,
+  };
+  for (const tourEvent of [{ type: "complete_tour" }, { type: "skip_tour" }] as const) {
+    let state = initialOnboardingState();
+    state = apply(state, { type: "begin_license" });
+    state = apply(state, { type: "license_activated", license });
+    state = apply(state, { type: "select_mode", mode: "cloud" });
+    state = apply(state, { type: "cloud_verified" });
+    state = apply(state, {
+      type: "admin_activated",
+      admin: { userId: "u1", role: "director", schoolId: "school-alpha" },
+    });
+    state = apply(state, { type: "readiness_checked" });
+    state = apply(state, tourEvent);
+    assert.equal(state.step, "ready");
+  }
+  // Licence révoquée : activation refusée par la machine.
+  let state = apply(initialOnboardingState(), { type: "begin_license" });
+  const revoked = advanceOnboarding(state, {
+    type: "license_activated",
+    license: { ...license, status: "revoked" },
+  });
+  assert.deepEqual(revoked, { ok: false, error: "license_revoked" });
+  // Admin d'une autre école : refusé.
+  state = apply(state, { type: "license_activated", license });
+  state = apply(state, { type: "select_mode", mode: "cloud" });
+  state = apply(state, { type: "cloud_verified" });
+  assert.deepEqual(
+    advanceOnboarding(state, {
+      type: "admin_activated",
+      admin: { userId: "u2", role: "director", schoolId: "school-beta" },
+    }),
+    { ok: false, error: "school_mismatch" }
+  );
+});
+
+test("signature vérifiée avant school_mismatch (pas d'oracle) + durée bornée", async () => {
+  const fixture = fixtureLicense();
+  const [prefix, payload, signature] = fixture.token.split(".");
+  const forged = `${prefix}.${payload}.${signature[0] === "A" ? "B" : "A"}${signature.slice(1)}`;
+  assert.deepEqual(
+    await verifyLicenseToken(forged, fixture.publicKey, { expectedSchoolId: "school-beta" }),
+    { ok: false, error: "invalid_signature" }
+  );
+  const tooLong = fixtureLicense({
+    issuedAt: "2026-01-01T00:00:00.000Z",
+    expiresAt: "2030-01-01T00:00:00.000Z",
+  });
+  assert.deepEqual(
+    await verifyLicenseToken(tooLong.token, tooLong.publicKey, {
+      now: new Date("2026-06-01T00:00:00.000Z"),
+    }),
+    { ok: false, error: "invalid_claims" }
+  );
+});
+
+test("révocation après émission via liste signée hors ligne", async () => {
+  const fixture = fixtureLicense();
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const revocationPayload = Buffer.from(
+    JSON.stringify({
+      issuer: "univia", version: 1, issuedAt: "2026-06-01T00:00:00.000Z",
+      revokedLicenseIds: ["lic-synthetic-001"],
+    })
+  );
+  const revocationToken = `${REVOCATION_TOKEN_PREFIX}.${base64Url(revocationPayload)}.${base64Url(sign(null, revocationPayload, privateKey))}`;
+  const publicDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+  const revocationKey = base64Url(publicDer.subarray(publicDer.length - 32));
+  const list = await verifyRevocationListToken(revocationToken, revocationKey);
+  assert.equal(list.ok, true);
+  if (!list.ok) throw new Error("revocation list");
+  // Même clé publique en production pour licence et révocation ; ici on
+  // prouve le mécanisme avec la liste vérifiée injectée.
+  const result = await verifyLicenseToken(fixture.token, fixture.publicKey, {
+    revokedLicenseIds: list.revokedLicenseIds,
+    now: new Date("2026-06-02T00:00:00.000Z"),
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.license.status, "revoked");
+  const forgedList = await verifyRevocationListToken(revocationToken, fixture.publicKey);
+  assert.equal(forgedList.ok, false);
+});
+
+test("sondes : timeout, identifiants URL refusés, protocole borné, admin lié à l'école", async () => {
+  const hanging: typeof fetch = (_input, init) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+    });
+  assert.deepEqual(
+    await probeLocalServer("https://server.example.test", "school-alpha", hanging, { timeoutMs: 20 }),
+    { ok: false, error: "unreachable" }
+  );
+  assert.deepEqual(
+    await probeLocalServer("https://user:pass@server.example.test", "school-alpha", hanging),
+    { ok: false, error: "invalid_url" }
+  );
+  const futureProtocol: typeof fetch = async () =>
+    new Response(
+      JSON.stringify({ status: "ok", installationId: "i1", schoolId: "school-alpha", protocolVersion: "1.99" }),
+      { status: 200 }
+    );
+  assert.deepEqual(
+    await probeLocalServer("https://server.example.test", "school-alpha", futureProtocol),
+    { ok: false, error: "incompatible" }
+  );
+  const emptyInstallation: typeof fetch = async () =>
+    new Response(
+      JSON.stringify({ status: "ok", installationId: "", schoolId: "school-alpha", protocolVersion: "1.0" }),
+      { status: 200 }
+    );
+  assert.deepEqual(
+    await probeLocalServer("https://server.example.test", "school-alpha", emptyInstallation),
+    { ok: false, error: "invalid_response" }
+  );
+  const otherSchoolAdmin: typeof fetch = async () =>
+    new Response(
+      JSON.stringify({ user: { id: "u9" }, role: "director", school: { id: "school-beta" } }),
+      { status: 200 }
+    );
+  assert.deepEqual(
+    await probeAuthenticatedAdmin("/api/auth/context", otherSchoolAdmin, {
+      expectedSchoolId: "school-alpha",
+    }),
+    { ok: false, error: "school_mismatch" }
+  );
+});
+
+test("état persisté falsifié en ready rejeté ; état complet accepté", () => {
+  assert.equal(validateOnboardingState({ version: 1, step: "ready" }), null);
+  assert.equal(
+    validateOnboardingState({ version: 1, step: "ready", mode: "cloud", schoolId: "school-alpha" }),
+    null
+  );
+  const valid = {
+    version: 1, step: "ready", mode: "cloud", schoolId: "school-alpha",
+    schoolName: "Institut Alpha",
+    license: {
+      fingerprint: "a".repeat(64), expiresAt: "2027-01-01T00:00:00.000Z",
+      status: "active", lastVerifiedAt: "2026-06-01T00:00:00.000Z",
+    },
+    cloud: { lastVerifiedAt: "2026-06-01T00:00:00.000Z" },
+    admin: { userId: "u1", role: "director", schoolId: "school-alpha" },
+    readinessCheckedAt: "2026-06-01T00:00:00.000Z", tour: "skipped",
+  };
+  assert.equal(validateOnboardingState(valid)?.step, "ready");
 });
