@@ -2,6 +2,7 @@
 
 **Issue :** #600  
 **Statut :** spécification d'implémentation, pas une preuve de fonctionnalité livrée.  
+**État au 2026-12-24 :** socle fusionné sur `main` (`f91c4cb`, PR #604) — parcours `/setup`, choix local/cloud persistant, licence Ed25519 (grâce 30 jours puis lecture seule), diagnostic LAN, SQLite WAL + outbox, shell Tauri 2. Restent non prouvés : build/installateur MSI Windows réel et signé, installation sur machine Windows, essai LAN multi-postes, auto-update signé, modes métier locaux complets. L'issue #600 reste donc ouverte.
 **Architecture parente :** #595 — Tauri 2, interface React, serveur Node.js + SQLite WAL en mode local.
 
 ## 1. Objectif produit
@@ -37,7 +38,7 @@ Un changement de mode est une migration administrative distincte : sauvegarde v�
 
 ### Écran 0 — ouverture de marque
 
-- Fond sobre, logo UNIVIA animé brièvement, apparition du nom et du message « Toute votre institution. Un seul espace. »
+- Fond sobre, logo UNIVIA animé brièvement, apparition du nom UNIVIA
 - Animation courte, non bloquante ; respecter `prefers-reduced-motion`.
 - Si la configuration existe déjà, afficher un bref état de vérification puis ouvrir le mode configuré, sans rejouer l'assistant complet.
 
@@ -179,4 +180,4 @@ Les tests unitaires et d'intégration automatisés ne remplacent pas :
 
 ## 8. Critère de sortie
 
-L'issue #600 n'est terminée que lorsque les deux modes sont réellement opérationnels, que les scénarios ci-dessus sont testés, que les vérifications Windows réelles sont documentées et que la CI de la PR est verte. Une maquette ou une documentation seule ne suffit pas.
+L'issue #600 n'est terminée que lorsque les deux modes sont réellement opérationnels, que les scénarios ci-dessus sont testés et que les vérifications Windows réelles sont documentées. Preuve requise : tests, typecheck, lint et build exécutés et chiffrés (localement tant que la CI GitHub est bloquée par la facturation — ne jamais la déclarer verte sans exécution réelle). Une maquette ou une documentation seule ne suffit pas.
