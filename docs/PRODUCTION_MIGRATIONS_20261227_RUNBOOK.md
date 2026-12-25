@@ -1,17 +1,17 @@
-# UNIVIA — Runbook d'application des 42 migrations en attente (2026-12-26/27)
+﻿# UNIVIA â€” Runbook d'application des 42 migrations en attente (2026-12-26/27)
 
-> **État au 2026-12-18** : 42 migrations additives sont dans le repo et
-> **non appliquées en Production**. Rien dans ce document n'autorise leur
-> application. L'application exige la décision explicite de Patrick
-> (section 8), une sauvegarde vérifiée et une revue humaine (#130).
-> Documents liés : `PRODUCTION_BACKUP_RESTORE_ROLLBACK.md`,
+> **Ã‰tat au 2026-12-18** : 42 migrations additives sont dans le repo et
+> **non appliquÃ©es en Production**. Rien dans ce document n'autorise leur
+> application. L'application exige la dÃ©cision explicite de Patrick
+> (section 8), une sauvegarde vÃ©rifiÃ©e et une revue humaine (#130).
+> Documents liÃ©s : `PRODUCTION_BACKUP_RESTORE_ROLLBACK.md`,
 > `PRODUCTION_DEPLOYMENT_PLAN.md`, `MIGRATION_RECONCILIATION_PLAN.md`,
 > `RELEASE_PROCEDURE.md`.
 
-## 1. Périmètre exact
+## 1. PÃ©rimÃ¨tre exact
 
 Migrations en attente, dans l'ordre d'application (= ordre des noms de
-fichiers, ne pas réordonner) :
+fichiers, ne pas rÃ©ordonner) :
 
 | # | Fichier | Issue |
 |---|---|---|
@@ -59,129 +59,130 @@ fichiers, ne pas réordonner) :
 | 42 | `20261227000039_teaching_session_recurrence.sql` | #182 |
 
 Toutes sont additives (nouvelles tables/colonnes/index/policies, modules
-optionnels dormants désactivés par défaut). Aucune ne supprime de table ni
+optionnels dormants dÃ©sactivÃ©s par dÃ©faut). Aucune ne supprime de table ni
 de colonne. Le code de `main` retombe proprement en
-`503 fonctionnalite_non_deployee` tant qu'elles ne sont pas appliquées :
-**ne pas déployer le code en Production avant l'application autorisée de
-ces migrations**, et l'application des migrations n'autorise pas à elle
-seule un déploiement de code.
+`503 fonctionnalite_non_deployee` tant qu'elles ne sont pas appliquÃ©es :
+**ne pas dÃ©ployer le code en Production avant l'application autorisÃ©e de
+ces migrations**, et l'application des migrations n'autorise pas Ã  elle
+seule un dÃ©ploiement de code.
 
-Hors périmètre de ce runbook (décisions séparées) : privatisation du
+Hors pÃ©rimÃ¨tre de ce runbook (dÃ©cisions sÃ©parÃ©es) : privatisation du
 bucket photos (#162), protection Auth mots de passe compromis (#315),
-politiques RLS financières (#304), privilèges `authenticated` (#308),
+politiques RLS financiÃ¨res (#304), privilÃ¨ges `authenticated` (#308),
 Go/No-Go pilote (#150).
 
-## 2. Preuve préalable (déjà obtenue, à refaire avant application)
+## 2. Preuve prÃ©alable (dÃ©jÃ  obtenue, Ã  refaire avant application)
 
-Le 2026-12-18, sur PostgreSQL éphémère local (PGlite, données fictives,
-stubs `auth`/`storage`/rôles) :
+Le 2026-12-18, sur PostgreSQL Ã©phÃ©mÃ¨re local (PGlite, donnÃ©es fictives,
+stubs `auth`/`storage`/rÃ´les) :
 
 - `supabase/schema.sql` + les 100 migrations du repo dans l'ordre :
-  **98/100 appliquées** (harnais reproductible `npm run db:check:ephemeral`,
-  PR #507, revérifié vert après les migrations 37 à 42). Les 2 échecs sont des objets déjà présents dans le
+  **98/100 appliquÃ©es** (harnais reproductible `npm run db:check:ephemeral`,
+  PR #507, revÃ©rifiÃ© vert aprÃ¨s les migrations 37 Ã  42). Les 2 Ã©checs sont des objets dÃ©jÃ  prÃ©sents dans le
   snapshot `schema.sql` (policy `users can read own application role`,
-  contrainte `teacher_activity_session_check`), pas des défauts de chaîne.
-- Collision réelle trouvée et corrigée avant Production : la migration
-  #435 réutilisait `webhook_subscriptions`/`webhook_deliveries` déjà créées
-  par `20261207000000` ; tables renommées `partner_webhook_*` (PR #505).
+  contrainte `teacher_activity_session_check`), pas des dÃ©fauts de chaÃ®ne.
+- Collision rÃ©elle trouvÃ©e et corrigÃ©e avant Production : la migration
+  #435 rÃ©utilisait `webhook_subscriptions`/`webhook_deliveries` dÃ©jÃ  crÃ©Ã©es
+  par `20261207000000` ; tables renommÃ©es `partner_webhook_*` (PR #505).
 - Inventaire final : 150 tables publiques, **150 avec RLS**, 174 policies.
-- RLS deux tenants fictifs : chaque directeur ne voit que son établissement,
+- RLS deux tenants fictifs : chaque directeur ne voit que son Ã©tablissement,
   le comptable seul voit les paiements de son tenant, le directeur n'en
-  voit aucun, insert croisé refusé par RLS, update croisé = 0 ligne.
+  voit aucun, insert croisÃ© refusÃ© par RLS, update croisÃ© = 0 ligne.
 
 Limites de cette preuve : PGlite n'est pas le Supabase Production (stubs
-Auth/Storage, pas d'advisors, pas les données réelles ni les volumes).
-Elle prouve l'applicabilité de la chaîne et l'isolation représentative,
+Auth/Storage, pas d'advisors, pas les donnÃ©es rÃ©elles ni les volumes).
+Elle prouve l'applicabilitÃ© de la chaÃ®ne et l'isolation reprÃ©sentative,
 pas l'absence de risque Production.
 
-## 3. Prérequis avant application
+## 3. PrÃ©requis avant application
 
-1. Décision explicite de Patrick (section 8), datée, pour ce périmètre.
-2. Sauvegarde Production créée et **vérifiée** selon
-   `PRODUCTION_BACKUP_RESTORE_ROLLBACK.md` (backup_id + horodatage notés).
-3. Réconciliation : confirmer quelles migrations sont déjà appliquées en
-   Production (`supabase_migrations.schema_migrations` ou équivalent) et
-   que les 42 ci-dessus sont bien absentes. Si l'une est déjà présente,
-   **arrêt** et réconciliation selon `MIGRATION_RECONCILIATION_PLAN.md`.
-4. Fenêtre calme (pas d'usage école en cours), une seule personne exécute,
-   une seconde relit chaque fichier avant exécution.
-5. Comptages de référence avant : `schools`, `students`, `payments`,
-   `attendance`, `school_memberships` (nombres seulement, aucune donnée
-   personnelle exportée).
-6. Advisors Supabase (sécurité + performance) relevés avant, pour comparer
-   après (#325).
+1. DÃ©cision explicite de Patrick (section 8), datÃ©e, pour ce pÃ©rimÃ¨tre.
+2. Sauvegarde Production crÃ©Ã©e et **vÃ©rifiÃ©e** selon
+   `PRODUCTION_BACKUP_RESTORE_ROLLBACK.md` (backup_id + horodatage notÃ©s).
+3. RÃ©conciliation : confirmer quelles migrations sont dÃ©jÃ  appliquÃ©es en
+   Production (`supabase_migrations.schema_migrations` ou Ã©quivalent) et
+   que les 42 ci-dessus sont bien absentes. Si l'une est dÃ©jÃ  prÃ©sente,
+   **arrÃªt** et rÃ©conciliation selon `MIGRATION_RECONCILIATION_PLAN.md`.
+4. FenÃªtre calme (pas d'usage Ã©cole en cours), une seule personne exÃ©cute,
+   une seconde relit chaque fichier avant exÃ©cution.
+5. Comptages de rÃ©fÃ©rence avant : `schools`, `students`, `payments`,
+   `attendance`, `school_memberships` (nombres seulement, aucune donnÃ©e
+   personnelle exportÃ©e).
+6. Advisors Supabase (sÃ©curitÃ© + performance) relevÃ©s avant, pour comparer
+   aprÃ¨s (#325).
 
 ## 4. Application
 
 1. Appliquer les fichiers **un par un, dans l'ordre du tableau**, via le
-   canal validé dans `RELEASE_PROCEDURE.md`. Ne jamais coller les 42 en un
+   canal validÃ© dans `RELEASE_PROCEDURE.md`. Ne jamais coller les 42 en un
    seul bloc.
-2. Après chaque fichier : noter succès/échec, durée, et vérifier l'objet
-   principal créé (table/index/policy) par une requête de lecture seule.
-3. Au premier échec : **arrêt immédiat** (section 6). Ne pas sauter un
-   fichier, ne pas réordonner, ne pas « corriger en direct » en Production.
-4. Les modules dormants restent désactivés : ne rien activer pendant cette
-   opération (parent, multi-campus, bibliothèque, services campus,
-   inventaire, stages/alumni, réussite étudiante, API partenaires).
+2. AprÃ¨s chaque fichier : noter succÃ¨s/Ã©chec, durÃ©e, et vÃ©rifier l'objet
+   principal crÃ©Ã© (table/index/policy) par une requÃªte de lecture seule.
+3. Au premier Ã©chec : **arrÃªt immÃ©diat** (section 6). Ne pas sauter un
+   fichier, ne pas rÃ©ordonner, ne pas Â« corriger en direct Â» en Production.
+4. Les modules dormants restent dÃ©sactivÃ©s : ne rien activer pendant cette
+   opÃ©ration (parent, multi-campus, bibliothÃ¨que, services campus,
+   inventaire, stages/alumni, rÃ©ussite Ã©tudiante, API partenaires).
 
-## 5. Vérifications après application
+## 5. VÃ©rifications aprÃ¨s application
 
 1. Les 42 migrations figurent dans l'historique des migrations.
-2. Comptages de référence identiques à l'avant (section 3.5).
-3. RLS : aucune table publique sans RLS ; policies présentes sur les
+2. Comptages de rÃ©fÃ©rence identiques Ã  l'avant (section 3.5).
+3. RLS : aucune table publique sans RLS ; policies prÃ©sentes sur les
    nouvelles tables ; `anon`/`authenticated` sans droit direct sur les
    tables dormantes/partenaires (service_role seul, selon les migrations).
-4. Advisors sécurité/performance relus et comparés à l'avant ; tout nouvel
-   avertissement est consigné sur l'issue concernée, pas corrigé en direct.
-5. Parcours pilote inchangé : connexion, carte QR, scan, présence, vue
-   direction, avec le compte de démonstration à données fictives.
-6. Commenter le résultat (succès, durées, advisors, comptages) sur #130 et
-   chaque issue concernée. Une issue ne ferme que si **tous** ses critères
-   sont prouvés, pas sur la seule application de sa migration.
+4. Advisors sÃ©curitÃ©/performance relus et comparÃ©s Ã  l'avant ; tout nouvel
+   avertissement est consignÃ© sur l'issue concernÃ©e, pas corrigÃ© en direct.
+5. Parcours pilote inchangÃ© : connexion, carte QR, scan, prÃ©sence, vue
+   direction, avec le compte de dÃ©monstration Ã  donnÃ©es fictives.
+6. Commenter le rÃ©sultat (succÃ¨s, durÃ©es, advisors, comptages) sur #130 et
+   chaque issue concernÃ©e. Une issue ne ferme que si **tous** ses critÃ¨res
+   sont prouvÃ©s, pas sur la seule application de sa migration.
 
-## 6. Conditions d'arrêt
+## 6. Conditions d'arrÃªt
 
-Arrêter et ne rien appliquer de plus si : sauvegarde non vérifiée ;
-migration déjà présente ou historique incohérent ; échec d'un fichier ;
-comptage de référence différent ; nouvel avertissement advisor critique ;
-parcours pilote dégradé ; doute sur le périmètre. Consigner l'état exact
-(dernier fichier appliqué) avant toute reprise.
+ArrÃªter et ne rien appliquer de plus si : sauvegarde non vÃ©rifiÃ©e ;
+migration dÃ©jÃ  prÃ©sente ou historique incohÃ©rent ; Ã©chec d'un fichier ;
+comptage de rÃ©fÃ©rence diffÃ©rent ; nouvel avertissement advisor critique ;
+parcours pilote dÃ©gradÃ© ; doute sur le pÃ©rimÃ¨tre. Consigner l'Ã©tat exact
+(dernier fichier appliquÃ©) avant toute reprise.
 
-## 7. Retour arrière
+## 7. Retour arriÃ¨re
 
-Les migrations sont additives : le retour par défaut est de **laisser les
+Les migrations sont additives : le retour par dÃ©faut est de **laisser les
 nouvelles tables dormantes en place** (le code retombe en 503 propre) et de
-ne pas déployer le code qui les utilise. La restauration complète depuis la
+ne pas dÃ©ployer le code qui les utilise. La restauration complÃ¨te depuis la
 sauvegarde (section 3.2) selon `PRODUCTION_BACKUP_RESTORE_ROLLBACK.md` est
-réservée à une corruption avérée des données existantes ; elle exige une
-nouvelle décision explicite de Patrick, car elle écrase tout ce qui a été
-écrit depuis la sauvegarde. Aucun `drop` manuel improvisé en Production.
+rÃ©servÃ©e Ã  une corruption avÃ©rÃ©e des donnÃ©es existantes ; elle exige une
+nouvelle dÃ©cision explicite de Patrick, car elle Ã©crase tout ce qui a Ã©tÃ©
+Ã©crit depuis la sauvegarde. Aucun `drop` manuel improvisÃ© en Production.
 
-## 8. Décision demandée à Patrick
+## 8. DÃ©cision demandÃ©e Ã  Patrick
 
-Texte à valider explicitement, sans raccourci :
+Texte Ã  valider explicitement, sans raccourci :
 
-> « J'autorise l'application en Production des 42 migrations listées dans
-> `docs/PRODUCTION_MIGRATIONS_20261227_RUNBOOK.md`, dans l'ordre, après
-> sauvegarde vérifiée, avec arrêt au premier échec. Cela n'autorise ni
-> déploiement de code, ni activation des modules dormants, ni les chantiers
-> #162/#304/#308/#315, qui restent des décisions séparées. »
+> Â« J'autorise l'application en Production des 42 migrations listÃ©es dans
+> `docs/PRODUCTION_MIGRATIONS_20261227_RUNBOOK.md`, dans l'ordre, aprÃ¨s
+> sauvegarde vÃ©rifiÃ©e, avec arrÃªt au premier Ã©chec. Cela n'autorise ni
+> dÃ©ploiement de code, ni activation des modules dormants, ni les chantiers
+> #162/#304/#308/#315, qui restent des dÃ©cisions sÃ©parÃ©es. Â»
 
-Sans cette phrase (ou équivalent sans ambiguïté), rien n'est appliqué.
+Sans cette phrase (ou Ã©quivalent sans ambiguÃ¯tÃ©), rien n'est appliquÃ©.
 
-## 9. Suite après application du 2026-12-18
+## 9. Suite aprÃ¨s application du 2026-12-18
 
-Les 42 migrations ci-dessus ont été appliquées en Production le
-2026-12-18 après export logique vérifié (historique 92, 150 tables
-RLS, comptages inchangés), avec la chaîne intermédiaire réconciliée.
+Les 42 migrations ci-dessus ont Ã©tÃ© appliquÃ©es en Production le
+2026-12-18 aprÃ¨s export logique vÃ©rifiÃ© (historique 92, 150 tables
+RLS, comptages inchangÃ©s), avec la chaÃ®ne intermÃ©diaire rÃ©conciliÃ©e.
 
-Nouvelles migrations additives en attente, **non appliquées**,
-application uniquement après autorisation explicite, sauvegarde
-vérifiée et revue humaine (#130) :
+Nouvelles migrations additives en attente, **non appliquÃ©es**,
+application uniquement aprÃ¨s autorisation explicite, sauvegarde
+vÃ©rifiÃ©e et revue humaine (#130) :
 
 | # | Fichier | Issue |
 |---|---|---|
 | 43 | `20261228000000_action_requests.sql` | #533 moteur demandes/approbations |
 | 44 | `20261228000001_school_announcements.sql` | #534 annonces Direction |
-| 45 | `20261228000002_cash_closures.sql` | #536 clôture de journée comptable |
+| 45 | `20261228000002_cash_closures.sql` | #536 clÃ´ture de journÃ©e comptable |
 | 46 | `20261228000003_course_homework.sql` | #537 devoirs enseignant |
+
