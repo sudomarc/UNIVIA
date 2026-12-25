@@ -45,16 +45,16 @@ function labelError(code: string): string {
     compte_existant: "Un compte existe déjà pour cette adresse.",
     compte_deja_rattache: "Ce compte est déjà rattaché à un établissement.",
     enseignant_invalide: "La fiche enseignant sélectionnée n'est pas valide.",
-    role_non_autorise: "Tu ne peux pas attribuer ce rôle.",
+    role_non_autorise: "Vous ne pouvez pas attribuer ce rôle.",
     dernier_directeur_protege: "Il faut conserver au moins un directeur actif.",
-    modification_propre_compte_interdite: "Tu ne peux pas modifier ton propre accès ici.",
+    modification_propre_compte_interdite: "Vous ne pouvez pas modifier votre propre accès ici.",
     url_retour_auth_non_configuree: "L'URL de finalisation des invitations n'est pas configurée.",
     trop_de_requetes: "Trop de demandes. Réessaie dans une minute.",
     association_enseignant_requise: "Associe une fiche enseignant avant de donner le rôle Enseignant.",
     gestion_directeur_reservee_dev: "Seul le Super Admin peut modifier le compte Directeur.",
     gestion_admin_reservee_direction: "Un administrateur ne peut pas modifier un autre administrateur.",
   };
-  return labels[code] ?? "Une erreur est survenue. Vérifie les champs et réessaie.";
+  return labels[code] ?? "Une erreur est survenue. Vérifiez les champs et réessayez.";
 }
 
 export default function TeamManager({ slug, actorRole }: { slug: string; actorRole: ActorRole }) {
@@ -274,7 +274,7 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
       {!filteredMembers.length ? (
         <EmptyState
           title={members.length ? "Aucun résultat" : "Aucun membre"}
-          description={members.length ? "Essaie un autre nom ou retire les filtres." : "Invite le premier membre de l'équipe."}
+          description={members.length ? "Essayez un autre nom ou retirez les filtres." : "Invitez le premier membre de l'équipe."}
           action={members.length ? undefined : <button className={styles.button} type="button" onClick={() => setShowInvite(true)}>Inviter</button>}
         />
       ) : null}

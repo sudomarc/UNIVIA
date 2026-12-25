@@ -580,7 +580,7 @@ export default function QrWorkspace({
           </table>
         </div>
         {!loading && !students.length ? (
-          <EmptyState title="Aucun élève" description={query ? "Essaie un autre nom." : "Ajoute le premier élève."} action={query ? undefined : <button type="button" className={styles.button} onClick={() => setCreateModalOpen(true)}>Nouvel élève</button>} />
+          <EmptyState title="Aucun élève" description={query ? "Essayez un autre nom." : "Ajoutez le premier élève."} action={query ? undefined : <button type="button" className={styles.button} onClick={() => setCreateModalOpen(true)}>Nouvel élève</button>} />
         ) : null}
         {loading && !students.length ? (
           <div className={styles.skeletonList} aria-hidden="true">

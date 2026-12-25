@@ -137,7 +137,7 @@ export default function PlatformEstablishmentsManager() {
           </div>
         ) : null}
         {!loading && !error && filtered.length === 0 ? (
-          <EmptyState title={schools.length ? "Aucun résultat" : "Aucun établissement"} description={schools.length ? "Essaie un autre terme." : "Crée le premier établissement."} action={schools.length ? undefined : <button type="button" className={styles.button} onClick={() => setShowCreate(true)}>Nouvel établissement</button>} />
+          <EmptyState title={schools.length ? "Aucun résultat" : "Aucun établissement"} description={schools.length ? "Essayez un autre terme." : "Créez le premier établissement."} action={schools.length ? undefined : <button type="button" className={styles.button} onClick={() => setShowCreate(true)}>Nouvel établissement</button>} />
         ) : null}
         {filtered.length > 0 ? (
           <div className={styles.tableWrap}>

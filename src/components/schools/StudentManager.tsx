@@ -284,7 +284,7 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
         {!loading && !students.length ? (
           <EmptyState
             title={query || classFilter !== "all" ? "Aucun résultat" : "Aucun étudiant"}
-            description={query || classFilter !== "all" ? "Essaie un autre nom ou retire les filtres." : "Ajoute le premier étudiant de l'établissement."}
+            description={query || classFilter !== "all" ? "Essayez un autre nom ou retirez les filtres." : "Ajoutez le premier étudiant de l'établissement."}
             action={query || classFilter !== "all"
               ? <button className={styles.buttonSecondary} type="button" onClick={() => { setQuery(""); setClassFilter("all"); setPage(1); }}>Effacer la recherche</button>
               : <button className={styles.button} type="button" onClick={() => setShowCreateForm(true)}>Nouvel étudiant</button>}

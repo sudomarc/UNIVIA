@@ -69,7 +69,7 @@ export default function AuthCompleteClient() {
         const errors: Record<string, string> = {
           lien_expire_ou_invalide: "Le lien a expiré ou n'est plus valide. Demande un nouveau lien.",
           acces_non_autorise: "Ce compte n'a pas encore été autorisé sur UNIVIA.",
-          definition_mot_de_passe_impossible: "Supabase n'a pas accepté ce mot de passe. Vérifie la politique de mot de passe du projet.",
+          definition_mot_de_passe_impossible: "Supabase n'a pas accepté ce mot de passe. Vérifiez la politique de mot de passe du projet.",
           champs_invalides: "Le lien ou les mots de passe fournis sont invalides.",
         };
         throw new Error(errors[body.error ?? ""] ?? "Impossible de finaliser le compte.");

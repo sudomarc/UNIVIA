@@ -101,7 +101,7 @@ export default function StudentImport({ slug, classes }: { slug: string; classes
     setFileName("");
     if (!file) return;
     if (file.size > 5 * 1024 * 1024 || !file.name.toLowerCase().endsWith(".csv")) {
-      setError("Sélectionne un fichier CSV de moins de 5 Mo.");
+      setError("Sélectionnez un fichier CSV de moins de 5 Mo.");
       return;
     }
 

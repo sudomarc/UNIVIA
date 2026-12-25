@@ -59,14 +59,14 @@ function errorLabel(value: string): string {
     conflit_horaire_concurrent: "Un autre cours vient d'occuper ce créneau. Actualise le planning et choisis un horaire libre.",
     configuration_admin_indisponible: "La clé d'administration Supabase n'est pas configurée côté serveur.",
     dernier_dev_protege: "Impossible de désactiver ou rétrograder le dernier compte DEV actif.",
-    modification_propre_compte_interdite: "Tu ne peux pas désactiver ou rétrograder ton propre compte.",
+    modification_propre_compte_interdite: "Vous ne pouvez pas désactiver ou rétrograder votre propre compte.",
     role_dev_requis: "Cette opération est réservée au rôle DEV.",
-    invitation_impossible: "Invitation impossible. Vérifie l'adresse et la configuration e-mail.",
+    invitation_impossible: "Invitation impossible. Vérifiez l'adresse et la configuration e-mail.",
     compte_existant: "Un compte existe déjà pour cette adresse.",
     import_refuse: "Import annulé : corrige les lignes signalées avant de recommencer.",
     cours_introuvable: "Le cours demandé n'existe plus.",
     cours_avec_activites_enseignant: "Ce cours a un historique de présence enseignant et ne peut pas être supprimé. Archive-le pour conserver les relevés.",
-    enseignants_indisponibles: "La liste des enseignants est indisponible. Vérifie que la migration de gestion des enseignants est appliquée.",
+    enseignants_indisponibles: "La liste des enseignants est indisponible. Vérifiez que la migration de gestion des enseignants est appliquée.",
     enseignant_indisponible: "Impossible de charger cet enseignant.",
     enseignant_invalide: "L’enseignant doit être actif et appartenir au même jeu de données que la classe.",
   };
@@ -339,7 +339,7 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
     if (!file) return;
     const extension = file.name.toLowerCase().split(".").pop();
     if (file.size > 5 * 1024 * 1024 || (extension !== "csv" && extension !== "xlsx")) {
-      setError("Sélectionne un fichier CSV ou XLSX de moins de 5 Mo.");
+      setError("Sélectionnez un fichier CSV ou XLSX de moins de 5 Mo.");
       return;
     }
     const parsed = extension === "xlsx"
@@ -1320,7 +1320,7 @@ export function PasswordManager() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setNotice("Mot de passe modifié. Utilise le nouveau mot de passe lors de ta prochaine connexion.");
+      setNotice("Mot de passe modifié. Utilisez le nouveau mot de passe lors de votre prochaine connexion.");
     } catch (err) {
       const value = err instanceof Error ? err.message : "modification_mot_de_passe_impossible";
       setError(value === "mot_de_passe_actuel_incorrect"

@@ -298,7 +298,7 @@ export default function PlatformAccountsManager() {
           </div>
         ) : null}
         {!loading && !error && filtered.length === 0 ? (
-          <EmptyState title={accounts.length ? "Aucun résultat" : "Aucun compte"} description={accounts.length ? "Essaie un autre terme ou retire les filtres." : undefined} />
+          <EmptyState title={accounts.length ? "Aucun résultat" : "Aucun compte"} description={accounts.length ? "Essayez un autre terme ou retirez les filtres." : undefined} />
         ) : null}
 
         {filtered.length > 0 ? (

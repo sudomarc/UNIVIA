@@ -638,7 +638,7 @@ export default function CandidatePortal() {
               ))}
             </ul>
           ) : (
-            <EmptyState title="Aucune candidature" description="Choisis une formation ci-dessous." />
+            <EmptyState title="Aucune candidature" description="Choisissez une formation ci-dessous." />
           )}
           {applications.length > visibleApplications ? (
             <div className={styles.pagination}>
@@ -707,7 +707,7 @@ export default function CandidatePortal() {
         ) : (
           <EmptyState
             title={programs.length ? "Aucun résultat" : "Aucune formation ouverte"}
-            description={programs.length ? "Essaie un autre terme." : "Reviens plus tard."}
+            description={programs.length ? "Essayez un autre terme." : "Revenez plus tard."}
           />
         )}
         {filteredPrograms.length > visiblePrograms ? (
@@ -798,7 +798,7 @@ export default function CandidatePortal() {
             ) : (
               <EmptyState
                 title="Aucune pièce"
-                description={canUpload ? "Ajoute les pièces demandées." : undefined}
+                description={canUpload ? "Ajoutez les pièces demandées." : undefined}
                 action={canUpload ? <button type="button" className={styles.primary} onClick={() => setShowUpload(true)}>Ajouter une pièce</button> : undefined}
               />
             )}
