@@ -22,7 +22,7 @@
     "desktop:test": "node --test tests/local-sync.test.ts tests/local-first-app.test.ts tests/desktop-onboarding.test.ts tests/tauri-desktop-shell.test.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0",
+    "@supabase/supabase-js": "^2.121.0",
     "@vercel/analytics": "^2.0.1",
     "html5-qrcode": "^2.3.8",
     "next": "^16.4.6",
