@@ -4,12 +4,6 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
 
-type Teacher = {
-  id: string;
-  nom: string;
-  prenom: string | null;
-  hourly_rate_gnf: number | null;
-};
 type PayrollRow = {
   teacher_id: string;
   teacher_name: string;
@@ -18,9 +12,29 @@ type PayrollRow = {
   salary_gnf: number;
 };
 
+const ERROR_LABELS: Record<string, string> = {
+  mois_invalide: "Mois invalide.",
+  mois_non_clos: "Seul un mois clos peut être finalisé.",
+  paie_deja_finalisee: "La paie de ce mois est déjà finalisée.",
+  aucun_enseignant: "Aucun enseignant référencé pour cet établissement.",
+  enseignant_non_trouve: "Enseignant introuvable dans cet établissement.",
+  code_carte_invalide: "Code carte invalide : identifiant enseignant (UUID) attendu.",
+  date_invalide: "Date invalide.",
+  statut_invalide: "Statut invalide.",
+  permission_scan_enseignant_requise: "Le scan est réservé à la Direction et à l'Administration.",
+  role_non_habilite: "Votre rôle ne permet pas d'accéder à la paie.",
+  trop_de_requetes: "Trop de requêtes, réessayez dans une minute.",
+  paie_indisponible: "Paie momentanément indisponible.",
+  enregistrement_impossible: "Enregistrement impossible, réessayez.",
+  finalisation_paie_impossible: "Finalisation impossible, réessayez.",
+};
+
 async function readJson<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error((body as { error?: string }).error ?? "erreur");
+  if (!response.ok) {
+    const code = (body as { error?: string }).error ?? "";
+    throw new Error(ERROR_LABELS[code] ?? "Une erreur est survenue, réessayez.");
+  }
   return body as T;
 }
 
@@ -32,14 +46,15 @@ function formatGNF(value: number): string {
   }).format(value);
 }
 
-export default function TeacherPayrollWorkspace({ slug, today }: { slug: string; today: string }) {
+export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug: string; today: string; canScan: boolean }) {
   const base = `/api/schools/${encodeURIComponent(slug)}/teachers/payroll`;
   const [month, setMonth] = useState(today.slice(0, 7));
-  const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [finalized, setFinalized] = useState(false);
   const [payroll, setPayroll] = useState<PayrollRow[]>([]);
   const [scanCode, setScanCode] = useState("");
   const [scanStatus, setScanStatus] = useState<"present" | "absent">("present");
   const [busy, setBusy] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -54,34 +69,17 @@ export default function TeacherPayrollWorkspace({ slug, today }: { slug: string;
         rows: PayrollRow[];
       }>(await fetch(`${base}?${query.toString()}`, { credentials: "same-origin", cache: "no-store" }));
       setPayroll(result.rows ?? []);
+      setFinalized(result.finalized === true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Erreur lors du chargement du salaire.");
     }
   }, [base, month]);
 
-  const loadTeachers = useCallback(async () => {
-    setError("");
-    try {
-      const teachersResult = await readJson<{ teachers: Teacher[] }>(
-        await fetch(
-          `/api/schools/${encodeURIComponent(slug)}/teachers?${new URLSearchParams({ limit: "100" }).toString()}`,
-          { credentials: "same-origin", cache: "no-store" }
-        )
-      );
-      setTeachers(teachersResult.teachers ?? []);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Erreur lors du chargement des enseignants.");
-    }
-  }, [slug]);
 
   useEffect(() => {
-    const t1 = window.setTimeout(() => void loadTeachers(), 0);
-    const t2 = window.setTimeout(() => void load(), 0);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [loadTeachers, load]);
+    const t = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(t);
+  }, [load]);
 
   const totalPayroll = useMemo(
     () => payroll.reduce((sum, row) => sum + row.salary_gnf, 0),
@@ -111,9 +109,9 @@ export default function TeacherPayrollWorkspace({ slug, today }: { slug: string;
         })
       );
       setScanCode("");
+      setScanOpen(false);
       setNotice("Présence enseignant enregistrée.");
       await load();
-      await loadTeachers();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible d'enregistrer la présence.");
     } finally {
@@ -146,7 +144,7 @@ export default function TeacherPayrollWorkspace({ slug, today }: { slug: string;
             pour{" "}
             <span className={styles.name}>{totalHours.toFixed(2)} h</span>
             réparties sur{" "}
-            <span className={styles.name}>{payroll.length}</span> enseignant{totalPayroll > 1 ? "s" : ""}.
+            <span className={styles.name}>{payroll.length}</span> enseignant{payroll.length > 1 ? "s" : ""}.
           </p>
         </div>
         <div className={styles.headerActions}>
@@ -160,8 +158,13 @@ export default function TeacherPayrollWorkspace({ slug, today }: { slug: string;
               className={styles.input}
             />
           </label>
-          <button type="button" className={styles.button} disabled={busy} onClick={finalizePayroll}>
-            {busy ? "Finalisation…" : "Finaliser la paie du mois"}
+          {canScan ? (
+            <button type="button" className={styles.buttonSecondary} disabled={busy} onClick={() => setScanOpen(true)}>
+              Scanner une carte enseignant
+            </button>
+          ) : null}
+          <button type="button" className={styles.button} disabled={busy || finalized || month >= today.slice(0, 7)} title={finalized ? "Paie déjà finalisée pour ce mois" : month >= today.slice(0, 7) ? "Seul un mois clos peut être finalisé" : undefined} onClick={finalizePayroll}>
+            {busy ? "Finalisation…" : finalized ? "Paie finalisée" : "Finaliser la paie du mois"}
           </button>
         </div>
       </div>
@@ -169,17 +172,18 @@ export default function TeacherPayrollWorkspace({ slug, today }: { slug: string;
       {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
 
       {/* Scan de carte enseignant */}
-      <Modal isOpen={true} onClose={() => {}} title="Scan carte enseignant — présence / absence" size="md">
+      {canScan ? (
+      <Modal isOpen={scanOpen} onClose={() => setScanOpen(false)} title="Scan carte enseignant — présence / absence" size="md">
         <form onSubmit={submitScan} className={styles.manager}><div className={styles.formGrid}>
           <label className={styles.field}>
             Code carte enseignant
             <input
               required
               minLength={3}
-              maxLength={50}
+              maxLength={36}
               value={scanCode}
               onChange={(event) => setScanCode(event.target.value)}
-              placeholder="Ex: ENS-001"
+              placeholder="Identifiant enseignant (UUID de la carte)"
               className={styles.input}
             />
           </label>
@@ -191,13 +195,14 @@ export default function TeacherPayrollWorkspace({ slug, today }: { slug: string;
             </select>
           </label>
           <div className={styles.actions}>
-            <button type="button" className={styles.buttonSecondary} onClick={() => setScanCode("")}>Annuler</button>
+            <button type="button" className={styles.buttonSecondary} onClick={() => { setScanCode(""); setScanOpen(false); }}>Annuler</button>
             <button type="submit" disabled={busy || !scanCode} className={styles.button}>
               {busy ? "Enregistrement…" : "Enregistrer la présence"}
             </button>
           </div>
         </div></form>
       </Modal>
+      ) : null}
 
       {/* Tableau des salaires */}
       <article className={styles.panel}>
@@ -225,7 +230,7 @@ export default function TeacherPayrollWorkspace({ slug, today }: { slug: string;
                     <td>{row.total_hours.toFixed(2)}</td>
                     <td className={styles.name}>{formatGNF(row.salary_gnf)}</td>
                     <td>
-                      <span className={styles.statusSuccess}>À payer</span>
+                      <span className={styles.statusSuccess}>{finalized ? "Finalisée" : row.salary_gnf > 0 ? "À payer" : "Aucune heure validée"}</span>
                     </td>
                   </tr>
                 ))
@@ -257,16 +262,16 @@ export default function TeacherPayrollWorkspace({ slug, today }: { slug: string;
               </tr>
             </thead>
             <tbody>
-              {teachers.length === 0 ? (
+              {payroll.length === 0 ? (
                 <tr><td colSpan={3} className={styles.emptyCell}>Aucun enseignant référencé.</td></tr>
               ) : (
-                teachers.map((t) => (
-                  <tr key={t.id}>
+                payroll.map((row) => (
+                  <tr key={row.teacher_id}>
                     <td>
-                      <strong className={styles.name}>{t.nom}</strong>
+                      <strong className={styles.name}>{row.teacher_name}</strong>
                     </td>
-                    <td>{t.prenom ?? "—"}</td>
-                    <td>{formatGNF(t.hourly_rate_gnf ?? 0)}</td>
+                    <td>{formatGNF(row.hourly_rate_gnf)}</td>
+                    <td>{row.total_hours.toFixed(2)} h</td>
                   </tr>
                 ))
               )}
