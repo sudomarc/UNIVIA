@@ -65,3 +65,10 @@ test("scan modal is not permanently open", () => {
 test("legacy payroll finalize writes the tenant school_id", () => {
   assert.match(legacy, /school_id: schoolId,\n\s+teacher_id: row\.teacher_id/);
 });
+
+test("workspace does not call the teachers list the accountant cannot read", () => {
+  // GET /teachers est director/admin/registrar : la comptabilité, admise
+  // sur la paie, recevait 403. La fiche dérive des lignes de paie.
+  assert.doesNotMatch(workspace, /\/teachers\?/);
+  assert.match(workspace, /finalized \|\| month >= today\.slice\(0, 7\)/);
+});

@@ -4,12 +4,6 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
 
-type Teacher = {
-  id: string;
-  nom: string;
-  prenom: string | null;
-  hourly_rate_gnf: number | null;
-};
 type PayrollRow = {
   teacher_id: string;
   teacher_name: string;
@@ -35,7 +29,7 @@ function formatGNF(value: number): string {
 export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug: string; today: string; canScan: boolean }) {
   const base = `/api/schools/${encodeURIComponent(slug)}/teachers/payroll`;
   const [month, setMonth] = useState(today.slice(0, 7));
-  const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [finalized, setFinalized] = useState(false);
   const [payroll, setPayroll] = useState<PayrollRow[]>([]);
   const [scanCode, setScanCode] = useState("");
   const [scanStatus, setScanStatus] = useState<"present" | "absent">("present");
@@ -55,34 +49,17 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
         rows: PayrollRow[];
       }>(await fetch(`${base}?${query.toString()}`, { credentials: "same-origin", cache: "no-store" }));
       setPayroll(result.rows ?? []);
+      setFinalized(result.finalized === true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Erreur lors du chargement du salaire.");
     }
   }, [base, month]);
 
-  const loadTeachers = useCallback(async () => {
-    setError("");
-    try {
-      const teachersResult = await readJson<{ teachers: Teacher[] }>(
-        await fetch(
-          `/api/schools/${encodeURIComponent(slug)}/teachers?${new URLSearchParams({ limit: "100" }).toString()}`,
-          { credentials: "same-origin", cache: "no-store" }
-        )
-      );
-      setTeachers(teachersResult.teachers ?? []);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Erreur lors du chargement des enseignants.");
-    }
-  }, [slug]);
 
   useEffect(() => {
-    const t1 = window.setTimeout(() => void loadTeachers(), 0);
-    const t2 = window.setTimeout(() => void load(), 0);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [loadTeachers, load]);
+    const t = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(t);
+  }, [load]);
 
   const totalPayroll = useMemo(
     () => payroll.reduce((sum, row) => sum + row.salary_gnf, 0),
@@ -115,7 +92,6 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
       setScanOpen(false);
       setNotice("Présence enseignant enregistrée.");
       await load();
-      await loadTeachers();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible d'enregistrer la présence.");
     } finally {
@@ -167,8 +143,8 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
               Scanner une carte enseignant
             </button>
           ) : null}
-          <button type="button" className={styles.button} disabled={busy} onClick={finalizePayroll}>
-            {busy ? "Finalisation…" : "Finaliser la paie du mois"}
+          <button type="button" className={styles.button} disabled={busy || finalized || month >= today.slice(0, 7)} title={finalized ? "Paie déjà finalisée pour ce mois" : month >= today.slice(0, 7) ? "Seul un mois clos peut être finalisé" : undefined} onClick={finalizePayroll}>
+            {busy ? "Finalisation…" : finalized ? "Paie finalisée" : "Finaliser la paie du mois"}
           </button>
         </div>
       </div>
@@ -266,16 +242,16 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
               </tr>
             </thead>
             <tbody>
-              {teachers.length === 0 ? (
+              {payroll.length === 0 ? (
                 <tr><td colSpan={3} className={styles.emptyCell}>Aucun enseignant référencé.</td></tr>
               ) : (
-                teachers.map((t) => (
-                  <tr key={t.id}>
+                payroll.map((row) => (
+                  <tr key={row.teacher_id}>
                     <td>
-                      <strong className={styles.name}>{t.nom}</strong>
+                      <strong className={styles.name}>{row.teacher_name}</strong>
                     </td>
-                    <td>{t.prenom ?? "—"}</td>
-                    <td>{formatGNF(t.hourly_rate_gnf ?? 0)}</td>
+                    <td>{formatGNF(row.hourly_rate_gnf)}</td>
+                    <td>{row.total_hours.toFixed(2)} h</td>
                   </tr>
                 ))
               )}
