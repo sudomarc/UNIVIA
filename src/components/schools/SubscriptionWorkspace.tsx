@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ActionMenu } from "@/components/ui/ActionMenu";
-import SubscriptionPlanCatalog from "@/components/schools/SubscriptionPlanCatalog";
 
 type Plan = {
   code: string; name: string; description: string | null;
@@ -145,6 +144,16 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
     { label: "Stockage", max: usage?.quotas?.max_storage_gb ?? entitlements?.max_storage_gb ?? plan?.max_storage_gb ?? null, actual: usage?.usage.find((item) => item.metric_name === "storage_gb")?.value ?? null },
   ];
   const activeModules = entitlements?.active_modules ?? [];
+  const MODULE_LABELS: Record<string, string> = {
+    core: "Socle (établissement, utilisateurs)",
+    academic: "Scolarité (classes, notes, présence)",
+    academic_advanced: "Scolarité avancée",
+    finance: "Finances (frais, paiements)",
+    communication: "Communication (annonces, notifications)",
+    admissions: "Admissions",
+    admin: "Administration",
+    sync: "Synchronisation et sauvegarde",
+  };
 
   return (
     <section className={styles.manager} aria-label="Abonnement de l'établissement">
@@ -154,7 +163,6 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
           <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
         </div>
       </div>
-      <SubscriptionPlanCatalog />
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       {loading ? (
         <div className={styles.metrics} aria-hidden="true">
@@ -166,7 +174,7 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
 
       {!loading && !error && !subscription ? (
         <article className={styles.panel}>
-          <EmptyState title="Aucun abonnement" description="Choisissez une offre ci-dessus pour commencer." />
+          <EmptyState title="Aucun abonnement" description="Votre formule est activée par l’équipe Carbone. Contactez-la pour l’activer ou la changer." />
         </article>
       ) : null}
 
@@ -191,6 +199,7 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
                 <div><span className={styles.muted}>Dernier montant payé</span><strong className={styles.primaryText}>{subscription.last_payment_amount_gnf == null ? "—" : money(subscription.last_payment_amount_gnf)}</strong></div>
               </div>
             </div>
+            <p className={styles.panelHint}>Formule en lecture seule : seul l’administrateur de la plateforme peut la changer, depuis le tableau de bord Carbone. Pour un changement, contactez l’équipe Carbone.</p>
           </article>
 
           <section className={styles.panel}>
@@ -212,13 +221,13 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
 
           <section className={styles.panel}>
             <div className={styles.panelHeader}>
-              <div><h2 className={styles.panelTitle}>Modules</h2></div>
+              <div><h2 className={styles.panelTitle}>Fonctionnalités incluses</h2></div>
               <span className={styles.muted}>{activeModules.length}</span>
             </div>
             <div className={styles.panelBody}>
               {activeModules.length ? (
                 <div className={styles.moduleList}>
-                  {activeModules.map((module) => <div className={styles.moduleRow} key={module}><strong className={styles.primaryText}>{module}</strong><span className={styles.statusActive}>Actif</span></div>)}
+                  {activeModules.map((module) => <div className={styles.moduleRow} key={module}><strong className={styles.primaryText}>{MODULE_LABELS[module] ?? module}</strong><span className={styles.statusActive}>Actif</span></div>)}
                 </div>
               ) : <EmptyState title="Aucun module" />}
             </div>
