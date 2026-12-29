@@ -88,7 +88,7 @@
       "endpoints": [
         "https://updates.carbone-tech.online/univia/{{target}}/{{current_version}}"
       ],
-      "pubkey": "REMPLACER_PAR_LA_CLE_PUBLIQUE_UPDATER_TAURI"
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENFRTI5ODMyNjY2Qjc3NkQKUldSdGQydG1NcGppenVDR3VMTGVQUW1zSGVMTThodDk1S1k1V1o0cXN3enl6OVByZXQ5T1YvZGYK"
     }
   },
   "productName": "UNIVIA",
