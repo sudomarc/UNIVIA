@@ -72,3 +72,10 @@ test("workspace does not call the teachers list the accountant cannot read", () 
   assert.doesNotMatch(workspace, /\/teachers\?/);
   assert.match(workspace, /finalized \|\| month >= today\.slice\(0, 7\)/);
 });
+
+test("workspace shows honest payroll status and French errors", () => {
+  assert.match(workspace, /finalized \? "Finalisée"/);
+  assert.match(workspace, /Aucune heure validée/);
+  assert.match(workspace, /ERROR_LABELS\[code\]/);
+  assert.doesNotMatch(workspace, /totalPayroll > 1 \? "s"/);
+});

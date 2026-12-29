@@ -12,9 +12,29 @@ type PayrollRow = {
   salary_gnf: number;
 };
 
+const ERROR_LABELS: Record<string, string> = {
+  mois_invalide: "Mois invalide.",
+  mois_non_clos: "Seul un mois clos peut être finalisé.",
+  paie_deja_finalisee: "La paie de ce mois est déjà finalisée.",
+  aucun_enseignant: "Aucun enseignant référencé pour cet établissement.",
+  enseignant_non_trouve: "Enseignant introuvable dans cet établissement.",
+  code_carte_invalide: "Code carte invalide : identifiant enseignant (UUID) attendu.",
+  date_invalide: "Date invalide.",
+  statut_invalide: "Statut invalide.",
+  permission_scan_enseignant_requise: "Le scan est réservé à la Direction et à l'Administration.",
+  role_non_habilite: "Votre rôle ne permet pas d'accéder à la paie.",
+  trop_de_requetes: "Trop de requêtes, réessayez dans une minute.",
+  paie_indisponible: "Paie momentanément indisponible.",
+  enregistrement_impossible: "Enregistrement impossible, réessayez.",
+  finalisation_paie_impossible: "Finalisation impossible, réessayez.",
+};
+
 async function readJson<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error((body as { error?: string }).error ?? "erreur");
+  if (!response.ok) {
+    const code = (body as { error?: string }).error ?? "";
+    throw new Error(ERROR_LABELS[code] ?? "Une erreur est survenue, réessayez.");
+  }
   return body as T;
 }
 
@@ -124,7 +144,7 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
             pour{" "}
             <span className={styles.name}>{totalHours.toFixed(2)} h</span>
             réparties sur{" "}
-            <span className={styles.name}>{payroll.length}</span> enseignant{totalPayroll > 1 ? "s" : ""}.
+            <span className={styles.name}>{payroll.length}</span> enseignant{payroll.length > 1 ? "s" : ""}.
           </p>
         </div>
         <div className={styles.headerActions}>
@@ -210,7 +230,7 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
                     <td>{row.total_hours.toFixed(2)}</td>
                     <td className={styles.name}>{formatGNF(row.salary_gnf)}</td>
                     <td>
-                      <span className={styles.statusSuccess}>À payer</span>
+                      <span className={styles.statusSuccess}>{finalized ? "Finalisée" : row.salary_gnf > 0 ? "À payer" : "Aucune heure validée"}</span>
                     </td>
                   </tr>
                 ))
