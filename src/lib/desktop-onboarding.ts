@@ -630,7 +630,7 @@ export async function probeAuthenticatedAdmin(
       user?: { id?: unknown; email?: unknown };
       role?: unknown;
       schoolId?: unknown;
-      school?: { id?: unknown } | null;
+      school?: { id?: unknown; slug?: unknown } | null;
     };
     if (
       typeof body.user?.id !== "string" ||
@@ -645,8 +645,18 @@ export async function probeAuthenticatedAdmin(
         : typeof body.school?.id === "string"
           ? body.school.id
           : undefined;
+    const schoolSlug =
+      typeof body.school?.slug === "string" ? body.school.slug : undefined;
+    // La licence est liée au code/slug de l'école (ex. « principal »),
+    // le compte renvoie l'UUID et le slug : l'un des deux doit correspondre.
     // Un directeur d'une autre école ne valide jamais cette installation.
-    if (options.expectedSchoolId && schoolId !== options.expectedSchoolId) {
+    const expected = options.expectedSchoolId;
+    const matches =
+      !expected ||
+      schoolId === expected ||
+      (schoolSlug !== undefined &&
+        schoolSlug.toLowerCase() === expected.toLowerCase());
+    if (!matches) {
       return { ok: false, error: "school_mismatch" };
     }
     return {
@@ -654,7 +664,9 @@ export async function probeAuthenticatedAdmin(
       userId: body.user.id,
       role: body.role,
       email: typeof body.user.email === "string" ? body.user.email : undefined,
-      schoolId,
+      // Identifiant retenu : celui de la licence quand il correspond,
+      // pour que la suite de l'onboarding compare la même valeur.
+      schoolId: expected && matches ? expected : schoolId,
     };
   } catch {
     return { ok: false, error: "unavailable" };

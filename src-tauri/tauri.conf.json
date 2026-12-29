@@ -1,1 +1,96 @@
-{"$schema":"https://schema.tauri.app/config/2","app":{"security":{"capabilities":["default"],"csp":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:47821 https://127.0.0.1:47821"},"windows":[{"center":true,"height":860,"label":"main","minHeight":620,"minWidth":900,"resizable":true,"title":"UNIVIA — serveur local de l'école","width":1280}],"withGlobalTauri":false},"build":{"devUrl":"http://127.0.0.1:47821","frontendDist":"../desktop/ui"},"bundle":{"active":true,"category":"Education","createUpdaterArtifacts":true,"externalBin":["binaries/univia-local-server"],"icon":["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.ico"],"longDescription":"Application Windows UNIVIA local-first : serveur local de l'école (SQLite), postes du réseau local via navigateur, synchronisation quotidienne vers le cloud en lecture seule.","publisher":"CARBONE","resources":{"../desktop/ui":"ui"},"shortDescription":"Serveur local UNIVIA de l'établissement","targets":["nsis","msi"],"windows":{"nsis":{"displayLanguageSelector":false,"installMode":"perMachine","languages":["French"]},"webviewInstallMode":{"silent":true,"type":"embedBootstrapper"},"wix":{"language":"fr-FR"}}},"identifier":"com.carbone.univia","plugins":{"updater":{"endpoints":["https://updates.carbone-tech.online/univia/{{target}}/{{current_version}}"],"pubkey":"REMPLACER_PAR_LA_CLE_PUBLIQUE_UPDATER_TAURI"}},"productName":"UNIVIA","version":"0.2.0"}
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": {
+      "capabilities": [
+        "default"
+      ],
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:47821 https://127.0.0.1:47821"
+    },
+    "windows": [
+      {
+        "label": "splash",
+        "title": "UNIVIA",
+        "url": "splash.html",
+        "width": 440,
+        "height": 320,
+        "center": true,
+        "resizable": false,
+        "decorations": false,
+        "skipTaskbar": true,
+        "shadow": true,
+        "backgroundColor": "#173b68",
+        "visible": true
+      },
+      {
+        "label": "main",
+        "title": "UNIVIA — serveur local de l'école",
+        "width": 1280,
+        "height": 860,
+        "minWidth": 900,
+        "minHeight": 620,
+        "center": true,
+        "resizable": true,
+        "shadow": true,
+        "backgroundColor": "#173b68",
+        "visible": false
+      }
+    ],
+    "withGlobalTauri": false
+  },
+  "build": {
+    "devUrl": "http://127.0.0.1:47821",
+    "frontendDist": "../desktop/ui"
+  },
+  "bundle": {
+    "active": true,
+    "category": "Education",
+    "createUpdaterArtifacts": true,
+    "externalBin": [
+      "binaries/univia-local-server"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "longDescription": "Application Windows UNIVIA local-first : serveur local de l'école (SQLite), postes du réseau local via navigateur, synchronisation quotidienne vers le cloud en lecture seule.",
+    "publisher": "CARBONE",
+    "resources": {
+      "../desktop/ui": "ui"
+    },
+    "shortDescription": "Serveur local UNIVIA de l'établissement",
+    "targets": [
+      "nsis",
+      "msi"
+    ],
+    "windows": {
+      "nsis": {
+        "displayLanguageSelector": false,
+        "installMode": "perMachine",
+        "languages": [
+          "French"
+        ]
+      },
+      "webviewInstallMode": {
+        "silent": true,
+        "type": "embedBootstrapper"
+      },
+      "wix": {
+        "language": "fr-FR"
+      }
+    }
+  },
+  "identifier": "com.carbone.univia",
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://updates.carbone-tech.online/univia/{{target}}/{{current_version}}"
+      ],
+      "pubkey": "REMPLACER_PAR_LA_CLE_PUBLIQUE_UPDATER_TAURI"
+    }
+  },
+  "productName": "UNIVIA",
+  "version": "0.2.0"
+}

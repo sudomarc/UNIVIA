@@ -299,6 +299,21 @@ test("sondes : timeout, identifiants URL refusés, protocole borné, admin lié 
     }),
     { ok: false, error: "school_mismatch" }
   );
+  // Licence liée au code/slug de l'école, compte renvoyant UUID + slug.
+  const slugAdmin: typeof fetch = async () =>
+    new Response(
+      JSON.stringify({
+        user: { id: "u1" }, role: "director",
+        school: { id: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d", slug: "principal" },
+      }),
+      { status: 200 }
+    );
+  assert.deepEqual(
+    await probeAuthenticatedAdmin("/api/auth/context", slugAdmin, {
+      expectedSchoolId: "PRINCIPAL",
+    }),
+    { ok: true, userId: "u1", role: "director", email: undefined, schoolId: "PRINCIPAL" }
+  );
 });
 
 test("état persisté falsifié en ready rejeté ; état complet accepté", () => {
