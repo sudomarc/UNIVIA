@@ -84,9 +84,22 @@ pub fn run() {
                 .spawn()
                 .expect("démarrage du serveur local UNIVIA impossible");
 
-            if !wait_for_server(47821, 40) {
-                eprintln!("Le serveur local UNIVIA n'a pas répondu sur le port 47821.");
-            }
+            // Démarrage natif : le splash est déjà à l'écran, la fenêtre
+            // principale n'apparaît qu'une fois le serveur local prêt,
+            // sans flash blanc ni fenêtre vide.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                if !wait_for_server(47821, 60) {
+                    eprintln!("Le serveur local UNIVIA n'a pas répondu sur le port 47821.");
+                }
+                if let Some(main) = handle.get_webview_window("main") {
+                    let _ = main.show();
+                    let _ = main.set_focus();
+                }
+                if let Some(splash) = handle.get_webview_window("splash") {
+                    let _ = splash.close();
+                }
+            });
             Ok(())
         })
         .run(tauri::generate_context!())
