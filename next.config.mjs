@@ -35,8 +35,21 @@ const nextConfig = {
         ].join("; "),
       },
     ];
+    // /setup (mode local) doit pouvoir sonder le serveur HTTPS de
+    // l'établissement, dont l'adresse est saisie par l'utilisateur :
+    // connect-src élargi à https: sur cette seule page. L'identité du
+    // serveur reste vérifiée par le probe (école, protocole, code).
+    const setupHeaders = securityHeaders.map((header) =>
+      header.key === "Content-Security-Policy"
+        ? { ...header, value: header.value.replace(
+            "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+            "connect-src 'self' https: wss://*.supabase.co"
+          ) }
+        : header
+    );
     return [
       { source: "/:path*", headers: securityHeaders },
+      { source: "/setup", headers: setupHeaders },
       { source: "/scanner/vendor/:path*", headers: [{ key: "Cache-Control", value: assetCache }] },
       { source: "/scanner/lib/:path*", headers: [{ key: "Cache-Control", value: assetCache }] },
       { source: "/scanner/icons/:path*", headers: [{ key: "Cache-Control", value: assetCache }] },
