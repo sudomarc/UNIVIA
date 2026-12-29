@@ -1,107 +1,163 @@
-import { cookies } from "next/headers";
-import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
+import { type NextRequest } from "next/server";
+import {
+  authorizeAcademicRequestAny,
+  readObjectBody,
+  tenantJson,
+  UUID_PATTERN,
+} from "@/lib/academic-route-auth";
+import { isIsoDate } from "@/lib/admissions-deadline";
+import { applyRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import { schoolInstant } from "@/lib/time";
 
 /**
- * Enregistre la présence/absence d'un enseignant via scan de sa carte.
- * Cette route permet de pointer un enseignant (présent/absent) pour le calcul
- * automatique de son salaire horaire.
+ * Enregistre la présence/absence d'un enseignant via scan de sa carte,
+ * pour le calcul de son salaire horaire.
  *
- * Lecture/écriture réservées à la Direction et à l'Administration de
- * l'établissement ; tout est borné au tenant résolu côté serveur.
+ * Direction/Admin de l'établissement uniquement ; tout est borné au tenant
+ * résolu côté serveur. `teachers` n'a pas de colonne code_qr : le code
+ * scanné est l'identifiant (UUID) de l'enseignant.
+ *
+ * Contraintes teacher_activities respectées : subject non nul,
+ * validated=true exige validated_at, et une ligne sans course_id ne peut
+ * être que « present » avec hours > 0. Une absence retire donc la ligne de
+ * scan du jour (aucune heure payée) au lieu d'insérer une ligne invalide.
+ * Un re-scan le même jour met à jour la ligne de scan existante au lieu
+ * d'empiler des heures ; les activités de cours réelles ne sont jamais
+ * touchées (subject distinct, course_id non nul).
  */
-async function authorize(request: NextRequest, slug: string): Promise<{ schoolId: string } | { response: Response }> {
-  const access = await resolveSchoolAccess(
-    requestAccessToken(request),
-    slug,
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
-  if (!access.ok) {
-    return { response: NextResponse.json({ error: access.error }, { status: access.status }) };
-  }
-  if (!["direction", "administration"].includes(access.access.role)) {
-    return {
-      response: NextResponse.json({ error: "permission_scan_enseignant_requise" }, { status: 403 }),
-    };
-  }
-  return { schoolId: access.access.school.id };
-}
+const SCAN_SUBJECT = "Présence — scan carte enseignant";
+const SCAN_HOURS = 1;
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
-  const auth = await authorize(request, (await params).slug);
-  if ("response" in auth) return auth.response;
+type Context = { params: Promise<{ slug: string }> };
 
-  const schoolId = auth.schoolId;
-
-  let body: { teacher_scan_code: string; activity_date: string; attendance_status: "present" | "absent" };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
+export async function POST(request: NextRequest, context: Context) {
+  const { slug } = await context.params;
+  const auth = await authorizeAcademicRequestAny(request, slug, ["academic_write"]);
+  if (!auth.ok) return auth.response;
+  const { access } = auth;
+  if (!["director", "admin"].includes(access.role)) {
+    return tenantJson(access, { error: "permission_scan_enseignant_requise" }, { status: 403 });
   }
 
-  if (!body.teacher_scan_code || typeof body.teacher_scan_code !== "string") {
-    return NextResponse.json({ error: "code_carte_requis" }, { status: 400 });
-  }
-  if (!body.activity_date || !/^\d{4}-\d{2}-\d{2}$/.test(body.activity_date)) {
-    return NextResponse.json({ error: "date_invalide" }, { status: 400 });
-  }
-  if (!["present", "absent"].includes(body.attendance_status)) {
-    return NextResponse.json({ error: "statut_invalide" }, { status: 400 });
+  const rateLimit = applyRateLimit(request, {
+    max: 120,
+    windowMs: 60_000,
+    keyPrefix: "api:tenant-teacher-payroll-scan",
+  });
+  if (!rateLimit.allowed) {
+    return tenantJson(access, { error: "trop_de_requetes" }, { status: 429 });
   }
 
-  const supabase = createSupabaseAdmin();
+  const body = await readObjectBody(request);
+  if (!body) return tenantJson(access, { error: "corps_invalide" }, { status: 400 });
 
-  // Recherche l'enseignant par son code de carte (code_qr ou identifiant externe)
-  const { data: teacher, error: teacherError } = await supabase
+  const scanCode = typeof body.teacher_scan_code === "string" ? body.teacher_scan_code.trim() : "";
+  if (!UUID_PATTERN.test(scanCode)) {
+    return tenantJson(access, { error: "code_carte_invalide" }, { status: 400 });
+  }
+  const activityDate = body.activity_date;
+  if (!isIsoDate(activityDate) || activityDate > schoolInstant().jour) {
+    return tenantJson(access, { error: "date_invalide" }, { status: 400 });
+  }
+  const attendanceStatus = body.attendance_status;
+  if (attendanceStatus !== "present" && attendanceStatus !== "absent") {
+    return tenantJson(access, { error: "statut_invalide" }, { status: 400 });
+  }
+
+  const admin = createSupabaseAdmin();
+  const { data: teacher, error: teacherError } = await admin
     .from("teachers")
-    .select("id, nom, prenom, hourly_rate_gnf, code_qr")
-    .eq("school_id", schoolId)
-    .or(`code_qr.eq.${body.teacher_scan_code},id.eq.${body.teacher_scan_code}`)
+    .select("id,nom,prenom")
+    .eq("id", scanCode)
+    .eq("school_id", access.school.id)
+    .eq("is_demo", access.school.is_demo)
+    .is("archived_at", null)
     .maybeSingle();
-
-  if (teacherError || !teacher) {
-    return NextResponse.json({ error: "enseignant_non_trouve" }, { status: 404 });
+  if (teacherError) {
+    return tenantJson(access, { error: "enregistrement_impossible" }, { status: 500 });
+  }
+  if (!teacher) {
+    return tenantJson(access, { error: "enseignant_non_trouve" }, { status: 404 });
   }
 
-  // Crée ou met à jour l'activité de l'enseignant pour cette date
-  const { data: activity, error: activityError } = await supabase
+  const { data: existing, error: existingError } = await admin
     .from("teacher_activities")
-    .upsert(
-      {
-        teacher_id: teacher.id,
-        school_id: schoolId,
-        activity_date: body.activity_date,
-        hours: body.attendance_status === "present" ? 1 : 0,
-        validated: true,
-        attendance_status: body.attendance_status,
-      },
-      { onConflict: "teacher_id,activity_date" }
-    )
-    .select()
+    .select("id,hours")
+    .eq("teacher_id", teacher.id)
+    .eq("school_id", access.school.id)
+    .eq("is_demo", access.school.is_demo)
+    .eq("activity_date", activityDate)
+    .eq("subject", SCAN_SUBJECT)
+    .is("course_id", null)
     .maybeSingle();
-
-  if (activityError) {
-    return NextResponse.json({ error: "enregistrement_impossible" }, { status: 500 });
+  if (existingError) {
+    return tenantJson(access, { error: "enregistrement_impossible" }, { status: 500 });
   }
 
-  const response = NextResponse.json({
+  if (attendanceStatus === "absent") {
+    if (existing) {
+      const { error } = await admin
+        .from("teacher_activities")
+        .delete()
+        .eq("id", existing.id)
+        .eq("school_id", access.school.id);
+      if (error) {
+        return tenantJson(access, { error: "enregistrement_impossible" }, { status: 500 });
+      }
+    }
+    return tenantJson(access, {
+      ok: true,
+      teacher: { id: teacher.id, nom: teacher.nom, prenom: teacher.prenom },
+      activity: { date: activityDate, hours: 0, attendance_status: "absent" },
+    });
+  }
+
+  const now = new Date().toISOString();
+  const write = existing
+    ? admin
+        .from("teacher_activities")
+        .update({
+          hours: SCAN_HOURS,
+          attendance_status: "present",
+          validated: true,
+          validated_at: now,
+          validated_by: access.userId,
+          updated_at: now,
+        })
+        .eq("id", existing.id)
+        .eq("school_id", access.school.id)
+        .select("hours")
+        .maybeSingle()
+    : admin
+        .from("teacher_activities")
+        .insert({
+          teacher_id: teacher.id,
+          school_id: access.school.id,
+          is_demo: access.school.is_demo,
+          activity_date: activityDate,
+          subject: SCAN_SUBJECT,
+          hours: SCAN_HOURS,
+          attendance_status: "present",
+          validated: true,
+          validated_at: now,
+          validated_by: access.userId,
+          created_by: access.userId,
+        })
+        .select("hours")
+        .maybeSingle();
+  const { data: activity, error: activityError } = await write;
+  if (activityError) {
+    return tenantJson(access, { error: "enregistrement_impossible" }, { status: 500 });
+  }
+
+  return tenantJson(access, {
     ok: true,
     teacher: { id: teacher.id, nom: teacher.nom, prenom: teacher.prenom },
     activity: {
-      date: body.activity_date,
-      hours: activity?.hours ?? 0,
-      attendance_status: body.attendance_status,
+      date: activityDate,
+      hours: activity?.hours ?? SCAN_HOURS,
+      attendance_status: "present",
     },
   });
-
-  const cookieStore = await cookies();
-  const refreshToken = cookieStore.get(REFRESH_COOKIE)?.value;
-  if (refreshToken) {
-    setSessionCookies(response, { access_token: "", refresh_token: refreshToken });
-  }
-
-  return response;
 }

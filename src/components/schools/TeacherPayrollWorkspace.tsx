@@ -32,7 +32,7 @@ function formatGNF(value: number): string {
   }).format(value);
 }
 
-export default function TeacherPayrollWorkspace({ slug, today }: { slug: string; today: string }) {
+export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug: string; today: string; canScan: boolean }) {
   const base = `/api/schools/${encodeURIComponent(slug)}/teachers/payroll`;
   const [month, setMonth] = useState(today.slice(0, 7));
   const [teachers, setTeachers] = useState<Teacher[]>([]);
@@ -40,6 +40,7 @@ export default function TeacherPayrollWorkspace({ slug, today }: { slug: string;
   const [scanCode, setScanCode] = useState("");
   const [scanStatus, setScanStatus] = useState<"present" | "absent">("present");
   const [busy, setBusy] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -111,6 +112,7 @@ export default function TeacherPayrollWorkspace({ slug, today }: { slug: string;
         })
       );
       setScanCode("");
+      setScanOpen(false);
       setNotice("Présence enseignant enregistrée.");
       await load();
       await loadTeachers();
@@ -160,6 +162,11 @@ export default function TeacherPayrollWorkspace({ slug, today }: { slug: string;
               className={styles.input}
             />
           </label>
+          {canScan ? (
+            <button type="button" className={styles.buttonSecondary} disabled={busy} onClick={() => setScanOpen(true)}>
+              Scanner une carte enseignant
+            </button>
+          ) : null}
           <button type="button" className={styles.button} disabled={busy} onClick={finalizePayroll}>
             {busy ? "Finalisation…" : "Finaliser la paie du mois"}
           </button>
@@ -169,17 +176,18 @@ export default function TeacherPayrollWorkspace({ slug, today }: { slug: string;
       {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
 
       {/* Scan de carte enseignant */}
-      <Modal isOpen={true} onClose={() => {}} title="Scan carte enseignant — présence / absence" size="md">
+      {canScan ? (
+      <Modal isOpen={scanOpen} onClose={() => setScanOpen(false)} title="Scan carte enseignant — présence / absence" size="md">
         <form onSubmit={submitScan} className={styles.manager}><div className={styles.formGrid}>
           <label className={styles.field}>
             Code carte enseignant
             <input
               required
               minLength={3}
-              maxLength={50}
+              maxLength={36}
               value={scanCode}
               onChange={(event) => setScanCode(event.target.value)}
-              placeholder="Ex: ENS-001"
+              placeholder="Identifiant enseignant (UUID de la carte)"
               className={styles.input}
             />
           </label>
@@ -191,13 +199,14 @@ export default function TeacherPayrollWorkspace({ slug, today }: { slug: string;
             </select>
           </label>
           <div className={styles.actions}>
-            <button type="button" className={styles.buttonSecondary} onClick={() => setScanCode("")}>Annuler</button>
+            <button type="button" className={styles.buttonSecondary} onClick={() => { setScanCode(""); setScanOpen(false); }}>Annuler</button>
             <button type="submit" disabled={busy || !scanCode} className={styles.button}>
               {busy ? "Enregistrement…" : "Enregistrer la présence"}
             </button>
           </div>
         </div></form>
       </Modal>
+      ) : null}
 
       {/* Tableau des salaires */}
       <article className={styles.panel}>

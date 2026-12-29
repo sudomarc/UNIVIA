@@ -179,6 +179,7 @@ export async function POST(request: NextRequest) {
 
   const rows = calculateTeacherPayroll(teachers, activities ?? [], month);
   const { data, error } = await supabase.from("teacher_payrolls").insert(rows.map((row) => ({
+    school_id: schoolId,
     teacher_id: row.teacher_id,
     teacher_name: row.teacher_name,
     month_start: monthStart,

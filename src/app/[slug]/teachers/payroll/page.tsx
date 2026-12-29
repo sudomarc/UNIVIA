@@ -26,9 +26,9 @@ export default async function TeacherPayrollPage({ params }: { params: Promise<{
   }
 
   const { access } = result;
-  const canManagePayroll =
-    roleCanAccess(access.role, "academic_write") ||
-    roleCanAccess(access.role, "finance_write");
+  // Paie = finances : Direction/Admin/Comptabilité (finance_read).
+  // La scolarité (academic_write sans finance) ne voit pas les salaires.
+  const canManagePayroll = roleCanAccess(access.role, "finance_read");
   if (!canManagePayroll) redirect(`/${slug}/dashboard`);
 
   return (
@@ -51,7 +51,7 @@ export default async function TeacherPayrollPage({ params }: { params: Promise<{
             Environnement de démonstration : les opérations affichées sont des données de test.
           </div>
         ) : null}
-        <TeacherPayrollWorkspace slug={slug} today={schoolInstant().jour} />
+        <TeacherPayrollWorkspace slug={slug} today={schoolInstant().jour} canScan={access.role === "director" || access.role === "admin"} />
       </div>
     </SchoolShell>
   );
