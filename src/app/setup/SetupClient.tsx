@@ -175,7 +175,7 @@ export default function SetupClient() {
     setNotice(null);
     try {
       const invoke = getNativeInvoke();
-      if (invoke) {
+      if (invoke && mode === "cloud") {
         await invoke("set_deployment_mode", { mode, localProfile: null });
       }
       apply({ type: "select_mode", mode });
@@ -246,12 +246,14 @@ export default function SetupClient() {
         return;
       }
 
+      const bootstrapPassword = initialAdminPassword;
+      const bootstrapUsername = initialAdminUsername.trim();
       const provision = await invoke<NativeProvisionResponse>("provision_local_server", {
         schoolId: state.schoolId,
         schoolName: state.schoolName,
         licenseToken: token,
-        adminUsername: initialAdminUsername.trim(),
-        adminPassword: initialAdminPassword,
+        adminUsername: bootstrapUsername,
+        adminPassword: bootstrapPassword,
       });
       setInitialAdminPassword("");
       setProvisioningLicenseToken("");
@@ -280,8 +282,8 @@ export default function SetupClient() {
       const auth = await authenticateLocalAdmin(
         provision.baseUrl,
         state.schoolId,
-        initialAdminUsername.trim(),
-        initialAdminPassword,
+        bootstrapUsername,
+        bootstrapPassword,
         fetch
       );
       if (auth.ok) {
@@ -483,6 +485,13 @@ export default function SetupClient() {
         { expectedSchoolId: state.schoolId }
       );
       if (!result.ok || result.userId !== state.admin.userId) {
+        if (state.mode === "local" && (result.error === "unauthenticated" || result.error === "school_mismatch")) {
+          localSession.current = null;
+          const recovered = advanceOnboarding(state, { type: "local_session_lost" });
+          if (recovered.ok) setStateOverride(recovered.state);
+          setError("La session du serveur local n’est plus valide. Reconnectez-vous pour continuer.");
+          return;
+        }
         setError("La session administrateur n’est plus valide. Reconnectez-vous puis réessayez.");
         return;
       }
