@@ -5,11 +5,15 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$ConfigPath = [System.IO.Path]::GetFullPath($ConfigPath)
+$ExecutablePath = [System.IO.Path]::GetFullPath($ExecutablePath)
 $config = Get-Content -Raw -Path $ConfigPath | ConvertFrom-Json
-$logPath = Join-Path (Split-Path -Parent $ConfigPath) "server-runtime.log"
+$logDirectory = Split-Path -Parent $ConfigPath
+$logPath = Join-Path $logDirectory "server-runtime.log"
+$errorLogPath = Join-Path $logDirectory "server-runtime.error.log"
 
 $env:UNIVIA_SIDECAR = "1"
-$env:UNIVIA_LOCAL_DATA_DIR = Join-Path (Split-Path -Parent $ConfigPath) "data"
+$env:UNIVIA_LOCAL_DATA_DIR = Join-Path $logDirectory "data"
 $env:UNIVIA_LOCAL_UI_FILE = Join-Path $PSScriptRoot "ui\index.html"
 $env:UNIVIA_SCHOOL_ID = [string]$config.schoolId
 $env:UNIVIA_SCHOOL_NAME = [string]$config.schoolName
@@ -41,12 +45,29 @@ if ($BootstrapDirection) {
   }
 }
 
-# Foreground process: this console must remain open while the dedicated
-# server serves LAN clients. No Windows service/task is installed here.
+# Start the server as a child of this console, then clear secrets from the
+# PowerShell parent immediately. The child already received its own environment.
 $serverExitCode = 0
 try {
-  & $ExecutablePath *>> $logPath
-  $serverExitCode = $LASTEXITCODE
+  $process = Start-Process -FilePath $ExecutablePath -WorkingDirectory $PSScriptRoot -NoNewWindow -PassThru -RedirectStandardOutput $logPath -RedirectStandardError $errorLogPath
+
+  foreach ($name in @(
+    "UNIVIA_ADMIN_USERNAME",
+    "UNIVIA_ADMIN_PASSWORD",
+    "UNIVIA_LICENSE_TOKEN",
+    "UNIVIA_REVOCATION_LIST_TOKEN",
+    "UNIVIA_TLS_PFX_PASSPHRASE",
+    "UNIVIA_SETUP_TOKEN",
+    "UNIVIA_CLOUD_SCHOOL_TOKEN"
+  )) {
+    Remove-Item "Env:\$name" -ErrorAction SilentlyContinue
+  }
+
+  Write-Host "Serveur UNIVIA en cours d'exécution. Journal : $logPath"
+  Write-Host "Erreurs : $errorLogPath"
+  Write-Host "Gardez cette console ouverte. Ctrl+C arrête le serveur."
+  $process.WaitForExit()
+  $serverExitCode = $process.ExitCode
 }
 finally {
   foreach ($name in @(
@@ -60,5 +81,9 @@ finally {
   )) {
     Remove-Item "Env:\$name" -ErrorAction SilentlyContinue
   }
+  if ($securePassword) {
+    $securePassword.Dispose()
+  }
+  $config = $null
 }
 exit $serverExitCode
