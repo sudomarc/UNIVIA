@@ -355,7 +355,7 @@ test("le certificat racine public peut être téléchargé, jamais le PFX", asyn
     assert.equal(response.headers.get("content-type"), "application/pkix-cert");
     assert.equal(response.headers.get("content-disposition"), 'attachment; filename="univia-local-root.cer"');
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), caBytes);
-    assert.equal((await fetch(`http://127.0.0.1:${port}/.well-known/univia/server.pfx`)).status, 404);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/.well-known/univia/server.pfx`)).status, 401);
   } finally {
     await closeLocalServer(local);
     rmSync(directory, { recursive: true, force: true });

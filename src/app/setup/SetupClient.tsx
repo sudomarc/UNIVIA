@@ -82,16 +82,18 @@ export default function SetupClient() {
   const [stateOverride, setStateOverride] = useState<OnboardingState | null>(null);
   const localSession = useRef<{ token: string; expiresAt: string; userId: string } | null>(null);
   const verifiedLicenseToken = useRef<string | null>(null);
+  const [hasLocalSession, setHasLocalSession] = useState(false);
+  const [hasVerifiedLicenseToken, setHasVerifiedLicenseToken] = useState(false);
   const persistedState = stateOverride ?? storedState ?? EMPTY_ONBOARDING_STATE;
   const state = useMemo(() => {
     const needsLocalReauthentication =
       persistedState.mode === "local" &&
-      !localSession.current &&
+      !hasLocalSession &&
       ["admin_activated", "readiness_checked", "tour_completed", "ready"].includes(persistedState.step);
     if (!needsLocalReauthentication) return persistedState;
     const recovered = advanceOnboarding(persistedState, { type: "local_session_lost" });
     return recovered.ok ? recovered.state : persistedState;
-  }, [persistedState]);
+  }, [hasLocalSession, persistedState]);
   const [licenseToken, setLicenseToken] = useState("");
   const [serverUrl, setServerUrl] = useState("");
   const [setupToken, setSetupToken] = useState("");
@@ -160,6 +162,7 @@ export default function SetupClient() {
       }
       if (apply({ type: "license_activated", license: result.license })) {
         verifiedLicenseToken.current = licenseToken.trim();
+        setHasVerifiedLicenseToken(true);
         setLicenseToken("");
         if (result.license.status === "read_only") {
           setNotice("La licence est expirée depuis plus de 30 jours. Les données resteront accessibles en lecture seule.");
@@ -267,6 +270,7 @@ export default function SetupClient() {
       setInitialAdminPassword("");
       setProvisioningLicenseToken("");
       verifiedLicenseToken.current = null;
+      setHasVerifiedLicenseToken(false);
       setSetupToken(provision.setupToken);
       setServerUrl(provision.baseUrl);
       setCaCertificateUrl(provision.caCertificateUrl);
@@ -438,6 +442,7 @@ export default function SetupClient() {
         expiresAt: result.expiresAt,
         userId: result.userId,
       };
+      setHasLocalSession(true);
       apply({
         type: "admin_activated",
         admin: { userId: result.userId, role: result.role, schoolId: result.schoolId },
@@ -453,9 +458,7 @@ export default function SetupClient() {
     setError(null);
     setNotice(null);
     try {
-      const endpoint = state.mode === "local" && state.localServer
-        ? `${state.localServer.baseUrl}/api/auth/context`
-        : "/api/auth/context";
+      const endpoint = "/api/auth/context";
       const result = await probeAuthenticatedAdmin(
         endpoint,
         (input, init) => fetch(input, { ...init, credentials: "include" }),
@@ -489,6 +492,7 @@ export default function SetupClient() {
         const session = localSession.current;
         if (!session || Date.parse(session.expiresAt) <= Date.now()) {
           localSession.current = null;
+          setHasLocalSession(false);
           const recovered = advanceOnboarding(state, { type: "local_session_lost" });
           if (recovered.ok) setStateOverride(recovered.state);
           setError("La session du serveur local a expiré. Reconnectez-vous pour continuer.");
@@ -521,14 +525,19 @@ export default function SetupClient() {
         authenticatedFetch,
         { expectedSchoolId: state.schoolId }
       );
-      if (!result.ok || result.userId !== state.admin.userId) {
+      if (!result.ok) {
         if (state.mode === "local" && (result.error === "unauthenticated" || result.error === "school_mismatch")) {
           localSession.current = null;
+          setHasLocalSession(false);
           const recovered = advanceOnboarding(state, { type: "local_session_lost" });
           if (recovered.ok) setStateOverride(recovered.state);
           setError("La session du serveur local n’est plus valide. Reconnectez-vous pour continuer.");
           return;
         }
+        setError("La session administrateur n’est plus valide. Reconnectez-vous puis réessayez.");
+        return;
+      }
+      if (result.userId !== state.admin.userId) {
         setError("La session administrateur n’est plus valide. Reconnectez-vous puis réessayez.");
         return;
       }
@@ -580,7 +589,9 @@ export default function SetupClient() {
         <p className={styles.sidebarNote}>Vos données restent dans la source de vérité que vous choisissez.</p>
         <button className={styles.secondaryButton} type="button" onClick={() => {
           localSession.current = null;
+          setHasLocalSession(false);
           verifiedLicenseToken.current = null;
+          setHasVerifiedLicenseToken(false);
           setLocalPassword("");
           setInitialAdminPassword("");
           setProvisioningLicenseToken("");
@@ -676,7 +687,7 @@ export default function SetupClient() {
               <input id="initial-admin-username" required minLength={3} maxLength={64} autoComplete="username" value={initialAdminUsername} onChange={(event) => setInitialAdminUsername(event.target.value)} />
               <label htmlFor="initial-admin-password">Mot de passe du compte Direction</label>
               <input id="initial-admin-password" type="password" required minLength={10} maxLength={200} autoComplete="new-password" value={initialAdminPassword} onChange={(event) => setInitialAdminPassword(event.target.value)} />
-              {!verifiedLicenseToken.current ? (
+              {!hasVerifiedLicenseToken ? (
                 <>
                   <label htmlFor="provision-license">Clé de licence (requise après un rechargement)</label>
                   <textarea id="provision-license" required rows={3} value={provisioningLicenseToken} onChange={(event) => setProvisioningLicenseToken(event.target.value.replace(/\s+/g, ""))} autoComplete="off" spellCheck={false} />

@@ -42,6 +42,7 @@ test("the remote setup receives only the two scoped provisioning commands", () =
   assert.deepEqual(config.app.security.capabilities, ["default", "development"]);
   const capability = JSON.parse(readFileSync("src-tauri/capabilities/default.json", "utf8")) as {
     permissions: string[];
+    local?: boolean;
     remote?: { urls?: string[] };
   };
   assert.deepEqual(capability.permissions, [
@@ -65,7 +66,7 @@ test("Cloud starts no local database; Local / this computer provisions only on e
   assert.ok(native.includes('"-HostName"'));
   assert.ok(native.includes("fn set_deployment_mode"));
   assert.ok(native.includes('local_profile.as_deref() == Some("this_computer")'));
-  assert.ok(native.includes('selection.mode == "local"'));
+  assert.ok(native.includes('selection.mode != "local"'));
   assert.ok(native.includes("start_local_server(&app, &config, Some("));
   assert.ok(native.includes("local_data_migration_required"));
   assert.ok(native.includes("admin_bootstrap_pending"));

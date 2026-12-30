@@ -7,5 +7,5 @@ test("the same-origin scanner can use camera while microphone and geolocation st
   const globalRule = rules?.find((rule) => rule.source === "/:path*");
   const policy = globalRule?.headers.find((header) => header.key === "Permissions-Policy")?.value;
 
-  assert.equal(policy, "camera=(self), microphone=(), geolocation=()");
+  assert.equal(policy, "camera=(self), microphone=(), geolocation=(), local-network=(self)");
 });

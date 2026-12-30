@@ -13,7 +13,7 @@ import { LocalApp, type LicenseWriteState } from "./local-app.ts";
 import { LocalAuth, isLocalRole, type LocalActor } from "./local-auth.ts";
 import { LocalEventStore } from "./local-store.ts";
 import { syncAllPending, type ProjectionSink } from "./sync-worker.ts";
-import { calculateLicenseStatusAt, verifyLicenseToken, verifyRevocationListToken } from "../src/lib/desktop-onboarding.ts";
+import { calculateLicenseStatusAt, UNIVIA_LICENSE_PUBLIC_KEY_B64URL, verifyLicenseToken, verifyRevocationListToken } from "../src/lib/desktop-onboarding.ts";
 
 export type LocalServerConfig = {
   dataDirectory: string;
