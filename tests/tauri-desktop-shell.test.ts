@@ -134,6 +134,8 @@ test("the dedicated-server pairing flow gates local network fetches on user acti
   assert.ok(setup.includes('localNetworkPermission === "denied"'));
   assert.ok(setup.includes("this explicit form submission"));
   assert.ok(setup.includes("autorisez-la pour continuer"));
+  const nextConfig = readFileSync("next.config.mjs", "utf8");
+  assert.ok(nextConfig.includes("local-network=(self)"));
 });
 
 test("Tauri development uses a separate local-only capability with the same narrow commands", () => {
