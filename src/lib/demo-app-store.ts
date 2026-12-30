@@ -23,6 +23,8 @@ import {
 } from "./demo1-fixtures.ts";
 import { schoolInstant } from "./time.ts";
 import type { SchoolRole } from "./school-permissions.ts";
+import { DEFAULT_LOCALIZATION, type LocalizationDefaults } from "./localization.ts";
+import type { SettingsHubData } from "./settings-hub.ts";
 
 export const DEMO_SLUG = "etablissement-1";
 export const DEMO_SCHOOL_NAME = DEMO1_SCHOOL_NAME;
@@ -67,6 +69,16 @@ export type DemoState = {
   cashClosures: Row[];
   activity: Row[];
   candidateNotifications: Row[];
+  /** Hub Paramètres démo : profil établissement + localisation persistés. */
+  schoolProfile: {
+    name: string;
+    contact_email: string | null;
+    phone: string | null;
+    address: string | null;
+    website: string | null;
+    logo_url: string | null;
+  };
+  localization: LocalizationDefaults;
   seq: number;
 };
 
@@ -647,6 +659,15 @@ export function createDemoState(now: Date = new Date()): DemoState {
     candidateNotifications: [
       { id: "demo1-candnotif-1", candidate_id: DEMO_ACTORS.candidate.userId, title: "Candidature reçue", message: "Votre dossier CAND-DEMO-001 est en cours d'examen (démo).", is_read: false, created_at: at(shiftDate(today, -4), "10:00") },
     ],
+    schoolProfile: {
+      name: DEMO_SCHOOL_NAME,
+      contact_email: "contact@demo1.univia.test",
+      phone: "+224 620 00 00 00",
+      address: "Kaloum, Conakry (démo)",
+      website: null,
+      logo_url: null,
+    },
+    localization: { ...DEFAULT_LOCALIZATION },
     seq: 100,
   };
 }
@@ -680,4 +701,66 @@ export function demoExpensesTotal(state: DemoState): number {
 
 export function demoScheduledFees(state: DemoState): number {
   return state.fees.reduce((sum, fee) => sum + Number(fee.montant_gnf ?? 0), 0);
+}
+
+/**
+ * Données fictives du hub Paramètres, construites depuis l'état démo
+ * partagé : profil, localisation et année modifiés par un rôle sont
+ * visibles par les autres rôles. Licence/sync/sauvegarde fictives.
+ */
+export function buildDemoSettingsHubData(state: DemoState): SettingsHubData {
+  const yearRow = (row: Row) => ({
+    id: row.id,
+    label: String(row.label ?? ""),
+    starts_on: typeof row.start_date === "string" ? row.start_date : null,
+    ends_on: typeof row.end_date === "string" ? row.end_date : null,
+  });
+  const current = state.academicYears.find((row) => row.is_current === true) ?? null;
+  const expiresAt = `${shiftDate(state.today, 214)}T23:59:59.000Z`;
+  return {
+    school: {
+      id: "demo1-school",
+      slug: DEMO_SLUG,
+      ...state.schoolProfile,
+    },
+    localization: {
+      school_id: "demo1-school",
+      school_name: state.schoolProfile.name,
+      slug: DEMO_SLUG,
+      ...state.localization,
+    },
+    academic: {
+      currentYear: current ? yearRow(current) : null,
+      years: state.academicYears.map(yearRow),
+      periods: (state.collections["academic-periods"] ?? []).map((row) => ({
+        id: row.id,
+        label: String(row.label ?? ""),
+        starts_on: typeof row.start_date === "string" ? row.start_date : null,
+        ends_on: typeof row.end_date === "string" ? row.end_date : null,
+        is_active: row.is_active === true,
+      })),
+    },
+    status: {
+      licence: {
+        state: "active",
+        daysRemaining: 214,
+        expiresAt,
+        graceDays: 30,
+        planName: "Pro (démo)",
+      },
+      sync: { state: "ok", lastSyncAt: `${state.today}T07:12:00.000Z` },
+      backup: { state: "ok", lastBackupAt: `${state.today}T06:00:00.000Z` },
+    },
+    audit: state.activity.slice(0, 10).map((row) => ({
+      id: row.id,
+      action: String(row.action ?? "UPDATE"),
+      created_at: String(row.created_at ?? `${state.today}T12:00:00.000Z`),
+      actor_role: typeof row.actor_role === "string" ? row.actor_role : null,
+      actor_email:
+        typeof row.actor_role === "string" && row.actor_role in DEMO_ACTORS
+          ? DEMO_ACTORS[row.actor_role as DemoActor].email
+          : undefined,
+      entity_table: typeof row.entity_table === "string" ? row.entity_table : null,
+    })),
+  };
 }

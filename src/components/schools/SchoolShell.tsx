@@ -5,7 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   getSchoolNavigation,
+  getSchoolUtilityNavigation,
   isSchoolNavigationItemActive,
+  schoolBreadcrumbLabel,
   searchSchoolNavigation,
   splitDailyNavigation,
   type SchoolNavigationItem,
@@ -198,6 +200,7 @@ function itemIcon(href: string): NavigationIconName {
   if (href.endsWith("/team")) return "team";
   if (href.endsWith("/reports")) return "reports";
   if (href.endsWith("/settings")) return "settings";
+  if (href.endsWith("/account")) return "team";
   if (href.endsWith("/support")) return "support";
   return "support";
 }
@@ -267,11 +270,17 @@ export default function SchoolShell({
     }
   };
   const current = navigation.find((item) => isSchoolNavigationItemActive(pathname, item.href)) ?? navigation[0];
-  const currentLabel = pathname.endsWith("/notifications") ? "Notifications" : current.label;
-  const searchResults = searchSchoolNavigation(navigation, searchQuery);
-  const canManageAccounts = role === "director" || role === "admin";
-  const canManageSettings = role === "director" || role === "admin";
-  const canViewSubscription = role === "director" || role === "admin" || role === "accountant";
+  // Hub Paramètres / Mon compte / anciennes routes fusionnées : libellé
+  // d'en-tête correct même hors navigation quotidienne.
+  const currentLabel = schoolBreadcrumbLabel(pathname) ?? current.label;
+  // Recherche : navigation du rôle + utilitaires (Mon compte, Paramètres).
+  const utilityNavigation = getSchoolUtilityNavigation(slug, role);
+  const searchResults = searchSchoolNavigation(
+    [...navigation, ...utilityNavigation.filter((item) => !navigation.some((nav) => nav.href === item.href))],
+    searchQuery
+  );
+  const canOpenSettings =
+    role === "director" || role === "admin" || role === "accountant" || role === "registrar";
   const unreadPreviewCount = notificationRows?.filter((item) => item.status !== "read" && item.status !== "archived").length ?? 0;
 
   async function loadNotificationPreview() {
@@ -569,9 +578,8 @@ export default function SchoolShell({
                     <span><strong>{ROLE_LABEL[role]}</strong><small>{email ?? "Compte connecté"}</small></span>
                   </div>
                   <div className={styles.accountPopoverLinks}>
-                    {canManageAccounts && <Link role="menuitem" href={`/${slug}/team`} prefetch={!demoMode} onClick={navClick(`/${slug}/team`, () => setAccountMenuOpen(false))}>Comptes</Link>}
-                    {canManageSettings && <Link role="menuitem" href={`/${slug}/settings`} prefetch={!demoMode} onClick={navClick(`/${slug}/settings`, () => setAccountMenuOpen(false))}>Paramètres</Link>}
-                    {canViewSubscription && <Link role="menuitem" href={`/${slug}/subscription`} prefetch={!demoMode} onClick={navClick(`/${slug}/subscription`, () => setAccountMenuOpen(false))}>Abonnement</Link>}
+                    <Link role="menuitem" href={`/${slug}/account`} prefetch={!demoMode} onClick={navClick(`/${slug}/account`, () => setAccountMenuOpen(false))}>Mon compte</Link>
+                    {canOpenSettings && <Link role="menuitem" href={`/${slug}/settings`} prefetch={!demoMode} onClick={navClick(`/${slug}/settings`, () => setAccountMenuOpen(false))}>Paramètres</Link>}
                   </div>
                   <div className={styles.accountPopoverFooter}>
                     <Button variant="danger" size="sm" onClick={() => void handleLogout()} disabled={loggingOut} fullWidth>

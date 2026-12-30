@@ -25,13 +25,11 @@ import RoleDashboardInsights from "@/components/dashboard/RoleDashboardInsights"
 import AcademicStructureManager from "@/components/schools/AcademicStructureManager";
 import AcademicStructureWorkspace from "@/components/schools/AcademicStructureWorkspace";
 import AccountingWorkspace, { type ExpenseRecord } from "@/components/schools/AccountingWorkspace";
-import AccountSecurityWorkspace from "@/components/schools/AccountSecurityWorkspace";
 import AdmissionsWorkspace from "@/components/schools/AdmissionsWorkspace";
 import AttendanceWorkspace from "@/components/schools/AttendanceWorkspace";
 import FeeManager from "@/components/schools/FeeManager";
 import FeeObligationGeneration from "@/components/schools/FeeObligationGeneration";
 import GradeEntryGrid, { type GradeGridComponent } from "@/components/schools/GradeEntryGrid";
-import LocalizationSettings from "@/components/schools/LocalizationSettings";
 import NotificationCenter from "@/components/schools/NotificationCenter";
 import PaymentMethodAdmin from "@/components/schools/PaymentMethodAdmin";
 import PaymentValidationQueue from "@/components/schools/PaymentValidationQueue";
@@ -45,11 +43,11 @@ import StudentManager from "@/components/schools/StudentManager";
 import StudentPortal from "@/components/schools/StudentPortal";
 import GuardianMonthlyReports from "@/components/schools/GuardianMonthlyReports";
 import ParentSpace from "@/components/schools/ParentSpace";
-import SubscriptionWorkspace from "@/components/schools/SubscriptionWorkspace";
+import SettingsHub from "@/components/schools/SettingsHub";
+import AccountWorkspace from "@/components/schools/AccountWorkspace";
 import SupportWorkspace from "@/components/schools/SupportWorkspace";
 import TeacherWorkspace from "@/components/schools/TeacherWorkspace";
 import TeachingSessions, { type SessionRow } from "@/components/schools/TeachingSessions";
-import TeamManager from "@/components/schools/TeamManager";
 import CandidatePortal from "@/components/admissions/CandidatePortal";
 import { invalidateListCache } from "@/components/schools/listCache";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
@@ -60,6 +58,7 @@ import {
   DEMO_SCHOOL_NAME,
   DEMO_SLUG,
   DEMO_TEACHER_ID,
+  buildDemoSettingsHubData,
   className,
   createDemoState,
   demoCollected,
@@ -86,7 +85,6 @@ import { roleCanAccess, type SchoolRole } from "@/lib/school-permissions";
 import type { SchoolNavigationItem } from "@/lib/school-navigation";
 import { buildNowFocus } from "@/lib/work-queue";
 import { schoolInstant } from "@/lib/time";
-import { DEFAULT_LOCALIZATION } from "@/lib/localization";
 import type { ProgressionCohortRow } from "@/lib/progression-cohort";
 import type { TeacherAssignmentDisplay } from "@/lib/teacher-workspace";
 
@@ -115,13 +113,13 @@ type Screen =
   | "dashboard" | "scolarite" | "grades" | "sessions" | "qr" | "classes"
   | "attendance" | "school-life" | "accounting" | "team" | "reports"
   | "support" | "admissions" | "academic-structure" | "notifications"
-  | "settings" | "subscription" | "portal";
+  | "settings" | "subscription" | "account" | "portal";
 
 const SCREENS: Screen[] = [
   "dashboard", "scolarite", "grades", "sessions", "qr", "classes",
   "attendance", "school-life", "accounting", "team", "reports",
   "support", "admissions", "academic-structure", "notifications",
-  "settings", "subscription", "portal",
+  "settings", "subscription", "account", "portal",
 ];
 
 function allowedScreens(actor: DemoActor): Screen[] {
@@ -129,13 +127,14 @@ function allowedScreens(actor: DemoActor): Screen[] {
   const role = actor as SchoolRole;
   const academic = roleCanAccess(role, "academic_write");
   const admin = role === "director" || role === "admin";
-  const screens: Screen[] = ["dashboard", "support", "notifications"];
+  const screens: Screen[] = ["dashboard", "support", "notifications", "account"];
   if (admin || role === "registrar") screens.push("scolarite");
   if (academic || role === "teacher") screens.push("grades", "sessions");
   if (academic) screens.push("qr", "classes", "attendance", "school-life");
   if (role === "teacher") screens.push("attendance", "school-life");
   if (role === "accountant") screens.push("accounting");
-  if (admin) screens.push("team", "settings", "academic-structure");
+  if (admin) screens.push("team", "academic-structure");
+  if (admin || role === "accountant" || role === "registrar") screens.push("settings");
   if (admin || role === "accountant") screens.push("subscription");
   if (role !== "attendance_agent") screens.push("reports"); // KPI dans Rapports (#588), agent scan uniquement
   if (roleCanAccess(role, "admissions_read")) screens.push("admissions");
@@ -217,6 +216,7 @@ export default function DemoApp() {
   const [ready, setReady] = useState(false);
   const [actor, setActor] = useState<DemoActor>("director");
   const [screen, setScreen] = useState<Screen>("dashboard");
+  const [settingsSection, setSettingsSection] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
 
   const navigate = useCallback((nextActor: DemoActor, nextScreen: Screen) => {
@@ -312,6 +312,16 @@ export default function DemoApp() {
       }
       const match = href.match(new RegExp(`^/${DEMO_SLUG}/([a-z-]+)`));
       const target = match && SCREENS.includes(match[1] as Screen) ? (match[1] as Screen) : "dashboard";
+      const section = new URLSearchParams(href.split("?")[1] ?? "").get("section");
+      setSettingsSection(
+        target === "team"
+          ? "acces"
+          : target === "subscription"
+            ? "licence"
+            : target === "settings"
+              ? section
+              : null
+      );
       navigate(actor, allowedScreens(actor).includes(target) ? target : "dashboard");
     },
     [actor, navigate, router]
@@ -935,13 +945,6 @@ export default function DemoApp() {
             <StudentImport slug={DEMO_SLUG} classes={classes} />
           </div>
         );
-      case "team":
-        return (
-          <div className={styles.page}>
-            <PageHeader eyebrow="ADMINISTRATION DES ACCÈS" title="Personnel" lead="Comptes et rôles de l'établissement (données fictives)." />
-            <TeamManager slug={DEMO_SLUG} actorRole={role as "director" | "admin"} />
-          </div>
-        );
       case "reports":
         return (
           <div className={styles.page}>
@@ -984,26 +987,35 @@ export default function DemoApp() {
           </div>
         );
       case "settings":
-        return (
-          <div className={styles.page}>
-            <PageHeader eyebrow="ESPACE ÉTABLISSEMENT · PARAMÈTRES" title="Paramètres et sécurité" lead="Localisation et sécurité du compte (données fictives)." />
-            <LocalizationSettings
-              slug={DEMO_SLUG}
-              initialSettings={{
-                school_id: "demo1-school",
-                school_name: DEMO_SCHOOL_NAME,
-                slug: DEMO_SLUG,
-                ...DEFAULT_LOCALIZATION,
-              }}
-            />
-            <AccountSecurityWorkspace />
-          </div>
-        );
+      case "team":
       case "subscription":
         return (
           <div className={styles.page}>
-            <PageHeader eyebrow="FACTURATION DE L'ÉTABLISSEMENT" title="Abonnement" lead="Forfait et usage (données fictives, aucun paiement réel)." />
-            <SubscriptionWorkspace slug={DEMO_SLUG} />
+            <PageHeader eyebrow="ESPACE ÉTABLISSEMENT" title="Paramètres" lead="Touchez une ligne pour la modifier (données fictives)." />
+            <SettingsHub
+              slug={DEMO_SLUG}
+              role={role}
+              email={DEMO_ACTORS[role].email}
+              initialData={buildDemoSettingsHubData(state)}
+              demoMode
+              initialSection={
+                screen === "team" ? "acces" : screen === "subscription" ? "licence" : settingsSection
+              }
+            />
+          </div>
+        );
+      case "account":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="ESPACE PERSONNEL" title="Mon compte" lead="Votre profil, votre mot de passe et vos notifications (données fictives)." />
+            <AccountWorkspace
+              slug={DEMO_SLUG}
+              role={role}
+              email={DEMO_ACTORS[role].email}
+              schoolName={state.schoolProfile.name}
+              locale={state.localization.locale}
+              demoMode
+            />
           </div>
         );
       case "grades": {
