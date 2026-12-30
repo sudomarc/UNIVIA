@@ -29,6 +29,12 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
+      - name: Validate application
+        run: |
+          npm test
+          npm run typecheck
+          npm run lint
+
       - name: Validate Tauri configuration and Rust project
         run: |
           npx tauri info
