@@ -22,16 +22,16 @@
     "desktop:test": "node --test tests/local-sync.test.ts tests/local-first-app.test.ts tests/desktop-onboarding.test.ts tests/tauri-desktop-shell.test.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0",
+    "@supabase/supabase-js": "^2.121.0",
     "@vercel/analytics": "^2.0.1",
     "html5-qrcode": "^2.3.8",
-    "next": "^16.4.6",
+    "next": "^16.5.3",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite": "^0.6.4",
     "@playwright/test": "^1.66.1",
     "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^26.6.11",
@@ -41,13 +41,13 @@
     "@typescript-eslint/eslint-plugin": "^8.74.0",
     "@typescript-eslint/parser": "^8.74.0",
     "eslint": "^9.0.0",
-    "eslint-config-next": "^16.4.6",
+    "eslint-config-next": "^16.5.3",
     "eslint-plugin-next": "^0.0.0",
     "eslint-plugin-react": "^7.35.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "prettier": "^3.3.0",
     "typescript": "^5.6.0",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.77.0"
   },
   "overrides": {
     "postcss": "8.5.23",
