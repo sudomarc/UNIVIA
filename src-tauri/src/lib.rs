@@ -37,6 +37,8 @@ struct LocalInstallConfig {
     admin_bootstrap_pending: bool,
     #[serde(default)]
     firewall_configured: bool,
+    #[serde(default)]
+    cloud_sync_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -236,6 +238,10 @@ fn start_local_server(
         .env("UNIVIA_LICENSE_TOKEN", &config.license_token)
         .env("UNIVIA_REVOCATION_LIST_TOKEN", config.revocation_list_token.as_deref().unwrap_or(""))
         .env("UNIVIA_REVOCATION_LIST_URL", REVOCATION_LIST_URL)
+        .env(
+            "UNIVIA_CLOUD_SCHOOL_TOKEN",
+            config.cloud_sync_token.as_deref().unwrap_or(""),
+        )
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(log_file));
 
@@ -366,6 +372,7 @@ fn provision_local_server(
     admin_password: String,
     host_name: String,
     revocation_list_token: Option<String>,
+    cloud_sync_token: Option<String>,
 ) -> Result<LocalProvisionResponse, String> {
     if !cfg!(target_os = "windows") {
         return Err("local_provisioning_windows_only".to_string());
@@ -380,6 +387,9 @@ fn provision_local_server(
         || license_token.is_empty()
         || license_token.len() > 4096
         || revocation_list_token.as_ref().is_some_and(|token| token.len() > 262144)
+        || cloud_sync_token.as_ref().is_some_and(|token| {
+            !token.starts_with("univia_sync_") || token.len() != 72
+        })
     {
         return Err("local_provision_input_invalid".to_string());
     }
@@ -408,12 +418,16 @@ fn provision_local_server(
         }
         if existing.license_token != license_token
             || existing.revocation_list_token != revocation_list_token
+            || (cloud_sync_token.is_some() && existing.cloud_sync_token != cloud_sync_token)
         {
             if server_is_listening() {
                 return Err("local_server_restart_required_for_license_update".to_string());
             }
             existing.license_token = license_token;
             existing.revocation_list_token = revocation_list_token;
+            if cloud_sync_token.is_some() {
+                existing.cloud_sync_token = cloud_sync_token;
+            }
         }
 
         if server_is_listening() {
@@ -457,6 +471,7 @@ fn provision_local_server(
         ca_file: tls.ca_file,
         admin_bootstrap_pending: true,
         firewall_configured: tls.firewall_configured,
+        cloud_sync_token,
     };
     write_json(&install_path, &config)?;
 

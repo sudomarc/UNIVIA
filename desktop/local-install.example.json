@@ -10,6 +10,6 @@
   "pfxFile": "C:\\ProgramData\\Carbone\\UNIVIA\\tls\\univia-local-server.pfx",
   "pfxPassphrase": "<passphrase-generee-par-provision-local-tls>",
   "caFile": "C:\\ProgramData\\Carbone\\UNIVIA\\tls\\univia-local-root.cer",
-  "cloudSyncUrl": "",
-  "cloudSchoolToken": ""
+  "cloudSyncUrl": "https://univiaschool.vercel.app/api/cloud-sync/ingest",
+  "cloudSchoolToken": "<jeton-sync-par-ecole-emis-par-super-admin-ou-vide>"
 }
