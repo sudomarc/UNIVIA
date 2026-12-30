@@ -7,7 +7,7 @@ import { buildNowFocus, type NowCourse } from "@/lib/work-queue";
 import SchoolShell from "@/components/schools/SchoolShell";
 import ActionInbox from "@/components/schools/ActionInbox";
 import NowFocus from "@/components/schools/NowFocus";
-import styles from "@/components/schools/SchoolWorkspace.module.css";
+import home from "@/components/schools/DashboardHome.module.css";
 
 export const metadata = { title: "Aujourd'hui — UNIVIA" };
 
@@ -108,28 +108,41 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
     paymentsPending,
   });
 
+  const dateLabel = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Africa/Conakry",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(new Date());
+
   return (
     <SchoolShell schoolName={school.name} slug={slug} role={role} email={access.email}>
-      <div className={styles.page}>
-        <header className={styles.pageHeader}>
-          <div className={styles.pageIntro}>
-            <p className={styles.eyebrow}>{ROLE_LABEL[role]} · AUJOURD&apos;HUI</p>
-            <h1 className={styles.title}>Aujourd&apos;hui</h1>
-            <p className={styles.lead}>Ce qui attend votre action, rien d&apos;autre. Les indicateurs sont dans Rapports.</p>
-          </div>
-          <div className={styles.context}>
-            <span>{school.name}</span>
-            {school.is_demo ? <span className={styles.pill}>Démonstration</span> : null}
+      <div className={home.home}>
+        <header className={home.rise}>
+          <p className={home.dateLine}>{dateLabel} · {ROLE_LABEL[role]}</p>
+          <h1 className={home.title}>Aujourd&apos;hui</h1>
+          <p className={home.lead}>Ce qui attend votre action, rien d&apos;autre. Les indicateurs sont dans Rapports.</p>
+          <div className={home.contextRow}>
+            <span className={home.chip}><span className={home.chipDot} />{school.name}</span>
+            {queueCount !== null ? (
+              <span className={home.chip}>{queueCount} <span className={home.chipMuted}>à traiter</span></span>
+            ) : null}
+            {role !== "accountant" ? (
+              <span className={home.chip}>{coursesToday.length} <span className={home.chipMuted}>cours aujourd&apos;hui</span></span>
+            ) : null}
+            {paymentsPending !== null ? (
+              <span className={home.chip}>{paymentsPending} <span className={home.chipMuted}>paiements en attente</span></span>
+            ) : null}
+            {school.is_demo ? <span className={home.chip}>Démonstration</span> : null}
           </div>
         </header>
 
         {school.is_demo ? (
-          <div className={styles.demoNotice}>Environnement de démonstration : les données de cet établissement sont identifiées comme données de test.</div>
+          <div className={home.demoNotice}>Environnement de démonstration : les données de cet établissement sont identifiées comme données de test.</div>
         ) : null}
 
-        <NowFocus focus={focus} />
-        {role !== "director" ? <ActionInbox slug={slug} actorRole={role} /> : null}
-        {role === "director" ? <ActionInbox slug={slug} actorRole={role} /> : null}
+        <NowFocus focus={focus} hero />
+        <ActionInbox slug={slug} actorRole={role} />
       </div>
     </SchoolShell>
   );
