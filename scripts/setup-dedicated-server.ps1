@@ -54,7 +54,7 @@ if ($licenseToken.Length -gt 4096 -or $licenseToken -notmatch '^UNIVIA1\.') {
   throw "Le jeton de licence n'a pas le format UNIVIA1 attendu."
 }
 
-$tlsJson = & $tlsScript -DataDirectory $root -HostName $hostName
+$tlsJson = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $tlsScript -DataDirectory $root -HostName $hostName
 if ($LASTEXITCODE -ne 0) {
   throw "La préparation TLS a échoué. Consultez le message précédent."
 }
