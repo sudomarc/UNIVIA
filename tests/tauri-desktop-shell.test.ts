@@ -90,6 +90,9 @@ test("Cloud starts no local database; Local / this computer provisions only on e
   assert.ok(server.includes("UNIVIA_LOCAL_UI_FILE"));
   assert.ok(server.includes('join(process.cwd(), "desktop", "ui", "index.html")'));
   assert.ok(native.includes('.env("UNIVIA_LOCAL_UI_FILE", &ui_file)'));
+  assert.ok(native.includes('.env("UNIVIA_INSTALLATION_ID", &config.installation_id)'));
+  assert.ok(native.includes("firewall_configured: tls.firewall_configured"));
+  assert.ok(server.includes("installationId: installationId || undefined"));
   assert.ok(!server.includes("import.meta.dirname"));
 
   assert.equal(config.bundle.resources?.["../scripts/provision-local-tls.ps1"], "provision-local-tls.ps1");
