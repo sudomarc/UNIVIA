@@ -205,7 +205,7 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
 
     try {
       if (request.method === "GET" && (path === "/" || path === "/index.html")) {
-        const uiFile = join(import.meta.dirname, "ui", "index.html");
+        const uiFile = process.env.UNIVIA_LOCAL_UI_FILE ?? join(process.cwd(), "ui", "index.html");
         securityHeaders(response);
         response.setHeader(
           "content-security-policy",
@@ -553,6 +553,7 @@ if (
       "UNIVIA_LICENSE_TOKEN",
       "UNIVIA_REVOCATION_LIST_TOKEN",
       "UNIVIA_TLS_PFX_PASSPHRASE",
+      "UNIVIA_SETUP_TOKEN",
     ]) {
       delete process.env[key];
     }
@@ -565,6 +566,8 @@ if (
       });
       local.config.cloudSink = cloudSink;
     }
+    // The sink captures the credential; remove it from the long-lived process environment.
+    delete process.env.UNIVIA_CLOUD_SCHOOL_TOKEN;
     const port = validatePort(process.env.UNIVIA_LOCAL_PORT ?? 47821);
     const backupDirectory = join(dataDirectory, "sauvegardes");
     const scheduler = new DailyScheduler(
