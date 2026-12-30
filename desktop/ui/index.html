@@ -90,6 +90,13 @@
     <p class="muted" id="status-line">État du serveur…</p>
     <button id="sync" type="button">Synchroniser vers le cloud</button>
     <button class="secondary" id="backup" type="button">Sauvegarder maintenant</button>
+    <form id="cloud-sync-form">
+      <label for="cloud-sync-token">Jeton de synchronisation Cloud (fourni par UNIVIA)</label>
+      <input id="cloud-sync-token" type="password" autocomplete="off" placeholder="univia_sync_…">
+      <p class="muted">Stocké uniquement dans le coffre du serveur local. Jamais affiché après enregistrement.</p>
+      <button type="submit">Enregistrer le jeton</button>
+      <button class="secondary" id="cloud-sync-test" type="button">Tester la liaison</button>
+    </form>
   </section>
 </main>
 <script>
@@ -142,7 +149,8 @@ async function refresh() {
       " · Bloqués (dead-letter) : " + st.deadLetter +
       " · Dernière sync : " + (st.lastSyncAt || "jamais") +
       " · Dernière sauvegarde : " + (st.lastBackupAt || "jamais") +
-      " · Cloud : " + (st.cloudConfigured ? "configuré" : "non configuré");
+      " · Cloud : " + (st.cloudConfigured ? "configuré" : "non configuré") +
+      " · Révocation : " + (st.revocation ? st.revocation.freshness : "inconnue");
   }
 }
 document.getElementById("login-form").addEventListener("submit", async function (e) {
@@ -191,6 +199,23 @@ document.getElementById("sync").addEventListener("click", async function () {
     show("Synchronisation : " + r.sent + " envoyé(s), " + r.remaining + " restant(s).", true);
     await refresh();
   } catch (err) { show("Sync impossible : " + err.message + " (rien n'est perdu)", false); }
+});
+document.getElementById("cloud-sync-form").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  var input = document.getElementById("cloud-sync-token");
+  try {
+    await api("/api/local/cloud-sync/configure", { method: "POST",
+      body: JSON.stringify({ schoolToken: input.value.trim() }) });
+    input.value = "";
+    show("Jeton de synchronisation enregistré dans le coffre local.", true);
+    await refresh();
+  } catch (err) { show("Jeton refusé : " + err.message, false); }
+});
+document.getElementById("cloud-sync-test").addEventListener("click", async function () {
+  try {
+    var r = await api("/api/local/cloud-sync/test", { method: "POST", body: "{}" });
+    show(r.verified ? "Liaison Cloud vérifiée pour cette école." : "Liaison refusée.", r.verified);
+  } catch (err) { show("Test impossible : " + err.message, false); }
 });
 document.getElementById("backup").addEventListener("click", async function () {
   try { await api("/api/local/backup", { method:"POST", body:"{}" });
