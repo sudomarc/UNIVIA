@@ -34,19 +34,7 @@ jobs:
           npx tauri info
           cargo check --manifest-path src-tauri/Cargo.toml
 
-      # Sidecar Node SEA (même recette que scripts/build-windows.ps1).
-      # Aucune clé de signature ici : artefacts non signés, vérification technique.
-      - name: Build local server sidecar (Node SEA)
-        shell: pwsh
-        run: |
-          npm install --no-save esbuild postject
-          npx esbuild desktop/local-server.ts --bundle --platform=node --format=cjs --outfile=dist/univia-local-server.cjs
-          node --experimental-sea-config desktop/sea-config.json
-          New-Item -ItemType Directory -Force "src-tauri/binaries" | Out-Null
-          Copy-Item (Get-Command node).Source "src-tauri/binaries/univia-local-server-x86_64-pc-windows-msvc.exe" -Force
-          npx postject "src-tauri/binaries/univia-local-server-x86_64-pc-windows-msvc.exe" NODE_SEA_BLOB dist/sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
-
-      - name: Build Windows installers (NSIS + MSI + artefacts updater signés)
+      - name: Build Windows installers (NSIS + MSI)
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
