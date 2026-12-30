@@ -48,7 +48,7 @@ Le LAN exige HTTPS. Avant d'autoriser d'autres postes :
 
 1. Émettre un certificat pour le nom DNS local du serveur ou son IP fixe.
 2. Installer l'autorité racine sur les postes clients.
-3. Configurer le serveur avec `UNIVIA_TLS_CERT_FILE`, `UNIVIA_TLS_KEY_FILE` et un `UNIVIA_SETUP_TOKEN` unique.
+3. Configurer le serveur avec `UNIVIA_TLS_CERT_FILE`, `UNIVIA_TLS_KEY_FILE`, un `UNIVIA_SETUP_TOKEN` unique et `UNIVIA_CORS_ORIGINS=https://univiaschool.vercel.app` (origine exacte du setup hébergé).
 4. Autoriser le port du service uniquement sur les réseaux privés et réserver l'adresse du serveur.
 5. Vérifier le certificat, l'identité de l'école et le pare-feu avant d'appairer les postes.
 
