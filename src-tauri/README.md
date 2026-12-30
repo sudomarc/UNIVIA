@@ -18,7 +18,7 @@ Le premier chargement exige Internet. Le site hébergé ne reçoit que deux comm
 - La page hébergée n'a aucune capacité native générale ; seules les commandes nommées `provision_local_server` et `set_deployment_mode` lui sont accordées.
 - Le mot de passe Direction est transmis une seule fois au processus de provisioning, puis haché par LocalAuth. Le jeton de session LocalAuth reste en mémoire du navigateur et n'est pas persisté.
 - Le serveur revérifie la licence Ed25519 et la liste signée de révocation à chaque démarrage.
-- Le setup est hébergé : aucun premier démarrage Local sans Internet n'est encore disponible.
+- Le setup est hébergé : le client Windows charge la page `/setup` sur Internet à chaque lancement, même après appairage. Seule l’interface du serveur local, servie par le serveur de l’établissement, peut fonctionner sans Internet sur le LAN.
 - Le processus local est lancé par l'application Windows ; l'installation comme service Windows indépendant / démarrage système n'est pas encore livrée.
 - Le serveur dédié n'est pas automatiquement provisionné et le mode LAN doit être essayé sur Windows réel avant usage en production.
 - Le serveur ne reçoit pas encore de jeton d'ingestion Cloud par établissement ; l'outbox reste locale jusqu'à #644. N'ajoutez jamais de clé Supabase `service_role` ou secret dans le binaire.
