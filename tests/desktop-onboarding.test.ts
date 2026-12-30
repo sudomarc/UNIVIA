@@ -521,3 +521,55 @@ test("le profil local est obligatoire avant toute validation du serveur", () => 
   assert.equal(selected.ok, true);
   if (selected.ok) assert.equal(selected.state.localProfile, "this_computer");
 });
+
+
+test("état Local prêt exige un profil local valide et une session métier attestée", () => {
+  const valid = {
+    version: 1,
+    step: "ready",
+    mode: "local",
+    localProfile: "this_computer",
+    schoolId: "school-alpha",
+    schoolName: "Institut Alpha",
+    license: {
+      fingerprint: "a".repeat(64),
+      expiresAt: "2027-01-01T00:00:00.000Z",
+      status: "active",
+      lastVerifiedAt: "2026-06-01T00:00:00.000Z",
+    },
+    localServer: {
+      baseUrl: "https://univia.school.example.test",
+      installationId: "install-alpha",
+      protocolVersion: "1.0",
+      lastVerifiedAt: "2026-06-01T00:00:00.000Z",
+    },
+    admin: { userId: "director-1", role: "director", schoolId: "school-alpha" },
+    readinessCheckedAt: "2026-06-01T00:00:00.000Z",
+    tour: "skipped",
+  };
+  assert.equal(validateOnboardingState(valid)?.step, "ready");
+
+  const withoutProfile = { ...valid } as Record<string, unknown>;
+  delete withoutProfile.localProfile;
+  assert.equal(validateOnboardingState(withoutProfile), null);
+
+  assert.equal(
+    validateOnboardingState({ ...valid, localProfile: "unknown" }),
+    null
+  );
+  assert.equal(
+    validateOnboardingState({ ...valid, localServer: { ...valid.localServer, baseUrl: "http://univia.school.example.test" } }),
+    null
+  );
+
+  const selected = advanceOnboarding(
+    {
+      version: 1,
+      step: "mode_selected",
+      mode: "local",
+      schoolId: "school-alpha",
+    },
+    { type: "select_local_profile", profile: "unexpected" } as unknown as OnboardingEvent
+  );
+  assert.deepEqual(selected, { ok: false, error: "wrong_mode" });
+});
