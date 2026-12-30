@@ -181,6 +181,7 @@ fn start_local_server(
 
     let mut command = Command::new(executable);
     command
+        .stdin(Stdio::null())
         .env("UNIVIA_SIDECAR", "1")
         .env("UNIVIA_LOCAL_DATA_DIR", &data_dir)
         .env("UNIVIA_LOCAL_UI_FILE", &ui_file)
@@ -196,6 +197,13 @@ fn start_local_server(
         .env("UNIVIA_REVOCATION_LIST_TOKEN", config.revocation_list_token.as_deref().unwrap_or(""))
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(log_file));
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
 
     if let Some((username, password)) = initial_admin {
         command
