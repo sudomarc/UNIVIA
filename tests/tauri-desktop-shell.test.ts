@@ -45,13 +45,13 @@ test("the remote setup receives only the two scoped provisioning commands", () =
     remote?: { urls?: string[] };
   };
   assert.deepEqual(capability.permissions, [
-    "core:default",
     "local-provision:allow-provision-local-server",
     "local-provision:allow-set-deployment-mode",
   ]);
+  assert.equal(capability.local, false);
   assert.deepEqual(capability.remote?.urls, ["https://univiaschool.vercel.app/setup*"]);
   assert.ok(!capability.remote?.urls?.some((url) => url.startsWith("http://localhost")));
-  assert.doesNotMatch(JSON.stringify(capability), /shell:|fs:|http:|opener|updater:/);
+  assert.doesNotMatch(JSON.stringify(capability), /core:|shell:|fs:|http:|opener|updater:/);
 
   const permissions = readFileSync("src-tauri/permissions/local-provision.toml", "utf8");
   assert.ok(permissions.includes('commands.allow = ["provision_local_server"]'));
