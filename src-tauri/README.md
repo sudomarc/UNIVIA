@@ -1,33 +1,34 @@
-# UNIVIA Desktop — shell Tauri local-first
+# UNIVIA Desktop — shell Tauri
 
-Fenêtre Windows native qui démarre le **sidecar serveur local**
-(`univia-local-server`, Node SEA, voir `scripts/build-windows.ps1`) et
-affiche l'**interface bundlée** (`desktop/ui`), sans aucun contenu distant.
-Les autres postes de l'école utilisent leur navigateur sur le réseau local.
+L'application Windows ouvre le même assistant de première configuration que le Web :
 
-## Périmètre fourni (code + tests, pas encore prouvé sur Windows réel)
+`https://univiaschool.vercel.app/setup`
 
-- frontend local bundlé (`frontendDist: ../desktop/ui`), CSP restrictive ;
-- sidecar déclaré (`bundle.externalBin`), données dans
-  `%APPDATA%\com.carbone.univia\` (conservées à la désinstallation) ;
-- installeurs **NSIS + MSI** en français, WebView2 embarqué (pas de
-  téléchargement requis à l'installation) ;
-- updater Tauri préparé : endpoint + `createUpdaterArtifacts`, clé publique
-  **placeholder** à remplacer par Patrick, clé privée jamais dans le dépôt ;
-- capacités limitées : interface locale, exécution du seul sidecar, updater.
+Le parcours existant gère l'activation de licence, le choix **Cloud / serveur local**, les contrôles de disponibilité, l'authentification de l'administrateur et la prise en main. Le shell Tauri ne démarre pas de serveur SQLite au lancement : le mode est choisi dans l'assistant, pas déduit de la machine.
 
-## Développement / build
+## Comportement actuel des modes
 
-Prérequis : Node.js 22+, Rust stable, dépendances système Tauri 2.
-Guide complet : `docs/INSTALLATION-WINDOWS.md`.
+- **Cloud** : l'application utilise l'espace UNIVIA Cloud ; aucune base SQLite locale n'est démarrée par le shell.
+- **Serveur local** : l'assistant demande l'adresse HTTPS d'un serveur d'établissement déjà installé et vérifie son identité, son tenant et son protocole.
+- **Limite importante** : cette tranche ne provisionne pas encore « cet ordinateur comme serveur » et n'installe pas UNIVIA à distance sur un serveur dédié. Ces deux profils locaux restent à livrer avant de pouvoir annoncer le déploiement local autonome.
+- **Première ouverture** : le setup est actuellement chargé depuis le site UNIVIA hébergé ; une connexion Internet est nécessaire pour charger l'assistant. Le fonctionnement local hors ligne commence après l'association à un serveur local opérationnel, mais le premier setup n'est pas encore embarqué hors ligne.
+
+## Sécurité
+
+- Le site distant ne reçoit aucune capacité Tauri IPC ; pas d'exécution de commande, accès fichiers ou accès direct aux API natives.
+- Le shell n'exécute aucun serveur local automatiquement.
+- Le serveur local autonome reste dans `desktop/` et se lance séparément via `npm run desktop:local-server` après configuration explicite.
+
+## Build Windows
+
+Prérequis : Node.js 22+, Rust stable, Visual Studio Build Tools (développement Desktop C++) et WebView2.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 ```
 
-## Limites assumées
+Le script lance les tests et le typecheck puis construit les installeurs NSIS et MSI. Il ne construit ni ne lance de sidecar local dans le client de bureau.
 
-Aucun build/installation Windows réel à ce jour (CI GitHub bloquée par la
-facturation, jamais déclarée verte sans exécution) ; pas de signature
-Authenticode (SmartScreen avertira) ; sans certificat TLS configuré, le
-sidecar n'écoute que 127.0.0.1 — le LAN exige le plan certificat du guide.
+## Limites non prouvées
+
+Aucun build/installation Windows réel n'est revendiqué par cette documentation. Il reste à démontrer le build MSI/NSIS, l'installation, la connexion à un serveur LAN, la première ouverture hors ligne, l'auto-update signé et la signature Authenticode.
