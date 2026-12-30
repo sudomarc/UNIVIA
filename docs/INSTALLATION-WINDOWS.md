@@ -15,7 +15,7 @@ Le choix de source de vérité est explicite. Une panne réseau ne déclenche ja
 
 ## 2. Local — Cet ordinateur
 
-Ce profil est disponible depuis le client Windows (pas depuis un navigateur ordinaire).
+Ce profil est disponible depuis le client Windows (pas depuis un navigateur ordinaire). En mise à niveau d’une ancienne installation Tauri, le serveur réutilise le fichier historique `%APPDATA%\\com.carbone.univia\\univia.sqlite` : il ne déplace ni ne remplace la base. Le contrôle `school_id` intégré à SQLite bloque l’ouverture si la licence ne correspond pas à l’école existante. Ne supprimez pas le dossier AppData pendant la mise à niveau.
 
 1. Saisir un nom DNS interne complet, par exemple `univia.etablissement.local`. Il doit être résolu par les autres postes du LAN.
 2. Définir l'identifiant et un mot de passe fort pour le premier compte Direction.
