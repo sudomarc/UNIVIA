@@ -340,3 +340,24 @@ test("le certificat racine public peut être téléchargé, jamais le PFX", asyn
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("réouverture conserve la base historique AppData et son installation_id", () => {
+  const directory = mkdtempSync(join(tmpdir(), "univia-legacy-appdata-"));
+  const original = new LocalEventStore(directory, "school-alpha", "legacy-installation");
+  try {
+    original.enqueue(event("event-legacy-0001"));
+  } finally {
+    original.close();
+  }
+
+  const upgraded = new LocalEventStore(directory, "school-alpha", "new-provisioning-id");
+  try {
+    assert.equal(upgraded.databasePath, join(directory, "univia.sqlite"));
+    assert.equal(upgraded.installationId, "legacy-installation");
+    assert.equal(upgraded.pending()[0]?.eventId, "event-legacy-0001");
+    assert.equal(upgraded.pendingCount(), 1);
+  } finally {
+    upgraded.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
