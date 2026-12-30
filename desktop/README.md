@@ -1,10 +1,6 @@
 # Serveur local UNIVIA (local-first)
 
-Source de vérité de l'école en mode local. Intègre les fonctions prouvées du
-prototype Windows (6 rôles, files inter-rôles, sauvegarde/restauration, sync
-idempotente) **sans doublon** : une seule outbox (`local-store.ts`), une seule
-licence (Ed25519, `src/lib/desktop-onboarding.ts`), aucun PIN/compte de démo,
-aucune donnée seedée.
+Source de vérité métier de l'école en mode local. Le serveur autonome reste un composant séparé du client de bureau Tauri : il peut être lancé sur le poste hôte ou un serveur dédié après configuration explicite.
 
 | Module | Rôle |
 | --- | --- |
@@ -16,33 +12,26 @@ aucune donnée seedée.
 | `backup.ts` | Sauvegarde quotidienne vérifiée (rétention 30), restauration avec copie de sécurité |
 | `journal.ts` | Journal JSONL rotatif, secrets masqués |
 | `scheduler.ts` | Sync + sauvegarde quotidiennes planifiées, sans chevauchement |
-| `local-server.ts` | HTTP(S) : UI bundlée, `/api/auth/context`, routes métier, santé minimale publique, CORS allowlist, rate-limit, arrêt borné |
-| `ui/index.html` | Interface locale bundlée (Tauri + navigateur LAN), aucun contenu distant |
+| `local-server.ts` | HTTP(S) : UI de service local, `/api/auth/context`, routes métier, santé minimale publique, CORS allowlist, rate-limit, arrêt borné |
+| `ui/index.html` | Interface autonome du serveur local, également servie aux postes LAN ; ce n'est pas l'interface principale du client Tauri |
 
 ## Lancer
 
-Node.js 22+ requis (`node:sqlite`). Voir `docs/INSTALLATION-WINDOWS.md`
-pour le guide complet (test, LAN/TLS, installeur, restauration).
+Node.js 22+ requis (`node:sqlite`). Voir `docs/INSTALLATION-WINDOWS.md` pour le guide de test et le déploiement local.
 
 ```bash
-UNIVIA_LOCAL_DATA_DIR=/var/lib/univia \
-UNIVIA_SCHOOL_ID=school-alpha \
-UNIVIA_SCHOOL_NAME="Institut Alpha" \
-UNIVIA_LOCAL_PORT=47821 \
-UNIVIA_TLS_CERT_FILE=/etc/univia/tls/server.crt \
-UNIVIA_TLS_KEY_FILE=/etc/univia/tls/server.key \
-UNIVIA_SETUP_TOKEN=code-affiche-a-linstallateur \
+UNIVIA_LOCAL_DATA_DIR=/var/lib/univia \\
+UNIVIA_SCHOOL_ID=school-alpha \\
+UNIVIA_SCHOOL_NAME="Institut Alpha" \\
+UNIVIA_LOCAL_PORT=47821 \\
+UNIVIA_TLS_CERT_FILE=/etc/univia/tls/server.crt \\
+UNIVIA_TLS_KEY_FILE=/etc/univia/tls/server.key \\
+UNIVIA_SETUP_TOKEN=code-affiche-a-linstallateur \\
 npm run desktop:local-server
 ```
 
-Sans TLS, le serveur refuse le LAN : seul `UNIVIA_ALLOW_INSECURE_LOOPBACK=1`
-(127.0.0.1, test sur le poste) est accepté. Santé publique minimale :
-`GET /.well-known/univia/health` (statut + protocole ; l'identité de
-l'école n'est révélée qu'en loopback ou avec `x-univia-setup-token`).
+Sans TLS, le serveur refuse le LAN : seul `UNIVIA_ALLOW_INSECURE_LOOPBACK=1` (127.0.0.1, test sur le poste) est accepté. Santé publique minimale : `GET /.well-known/univia/health` (statut + protocole ; l'identité de l'école n'est révélée qu'en loopback ou avec `x-univia-setup-token`).
 
 ## Limites assumées
 
-Installeur Windows jamais compilé/installé à ce jour (voir guide, section
-« Ce qui reste à prouver ») ; updater préparé sans clé publique réelle ;
-pas de certificat Authenticode ; le jeton cloud par école et l'endpoint de
-projection doivent être provisionnés côté UNIVIA avant ouverture aux écoles.
+Le client Tauri ouvre le setup Web officiel mais ne provisionne pas encore le serveur local sur le PC courant ni sur un serveur dédié. L'installeur de serveur local, la configuration TLS/LAN sur Windows réel et le jeton cloud par établissement restent à valider avant toute ouverture aux écoles.
