@@ -1,0 +1,99 @@
+param()
+
+$ErrorActionPreference = "Stop"
+
+function Read-SecureText([string]$Prompt) {
+  $secure = Read-Host $Prompt -AsSecureString
+  $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+  try {
+    return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+  }
+  finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+  }
+}
+
+$root = [System.IO.Path]::GetFullPath($PSScriptRoot)
+$exe = Join-Path $root "univia-local-server.exe"
+$tlsScript = Join-Path $root "provision-local-tls.ps1"
+$launcher = Join-Path $root "start-local-server.ps1"
+$uiFile = Join-Path $root "ui\index.html"
+$configPath = Join-Path $root "install.json"
+
+foreach ($required in @($exe, $tlsScript, $launcher, $uiFile)) {
+  if (-not (Test-Path $required -PathType Leaf)) {
+    throw "Paquet serveur incomplet : $required"
+  }
+}
+if (Test-Path $configPath) {
+  throw "Une configuration UNIVIA existe déjà. Ne l'écrasez pas ; utilisez la procédure de récupération."
+}
+
+Write-Host "Configuration du serveur local UNIVIA."
+Write-Host "Ce script ne crée pas de service Windows. La console doit rester ouverte pendant l'utilisation."
+$schoolId = (Read-Host "Identifiant école figurant sur la licence").Trim()
+$schoolName = (Read-Host "Nom officiel de l'établissement").Trim()
+$hostName = (Read-Host "Nom DNS interne complet (ex. univia.etablissement.local)").Trim().ToLowerInvariant()
+$licenseToken = Read-SecureText "Jeton de licence Ed25519 UNIVIA"
+
+if ($schoolId -notmatch '^[A-Za-z0-9._:-]{2,128}$') {
+  throw "Identifiant école invalide."
+}
+if ($schoolName.Length -lt 2 -or $schoolName.Length -gt 200) {
+  throw "Nom d'établissement invalide."
+}
+$hostPattern = '^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$'
+$hasAlphabeticLabel = ($hostName -split '\.' | Where-Object { $_ -notmatch '^\d+$' }).Count -gt 0
+if ($hostName -notmatch $hostPattern -or -not $hasAlphabeticLabel) {
+  throw "Nom DNS interne invalide."
+}
+if ($licenseToken.Length -gt 4096 -or $licenseToken -notmatch '^UNIVIA1\.') {
+  throw "Le jeton de licence n'a pas le format UNIVIA1 attendu."
+}
+
+$tlsJson = & $tlsScript -DataDirectory $root -HostName $hostName
+if ($LASTEXITCODE -ne 0) {
+  throw "La préparation TLS a échoué. Consultez le message précédent."
+}
+$tls = $tlsJson | ConvertFrom-Json
+if (
+  -not $tls.host -or
+  -not $tls.setupToken -or
+  -not $tls.installationId -or
+  -not $tls.pfxFile -or
+  -not $tls.pfxPassphrase -or
+  -not $tls.caFile
+) {
+  throw "La préparation TLS n'a pas renvoyé toutes les valeurs nécessaires."
+}
+
+$config = [ordered]@{
+  schoolId = $schoolId
+  schoolName = $schoolName
+  licenseToken = $licenseToken
+  revocationListToken = ""
+  setupToken = [string]$tls.setupToken
+  installationId = [string]$tls.installationId
+  host = [string]$tls.host
+  pfxFile = [string]$tls.pfxFile
+  pfxPassphrase = [string]$tls.pfxPassphrase
+  caFile = [string]$tls.caFile
+  cloudSyncUrl = ""
+  cloudSchoolToken = ""
+}
+$config | ConvertTo-Json -Depth 4 | Set-Content -Path $configPath -Encoding UTF8
+
+Write-Host ""
+Write-Host "Configuration créée dans $configPath."
+Write-Host "Adresse LAN : https://$($tls.host):47821"
+Write-Host "Code d'appairage : $($tls.setupToken)"
+Write-Host "Certificat racine public : $($tls.caFile)"
+Write-Host "Empreinte SHA-256 du certificat racine :"
+certutil.exe -hashfile $tls.caFile SHA256
+Write-Host ""
+Write-Host "L'administrateur doit distribuer le fichier .cer hors bande, puis vérifier son empreinte sur chaque poste client."
+Write-Host "Le PFX, sa passphrase et install.json contiennent des secrets : ne les copiez jamais vers les postes clients."
+Write-Host "Le serveur va démarrer au premier plan. Cette console doit rester ouverte."
+
+& $launcher -ConfigPath $configPath -ExecutablePath $exe -BootstrapDirection
+exit $LASTEXITCODE
