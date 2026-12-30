@@ -5,7 +5,7 @@
       "capabilities": [
         "default"
       ],
-      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' https://univiaschool.vercel.app; style-src 'self' 'unsafe-inline' https://univiaschool.vercel.app; img-src 'self' data: https:; font-src 'self' data: https://univiaschool.vercel.app; connect-src 'self' http://127.0.0.1:47821 https://127.0.0.1:47821 https:"
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' https://univiaschool.vercel.app http://localhost:3000; style-src 'self' 'unsafe-inline' https://univiaschool.vercel.app http://localhost:3000; img-src 'self' data: https:; font-src 'self' data: https://univiaschool.vercel.app; connect-src 'self' http://localhost:3000 http://127.0.0.1:47821 https://127.0.0.1:47821 https:"
     },
     "windows": [
       {
@@ -26,7 +26,7 @@
     "withGlobalTauri": true
   },
   "build": {
-    "devUrl": "https://univiaschool.vercel.app/setup",
+    "devUrl": "http://localhost:3000/setup",
     "frontendDist": "../desktop/ui"
   },
   "bundle": {
