@@ -254,6 +254,7 @@ export default function SetupClient() {
         licenseToken: token,
         adminUsername: bootstrapUsername,
         adminPassword: bootstrapPassword,
+        revocationListToken: REVOCATION_LIST_TOKEN ?? null,
       });
       setInitialAdminPassword("");
       setProvisioningLicenseToken("");
