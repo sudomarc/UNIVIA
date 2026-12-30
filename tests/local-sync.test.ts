@@ -284,6 +284,7 @@ test("le mot de passe de bootstrap Direction est retiré de la configuration act
     initialDirection: { username: "direction", password: "synthetic-strong-password" },
   });
   try {
+    await listenLocalServer(local, 0, "127.0.0.1");
     assert.equal(local.config.initialDirection, undefined);
     const session = local.auth.login("direction", "synthetic-strong-password");
     assert.equal(session.actor.role, "direction");
