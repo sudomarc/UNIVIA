@@ -28,6 +28,9 @@ foreach ($required in @($exe, $tlsScript, $launcher, $uiFile)) {
 if (Test-Path $configPath) {
   throw "Une configuration UNIVIA existe déjà. Ne l'écrasez pas ; utilisez la procédure de récupération."
 }
+if (Test-Path (Join-Path $root "data\univia.sqlite")) {
+  throw "Une base SQLite existe déjà dans ce dossier. Ne la rattachez pas automatiquement ; utilisez une procédure de migration sauvegardée."
+}
 
 Write-Host "Configuration du serveur local UNIVIA."
 Write-Host "Ce script ne crée pas de service Windows. La console doit rester ouverte pendant l'utilisation."
@@ -82,6 +85,14 @@ $config = [ordered]@{
   cloudSchoolToken = ""
 }
 $config | ConvertTo-Json -Depth 4 | Set-Content -Path $configPath -Encoding UTF8
+
+$serverHost = [string]$tls.host
+$pairingCode = [string]$tls.setupToken
+$caFile = [string]$tls.caFile
+$firewallConfigured = [bool]$tls.firewallConfigured
+$config = $null
+$tls = $null
+$licenseToken = $null
 
 Write-Host ""
 Write-Host "Configuration créée dans $configPath."
