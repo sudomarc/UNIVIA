@@ -1,69 +1,44 @@
-# Paquet serveur dédié Windows — procédure manuelle
+# Paquet serveur dédié Windows — installation guidée
 
-Ce paquet contient le binaire serveur Node SEA, l’interface Web locale `ui/`, le générateur TLS, un lanceur en premier plan et un exemple de configuration. Il ne contient aucune clé privée, licence ou jeton réel.
+Ce paquet fournit le serveur Node SEA, l’interface Web locale `ui/`, les outils TLS, un exemple de configuration et un script interactif. Il est destiné à un administrateur local autorisé.
 
-## Limites
+## Installation guidée
 
-Cette procédure est une voie manuelle pour un administrateur local autorisé. Elle **n'installe pas un service Windows ni une tâche de démarrage automatique**. La console PowerShell doit rester ouverte pendant que les postes LAN utilisent le serveur. Ce paquet n'est pas encore une solution de production autonome.
-
-## Préparation
-
-1. Sur le serveur dédié Windows, créer le répertoire réservé `C:\ProgramData\Carbone\UNIVIA`.
-2. Décompresser les fichiers du paquet dans ce répertoire.
-3. Ouvrir PowerShell avec le compte administrateur autorisé.
-4. Choisir un nom DNS interne (par exemple `univia.etablissement.local`) et créer son enregistrement vers l'adresse du serveur dans le DNS de l'établissement.
-5. Générer l'identité TLS pour ce nom DNS :
+1. Sur le serveur Windows, créer `C:\ProgramData\Carbone\UNIVIA`.
+2. Décompresser tous les fichiers du paquet dans ce dossier, en conservant `ui/`.
+3. Créer dans le DNS interne un enregistrement pour le nom choisi (par exemple `univia.etablissement.local`) vers l’adresse du serveur.
+4. Ouvrir PowerShell avec le compte qui exécutera le serveur, puis lancer :
 
 ```powershell
-$tlsJson = .\provision-local-tls.ps1 -DataDirectory "C:\ProgramData\Carbone\UNIVIA" -HostName "univia.etablissement.local"
-$tls = $tlsJson | ConvertFrom-Json
+powershell -ExecutionPolicy Bypass -File .\setup-dedicated-server.ps1
 ```
 
-Le script écrit le certificat racine public `tls\univia-local-root.cer`, le PFX privé et les métadonnées de provisioning. Le PFX et sa passphrase ne doivent jamais être copiés vers les postes clients. Distribuez le fichier `.cer` aux autres postes par un canal administrateur hors bande (clé USB ou partage interne contrôlé) et vérifiez son empreinte avec l’administrateur avant de l’installer.
+Le script demande l’identifiant et le nom de l’école, le nom DNS interne et le jeton de licence. Il valide les formats, génère la CA et le certificat TLS, protège le dossier de données, écrit `install.json`, affiche l’adresse HTTPS, le code d’appairage et l’empreinte SHA-256 de la CA publique.
 
-## Configuration
+Le script demande ensuite le premier identifiant et mot de passe Direction et démarre le serveur en premier plan. Le mot de passe est transmis au processus local puis haché par LocalAuth ; il n’est pas écrit dans `install.json`.
 
-Copier `local-install.example.json` en `install.json` et renseigner les valeurs suivantes avec les données émises par la licence et le script TLS :
+## Première confiance TLS sur les postes LAN
 
-- `schoolId` et `schoolName` : identité exacte de l'établissement lié à la licence.
-- `licenseToken` : jeton Ed25519 signé.
-- `revocationListToken` : liste signée courante, si elle est disponible.
-- `setupToken` et `installationId` : valeurs de `$tls`. Le code d’appairage est un GUID sans séparateurs (32 caractères hexadécimaux).
-- `host` : le nom DNS choisi.
-- `pfxFile`, `pfxPassphrase`, `caFile` : valeurs correspondantes de `$tls`.
-- `cloudSyncUrl` et `cloudSchoolToken` : laisser vides tant que le mécanisme de jeton par école (#644) n'est pas livré.
-
-Le générateur TLS applique une ACL au dossier de données. Conservez `install.json` sur le serveur, ne le partagez pas et protégez ses sauvegardes ; il contient des secrets de licence et de TLS.
-
-## Démarrage manuel
-
-Au premier démarrage uniquement, créer le compte Direction initial :
+Le fichier `.cer` public est distribué hors bande (support administrateur ou canal interne contrôlé). Vérifiez son empreinte SHA-256 avec l’administrateur avant de l’importer sur chaque poste client. N’essayez pas d’établir la première confiance en téléchargeant la CA depuis une connexion HTTPS encore non approuvée.
 
 ```powershell
-.\start-local-server.ps1 -BootstrapDirection
+certutil -user -addstore Root .\univia-local-root.cer
 ```
 
-Le script demande un identifiant et un mot de passe, lance le serveur au premier plan et écrit le journal dans `data\server-runtime.log`. LocalAuth ne crée le compte Direction que si aucun utilisateur local n'existe déjà. Pour les redémarrages suivants :
+Le DNS du serveur doit résoudre exactement le nom couvert par le certificat. TCP 47821 doit être autorisé uniquement sur le profil réseau Windows Privé.
+
+## Redémarrage et limites
+
+Le serveur tourne au premier plan dans la console PowerShell. Ne fermez pas cette console pendant l’utilisation LAN. Pour redémarrer ultérieurement :
 
 ```powershell
 .\start-local-server.ps1
 ```
 
-Ne fermez pas la console pendant l'utilisation LAN. Le serveur ne démarrera pas automatiquement après un reboot dans cette version.
+Cette version ne crée ni service Windows, ni tâche planifiée, ni démarrage automatique après reboot, ni accès SSH/WinRM. L’installation dédiée n’est donc pas encore un service autonome de production.
 
-## Réseau de l'établissement
+`install.json` contient la licence et la passphrase PFX. Le PFX, sa passphrase, `install.json` et le dossier de données ne doivent jamais être distribués aux postes clients. Seul le certificat `.cer` public peut être distribué.
 
-- Le serveur écoute en HTTPS sur TCP 47821.
-- Le générateur tente de créer une règle entrante limitée au profil réseau **Privé**. Vérifiez le résultat ; si la règle n'a pas été créée, configurez-la via l'interface Windows Defender Firewall en limitant strictement au profil Privé.
-- Sur chaque poste client, importez le fichier `.cer` distribué hors bande, après vérification de son empreinte : `certutil -user -addstore Root .\univia-local-root.cer`. N’ignorez pas l’avertissement TLS et ne téléchargez pas ce certificat depuis une connexion HTTPS qui n’est pas encore approuvée.
-- Une fois la racine approuvée, l’endpoint `https://univia.etablissement.local:47821/.well-known/univia/ca.cer` peut servir à vérifier ou récupérer la copie publique ; il ne remplace pas la distribution initiale hors bande.
-- Les clients doivent résoudre exactement le nom DNS couvert par le certificat.
+Les champs de synchronisation Cloud restent vides tant que le mécanisme de jeton d’ingestion par école (#644) n’est pas livré. La distribution de la liste signée de révocation reste suivie dans #646.
 
-## Non livré
-
-- Service Windows indépendant, tâche de démarrage et reprise automatique sans session interactive.
-- Installation distante SSH/WinRM.
-- Provisioning automatique du jeton d'ingestion Cloud par établissement (#644).
-- Test réel sur Windows Server et réseau multi-postes.
-
-Ne traitez pas ce paquet comme un installateur de production tant que ces limites ne sont pas résolues.
+Ne traitez pas ce paquet comme une solution de production autonome avant les tests réels Windows Server, la mise en place du démarrage automatique, de la sauvegarde/restauration et de la synchronisation sécurisée.
