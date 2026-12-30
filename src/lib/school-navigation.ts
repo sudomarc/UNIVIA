@@ -159,3 +159,35 @@ export function splitDailyNavigation(
     secondary: items.filter((item) => !primaryHrefs.has(item.href)),
   };
 }
+
+/**
+ * Utilitaires de compte (hub Paramètres, 2026-12-30) : hors navigation
+ * quotidienne, mais retrouvables dans la recherche Ctrl-K et le menu
+ * compte. Mon compte pour tous les rôles staff ; Paramètres pour
+ * director/admin/accountant/registrar (les autres y sont redirigés
+ * vers Mon compte). Comptes et Abonnement vivent dans le hub.
+ */
+export function getSchoolUtilityNavigation(
+  slug: string,
+  role: SchoolRole
+): SchoolNavigationItem[] {
+  const items: SchoolNavigationItem[] = [{ href: `/${slug}/account`, label: "Mon compte" }];
+  if (role === "director" || role === "admin" || role === "accountant" || role === "registrar") {
+    items.push({ href: `/${slug}/settings`, label: "Paramètres" });
+  }
+  return items;
+}
+
+/**
+ * Fil d'Ariane des écrans hors navigation quotidienne : les anciennes
+ * routes Comptes/Abonnement redirigent vers le hub, leur libellé reste
+ * « Paramètres » si elles sont atteintes avant redirection.
+ */
+export function schoolBreadcrumbLabel(pathname: string): string | null {
+  if (pathname.endsWith("/settings")) return "Paramètres";
+  if (pathname.endsWith("/account")) return "Mon compte";
+  if (pathname.endsWith("/team")) return "Paramètres";
+  if (pathname.endsWith("/subscription")) return "Paramètres";
+  if (pathname.endsWith("/notifications")) return "Notifications";
+  return null;
+}

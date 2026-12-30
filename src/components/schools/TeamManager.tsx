@@ -6,7 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 
-type Role = "director" | "admin" | "accountant" | "registrar" | "teacher" | "admissions";
+type Role = "director" | "admin" | "accountant" | "registrar" | "teacher" | "admissions" | "attendance_agent";
 type ActorRole = "dev" | "director" | "admin";
 type Member = {
   id: string;
@@ -28,6 +28,7 @@ const ROLE_LABEL: Record<Role, string> = {
   registrar: "Responsable scolarité",
   teacher: "Enseignant",
   admissions: "Admissions",
+  attendance_agent: "Agent de pointage",
 };
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -57,7 +58,7 @@ function labelError(code: string): string {
   return labels[code] ?? "Une erreur est survenue. Vérifiez les champs et réessayez.";
 }
 
-export default function TeamManager({ slug, actorRole }: { slug: string; actorRole: ActorRole }) {
+export default function TeamManager({ slug, actorRole, embedded = false }: { slug: string; actorRole: ActorRole; embedded?: boolean }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [currentUserId, setCurrentUserId] = useState("");
@@ -79,7 +80,7 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
       const matchesText = !term || [
         member.full_name,
         member.email,
-        ROLE_LABEL[member.role],
+        ROLE_LABEL[member.role] ?? member.role,
       ].some((value) => value.toLocaleLowerCase("fr").includes(term));
       const matchesStatus = statusFilter === "all" || member.status === statusFilter;
       return matchesText && matchesStatus;
@@ -87,10 +88,10 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
   }, [members, query, statusFilter]);
 
   const roles: Role[] = actorRole === "dev"
-    ? ["director", "admin", "accountant", "registrar", "teacher", "admissions"]
+    ? ["director", "admin", "accountant", "registrar", "teacher", "admissions", "attendance_agent"]
     : actorRole === "director"
-      ? ["admin", "accountant", "registrar", "teacher", "admissions"]
-      : ["accountant", "registrar", "teacher", "admissions"];
+      ? ["admin", "accountant", "registrar", "teacher", "admissions", "attendance_agent"]
+      : ["accountant", "registrar", "teacher", "admissions", "attendance_agent"];
 
   const load = useCallback(async () => {
     setError("");
@@ -168,7 +169,7 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
     <section className={styles.manager}>
       <div className={styles.pageHeader}>
         <div className={styles.pageIntro}>
-          <h2 className={styles.title}>Équipe</h2>
+          {embedded ? null : <h2 className={styles.title}>Équipe</h2>}
           <p className={styles.lead}>{members.length} membre{members.length > 1 ? "s" : ""}</p>
         </div>
         <div className={styles.headerActions}><ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", onSelect: () => void load() }]} /><button className={styles.button} type="button" onClick={() => setShowInvite(true)}>Inviter</button></div>
@@ -236,7 +237,7 @@ export default function TeamManager({ slug, actorRole }: { slug: string; actorRo
                 <td><span className={styles.name}>{member.full_name || member.email}</span><br /><span className={styles.muted}>{member.email}</span></td>
                 <td>
                   <select className={styles.select} value={member.role} onChange={(event) => void update(member, { role: event.target.value as Role })} disabled={isProtected}>
-                    {roles.includes(member.role) ? null : <option value={member.role}>{ROLE_LABEL[member.role]}</option>}
+                    {roles.includes(member.role) ? null : <option value={member.role}>{ROLE_LABEL[member.role] ?? member.role}</option>}
                     {roles.map((value) => <option key={value} value={value} disabled={value === "teacher" && member.role !== "teacher"}>{ROLE_LABEL[value]}</option>)}
                   </select>
                 </td>

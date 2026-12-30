@@ -102,7 +102,7 @@ function dateLabel(value: string | null | undefined): string {
   return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: "Africa/Conakry" }).format(date);
 }
 
-export default function SubscriptionWorkspace({ slug }: { slug: string }) {
+export default function SubscriptionWorkspace({ slug, embedded = false }: { slug: string; embedded?: boolean }) {
   const base = `/api/schools/${encodeURIComponent(slug)}`;
   const [data, setData] = useState<SubscriptionResponse | null>(null);
   const [usage, setUsage] = useState<UsageResponse | null>(null);
@@ -158,7 +158,7 @@ export default function SubscriptionWorkspace({ slug }: { slug: string }) {
   return (
     <section className={styles.manager} aria-label="Abonnement de l'établissement">
       <div className={styles.pageHeader}>
-        <div className={styles.pageIntro}><h2 className={styles.title}>Abonnement</h2></div>
+        {embedded ? <div className={styles.pageIntro}><p className={styles.lead}>Formule en lecture seule.</p></div> : <div className={styles.pageIntro}><h2 className={styles.title}>Abonnement</h2></div>}
         <div className={styles.headerActions}>
           <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
         </div>

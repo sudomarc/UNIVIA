@@ -21,7 +21,7 @@ const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")) as 
 test("Windows shell bundles the local UI, no remote cloud frontend", () => {
   assert.equal(config.build.frontendDist, "../desktop/ui");
   assert.ok(existsSync("desktop/ui/index.html"));
-  assert.equal(config.app.windows[0]?.label, "main");
+  assert.deepEqual(config.app.windows.map((window) => window.label), ["splash", "main"]);
   assert.match(config.app.security.csp, /connect-src 'self' http:\/\/127\.0\.0\.1:47821/);
 });
 
@@ -44,15 +44,18 @@ test("NSIS + MSI, embedded WebView2, sidecar declared, updater prepared without 
   assert.deepEqual(config.bundle.windows.nsis.languages, ["French"]);
   assert.equal(config.bundle.createUpdaterArtifacts, true);
   assert.match(config.plugins.updater.endpoints[0], /^https:\/\//);
-  // Placeholder explicite : la vraie clé publique est générée chez Patrick.
-  assert.equal(config.plugins.updater.pubkey, "REMPLACER_PAR_LA_CLE_PUBLIQUE_UPDATER_TAURI");
+  // Clé publique updater réelle (minisign, base64) ; la privée reste en secret.
+  const pubkey = Buffer.from(config.plugins.updater.pubkey, "base64").toString("utf8");
+  assert.match(pubkey, /^untrusted comment: minisign public key: [0-9A-F]+\nRW[0-9A-Za-z+/=]+/);
   assert.ok(existsSync("src-tauri/icons/icon.ico"));
 
   const workflow = readFileSync(".github/workflows/desktop-windows.yml", "utf8");
   assert.match(workflow, /windows-latest/);
   assert.match(workflow, /nsis,msi/);
   assert.match(workflow, /unsigned/);
-  assert.doesNotMatch(workflow, /TAURI_SIGNING_PRIVATE_KEY\s*[:=]\s*\S/);
+  // La clé privée ne vient que du secret GitHub, jamais en clair dans le workflow.
+  assert.match(workflow, /TAURI_SIGNING_PRIVATE_KEY: \$\{\{ secrets\.TAURI_SIGNING_PRIVATE_KEY \}\}/);
+  assert.doesNotMatch(workflow, /TAURI_SIGNING_PRIVATE_KEY:\s*(?!\$\{\{)\S/);
 
   const cargo = readFileSync("src-tauri/Cargo.toml", "utf8");
   assert.match(cargo, /tauri-plugin-shell/);

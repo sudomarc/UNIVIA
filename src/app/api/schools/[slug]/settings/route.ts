@@ -9,7 +9,6 @@ import {
   isValidTimezone,
   type SchoolLocalizationSettings,
 } from "@/lib/localization";
-import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -31,11 +30,9 @@ export async function GET(request: NextRequest, context: Context) {
 
   const { access } = auth;
 
-  // Vérifier l'entitlement pour le module admin
-  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "admin");
-  if (!entitlementCheck.ok) {
-    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
-  }
+  // Hub Paramètres : aucun verrou d'abonnement/entitlement. Une école
+  // sans abonnement actif doit pouvoir consulter et corriger ses
+  // paramètres ; seul le rôle (director/admin en écriture) restreint.
   const { data, error } = await access.supabase
     .from("school_settings")
     .select("school_id,timezone,locale,currency_code,currency_symbol,currency_decimals,date_format,time_format,datetime_format,number_format,week_start")
@@ -77,11 +74,9 @@ export async function PUT(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "permission_parametres_requise" }, { status: 403 });
   }
 
-  // Vérifier l'entitlement pour le module admin
-  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "admin");
-  if (!entitlementCheck.ok) {
-    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
-  }
+  // Hub Paramètres : aucun verrou d'abonnement/entitlement. Une école
+  // sans abonnement actif doit pouvoir consulter et corriger ses
+  // paramètres ; seul le rôle (director/admin en écriture) restreint.
 
   const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "tenant:settings:update" });
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });

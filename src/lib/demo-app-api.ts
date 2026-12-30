@@ -22,6 +22,7 @@ import {
   type ActionRequestRow,
 } from "./action-requests.ts";
 import {
+  buildDemoSettingsHubData,
   DEMO_ACTORS,
   DEMO_SCHOOL_NAME,
   DEMO_SLUG,
@@ -36,6 +37,11 @@ import {
   type Row,
 } from "./demo-app-store.ts";
 import { roleCanAccess, type SchoolRole } from "./school-permissions.ts";
+import {
+  SUPPORTED_CURRENCIES,
+  SUPPORTED_LOCALES,
+  SUPPORTED_TIMEZONES,
+} from "./localization.ts";
 import { CATEGORIES_DEPENSE, validateDepense } from "./comptabilite.ts";
 import { formatBulletinLines, rankResults } from "./result-ranking.ts";
 import {
@@ -326,7 +332,13 @@ export function handleDemoApi(
   }
 
   // --- Auth / notifications globales -------------------------------------
-  if (path === "auth/logout" || path === "auth/password") return ok({ ok: true });
+  if (path === "auth/logout") return ok({ ok: true });
+  if (path === "auth/password") {
+    if (actor === "student" || actor === "guardian" || actor === "candidate") {
+      return fail("permission_refusee", 403);
+    }
+    return ok({ ok: true });
+  }
   if (path === "notifications") {
     if (method === "GET") {
       const mine = state.notifications.filter((item) => item.recipient_user_id === userId);
@@ -699,6 +711,7 @@ export function handleDemoApi(
   }
 
   if (head === "members") {
+    if (actor !== "director" && actor !== "admin") return fail("permission_refusee", 403);
     if (method === "GET") {
       return ok({ members: state.members, teachers: state.teachers, current_user_id: userId });
     }
@@ -1591,6 +1604,9 @@ export function handleDemoApi(
   }
 
   if (head === "subscription") {
+    if (actor !== "director" && actor !== "admin" && actor !== "accountant") {
+      return fail("permission_facturation_requise", 403);
+    }
     if (rest[1] === "usage") {
       return ok({
         period: state.today.slice(0, 7),
@@ -1642,10 +1658,120 @@ export function handleDemoApi(
   }
 
   if (head === "settings") {
-    if (method === "GET") {
-      return ok({ settings: { timezone: "Africa/Conakry", locale: "fr-GN", currency_code: "GNF", date_format: "dd/MM/yyyy", time_format: "HH:mm", datetime_format: "dd/MM/yyyy HH:mm", number_format: "fr-FR", week_start: 1 } });
+    const canManage = actor === "director" || actor === "admin";
+    // Hub Paramètres : director/admin tout, accountant/registrar lecture
+    // de leurs sections ; audit réservé director/admin (parité app).
+    if (rest[1] === "hub" && method === "GET") {
+      if (!canManage && actor !== "accountant" && actor !== "registrar") {
+        return fail("permission_refusee", 403);
+      }
+      const hub = buildDemoSettingsHubData(state);
+      if (!canManage) hub.audit = [];
+      return ok(hub);
     }
-    return ok({ ok: true, settings: body });
+    if (rest[1] === "audit" && method === "GET") {
+      if (!canManage) return fail("permission_refusee", 403);
+      return ok({ audit: buildDemoSettingsHubData(state).audit });
+    }
+    if (rest[1] === "profile" && method === "PATCH") {
+      if (!canManage) return fail("permission_refusee", 403);
+      const name = typeof body.name === "string" ? body.name.trim() : state.schoolProfile.name;
+      if (name.length < 2 || name.length > 160) return fail("champs_invalides");
+      for (const key of ["contact_email", "phone", "address", "website", "logo_url"] as const) {
+        if (key in body) {
+          const value = body[key];
+          state.schoolProfile[key] =
+            typeof value === "string" && value.trim() ? value.trim() : null;
+        }
+      }
+      state.schoolProfile.name = name;
+      logActivity(state, actor, "PROFILE_UPDATE", "schools", "demo1-school");
+      return ok({ school: { id: "demo1-school", slug: DEMO_SLUG, ...state.schoolProfile } });
+    }
+    if (rest.length === 1 && method === "GET") {
+      if (!canManage) return fail("permission_refusee", 403);
+      return ok({ settings: buildDemoSettingsHubData(state).localization });
+    }
+    if (rest.length === 1 && method === "PUT") {
+      if (!canManage) return fail("permission_refusee", 403);
+      const next = { ...state.localization };
+      if (typeof body.timezone === "string") {
+        if (!(SUPPORTED_TIMEZONES as readonly string[]).includes(body.timezone)) {
+          return fail("parametres_non_enregistres");
+        }
+        next.timezone = body.timezone;
+      }
+      if (typeof body.locale === "string") {
+        if (!(SUPPORTED_LOCALES as readonly string[]).includes(body.locale)) {
+          return fail("parametres_non_enregistres");
+        }
+        next.locale = body.locale;
+      }
+      if (typeof body.currency_code === "string") {
+        const currency = SUPPORTED_CURRENCIES.find((item) => item.code === body.currency_code);
+        if (!currency) return fail("parametres_non_enregistres");
+        next.currency_code = currency.code;
+        next.currency_symbol = currency.symbol;
+        next.currency_decimals = currency.decimals;
+      }
+      if (typeof body.date_format === "string") next.date_format = body.date_format;
+      if (typeof body.time_format === "string") next.time_format = body.time_format;
+      if (typeof body.datetime_format === "string") next.datetime_format = body.datetime_format;
+      if (typeof body.number_format === "string") next.number_format = body.number_format;
+      if (body.week_start === 0 || body.week_start === 1) next.week_start = body.week_start;
+      state.localization = next;
+      logActivity(state, actor, "SETTINGS_UPDATE", "school_settings", "demo1-school");
+      return ok({ ok: true, settings: buildDemoSettingsHubData(state).localization });
+    }
+    return fail("route_demo_introuvable", 404);
+  }
+
+  // Années scolaires du hub : création / année en cours persistées,
+  // academic_write uniquement (director/admin/registrar).
+  if (head === "academic-years") {
+    if (!roleCanAccess(actor as SchoolRole, "academic_write")) {
+      return fail("permission_academique_requise", 403);
+    }
+    if (method === "GET" && rest.length === 1) {
+      return ok({ academic_years: state.academicYears });
+    }
+    if (method === "POST" && rest.length === 1) {
+      const label = typeof body.label === "string" ? body.label.trim() : "";
+      if (!/^\d{4}-\d{4}$/.test(label) || !body.start_date || !body.end_date) {
+        return fail("champs_invalides");
+      }
+      if (state.academicYears.some((row) => row.label === label)) {
+        return fail("annee_deja_existante", 409);
+      }
+      if (body.is_current === true) {
+        for (const row of state.academicYears) row.is_current = false;
+      }
+      const row: Row = {
+        id: nextDemoId(state, "demo1-year"),
+        label,
+        start_date: body.start_date,
+        end_date: body.end_date,
+        is_current: body.is_current === true,
+        created_at: nowIso(state),
+      };
+      state.academicYears.push(row);
+      logActivity(state, actor, "INSERT", "academic_years", row.id);
+      return ok({ academic_year: row }, 201);
+    }
+    if (method === "PATCH" && rest[1]) {
+      const row = state.academicYears.find((item) => item.id === rest[1]);
+      if (!row) return fail("annee_introuvable", 404);
+      if (body.is_current === true) {
+        for (const other of state.academicYears) other.is_current = other.id === row.id;
+      } else if (body.is_current === false) {
+        row.is_current = false;
+      }
+      if (typeof body.start_date === "string") row.start_date = body.start_date;
+      if (typeof body.end_date === "string") row.end_date = body.end_date;
+      logActivity(state, actor, "UPDATE", "academic_years", row.id);
+      return ok({ academic_year: row });
+    }
+    return fail("methode_non_autorisee", 405);
   }
 
   if (head === "reports") {

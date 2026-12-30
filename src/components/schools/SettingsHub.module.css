@@ -1,0 +1,330 @@
+/* Hub Paramètres + Mon compte : sections courtes, lignes valeur actuelle,
+   feuilles de modification. Sobre, proche des réglages iOS/macOS. */
+
+.hub {
+  display: grid;
+  gap: 26px;
+  width: min(100%, 920px);
+  margin: 0 auto;
+  min-width: 0;
+}
+
+/* ---------- Bandeau d'état ---------- */
+.banner {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.bannerCard {
+  display: grid;
+  gap: 3px;
+  padding: 14px 16px;
+  border: 1px solid var(--univia-separator);
+  border-radius: 16px;
+  background: var(--univia-surface);
+  min-width: 0;
+}
+.bannerLabel {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--univia-ink-muted);
+}
+.bannerDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+.dotOk { background: var(--univia-success); }
+.dotWarn { background: #d9a441; }
+.dotDanger { background: var(--univia-danger); }
+.dotNeutral { background: var(--univia-ink-muted); }
+.bannerValue {
+  font-size: 15px;
+  font-weight: 680;
+  color: var(--univia-ink);
+  overflow-wrap: anywhere;
+}
+.bannerHint {
+  font-size: 12.5px;
+  color: var(--univia-ink-soft);
+}
+
+/* ---------- Sections et lignes ---------- */
+.section {
+  display: grid;
+  gap: 8px;
+  scroll-margin-top: 84px;
+  border-radius: 18px;
+}
+.sectionHighlighted .card {
+  outline: 2px solid var(--univia-blue);
+  outline-offset: 3px;
+}
+.sectionHeader {
+  display: grid;
+  gap: 2px;
+  padding: 0 4px;
+}
+.sectionTitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--univia-ink);
+}
+.sectionHint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--univia-ink-soft);
+}
+.card {
+  border: 1px solid var(--univia-separator);
+  border-radius: 16px;
+  background: var(--univia-surface);
+  overflow: hidden;
+  min-width: 0;
+}
+.card > .row + .row,
+.card > .row + .cardNote,
+.card > .cardNote + .row {
+  border-top: 1px solid var(--univia-separator);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 13px 16px;
+  box-sizing: border-box;
+  text-align: left;
+  font: inherit;
+  color: var(--univia-ink);
+  background: none;
+  border: 0;
+  text-decoration: none;
+}
+.rowButton {
+  cursor: pointer;
+}
+.rowButton:hover {
+  background: var(--univia-fill);
+}
+.rowButton:focus-visible {
+  outline: 2px solid var(--univia-blue);
+  outline-offset: -2px;
+}
+.rowText {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.rowLabel {
+  font-size: 14.5px;
+  font-weight: 560;
+}
+.rowHint {
+  font-size: 12.5px;
+  color: var(--univia-ink-soft);
+}
+.rowValue {
+  font-size: 14px;
+  color: var(--univia-ink-soft);
+  text-align: right;
+  overflow-wrap: anywhere;
+  max-width: 55%;
+}
+.rowChevron {
+  color: var(--univia-ink-muted);
+  font-size: 18px;
+  line-height: 1;
+  flex: none;
+}
+.logoThumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  object-fit: contain;
+  border: 1px solid var(--univia-separator);
+  background: var(--univia-surface-muted);
+  flex: none;
+}
+.cardNote {
+  margin: 0;
+  padding: 12px 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--univia-ink-soft);
+}
+.savedNote {
+  margin: 0;
+  padding: 0 16px 12px;
+  font-size: 13px;
+  color: var(--univia-success);
+}
+.errorNote {
+  margin: 0;
+  padding: 0 16px 12px;
+  font-size: 13px;
+  color: var(--univia-danger);
+}
+.inlineButton {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--univia-blue);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.embed {
+  padding: 6px 16px 16px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+/* ---------- Interrupteurs ---------- */
+.toggle {
+  position: relative;
+  width: 50px;
+  height: 30px;
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  background: var(--univia-fill-strong);
+  cursor: pointer;
+  transition: background 0.15s ease;
+  padding: 0;
+}
+.toggle:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.toggleOn {
+  background: var(--univia-success);
+}
+.toggleKnob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease;
+}
+.toggleOn .toggleKnob {
+  transform: translateX(20px);
+}
+
+/* ---------- Feuilles (Modal) ---------- */
+.sheetForm {
+  display: grid;
+  gap: 14px;
+}
+.sheetHint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--univia-ink-soft);
+}
+.dirtyNote {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--univia-warning);
+}
+.sheetActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.preview {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--univia-fill);
+  font-size: 14px;
+  color: var(--univia-ink);
+}
+.previewTitle {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--univia-ink-muted);
+}
+.checkboxRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14.5px;
+  color: var(--univia-ink);
+  cursor: pointer;
+}
+.checkboxRow input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--univia-navy);
+}
+
+/* ---------- Journal d'audit ---------- */
+.auditList {
+  display: grid;
+}
+.auditItem {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 16px;
+}
+.auditItem + .auditItem {
+  border-top: 1px solid var(--univia-separator);
+}
+.auditText {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.auditAction {
+  font-size: 14px;
+  font-weight: 560;
+  color: var(--univia-ink);
+}
+.auditMeta {
+  font-size: 12.5px;
+  color: var(--univia-ink-soft);
+  overflow-wrap: anywhere;
+}
+.auditDate {
+  font-size: 12.5px;
+  color: var(--univia-ink-muted);
+  white-space: nowrap;
+}
+
+.stateMessage {
+  padding: 28px 20px;
+  text-align: center;
+  color: var(--univia-ink-soft);
+  font-size: 14.5px;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+
+@media (max-width: 720px) {
+  .banner {
+    grid-template-columns: 1fr;
+  }
+  .rowValue {
+    max-width: 48%;
+  }
+}

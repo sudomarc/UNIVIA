@@ -3,20 +3,36 @@ import { createClient } from "@supabase/supabase-js";
 import {
   REFRESH_COOKIE,
   requestAccessToken,
-  requireAdmin,
   createServerSupabase,
   setSessionCookies,
   supabaseAnonKey,
   supabaseUrl,
 } from "@/lib/auth";
+import { resolveSignedInAccount } from "@/lib/account-access";
+import { isSchoolRole } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { classifyAuthError, leakedPasswordUserMessage } from "@/lib/auth-error";
 
+/**
+ * POST /api/auth/password — « Mon compte » : changer son mot de passe.
+ *
+ * Ouvert à tout membre staff actif d'une école (director, admin,
+ * accountant, registrar, teacher, admissions, attendance_agent), pas
+ * seulement director/admin. Les comptes élèves et parents n'ont pas de
+ * school_membership : ils sont refusés (lecture seule). Le mot de passe
+ * actuel est revérifié et le nouveau passe le contrôle anti-fuite
+ * Supabase, comme avant.
+ */
 export async function POST(request: NextRequest) {
   const accessToken = requestAccessToken(request);
   const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
-  const auth = await requireAdmin(accessToken, refreshToken);
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  if (!accessToken) return NextResponse.json({ error: "session_requise" }, { status: 401 });
+  const account = await resolveSignedInAccount(accessToken, refreshToken);
+  if (!account) return NextResponse.json({ error: "session_invalide" }, { status: 401 });
+  if (!isSchoolRole(account.role) || !account.school) {
+    return NextResponse.json({ error: "compte_personnel_requis" }, { status: 403 });
+  }
+  const auth = { user: account.user, session: account.session };
 
   const rateLimit = applyRateLimit(request, { max: 5, windowMs: 60_000, keyPrefix: "auth:password-change" });
   if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });

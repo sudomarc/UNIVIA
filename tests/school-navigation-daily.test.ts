@@ -100,7 +100,7 @@ test("le shell expose « Plus », la recherche Ctrl-K et la barre mobile basse e
   assert.match(shell, />Plus</);
   assert.match(shell, /aria-label="Plus d'entrées de navigation"/);
   assert.match(shell, /event\.key\.toLowerCase\(\) === "k"/);
-  assert.match(shell, /searchSchoolNavigation\(navigation, searchQuery\)/);
+  assert.match(shell, /searchSchoolNavigation\(\s*\[\.\.\.navigation, \.\.\.utilityNavigation/);
   assert.match(shell, /className=\{styles\.mobileBottomBar\}/);
   assert.match(shell, /\{primaryNav\.map\(\(item\) => \{/);
   assert.match(shell, /\{moreOpen \? secondaryNav\.map\(renderNavItem\) : null\}/);
