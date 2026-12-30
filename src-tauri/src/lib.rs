@@ -280,7 +280,9 @@ fn set_deployment_mode(
 
     // A configured local data source is never silently replaced by Cloud or
     // by another server. An explicit backup/verified migration is required.
-    if read_local_install(&app)?.is_some()
+    let legacy_database_exists = data_directory(&app)?.join("univia.sqlite").is_file();
+    let installation_config_exists = read_local_install(&app)?.is_some();
+    if (legacy_database_exists || installation_config_exists)
         && !(mode == "local" && local_profile.as_deref() == Some("this_computer"))
     {
         return Err("local_data_migration_required".to_string());
