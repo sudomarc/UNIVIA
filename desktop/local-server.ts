@@ -13,7 +13,8 @@ import { LocalApp, type LicenseWriteState } from "./local-app.ts";
 import { LocalAuth, isLocalRole, type LocalActor } from "./local-auth.ts";
 import { LocalEventStore } from "./local-store.ts";
 import { syncAllPending, type ProjectionSink } from "./sync-worker.ts";
-import { calculateLicenseStatusAt, UNIVIA_LICENSE_PUBLIC_KEY_B64URL, verifyLicenseToken, verifyRevocationListToken } from "../src/lib/desktop-onboarding.ts";
+import { calculateLicenseStatusAt, fetchRevocationList, REVOCATION_LIST_OFFICIAL_URL, UNIVIA_LICENSE_PUBLIC_KEY_B64URL, verifyLicenseToken, verifyRevocationListToken } from "../src/lib/desktop-onboarding.ts";
+import { RevocationCache } from "./revocation-cache.ts";
 
 export type LocalServerConfig = {
   dataDirectory: string;
@@ -32,6 +33,8 @@ export type LocalServerConfig = {
   setupToken?: string;
   corsOrigins?: string[];
   licenseState?: LicenseWriteState | (() => LicenseWriteState);
+  /** État de la liste de révocation (séquence/fraîcheur), sans identifiants. */
+  revocationStatus?: () => Record<string, unknown>;
   cloudSink?: ProjectionSink;
   backupDirectory?: string;
   initialDirection?: { username: string; password: string };
@@ -257,6 +260,7 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
           lastSyncAt: stats.lastSyncAt,
           lastBackupAt: stats.lastBackupAt,
           licenseState: licenseState(),
+          revocation: config.revocationStatus ? config.revocationStatus() : null,
         });
         return;
       }
@@ -343,6 +347,7 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
           ...store.stats(),
           backups: listBackups(backupDirectory).slice(0, 5),
           cloudConfigured: Boolean(config.cloudSink),
+          revocation: config.revocationStatus ? config.revocationStatus() : null,
         });
       } else if (request.method === "POST" && path === "/api/local/sync") {
         if (actor.role !== "direction") throw new Error("forbidden");
@@ -467,6 +472,8 @@ if (process.env.UNIVIA_VERIFY_LICENSE_ONLY === "1") {
       process.exitCode = 2;
       return;
     }
+    // #646 : pas de vérification sans liste de révocation fraîche — jeton
+    // fourni par le setup, sinon récupération depuis la source officielle.
     let revokedLicenseIds: string[] | undefined;
     if (revocationToken) {
       const revocation = await verifyRevocationListToken(
@@ -478,6 +485,16 @@ if (process.env.UNIVIA_VERIFY_LICENSE_ONLY === "1") {
         return;
       }
       revokedLicenseIds = revocation.revokedLicenseIds;
+    } else {
+      const fetched = await fetchRevocationList({
+        endpoint: process.env.UNIVIA_REVOCATION_LIST_URL || REVOCATION_LIST_OFFICIAL_URL,
+        timeoutMs: 5000,
+      });
+      if (!fetched.ok) {
+        process.exitCode = 2;
+        return;
+      }
+      revokedLicenseIds = fetched.list.revokedLicenseIds;
     }
     const verified = await verifyLicenseToken(
       licenseToken,
@@ -527,20 +544,25 @@ if (process.env.UNIVIA_VERIFY_LICENSE_ONLY === "1") {
       process.exitCode = 2;
       return;
     }
-    const revocationToken = process.env.UNIVIA_REVOCATION_LIST_TOKEN;
-    let revokedLicenseIds: string[] | undefined;
-    if (revocationToken) {
-      const revocation = await verifyRevocationListToken(revocationToken, licensePublicKey);
-      if (!revocation.ok) {
-        console.error("revocation_list_invalid");
-        process.exitCode = 2;
-        return;
-      }
-      revokedLicenseIds = revocation.revokedLicenseIds;
+    // #646 : liste de révocation signée — cache local vérifié (plancher
+    // anti-rollback), graine du provisioning, puis rafraîchissement depuis
+    // la source officielle au démarrage et périodiquement. Sans liste
+    // fraîche vérifiable : lecture seule, données préservées, jamais de
+    // liste vide silencieuse.
+    const revocationCache = new RevocationCache(dataDirectory);
+    await revocationCache.load();
+    const revocationSeed = process.env.UNIVIA_REVOCATION_LIST_TOKEN;
+    if (revocationSeed && !(await revocationCache.seed(revocationSeed))) {
+      console.error("revocation_list_invalid");
+      process.exitCode = 2;
+      return;
     }
+    const revocationUrl =
+      process.env.UNIVIA_REVOCATION_LIST_URL || REVOCATION_LIST_OFFICIAL_URL;
+    await revocationCache.refresh(revocationUrl, { timeoutMs: 5000 });
     const verifiedLicense = await verifyLicenseToken(licenseToken, licensePublicKey, {
       expectedSchoolId: schoolId,
-      revokedLicenseIds,
+      revokedLicenseIds: revocationCache.revokedLicenseIds(),
     });
     if (!verifiedLicense.ok || verifiedLicense.license.status === "revoked") {
       console.error("license_invalid");
@@ -549,12 +571,17 @@ if (process.env.UNIVIA_VERIFY_LICENSE_ONLY === "1") {
     }
     const verifiedSchoolId = verifiedLicense.license.claims.schoolId;
     const verifiedSchoolName = verifiedLicense.license.claims.schoolName;
-    const revokedIds = revokedLicenseIds ?? [];
-    const licenseState = (): LicenseWriteState =>
-      calculateLicenseStatusAt(verifiedLicense.license.claims, {
-        now: new Date(),
-        revokedLicenseIds: revokedIds,
-      }) ?? "revoked";
+    const licenseState = (): LicenseWriteState => {
+      const status =
+        calculateLicenseStatusAt(verifiedLicense.license.claims, {
+          now: new Date(),
+          revokedLicenseIds: revocationCache.revokedLicenseIds(),
+        }) ?? "revoked";
+      if (status === "revoked" || status === "read_only") return status;
+      // Liste absente ou expirée sans rafraîchissement : écritures
+      // suspendues (lecture seule) jusqu'au retour d'une liste fraîche.
+      return revocationCache.freshness() === "fresh" ? status : "read_only";
+    };
     let cloudSink: ProjectionSink | undefined;
     const local = createLocalServer({
       dataDirectory,
@@ -576,6 +603,7 @@ if (process.env.UNIVIA_VERIFY_LICENSE_ONLY === "1") {
         .map((origin) => origin.trim())
         .filter(Boolean),
       licenseState,
+      revocationStatus: () => revocationCache.status(),
       initialDirection:
         process.env.UNIVIA_ADMIN_USERNAME && process.env.UNIVIA_ADMIN_PASSWORD
           ? {
@@ -630,11 +658,23 @@ if (process.env.UNIVIA_VERIFY_LICENSE_ONLY === "1") {
       }
     );
     scheduler.start();
+    const recheckHours = Math.min(
+      24,
+      Math.max(1, Number(process.env.UNIVIA_REVOCATION_RECHECK_HOURS ?? 6) || 6)
+    );
+    const revocationTimer = setInterval(() => {
+      void revocationCache.refresh(revocationUrl, { timeoutMs: 5000 }).then((result) => {
+        local.journal.info("revocation_recheck", { ...result });
+      });
+    }, recheckHours * 60 * 60 * 1000);
+    revocationTimer.unref?.();
+    local.journal.info("revocation_status", { ...revocationCache.status() });
     const { host } = await listenLocalServer(local, port);
     local.journal.info("server_started", { host, port, tls: Boolean(pfxFile || tlsCertificate) });
     console.log(`UNIVIA local server listening on ${host}:${port} (${pfxFile || tlsCertificate ? "https" : "http loopback"})`);
     const shutdown = () => {
       scheduler.stop();
+      clearInterval(revocationTimer);
       void closeLocalServer(local).then(() => process.exit(0));
     };
     process.on("SIGINT", shutdown);

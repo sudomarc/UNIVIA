@@ -7,6 +7,7 @@ Le serveur autonome héberge la source de vérité métier de l'établissement e
 | `local-store.ts` | SQLite WAL `synchronous=FULL`, schéma versionné, outbox transactionnelle, backoff + dead-letter |
 | `sync-worker.ts` | Push idempotent, accusé strict, reprise après interruption, refus des accusés étrangers ou dupliqués |
 | `cloud-sink.ts` | Connecteur HTTPS de projection lecture seule ; requiert encore le jeton école émis côté cloud (#644) |
+| `revocation-cache.ts` | Cache disque vérifié de la liste signée de révocation, anti-rollback, refresh périodique (#646) |
 | `local-auth.ts` | Comptes par rôle liés à l'école, scrypt, sessions hachées, verrouillage |
 | `local-app.ts` | Métier : candidatures, étudiants, paiements, présence, notes |
 | `backup.ts` | Sauvegarde quotidienne vérifiée et restauration avec copie de sécurité |

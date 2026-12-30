@@ -69,11 +69,26 @@ if ($licenseToken.Length -gt 4096 -or $licenseToken -notmatch '^UNIVIA1\.') {
   throw "Le jeton de licence n'a pas le format UNIVIA1 attendu."
 }
 
+# #646: fetch the signed revocation list from the official source before
+# verifying the licence. Offline without a provided list = explicit stop,
+# never an empty list. The token is public and signed; no secret is fetched.
+$revocationListUrl = "https://univiaschool.vercel.app/api/license/revocation"
+try {
+  $revocationResponse = Invoke-RestMethod -Uri $revocationListUrl -TimeoutSec 15
+  $revocationListToken = [string]$revocationResponse.token
+} catch {
+  throw "Liste de révocation signée inaccessible ($revocationListUrl). Vérifiez la connexion puis réessayez ; aucune installation n'a été créée."
+}
+if (-not $revocationListToken -or $revocationListToken -notmatch '^UNIVIA-REV1\.') {
+  throw "Liste de révocation signée invalide. Aucune installation n'a été créée."
+}
+
 # Verify the signed licence before creating certificates, applying ACLs or
 # changing the Windows firewall. The executable exits without touching SQLite.
 $env:UNIVIA_VERIFY_LICENSE_ONLY = "1"
 $env:UNIVIA_SCHOOL_ID = $schoolId
 $env:UNIVIA_LICENSE_TOKEN = $licenseToken
+$env:UNIVIA_REVOCATION_LIST_TOKEN = $revocationListToken
 try {
   & $exe
   $licenseExitCode = $LASTEXITCODE
@@ -82,6 +97,7 @@ finally {
   Remove-Item Env:\UNIVIA_VERIFY_LICENSE_ONLY -ErrorAction SilentlyContinue
   Remove-Item Env:\UNIVIA_SCHOOL_ID -ErrorAction SilentlyContinue
   Remove-Item Env:\UNIVIA_LICENSE_TOKEN -ErrorAction SilentlyContinue
+  Remove-Item Env:\UNIVIA_REVOCATION_LIST_TOKEN -ErrorAction SilentlyContinue
 }
 if ($licenseExitCode -ne 0) {
   throw "La signature de licence ou l'identifiant école n'est pas valide. Aucun certificat ni règle réseau n'a été créé."
@@ -107,7 +123,8 @@ $config = [ordered]@{
   schoolId = $schoolId
   schoolName = $schoolName
   licenseToken = $licenseToken
-  revocationListToken = ""
+  revocationListToken = $revocationListToken
+  revocationListUrl = $revocationListUrl
   setupToken = [string]$tls.setupToken
   installationId = [string]$tls.installationId
   host = [string]$tls.host

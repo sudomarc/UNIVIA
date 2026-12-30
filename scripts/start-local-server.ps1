@@ -26,6 +26,7 @@ $env:UNIVIA_SETUP_TOKEN = [string]$config.setupToken
 $env:UNIVIA_CORS_ORIGINS = "https://univiaschool.vercel.app"
 $env:UNIVIA_LICENSE_TOKEN = [string]$config.licenseToken
 
+$env:UNIVIA_REVOCATION_LIST_URL = if ($config.revocationListUrl) { [string]$config.revocationListUrl } else { "https://univiaschool.vercel.app/api/license/revocation" }
 if ($config.revocationListToken) {
   $env:UNIVIA_REVOCATION_LIST_TOKEN = [string]$config.revocationListToken
 }
