@@ -75,7 +75,7 @@ test("Cloud starts no local database; Local / this computer provisions only on e
 
 test("NSIS + MSI bundle the fixed Windows server package and TLS helper", () => {
   assert.deepEqual(config.bundle.targets, ["nsis", "msi"]);
-  assert.equal(config.bundle.windows.webViewInstallMode?.type, "embedBootstrapper");
+  assert.equal(config.bundle.windows.webviewInstallMode?.type, "embedBootstrapper");
   assert.deepEqual(config.bundle.windows.nsis.languages, ["French"]);
   assert.equal(config.bundle.createUpdaterArtifacts, true);
   assert.match(config.plugins.updater.endpoints[0], /^https:\\/\\//);
