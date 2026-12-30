@@ -11,6 +11,7 @@ export const LICENSE_GRACE_DAYS = 30;
 export const DESKTOP_PROTOCOL_VERSION = "1.0";
 
 export type DeploymentMode = "local" | "cloud";
+export type LocalDeploymentProfile = "this_computer" | "dedicated_server";
 
 export type OnboardingStep =
   | "welcome"
@@ -48,6 +49,7 @@ export type OnboardingState = {
   version: 1;
   step: OnboardingStep;
   mode?: DeploymentMode;
+  localProfile?: LocalDeploymentProfile;
   schoolId?: string;
   schoolName?: string;
   license?: {
@@ -85,6 +87,7 @@ export type OnboardingEvent =
   | { type: "begin_license" }
   | { type: "license_activated"; license: VerifiedLicense }
   | { type: "select_mode"; mode: DeploymentMode }
+  | { type: "select_local_profile"; profile: LocalDeploymentProfile }
   | {
       type: "local_server_verified";
       server: OnboardingState["localServer"];
@@ -168,8 +171,15 @@ export function advanceOnboarding(
     };
   }
 
-  if (event.type === "local_server_verified") {
+  if (event.type === "select_local_profile") {
     if (current.step !== "mode_selected" || current.mode !== "local") {
+      return transitionError("wrong_mode");
+    }
+    return { ok: true, state: { ...current, localProfile: event.profile, localServer: undefined, lastError: undefined } };
+  }
+
+  if (event.type === "local_server_verified") {
+    if (current.step !== "mode_selected" || current.mode !== "local" || !current.localProfile) {
       return transitionError("wrong_mode");
     }
     if (!event.server) return transitionError("environment_required");
@@ -749,6 +759,8 @@ export function validateOnboardingState(value: unknown): OnboardingState | null 
     STEP_ORDER.indexOf(step) >= STEP_ORDER.indexOf(target);
 
   if (value.mode !== undefined && value.mode !== "local" && value.mode !== "cloud") return null;
+  if (value.localProfile !== undefined && value.localProfile !== "this_computer" && value.localProfile !== "dedicated_server") return null;
+  if (value.mode === "cloud" && value.localProfile !== undefined) return null;
   if (value.schoolId !== undefined && (typeof value.schoolId !== "string" || !value.schoolId)) return null;
   if (value.schoolName !== undefined && typeof value.schoolName !== "string") return null;
   if (value.tour !== undefined && value.tour !== "completed" && value.tour !== "skipped") return null;
@@ -768,6 +780,7 @@ export function validateOnboardingState(value: unknown): OnboardingState | null 
     }
   }
   if (atLeast("mode_selected") && !value.mode) return null;
+  if (step !== "mode_selected" && value.mode === "local" && !value.localProfile) return null;
   if (step === "local_server_verified" || (atLeast("admin_activated") && value.mode === "local")) {
     if (!isRecord(value.localServer)) return null;
     const server = value.localServer;
