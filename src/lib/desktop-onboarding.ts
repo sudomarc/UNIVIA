@@ -12,6 +12,19 @@ export const UNIVIA_LICENSE_PUBLIC_KEY_B64URL = "0XhpG0ALUIJcHlpfoJ7UzcalNEZsGLe
 export const LICENSE_GRACE_DAYS = 30;
 export const DESKTOP_PROTOCOL_VERSION = "1.0";
 
+export function isValidLocalDnsName(value: string): boolean {
+  const hostname = value.trim().toLowerCase();
+  if (
+    hostname.length < 3 ||
+    hostname.length > 253 ||
+    hostname.endsWith(".") ||
+    !/^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(hostname)
+  ) {
+    return false;
+  }
+  return hostname.split(".").some((label) => !/^\d+$/.test(label));
+}
+
 export type DeploymentMode = "local" | "cloud";
 export type LocalDeploymentProfile = "this_computer" | "dedicated_server";
 
