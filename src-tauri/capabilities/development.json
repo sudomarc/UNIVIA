@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "description": "Tauri dev only: local Next.js development page can exercise the same two scoped provisioning commands; no shell, filesystem or plugin access.",
+  "identifier": "development",
+  "windows": [
+    "main"
+  ],
+  "local": true,
+  "permissions": [
+    "local-provision:allow-provision-local-server",
+    "local-provision:allow-set-deployment-mode"
+  ]
+}

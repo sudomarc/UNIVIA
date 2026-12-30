@@ -3,28 +3,15 @@
   "app": {
     "security": {
       "capabilities": [
-        "default"
+        "default",
+        "development"
       ],
-      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:47821 https://127.0.0.1:47821"
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' https://univiaschool.vercel.app http://localhost:3000; style-src 'self' 'unsafe-inline' https://univiaschool.vercel.app http://localhost:3000; img-src 'self' data: https:; font-src 'self' data: https://univiaschool.vercel.app; connect-src 'self' http://localhost:3000 http://127.0.0.1:47821 https://127.0.0.1:47821 https:"
     },
     "windows": [
       {
-        "label": "splash",
-        "title": "UNIVIA",
-        "url": "splash.html",
-        "width": 440,
-        "height": 320,
-        "center": true,
-        "resizable": false,
-        "decorations": false,
-        "skipTaskbar": true,
-        "shadow": true,
-        "backgroundColor": "#173b68",
-        "visible": true
-      },
-      {
         "label": "main",
-        "title": "UNIVIA — serveur local de l'école",
+        "title": "UNIVIA",
         "width": 1280,
         "height": 860,
         "minWidth": 900,
@@ -33,34 +20,29 @@
         "resizable": true,
         "shadow": true,
         "backgroundColor": "#173b68",
-        "visible": false
+        "visible": true
       }
     ],
-    "withGlobalTauri": false
+    "withGlobalTauri": true
   },
   "build": {
-    "devUrl": "http://127.0.0.1:47821",
-    "frontendDist": "../desktop/ui"
+    "devUrl": "http://localhost:3000/setup",
+    "frontendDist": "https://univiaschool.vercel.app/setup",
+    "beforeDevCommand": "npm run dev"
   },
   "bundle": {
     "active": true,
     "category": "Education",
     "createUpdaterArtifacts": true,
-    "externalBin": [
-      "binaries/univia-local-server"
-    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.ico"
     ],
-    "longDescription": "Application Windows UNIVIA local-first : serveur local de l'école (SQLite), postes du réseau local via navigateur, synchronisation quotidienne vers le cloud en lecture seule.",
+    "longDescription": "Application de bureau UNIVIA : assistant de configuration officiel et accès Cloud ou serveur local d'établissement.",
     "publisher": "CARBONE",
-    "resources": {
-      "../desktop/ui": "ui"
-    },
-    "shortDescription": "Serveur local UNIVIA de l'établissement",
+    "shortDescription": "Client de bureau UNIVIA",
     "targets": [
       "nsis",
       "msi"
@@ -80,6 +62,11 @@
       "wix": {
         "language": "fr-FR"
       }
+    },
+    "resources": {
+      "../scripts/provision-local-tls.ps1": "provision-local-tls.ps1",
+      "binaries/univia-local-server-x86_64-pc-windows-msvc.exe": "univia-local-server.exe",
+      "../desktop/ui": "ui"
     }
   },
   "identifier": "com.carbone.univia",

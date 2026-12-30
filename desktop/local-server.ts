@@ -13,6 +13,7 @@ import { LocalApp, type LicenseWriteState } from "./local-app.ts";
 import { LocalAuth, isLocalRole, type LocalActor } from "./local-auth.ts";
 import { LocalEventStore } from "./local-store.ts";
 import { syncAllPending, type ProjectionSink } from "./sync-worker.ts";
+import { calculateLicenseStatusAt, UNIVIA_LICENSE_PUBLIC_KEY_B64URL, verifyLicenseToken, verifyRevocationListToken } from "../src/lib/desktop-onboarding.ts";
 
 export type LocalServerConfig = {
   dataDirectory: string;
@@ -20,8 +21,11 @@ export type LocalServerConfig = {
   schoolName: string;
   protocolVersion?: string;
   installationId?: string;
-  /** TLS obligatoire hors loopback explicite. */
-  tls?: { certificateFile: string; keyFile: string };
+  /** TLS obligatoire hors loopback explicite : PEM ou PFX Windows. */
+  tls?:
+    | { certificateFile: string; keyFile: string }
+    | { pfxFile: string; passphrase?: string };
+  tlsCaCertificateFile?: string;
   /** Dev/test seulement : HTTP sur 127.0.0.1, jamais sur le LAN. */
   allowInsecureLoopback?: boolean;
   /** Code d'installation affiché sur le poste serveur, requis pour l'identité détaillée depuis le LAN. */
@@ -137,10 +141,14 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
       ? config.licenseState()
       : (config.licenseState ?? "active");
   const app = new LocalApp(store, licenseState);
-  if (config.initialDirection) {
+  const initialDirection = config.initialDirection;
+  // Do not keep the cleartext bootstrap password on the long-lived server
+  // config object after LocalAuth has consumed it.
+  config.initialDirection = undefined;
+  if (initialDirection) {
     const created = auth.bootstrapDirection(
-      config.initialDirection.username,
-      config.initialDirection.password
+      initialDirection.username,
+      initialDirection.password
     );
     if (created) journal.warn("initial_direction_created", { username: created.username });
   }
@@ -201,7 +209,7 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
 
     try {
       if (request.method === "GET" && (path === "/" || path === "/index.html")) {
-        const uiFile = join(import.meta.dirname, "ui", "index.html");
+        const uiFile = process.env.UNIVIA_LOCAL_UI_FILE ?? join(process.cwd(), "desktop", "ui", "index.html");
         securityHeaders(response);
         response.setHeader(
           "content-security-policy",
@@ -209,6 +217,21 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
         );
         response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         response.end(existsSync(uiFile) ? readFileSync(uiFile) : "<h1>UNIVIA local</h1>");
+        return;
+      }
+
+      if (request.method === "GET" && path === "/.well-known/univia/ca.cer") {
+        if (!config.tlsCaCertificateFile || !existsSync(config.tlsCaCertificateFile)) {
+          json(response, 404, { error: "certificate_not_available" });
+          return;
+        }
+        securityHeaders(response);
+        response.writeHead(200, {
+          "content-type": "application/pkix-cert",
+          "content-disposition": 'attachment; filename="univia-local-root.cer"',
+          "content-length": String(readFileSync(config.tlsCaCertificateFile).byteLength),
+        });
+        response.end(readFileSync(config.tlsCaCertificateFile));
         return;
       }
 
@@ -352,17 +375,34 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
 
   let server: Server;
   if (config.tls) {
-    if (!existsSync(config.tls.certificateFile) || !existsSync(config.tls.keyFile)) {
-      store.close();
-      throw new Error("tls_files_unavailable");
+    if ("pfxFile" in config.tls) {
+      if (!existsSync(config.tls.pfxFile)) {
+        store.close();
+        throw new Error("tls_files_unavailable");
+      }
+      server = createHttpsServer(
+        {
+          pfx: readFileSync(config.tls.pfxFile),
+          ...(config.tls.passphrase ? { passphrase: config.tls.passphrase } : {}),
+        },
+        handler
+      );
+      // TLS has loaded the PFX into its secure context; do not keep the
+      // passphrase in the long-lived application config object.
+      config.tls.passphrase = "";
+    } else {
+      if (!existsSync(config.tls.certificateFile) || !existsSync(config.tls.keyFile)) {
+        store.close();
+        throw new Error("tls_files_unavailable");
+      }
+      server = createHttpsServer(
+        {
+          cert: readFileSync(config.tls.certificateFile),
+          key: readFileSync(config.tls.keyFile),
+        },
+        handler
+      );
     }
-    server = createHttpsServer(
-      {
-        cert: readFileSync(config.tls.certificateFile),
-        key: readFileSync(config.tls.keyFile),
-      },
-      handler
-    );
   } else {
     server = createHttpServer(handler);
   }
@@ -418,7 +458,41 @@ export function closeLocalServer(local: LocalServer, timeoutMs = 5_000): Promise
   });
 }
 
-if (
+if (process.env.UNIVIA_VERIFY_LICENSE_ONLY === "1") {
+  void (async () => {
+    const schoolId = process.env.UNIVIA_SCHOOL_ID;
+    const licenseToken = process.env.UNIVIA_LICENSE_TOKEN;
+    const revocationToken = process.env.UNIVIA_REVOCATION_LIST_TOKEN;
+    if (!schoolId || !licenseToken) {
+      process.exitCode = 2;
+      return;
+    }
+    let revokedLicenseIds: string[] | undefined;
+    if (revocationToken) {
+      const revocation = await verifyRevocationListToken(
+        revocationToken,
+        UNIVIA_LICENSE_PUBLIC_KEY_B64URL
+      );
+      if (!revocation.ok) {
+        process.exitCode = 2;
+        return;
+      }
+      revokedLicenseIds = revocation.revokedLicenseIds;
+    }
+    const verified = await verifyLicenseToken(
+      licenseToken,
+      UNIVIA_LICENSE_PUBLIC_KEY_B64URL,
+      { expectedSchoolId: schoolId, revokedLicenseIds }
+    );
+    if (!verified.ok || verified.license.status === "revoked") {
+      process.exitCode = 2;
+      return;
+    }
+    process.exitCode = 0;
+  })().catch(() => {
+    process.exitCode = 2;
+  });
+} else if (
   process.env.UNIVIA_SIDECAR === "1" ||
   process.argv[1]?.includes("local-server")
 ) {
@@ -429,6 +503,7 @@ if (
     const dataDirectory = process.env.UNIVIA_LOCAL_DATA_DIR;
     const schoolId = process.env.UNIVIA_SCHOOL_ID;
     const schoolName = process.env.UNIVIA_SCHOOL_NAME;
+    const installationId = process.env.UNIVIA_INSTALLATION_ID;
     if (!dataDirectory || !schoolId || !schoolName) {
       console.error("UNIVIA_LOCAL_DATA_DIR, UNIVIA_SCHOOL_ID et UNIVIA_SCHOOL_NAME sont requis.");
       process.exitCode = 2;
@@ -436,25 +511,64 @@ if (
     }
     const tlsCertificate = process.env.UNIVIA_TLS_CERT_FILE;
     const tlsKey = process.env.UNIVIA_TLS_KEY_FILE;
+    const pfxFile = process.env.UNIVIA_TLS_PFX_FILE;
     const insecureLoopback = process.env.UNIVIA_ALLOW_INSECURE_LOOPBACK === "1";
-    if ((!tlsCertificate || !tlsKey) && !insecureLoopback) {
+    if (!pfxFile && (!tlsCertificate || !tlsKey) && !insecureLoopback) {
       console.error(
         "TLS requis : UNIVIA_TLS_CERT_FILE et UNIVIA_TLS_KEY_FILE (ou UNIVIA_ALLOW_INSECURE_LOOPBACK=1 pour un test sur ce poste seul)."
       );
       process.exitCode = 2;
       return;
     }
-    const licenseState = (process.env.UNIVIA_LICENSE_STATE ?? "active") as LicenseWriteState;
+    const licenseToken = process.env.UNIVIA_LICENSE_TOKEN;
+    const licensePublicKey = UNIVIA_LICENSE_PUBLIC_KEY_B64URL;
+    if (!licenseToken || !licensePublicKey) {
+      console.error("license_required");
+      process.exitCode = 2;
+      return;
+    }
+    const revocationToken = process.env.UNIVIA_REVOCATION_LIST_TOKEN;
+    let revokedLicenseIds: string[] | undefined;
+    if (revocationToken) {
+      const revocation = await verifyRevocationListToken(revocationToken, licensePublicKey);
+      if (!revocation.ok) {
+        console.error("revocation_list_invalid");
+        process.exitCode = 2;
+        return;
+      }
+      revokedLicenseIds = revocation.revokedLicenseIds;
+    }
+    const verifiedLicense = await verifyLicenseToken(licenseToken, licensePublicKey, {
+      expectedSchoolId: schoolId,
+      revokedLicenseIds,
+    });
+    if (!verifiedLicense.ok || verifiedLicense.license.status === "revoked") {
+      console.error("license_invalid");
+      process.exitCode = 2;
+      return;
+    }
+    const verifiedSchoolId = verifiedLicense.license.claims.schoolId;
+    const verifiedSchoolName = verifiedLicense.license.claims.schoolName;
+    const revokedIds = revokedLicenseIds ?? [];
+    const licenseState = (): LicenseWriteState =>
+      calculateLicenseStatusAt(verifiedLicense.license.claims, {
+        now: new Date(),
+        revokedLicenseIds: revokedIds,
+      }) ?? "revoked";
     let cloudSink: ProjectionSink | undefined;
     const local = createLocalServer({
       dataDirectory,
-      schoolId,
-      schoolName,
+      schoolId: verifiedSchoolId,
+      schoolName: verifiedSchoolName,
+      installationId: installationId || undefined,
       protocolVersion: process.env.UNIVIA_PROTOCOL_VERSION,
       tls:
-        tlsCertificate && tlsKey
-          ? { certificateFile: tlsCertificate, keyFile: tlsKey }
-          : undefined,
+        pfxFile
+          ? { pfxFile, ...(process.env.UNIVIA_TLS_PFX_PASSPHRASE ? { passphrase: process.env.UNIVIA_TLS_PFX_PASSPHRASE } : {}) }
+          : tlsCertificate && tlsKey
+            ? { certificateFile: tlsCertificate, keyFile: tlsKey }
+            : undefined,
+      tlsCaCertificateFile: process.env.UNIVIA_TLS_CA_FILE,
       allowInsecureLoopback: insecureLoopback,
       setupToken: process.env.UNIVIA_SETUP_TOKEN,
       corsOrigins: (process.env.UNIVIA_CORS_ORIGINS ?? "")
@@ -470,6 +584,20 @@ if (
             }
           : undefined,
     });
+
+    // Bootstrap and cryptographic material are no longer needed as environment
+    // variables after the DB, auth, TLS context and licence state are created.
+    for (const key of [
+      "UNIVIA_ADMIN_USERNAME",
+      "UNIVIA_ADMIN_PASSWORD",
+      "UNIVIA_LICENSE_TOKEN",
+      "UNIVIA_REVOCATION_LIST_TOKEN",
+      "UNIVIA_TLS_PFX_PASSPHRASE",
+      "UNIVIA_SETUP_TOKEN",
+    ]) {
+      delete process.env[key];
+    }
+
     if (process.env.UNIVIA_CLOUD_SYNC_URL && process.env.UNIVIA_CLOUD_SCHOOL_TOKEN) {
       cloudSink = createCloudProjectionSink({
         endpoint: process.env.UNIVIA_CLOUD_SYNC_URL,
@@ -478,6 +606,8 @@ if (
       });
       local.config.cloudSink = cloudSink;
     }
+    // The sink captures the credential; remove it from the long-lived process environment.
+    delete process.env.UNIVIA_CLOUD_SCHOOL_TOKEN;
     const port = validatePort(process.env.UNIVIA_LOCAL_PORT ?? 47821);
     const backupDirectory = join(dataDirectory, "sauvegardes");
     const scheduler = new DailyScheduler(
@@ -501,8 +631,8 @@ if (
     );
     scheduler.start();
     const { host } = await listenLocalServer(local, port);
-    local.journal.info("server_started", { host, port, tls: Boolean(tlsCertificate) });
-    console.log(`UNIVIA local server listening on ${host}:${port} (${tlsCertificate ? "https" : "http loopback"})`);
+    local.journal.info("server_started", { host, port, tls: Boolean(pfxFile || tlsCertificate) });
+    console.log(`UNIVIA local server listening on ${host}:${port} (${pfxFile || tlsCertificate ? "https" : "http loopback"})`);
     const shutdown = () => {
       scheduler.stop();
       void closeLocalServer(local).then(() => process.exit(0));

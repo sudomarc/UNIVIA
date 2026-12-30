@@ -6,6 +6,11 @@ on:
     paths:
       - "src-tauri/**"
       - "desktop/**"
+      - "src/app/setup/**"
+      - "src/lib/desktop-onboarding.ts"
+      - "tests/**"
+      - "scripts/**"
+      - "next.config.mjs"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/desktop-windows.yml"
@@ -29,24 +34,36 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
+      - name: Validate application
+        run: |
+          npm test
+          npm run typecheck
+          npm run lint
+
       - name: Validate Tauri configuration and Rust project
         run: |
           npx tauri info
           cargo check --manifest-path src-tauri/Cargo.toml
 
-      # Sidecar Node SEA (même recette que scripts/build-windows.ps1).
-      # Aucune clé de signature ici : artefacts non signés, vérification technique.
-      - name: Build local server sidecar (Node SEA)
+      # Package the standalone local server as a Node SEA sidecar.
+      # The Tauri UI can start this fixed binary only through the native
+      # provision_local_server command; no shell permission is granted remotely.
+      - name: Build local server executable
         shell: pwsh
         run: |
-          npm install --no-save esbuild postject
-          npx esbuild desktop/local-server.ts --bundle --platform=node --format=cjs --outfile=dist/univia-local-server.cjs
+          npm install --no-save --package-lock=false esbuild@0.28.2 postject@1.0.0-alpha.6
+          npx --no-install esbuild desktop/local-server.ts --bundle --platform=node --format=cjs --outfile=dist/univia-local-server.cjs
           node --experimental-sea-config desktop/sea-config.json
           New-Item -ItemType Directory -Force "src-tauri/binaries" | Out-Null
           Copy-Item (Get-Command node).Source "src-tauri/binaries/univia-local-server-x86_64-pc-windows-msvc.exe" -Force
-          npx postject "src-tauri/binaries/univia-local-server-x86_64-pc-windows-msvc.exe" NODE_SEA_BLOB dist/sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+          npx --no-install postject "src-tauri/binaries/univia-local-server-x86_64-pc-windows-msvc.exe" NODE_SEA_BLOB dist/sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+          New-Item -ItemType Directory -Force "dist/univia-dedicated-server" | Out-Null
+          Copy-Item "src-tauri/binaries/univia-local-server-x86_64-pc-windows-msvc.exe" "dist/univia-dedicated-server/univia-local-server.exe"
+          Copy-Item "scripts/provision-local-tls.ps1","scripts/start-local-server.ps1","scripts/setup-dedicated-server.ps1","desktop/local-install.example.json","docs/DEDICATED-SERVER-MANUAL.md" "dist/univia-dedicated-server/"
+          Copy-Item "desktop/ui" "dist/univia-dedicated-server/ui" -Recurse -Force
+          Compress-Archive -Path "dist/univia-dedicated-server/*" -DestinationPath "dist/univia-dedicated-server-windows-x64.zip" -Force
 
-      - name: Build Windows installers (NSIS + MSI + artefacts updater signés)
+      - name: Build Windows installers (NSIS + MSI)
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
@@ -63,5 +80,6 @@ jobs:
             src-tauri/target/release/bundle/nsis/*.nsis.zip.sig
             src-tauri/target/release/bundle/msi/*.msi.zip
             src-tauri/target/release/bundle/msi/*.msi.zip.sig
+            dist/univia-dedicated-server-windows-x64.zip
           if-no-files-found: error
           retention-days: 7

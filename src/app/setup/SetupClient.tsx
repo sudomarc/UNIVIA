@@ -1,24 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import UniviaLogo from "@/components/brand/UniviaLogo";
 import {
   advanceOnboarding,
+  authenticateLocalAdmin,
   createBrowserOnboardingStorage,
   initialOnboardingState,
+  isValidLocalDnsName,
   probeAuthenticatedAdmin,
   probeCloud,
   probeLocalServer,
   verifyLicenseToken,
   verifyRevocationListToken,
+  UNIVIA_LICENSE_PUBLIC_KEY_B64URL,
   type OnboardingState,
 } from "@/lib/desktop-onboarding";
 import styles from "./setup.module.css";
 
-const LICENSE_PUBLIC_KEY = process.env.NEXT_PUBLIC_UNIVIA_LICENSE_PUBLIC_KEY;
+const LICENSE_PUBLIC_KEY = UNIVIA_LICENSE_PUBLIC_KEY_B64URL;
 const REVOCATION_LIST_TOKEN = process.env.NEXT_PUBLIC_UNIVIA_REVOCATION_LIST;
 const EMPTY_ONBOARDING_STATE = initialOnboardingState();
+
+type NativeProvisionResponse = {
+  baseUrl: string;
+  installationId: string;
+  setupToken: string;
+  caCertificateUrl: string;
+  firewallConfigured: boolean;
+};
+
+type TauriWindow = Window & {
+  __TAURI__?: {
+    core?: {
+      invoke?: <T = unknown>(command: string, args?: Record<string, unknown>) => Promise<T>;
+    };
+  };
+};
+
+function getNativeInvoke() {
+  if (typeof window === "undefined") return null;
+  return (window as TauriWindow).__TAURI__?.core?.invoke ?? null;
+}
 
 function subscribeToOnboardingStorage(onChange: () => void) {
   if (typeof window === "undefined") return () => {};
@@ -56,10 +80,31 @@ export default function SetupClient() {
     () => null
   );
   const [stateOverride, setStateOverride] = useState<OnboardingState | null>(null);
-  const state = stateOverride ?? storedState ?? EMPTY_ONBOARDING_STATE;
+  const localSession = useRef<{ token: string; expiresAt: string; userId: string } | null>(null);
+  const verifiedLicenseToken = useRef<string | null>(null);
+  const [hasLocalSession, setHasLocalSession] = useState(false);
+  const [hasVerifiedLicenseToken, setHasVerifiedLicenseToken] = useState(false);
+  const persistedState = stateOverride ?? storedState ?? EMPTY_ONBOARDING_STATE;
+  const state = useMemo(() => {
+    const needsLocalReauthentication =
+      persistedState.mode === "local" &&
+      !hasLocalSession &&
+      ["admin_activated", "readiness_checked", "tour_completed", "ready"].includes(persistedState.step);
+    if (!needsLocalReauthentication) return persistedState;
+    const recovered = advanceOnboarding(persistedState, { type: "local_session_lost" });
+    return recovered.ok ? recovered.state : persistedState;
+  }, [hasLocalSession, persistedState]);
   const [licenseToken, setLicenseToken] = useState("");
   const [serverUrl, setServerUrl] = useState("");
   const [setupToken, setSetupToken] = useState("");
+  const [localUsername, setLocalUsername] = useState("");
+  const [localPassword, setLocalPassword] = useState("");
+  const [initialAdminUsername, setInitialAdminUsername] = useState("direction");
+  const [localHostName, setLocalHostName] = useState("");
+  const [initialAdminPassword, setInitialAdminPassword] = useState("");
+  const [provisioningLicenseToken, setProvisioningLicenseToken] = useState("");
+  const [caCertificateUrl, setCaCertificateUrl] = useState<string | null>(null);
+  const [localFirewallConfigured, setLocalFirewallConfigured] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -116,6 +161,8 @@ export default function SetupClient() {
         return;
       }
       if (apply({ type: "license_activated", license: result.license })) {
+        verifiedLicenseToken.current = licenseToken.trim();
+        setHasVerifiedLicenseToken(true);
         setLicenseToken("");
         if (result.license.status === "read_only") {
           setNotice("La licence est expirée depuis plus de 30 jours. Les données resteront accessibles en lecture seule.");
@@ -128,6 +175,168 @@ export default function SetupClient() {
     }
   }
 
+  async function selectDeploymentMode(mode: "cloud" | "local") {
+    setPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const invoke = getNativeInvoke();
+      if (invoke && mode === "cloud") {
+        await invoke("set_deployment_mode", { mode, localProfile: null });
+      }
+      apply({ type: "select_mode", mode });
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : String(caught);
+      setError(message.includes("local_data_migration_required")
+        ? "Une installation locale existe déjà sur cet ordinateur. La bascule Cloud est bloquée tant que les données locales n’ont pas été sauvegardées et migrées explicitement."
+        : "Le choix du mode n’a pas pu être enregistré par l’application. Réessayez.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function selectLocalProfile(profile: "this_computer" | "dedicated_server") {
+    setPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const invoke = getNativeInvoke();
+      if (profile === "this_computer" && !invoke) {
+        setError("Pour héberger UNIVIA sur cet ordinateur, ouvrez cet assistant depuis l’application Windows UNIVIA. Depuis un navigateur, choisissez « Serveur dédié existant » pour rejoindre un serveur déjà installé.");
+        return;
+      }
+      if (invoke) {
+        await invoke("set_deployment_mode", { mode: "local", localProfile: profile });
+      }
+      apply({ type: "select_local_profile", profile });
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : String(caught);
+      setError(message.includes("local_data_migration_required")
+        ? "Cet ordinateur contient déjà une base locale. Un changement de profil exige une sauvegarde et une migration vérifiées ; aucune donnée n’a été déplacée."
+        : "Le profil local n’a pas pu être enregistré. Réessayez.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function provisionThisComputer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!state.schoolId || !state.schoolName || state.localProfile !== "this_computer") return;
+    const invoke = getNativeInvoke();
+    if (!invoke) {
+      setError("Le provisioning de cet ordinateur est disponible uniquement depuis l’application Windows UNIVIA.");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const token = verifiedLicenseToken.current ?? provisioningLicenseToken.trim();
+      if (!token) {
+        setError("La licence doit être ressaisie après un rechargement avant de créer le serveur local.");
+        return;
+      }
+      const licenseCheck = await verifyLicenseToken(token, LICENSE_PUBLIC_KEY, {
+        expectedSchoolId: state.schoolId,
+      });
+      if (!licenseCheck.ok || licenseCheck.license.status === "revoked") {
+        setError("La licence ne peut pas être vérifiée pour cet établissement. Réactivez une licence valide.");
+        return;
+      }
+      if (!/^[a-z0-9._-]{3,64}$/.test(initialAdminUsername.trim())) {
+        setError("L’identifiant Direction doit contenir 3 à 64 caractères : lettres minuscules, chiffres, point, tiret ou souligné.");
+        return;
+      }
+      if (!isValidLocalDnsName(localHostName)) {
+        setError("Indiquez un nom DNS local valide (ex. univia.etablissement.local), résolu par les postes du réseau.");
+        return;
+      }
+      if (initialAdminPassword.length < 10 || initialAdminPassword.length > 200) {
+        setError("Le mot de passe Direction doit contenir au moins 10 caractères.");
+        return;
+      }
+
+      const bootstrapPassword = initialAdminPassword;
+      const bootstrapUsername = initialAdminUsername.trim();
+      const provision = await invoke<NativeProvisionResponse>("provision_local_server", {
+        schoolId: state.schoolId,
+        schoolName: state.schoolName,
+        licenseToken: token,
+        adminUsername: bootstrapUsername,
+        adminPassword: bootstrapPassword,
+        hostName: localHostName.trim().toLowerCase(),
+        revocationListToken: REVOCATION_LIST_TOKEN ?? null,
+      });
+      setInitialAdminPassword("");
+      setProvisioningLicenseToken("");
+      verifiedLicenseToken.current = null;
+      setHasVerifiedLicenseToken(false);
+      setSetupToken(provision.setupToken);
+      setServerUrl(provision.baseUrl);
+      setCaCertificateUrl(provision.caCertificateUrl);
+      setLocalFirewallConfigured(provision.firewallConfigured);
+
+      const targetBaseUrl = provision.baseUrl;
+      setServerUrl(targetBaseUrl);
+      setCaCertificateUrl(`${targetBaseUrl.replace(/\/+$/, "")}/.well-known/univia/ca.cer`);
+      const server = await probeLocalServer(targetBaseUrl, state.schoolId, fetch, {
+        setupToken: provision.setupToken,
+      });
+      if (!server.ok) {
+        setError("Le serveur a été créé mais son adresse n’a pas encore été vérifiée. Vérifiez le nom réseau du PC et le certificat, puis relancez la vérification.");
+        return;
+      }
+      const verifiedState = advanceOnboarding(state, {
+        type: "local_server_verified",
+        server: server.server,
+      });
+      if (!verifiedState.ok) {
+        setError("Le serveur répond, mais l’étape de configuration n’a pas pu être validée.");
+        return;
+      }
+
+      const auth = await authenticateLocalAdmin(
+        targetBaseUrl,
+        state.schoolId,
+        bootstrapUsername,
+        bootstrapPassword,
+        fetch
+      );
+      if (auth.ok) {
+        localSession.current = {
+          token: auth.token,
+          expiresAt: auth.expiresAt,
+          userId: auth.userId,
+        };
+        const adminState = advanceOnboarding(verifiedState.state, {
+          type: "admin_activated",
+          admin: { userId: auth.userId, role: auth.role, schoolId: auth.schoolId },
+        });
+        if (adminState.ok) {
+          setStateOverride(adminState.state);
+          setNotice("Serveur local créé. Le certificat racine est approuvé sur cet ordinateur ; installez-le aussi sur les autres postes de l’établissement.");
+          return;
+        }
+      }
+
+      setStateOverride(verifiedState.state);
+      setError("Le serveur local est prêt. Connectez-vous avec le compte Direction que vous venez de créer pour terminer.");
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : String(caught);
+      const labels: Record<string, string> = {
+        local_server_package_missing: "Le paquet du serveur local manque dans cet installateur. Réinstallez une version complète de UNIVIA.",
+        local_tls_provisioner_missing: "Le composant de création TLS manque dans cet installateur. Réinstallez UNIVIA.",
+        local_server_start_timeout: "Le serveur local n’a pas démarré. Consultez le journal de diagnostic local avant de réessayer.",
+        local_port_already_in_use: "Le port local 47821 est déjà utilisé. Libérez-le ou configurez le service existant avant de continuer.",
+        license_invalid: "Le serveur a refusé la licence. Aucune installation locale n’a été validée.",
+        another_school_already_installed: "Une autre école est déjà configurée sur cet ordinateur. Ne remplacez pas ses données ; utilisez un poste ou serveur dédié séparé.",
+      };
+      setError(labels[message] ?? "Le serveur local n’a pas pu être initialisé. Les données existantes n’ont pas été remplacées.");
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function checkLocalServer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!state.schoolId) return;
@@ -135,14 +344,39 @@ export default function SetupClient() {
     setError(null);
     setNotice(null);
     try {
+      const pairingCode = setupToken.trim().toLowerCase();
+      if (!/^[a-f0-9]{32}$/.test(pairingCode)) {
+        setError("Le code d’appairage doit contenir exactement 32 caractères hexadécimaux.");
+        return;
+      }
+
+      // Chrome/Edge may gate public-to-LAN fetches behind the Local Network
+      // Access permission. Querying does not trigger a prompt; the request
+      // below is deliberately initiated by this explicit form submission.
+      let localNetworkPermission: PermissionState | "unsupported" = "unsupported";
+      if (typeof navigator !== "undefined" && navigator.permissions?.query) {
+        try {
+          const permission = await navigator.permissions.query(
+            { name: "local-network" } as unknown as PermissionDescriptor
+          );
+          localNetworkPermission = permission.state;
+        } catch {
+          // Older browsers do not recognize the granular permission name.
+        }
+      }
+      if (localNetworkPermission === "denied") {
+        setError("L’accès au réseau local est bloqué pour UNIVIA. Dans les paramètres du site de votre navigateur, autorisez « Réseau local », puis revenez vérifier le serveur.");
+        return;
+      }
+
       const result = await probeLocalServer(serverUrl.trim(), state.schoolId, fetch, {
-        setupToken: setupToken.trim() || undefined,
+        setupToken: pairingCode,
       });
       if (!result.ok) {
         const messages = {
           invalid_url: "Indiquez l’adresse du serveur de votre établissement.",
           tls_required: "La connexion au serveur doit être protégée.",
-          unreachable: "Le serveur ne répond pas. Vérifiez qu’il est allumé puis réessayez.",
+          unreachable: "Le serveur ne répond pas. Vérifiez qu’il est allumé, que le certificat est approuvé et que l’accès au réseau local est autorisé pour le site UNIVIA dans votre navigateur, puis réessayez.",
           invalid_response: "Le serveur ne fournit pas une installation UNIVIA compatible.",
           school_mismatch: "Ce serveur est associé à un autre établissement.",
           incompatible: "Le serveur doit être mis à jour avant de continuer.",
@@ -174,14 +408,57 @@ export default function SetupClient() {
     }
   }
 
-  async function checkAdmin() {
+  async function checkLocalAdmin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!state.schoolId || !state.localServer) return;
     setPending(true);
     setError(null);
     setNotice(null);
     try {
-      const endpoint = state.mode === "local" && state.localServer
-        ? `${state.localServer.baseUrl}/api/auth/context`
-        : "/api/auth/context";
+      const result = await authenticateLocalAdmin(
+        state.localServer.baseUrl,
+        state.schoolId,
+        localUsername.trim(),
+        localPassword,
+        fetch
+      );
+      setLocalPassword("");
+      if (!result.ok) {
+        const messages = {
+          invalid_url: "L’adresse du serveur local est invalide.",
+          tls_required: "La connexion au serveur doit être protégée par HTTPS.",
+          unreachable: "Le serveur local ne répond pas. Vérifiez le réseau puis réessayez.",
+          invalid_credentials: "Identifiant ou mot de passe local incorrect.",
+          account_locked: "Ce compte est temporairement verrouillé après plusieurs tentatives.",
+          not_authorized: "Seul le compte Direction peut terminer cette configuration.",
+          invalid_response: "Le serveur local a renvoyé une réponse d’authentification invalide.",
+          school_mismatch: "Ce compte appartient à un autre établissement.",
+        };
+        setError(messages[result.error]);
+        return;
+      }
+      localSession.current = {
+        token: result.token,
+        expiresAt: result.expiresAt,
+        userId: result.userId,
+      };
+      setHasLocalSession(true);
+      apply({
+        type: "admin_activated",
+        admin: { userId: result.userId, role: result.role, schoolId: result.schoolId },
+      });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function checkAdmin() {
+    if (state.mode === "local") return;
+    setPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const endpoint = "/api/auth/context";
       const result = await probeAuthenticatedAdmin(
         endpoint,
         (input, init) => fetch(input, { ...init, credentials: "include" }),
@@ -210,30 +487,57 @@ export default function SetupClient() {
     setError(null);
     setNotice(null);
     try {
-      if (state.mode === "local" && state.localServer && state.schoolId) {
-        const server = await probeLocalServer(state.localServer.baseUrl, state.schoolId, fetch, {
-          setupToken: setupToken.trim() || undefined,
-        });
-        if (!server.ok) {
-          setError("Le serveur local ne répond plus comme avant. Vérifiez-le puis réessayez.");
+      let authenticatedFetch: typeof fetch;
+      if (state.mode === "local") {
+        const session = localSession.current;
+        if (!session || Date.parse(session.expiresAt) <= Date.now()) {
+          localSession.current = null;
+          setHasLocalSession(false);
+          const recovered = advanceOnboarding(state, { type: "local_session_lost" });
+          if (recovered.ok) setStateOverride(recovered.state);
+          setError("La session du serveur local a expiré. Reconnectez-vous pour continuer.");
           return;
         }
-      }
-      if (state.mode === "cloud") {
+        authenticatedFetch = (input, init) => {
+          const headers = new Headers(init?.headers);
+          headers.set("Authorization", `Bearer ${session.token}`);
+          return fetch(input, {
+            ...init,
+            headers,
+            credentials: "omit",
+            cache: "no-store",
+            redirect: "error",
+          });
+        };
+      } else {
         const cloud = await probeCloud();
         if (!cloud.ok) {
           setError("UNIVIA Cloud ne répond plus. Vérifiez la connexion puis réessayez.");
           return;
         }
+        authenticatedFetch = (input, init) =>
+          fetch(input, { ...init, credentials: "include" });
       }
       const result = await probeAuthenticatedAdmin(
         state.mode === "local" && state.localServer
           ? `${state.localServer.baseUrl}/api/auth/context`
           : "/api/auth/context",
-        (input, init) => fetch(input, { ...init, credentials: "include" }),
+        authenticatedFetch,
         { expectedSchoolId: state.schoolId }
       );
-      if (!result.ok || result.userId !== state.admin.userId) {
+      if (!result.ok) {
+        if (state.mode === "local" && (result.error === "unauthenticated" || result.error === "school_mismatch")) {
+          localSession.current = null;
+          setHasLocalSession(false);
+          const recovered = advanceOnboarding(state, { type: "local_session_lost" });
+          if (recovered.ok) setStateOverride(recovered.state);
+          setError("La session du serveur local n’est plus valide. Reconnectez-vous pour continuer.");
+          return;
+        }
+        setError("La session administrateur n’est plus valide. Reconnectez-vous puis réessayez.");
+        return;
+      }
+      if (result.userId !== state.admin.userId) {
         setError("La session administrateur n’est plus valide. Reconnectez-vous puis réessayez.");
         return;
       }
@@ -283,7 +587,23 @@ export default function SetupClient() {
           })}
         </ol>
         <p className={styles.sidebarNote}>Vos données restent dans la source de vérité que vous choisissez.</p>
-        <button className={styles.secondaryButton} type="button" onClick={() => { createBrowserOnboardingStorage().clear(); setStateOverride(initialOnboardingState()); setError(null); setNotice(null); }}>
+        <button className={styles.secondaryButton} type="button" onClick={() => {
+          localSession.current = null;
+          setHasLocalSession(false);
+          verifiedLicenseToken.current = null;
+          setHasVerifiedLicenseToken(false);
+          setLocalPassword("");
+          setInitialAdminPassword("");
+          setProvisioningLicenseToken("");
+          setSetupToken("");
+          setServerUrl("");
+          setCaCertificateUrl(null);
+          setLocalFirewallConfigured(null);
+          createBrowserOnboardingStorage().clear();
+          setStateOverride(initialOnboardingState());
+          setError(null);
+          setNotice(null);
+        }}>
           Recommencer la configuration
         </button>
       </aside>
@@ -323,12 +643,12 @@ export default function SetupClient() {
             <h1>Comment votre établissement va-t-il travailler ?</h1>
             <p className={styles.lead}>Ce choix définit la source de vérité. Il ne changera pas automatiquement si le réseau devient indisponible.</p>
             <div className={styles.modeGrid}>
-              <button className={styles.modeCard} type="button" onClick={() => apply({ type: "select_mode", mode: "local" })}>
+              <button className={styles.modeCard} type="button" onClick={() => void selectDeploymentMode("local")}>
                 <span className={styles.modeIcon} aria-hidden="true">⌂</span>
                 <strong>Nous avons un serveur dans l’établissement</strong>
                 <span>Les équipes travaillent sur le réseau local. Les données se synchronisent vers le cloud lorsque vous le décidez.</span>
               </button>
-              <button className={styles.modeCard} type="button" onClick={() => apply({ type: "select_mode", mode: "cloud" })}>
+              <button className={styles.modeCard} type="button" onClick={() => void selectDeploymentMode("cloud")}>
                 <span className={styles.modeIcon} aria-hidden="true">◌</span>
                 <strong>Nous utilisons UNIVIA Cloud</strong>
                 <span>Aucun serveur à installer. L’espace de travail utilise directement le service cloud.</span>
@@ -337,19 +657,66 @@ export default function SetupClient() {
           </section>
         ) : null}
 
-        {state.step === "mode_selected" && state.mode === "local" ? (
+        {state.step === "mode_selected" && state.mode === "local" && !state.localProfile ? (
           <section className={styles.card}>
-            <p className={styles.eyebrow}>ÉTAPE 3 · SERVEUR LOCAL</p>
-            <h1>Reliez le serveur de votre établissement</h1>
-            <p className={styles.lead}>La découverte réseau est une aide, pas une preuve. Confirmez l’adresse du serveur fourni par votre établissement.</p>
-            <form onSubmit={checkLocalServer} className={styles.form}>
-              <label htmlFor="server-url">Adresse du serveur</label>
-              <input id="server-url" type="url" required value={serverUrl || state.localServer?.baseUrl || ""} onChange={(event) => setServerUrl(event.target.value)} placeholder="https://serveur-de-lecole.local" autoComplete="url" />
-              <label htmlFor="setup-token">Code d’installation (affiché sur le poste serveur)</label>
-              <input id="setup-token" type="text" value={setupToken} onChange={(event) => setSetupToken(event.target.value)} placeholder="Code fourni par l’installateur" autoComplete="off" />
-              <p className={styles.hint}>UNIVIA vérifiera l’identité de l’installation, l’établissement et la compatibilité avant toute connexion. Sans ce code, le serveur ne révèle pas son identité sur le réseau.</p>
+            <p className={styles.eyebrow}>ÉTAPE 3 · HÉBERGEMENT LOCAL</p>
+            <h1>Où se trouvera le serveur de votre établissement ?</h1>
+            <p className={styles.lead}>La base de données restera sur le serveur local. Choisissez l’emplacement réel ; une panne du réseau ne déclenchera jamais de bascule vers le Cloud.</p>
+            <div className={styles.modeGrid}>
+              <button className={styles.modeCard} type="button" disabled={pending} onClick={() => void selectLocalProfile("this_computer")}>
+                <span className={styles.modeIcon} aria-hidden="true">⌂</span>
+                <strong>Cet ordinateur</strong>
+                <span>Ce PC Windows héberge la base de l’école et reste allumé pour les autres postes.</span>
+              </button>
+              <button className={styles.modeCard} type="button" disabled={pending} onClick={() => void selectLocalProfile("dedicated_server")}>
+                <span className={styles.modeIcon} aria-hidden="true">▣</span>
+                <strong>Serveur dédié existant</strong>
+                <span>Un serveur physique déjà géré par l’établissement héberge UNIVIA dans un espace isolé.</span>
+              </button>
+            </div>
+          </section>
+        ) : null}
+
+        {state.step === "mode_selected" && state.mode === "local" && state.localProfile === "this_computer" ? (
+          <section className={styles.card}>
+            <p className={styles.eyebrow}>ÉTAPE 3 · INSTALLATION LOCALE</p>
+            <h1>Configurer cet ordinateur comme serveur UNIVIA</h1>
+            <p className={styles.lead}>UNIVIA crée une base séparée, une identité HTTPS et le premier compte Direction. Il ne remplace pas les autres applications de ce PC.</p>
+            <form onSubmit={provisionThisComputer} className={styles.form}>
+              <label htmlFor="initial-admin-username">Identifiant du compte Direction</label>
+              <input id="initial-admin-username" required minLength={3} maxLength={64} autoComplete="username" value={initialAdminUsername} onChange={(event) => setInitialAdminUsername(event.target.value)} />
+              <label htmlFor="initial-admin-password">Mot de passe du compte Direction</label>
+              <input id="initial-admin-password" type="password" required minLength={10} maxLength={200} autoComplete="new-password" value={initialAdminPassword} onChange={(event) => setInitialAdminPassword(event.target.value)} />
+              {!hasVerifiedLicenseToken ? (
+                <>
+                  <label htmlFor="provision-license">Clé de licence (requise après un rechargement)</label>
+                  <textarea id="provision-license" required rows={3} value={provisioningLicenseToken} onChange={(event) => setProvisioningLicenseToken(event.target.value.replace(/\s+/g, ""))} autoComplete="off" spellCheck={false} />
+                </>
+              ) : null}
+              <label htmlFor="local-host-name">Nom DNS local du serveur</label>
+              <input id="local-host-name" type="text" required value={localHostName} onChange={(event) => setLocalHostName(event.target.value.toLowerCase())} placeholder="univia.etablissement.local" autoComplete="off" />
+              <p className={styles.hint}>Ce nom doit être résolu par les postes de l’établissement (DNS interne ou entrée DNS locale). Le certificat HTTPS sera émis pour ce nom précis.</p>
+              <p className={styles.hint}>Le mot de passe est transmis une seule fois au serveur, puis stocké sous forme de vérificateur scrypt. La licence est vérifiée à nouveau par le serveur avant l’ouverture du port. L’application configure le pare-feu privé si Windows autorise cette opération.</p>
               <button className={styles.primaryButton} type="submit" disabled={pending}>
-                {pending ? "Vérification…" : "Vérifier le serveur"} <span aria-hidden="true">→</span>
+                {pending ? "Création du serveur sécurisé…" : "Créer le serveur sur cet ordinateur →"}
+              </button>
+            </form>
+          </section>
+        ) : null}
+
+        {state.step === "mode_selected" && state.mode === "local" && state.localProfile === "dedicated_server" ? (
+          <section className={styles.card}>
+            <p className={styles.eyebrow}>ÉTAPE 3 · SERVEUR DÉDIÉ</p>
+            <h1>Reliez le serveur de votre établissement</h1>
+            <p className={styles.lead}>L’administrateur informatique doit avoir installé UNIVIA dans un espace isolé et communiqué son adresse HTTPS et son code d’appairage. La découverte réseau ne donne aucun droit d’administration.</p>
+            <form onSubmit={checkLocalServer} className={styles.form}>
+              <label htmlFor="server-url">Adresse HTTPS du serveur</label>
+              <input id="server-url" type="url" required value={serverUrl || state.localServer?.baseUrl || ""} onChange={(event) => setServerUrl(event.target.value)} placeholder="https://serveur-de-lecole.local:47821" autoComplete="url" />
+              <label htmlFor="setup-token">Code d’appairage (affiché par l’installateur serveur)</label>
+              <input id="setup-token" type="text" required minLength={32} maxLength={32} pattern="[A-Fa-f0-9]{32}" value={setupToken} onChange={(event) => setSetupToken(event.target.value.trim())} placeholder="Code hexadécimal de 32 caractères" autoComplete="off" />
+              <p className={styles.hint}>La vérification confirme le certificat HTTPS, l’identité de l’installation, l’établissement et le protocole avant d’accepter le serveur. Le navigateur peut demander l’autorisation « Réseau local » pour que le site UNIVIA contacte le serveur de votre établissement ; autorisez-la pour continuer.</p>
+              <button className={styles.primaryButton} type="submit" disabled={pending}>
+                {pending ? "Vérification…" : "Vérifier le serveur dédié"} <span aria-hidden="true">→</span>
               </button>
             </form>
           </section>
@@ -373,10 +740,49 @@ export default function SetupClient() {
             <h1>Activez votre accès administrateur</h1>
             <p className={styles.lead}>Utilisez le compte directeur ou administrateur fourni par UNIVIA. Aucun mot de passe temporaire n’est créé par cet assistant.</p>
             <div className={styles.checkRow}><span className={styles.checkIcon} aria-hidden="true">✓</span><div><strong>{state.mode === "local" ? "Serveur local vérifié" : "UNIVIA Cloud vérifié"}</strong><p>{state.schoolName}</p></div></div>
-            <div className={styles.actions}>
-              <Link className={styles.secondaryButton} href="/login?next=%2Fsetup">Ouvrir la connexion</Link>
-              <button className={styles.primaryButton} type="button" onClick={() => void checkAdmin()} disabled={pending}>{pending ? "Vérification…" : "J’ai terminé la connexion →"}</button>
-            </div>
+            {state.mode === "local" ? (
+              <form className={styles.form} onSubmit={checkLocalAdmin}>
+                <label htmlFor="local-username">Identifiant Direction</label>
+                <input
+                  id="local-username"
+                  name="username"
+                  required
+                  autoComplete="username"
+                  value={localUsername}
+                  onChange={(event) => setLocalUsername(event.target.value)}
+                  placeholder="Identifiant fourni lors de l’installation"
+                />
+                <label htmlFor="local-password">Mot de passe du serveur</label>
+                <input
+                  id="local-password"
+                  name="password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={localPassword}
+                  onChange={(event) => setLocalPassword(event.target.value)}
+                  placeholder="Mot de passe du compte Direction"
+                />
+                <p className={styles.hint}>La connexion est vérifiée directement par le serveur local. Le mot de passe et le jeton de session ne sont jamais enregistrés dans l’assistant.</p>
+                {state.localServer ? (
+                  <div className={styles.checkRow}>
+                    <div>
+                      <strong>Certificat pour les autres postes</strong>
+                      <p><a href={caCertificateUrl || `${state.localServer.baseUrl}/.well-known/univia/ca.cer`} rel="noreferrer">Télécharger le certificat racine UNIVIA (.cer)</a>. L’administrateur doit récupérer la copie publique sur le PC serveur et la distribuer hors bande aux autres postes. Ne l’installez pas avant d’avoir vérifié son empreinte.</p>
+                      {localFirewallConfigured === false ? <p>Le pare-feu n’a pas pu être configuré automatiquement. Autorisez TCP 47821 uniquement sur le profil réseau privé de Windows.</p> : null}
+                    </div>
+                  </div>
+                ) : null}
+                <button className={styles.primaryButton} type="submit" disabled={pending}>
+                  {pending ? "Connexion sécurisée…" : "Vérifier le compte Direction →"}
+                </button>
+              </form>
+            ) : (
+              <div className={styles.actions}>
+                <Link className={styles.secondaryButton} href="/login?next=%2Fsetup">Ouvrir la connexion</Link>
+                <button className={styles.primaryButton} type="button" onClick={() => void checkAdmin()} disabled={pending}>{pending ? "Vérification…" : "J’ai terminé la connexion →"}</button>
+              </div>
+            )}
           </section>
         ) : null}
 
@@ -420,7 +826,11 @@ export default function SetupClient() {
               <div><span>Mode</span><strong>{state.mode === "local" ? "Serveur local" : "UNIVIA Cloud"}</strong></div>
               <div><span>Accès</span><strong>{state.admin?.email ?? state.admin?.role}</strong></div>
             </div>
-            <Link className={styles.primaryButton} href={state.admin ? "/dashboard" : "/login"}>Ouvrir UNIVIA <span aria-hidden="true">→</span></Link>
+            {state.mode === "local" && state.localServer ? (
+              <a className={styles.primaryButton} href={state.localServer.baseUrl} rel="noreferrer">Ouvrir le serveur de l’établissement <span aria-hidden="true">→</span></a>
+            ) : (
+              <Link className={styles.primaryButton} href={state.admin ? "/dashboard" : "/login"}>Ouvrir UNIVIA <span aria-hidden="true">→</span></Link>
+            )}
           </section>
         ) : null}
       </section>

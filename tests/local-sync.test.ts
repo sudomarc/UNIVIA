@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -271,4 +271,114 @@ test("transaction métier + outbox atomique : tout ou rien", async () => {
     });
     assert.equal(store.pendingCount(), 1);
   });
+});
+
+
+test("le mot de passe de bootstrap Direction est retiré de la configuration active", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "univia-bootstrap-secret-"));
+  const local = createLocalServer({
+    dataDirectory: directory,
+    schoolId: "school-alpha",
+    schoolName: "Institut Alpha",
+    allowInsecureLoopback: true,
+    initialDirection: { username: "direction", password: "synthetic-strong-password" },
+  });
+  try {
+    await listenLocalServer(local, 0, "127.0.0.1");
+    assert.equal(local.config.initialDirection, undefined);
+    const session = local.auth.login("direction", "synthetic-strong-password");
+    assert.equal(session.actor.role, "direction");
+    assert.equal(session.actor.schoolId, "school-alpha");
+  } finally {
+    await closeLocalServer(local);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("CORS Local autorise uniquement le setup hébergé et les en-têtes LocalAuth", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "univia-cors-"));
+  const origin = "https://univiaschool.vercel.app";
+  const local = createLocalServer({
+    dataDirectory: directory,
+    schoolId: "school-alpha",
+    schoolName: "Institut Alpha",
+    allowInsecureLoopback: true,
+    corsOrigins: [origin],
+  });
+  try {
+    const { port } = await listenLocalServer(local, 0, "127.0.0.1");
+    const allowed = await fetch(`http://127.0.0.1:${port}/api/auth/login`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,authorization",
+      },
+    });
+    assert.equal(allowed.status, 204);
+    assert.equal(allowed.headers.get("access-control-allow-origin"), origin);
+    assert.match(allowed.headers.get("access-control-allow-headers") ?? "", /authorization/);
+
+    const foreign = await fetch(`http://127.0.0.1:${port}/api/auth/login`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://attacker.example",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,authorization",
+      },
+    });
+    assert.equal(foreign.status, 403);
+    assert.equal(foreign.headers.get("access-control-allow-origin"), null);
+  } finally {
+    await closeLocalServer(local);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("le certificat racine public peut être téléchargé, jamais le PFX", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "univia-ca-"));
+  const caFile = join(directory, "root.cer");
+  const caBytes = Buffer.from("synthetic-public-root-certificate");
+  writeFileSync(caFile, caBytes);
+  const local = createLocalServer({
+    dataDirectory: directory,
+    schoolId: "school-alpha",
+    schoolName: "Institut Alpha",
+    allowInsecureLoopback: true,
+    tlsCaCertificateFile: caFile,
+    corsOrigins: ["https://univiaschool.vercel.app"],
+  });
+  try {
+    const { port } = await listenLocalServer(local, 0, "127.0.0.1");
+    const response = await fetch(`http://127.0.0.1:${port}/.well-known/univia/ca.cer`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "application/pkix-cert");
+    assert.equal(response.headers.get("content-disposition"), 'attachment; filename="univia-local-root.cer"');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), caBytes);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/.well-known/univia/server.pfx`)).status, 401);
+  } finally {
+    await closeLocalServer(local);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("réouverture conserve la base historique AppData et son installation_id", () => {
+  const directory = mkdtempSync(join(tmpdir(), "univia-legacy-appdata-"));
+  const original = new LocalEventStore(directory, "school-alpha", "legacy-installation");
+  try {
+    original.enqueue(event("event-legacy-0001"));
+  } finally {
+    original.close();
+  }
+
+  const upgraded = new LocalEventStore(directory, "school-alpha", "new-provisioning-id");
+  try {
+    assert.equal(upgraded.databasePath, join(directory, "univia.sqlite"));
+    assert.equal(upgraded.installationId, "legacy-installation");
+    assert.equal(upgraded.pending()[0]?.eventId, "event-legacy-0001");
+    assert.equal(upgraded.pendingCount(), 1);
+  } finally {
+    upgraded.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

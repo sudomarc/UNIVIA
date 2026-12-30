@@ -7,10 +7,26 @@
  */
 
 export const LICENSE_TOKEN_PREFIX = "UNIVIA1";
+/** Clé publique Ed25519 de production, identique dans le client et le sidecar. Rotation = nouvelle release signée. */
+export const UNIVIA_LICENSE_PUBLIC_KEY_B64URL = "0XhpG0ALUIJcHlpfoJ7UzcalNEZsGLeOJIJyBFJLW0A";
 export const LICENSE_GRACE_DAYS = 30;
 export const DESKTOP_PROTOCOL_VERSION = "1.0";
 
+export function isValidLocalDnsName(value: string): boolean {
+  const hostname = value.trim().toLowerCase();
+  if (
+    hostname.length < 3 ||
+    hostname.length > 253 ||
+    hostname.endsWith(".") ||
+    !/^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(hostname)
+  ) {
+    return false;
+  }
+  return hostname.split(".").some((label) => !/^\d+$/.test(label));
+}
+
 export type DeploymentMode = "local" | "cloud";
+export type LocalDeploymentProfile = "this_computer" | "dedicated_server";
 
 export type OnboardingStep =
   | "welcome"
@@ -48,6 +64,7 @@ export type OnboardingState = {
   version: 1;
   step: OnboardingStep;
   mode?: DeploymentMode;
+  localProfile?: LocalDeploymentProfile;
   schoolId?: string;
   schoolName?: string;
   license?: {
@@ -85,6 +102,7 @@ export type OnboardingEvent =
   | { type: "begin_license" }
   | { type: "license_activated"; license: VerifiedLicense }
   | { type: "select_mode"; mode: DeploymentMode }
+  | { type: "select_local_profile"; profile: LocalDeploymentProfile }
   | {
       type: "local_server_verified";
       server: OnboardingState["localServer"];
@@ -95,6 +113,7 @@ export type OnboardingEvent =
       admin: NonNullable<OnboardingState["admin"]>;
     }
   | { type: "readiness_checked" }
+  | { type: "local_session_lost" }
   | { type: "complete_tour" }
   | { type: "skip_tour" }
   | { type: "reset" };
@@ -158,6 +177,7 @@ export function advanceOnboarding(
   }
 
   if (event.type === "select_mode") {
+    if (event.mode !== "local" && event.mode !== "cloud") return transitionError("wrong_mode");
     if (current.step !== "license_activated" || !current.schoolId) {
       return transitionError("license_required");
     }
@@ -167,8 +187,18 @@ export function advanceOnboarding(
     };
   }
 
-  if (event.type === "local_server_verified") {
+  if (event.type === "select_local_profile") {
+    if (event.profile !== "this_computer" && event.profile !== "dedicated_server") {
+      return transitionError("wrong_mode");
+    }
     if (current.step !== "mode_selected" || current.mode !== "local") {
+      return transitionError("wrong_mode");
+    }
+    return { ok: true, state: { ...current, localProfile: event.profile, localServer: undefined, lastError: undefined } };
+  }
+
+  if (event.type === "local_server_verified") {
+    if (current.step !== "mode_selected" || current.mode !== "local" || !current.localProfile) {
       return transitionError("wrong_mode");
     }
     if (!event.server) return transitionError("environment_required");
@@ -199,6 +229,21 @@ export function advanceOnboarding(
       ok: true,
       state: { ...current, step: "admin_activated", admin: event.admin, lastError: undefined },
     };
+  }
+
+  if (event.type === "local_session_lost") {
+    if (
+      current.mode !== "local" ||
+      !["admin_activated", "readiness_checked", "tour_completed", "ready"].includes(current.step)
+    ) {
+      return transitionError("invalid_transition");
+    }
+    const next = { ...current, step: "local_server_verified" } as OnboardingState;
+    delete next.admin;
+    delete next.readinessCheckedAt;
+    delete next.tour;
+    delete next.lastError;
+    return { ok: true, state: next };
   }
 
   if (event.type === "readiness_checked") {
@@ -271,6 +316,18 @@ function isLicenseClaims(value: unknown): value is LicenseClaims {
 function parseIsoDate(value: string): number | null {
   const time = Date.parse(value);
   return Number.isFinite(time) ? time : null;
+}
+
+export function calculateLicenseStatusAt(
+  claims: LicenseClaims,
+  options: { now?: Date; revokedLicenseIds?: Iterable<string> } = {}
+): LicenseStatus | null {
+  if (!isLicenseClaims(claims)) return null;
+  const revoked = options.revokedLicenseIds
+    ? new Set(options.revokedLicenseIds)
+    : undefined;
+  if (revoked?.has(claims.licenseId)) return "revoked";
+  return licenseStatus(claims, options.now?.getTime() ?? Date.now());
 }
 
 function licenseStatus(claims: LicenseClaims, now: number): LicenseStatus | null {
@@ -733,8 +790,10 @@ export function validateOnboardingState(value: unknown): OnboardingState | null 
     STEP_ORDER.indexOf(step) >= STEP_ORDER.indexOf(target);
 
   if (value.mode !== undefined && value.mode !== "local" && value.mode !== "cloud") return null;
-  if (value.schoolId !== undefined && (typeof value.schoolId !== "string" || !value.schoolId)) return null;
-  if (value.schoolName !== undefined && typeof value.schoolName !== "string") return null;
+  if (value.localProfile !== undefined && value.localProfile !== "this_computer" && value.localProfile !== "dedicated_server") return null;
+  if (value.mode === "cloud" && value.localProfile !== undefined) return null;
+  if (value.schoolId !== undefined && (typeof value.schoolId !== "string" || !/^[A-Za-z0-9._:-]{2,128}$/.test(value.schoolId))) return null;
+  if (value.schoolName !== undefined && (typeof value.schoolName !== "string" || value.schoolName.trim().length < 2 || value.schoolName.length > 200)) return null;
   if (value.tour !== undefined && value.tour !== "completed" && value.tour !== "skipped") return null;
   if (value.readinessCheckedAt !== undefined && !isIsoDate(value.readinessCheckedAt)) return null;
 
@@ -752,6 +811,10 @@ export function validateOnboardingState(value: unknown): OnboardingState | null 
     }
   }
   if (atLeast("mode_selected") && !value.mode) return null;
+  if (step === "mode_selected" && value.mode === "local" && value.localProfile !== undefined) {
+    if (value.localProfile !== "this_computer" && value.localProfile !== "dedicated_server") return null;
+  }
+  if (step !== "mode_selected" && value.mode === "local" && value.localProfile !== "this_computer" && value.localProfile !== "dedicated_server") return null;
   if (step === "local_server_verified" || (atLeast("admin_activated") && value.mode === "local")) {
     if (!isRecord(value.localServer)) return null;
     const server = value.localServer;
@@ -830,5 +893,167 @@ export function createBrowserOnboardingStorage(): OnboardingStorage {
       cachedRaw = null;
       cachedState = null;
     },
+  };
+}
+
+
+export type LocalAdminAuthentication =
+  | {
+      ok: true;
+      token: string;
+      expiresAt: string;
+      userId: string;
+      role: "director" | "admin";
+      schoolId: string;
+    }
+  | {
+      ok: false;
+      error:
+        | "invalid_url"
+        | "tls_required"
+        | "unreachable"
+        | "invalid_credentials"
+        | "account_locked"
+        | "not_authorized"
+        | "invalid_response"
+        | "school_mismatch";
+    };
+
+/**
+ * Authentifie un directeur contre le compte LocalAuth de l'établissement.
+ *
+ * Le bearer opaque n'est retourné qu'à l'appelant : cette fonction ne le
+ * persiste jamais. La vérification du contexte relie ensuite la session au
+ * schoolId attendu. Les cookies sont volontairement désactivés car le setup
+ * hébergé est cross-origin ; aucun token Supabase n'est réutilisé.
+ */
+export async function authenticateLocalAdmin(
+  baseUrl: string,
+  expectedSchoolId: string,
+  username: string,
+  password: string,
+  fetcher: typeof fetch = fetch,
+  options: { timeoutMs?: number; now?: Date } = {}
+): Promise<LocalAdminAuthentication> {
+  let loginUrl: URL;
+  let contextUrl: URL;
+  try {
+    const base = new URL(baseUrl);
+    if (base.username || base.password) return { ok: false, error: "invalid_url" };
+    if (base.protocol !== "https:") return { ok: false, error: "tls_required" };
+    base.pathname = `${base.pathname.replace(/\/+$/, "")}/api/auth/login`;
+    base.search = "";
+    base.hash = "";
+    loginUrl = base;
+    contextUrl = new URL(baseUrl);
+    contextUrl.pathname = `${contextUrl.pathname.replace(/\/+$/, "")}/api/auth/context`;
+    contextUrl.search = "";
+    contextUrl.hash = "";
+  } catch {
+    return { ok: false, error: "invalid_url" };
+  }
+
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(
+      fetcher,
+      loginUrl.toString(),
+      {
+        method: "POST",
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ username: username.trim(), password }),
+      },
+      options.timeoutMs
+    );
+  } catch {
+    return { ok: false, error: "unreachable" };
+  }
+
+  if (response.status === 401) return { ok: false, error: "invalid_credentials" };
+  if (response.status === 423) return { ok: false, error: "account_locked" };
+  if (response.status === 403) return { ok: false, error: "not_authorized" };
+  if (!response.ok) return { ok: false, error: "unreachable" };
+
+  let body: {
+    token?: unknown;
+    expiresAt?: unknown;
+    user?: { id?: unknown };
+    role?: unknown;
+    schoolId?: unknown;
+  };
+  try {
+    body = (await response.json()) as typeof body;
+  } catch {
+    return { ok: false, error: "invalid_response" };
+  }
+
+  const now = options.now ?? new Date();
+  const expiry = typeof body.expiresAt === "string" ? Date.parse(body.expiresAt) : NaN;
+  if (
+    typeof body.token !== "string" ||
+    !/^[A-Za-z0-9_-]{43}$/.test(body.token) ||
+    typeof body.user?.id !== "string" ||
+    body.user.id.length === 0 ||
+    body.user.id.length > 128 ||
+    body.role !== "direction" ||
+    typeof body.schoolId !== "string" ||
+    body.schoolId !== expectedSchoolId ||
+    !Number.isFinite(expiry) ||
+    expiry <= now.getTime() ||
+    expiry > now.getTime() + 12 * 60 * 60 * 1000 + 60_000
+  ) {
+    if (typeof body.schoolId === "string" && body.schoolId !== expectedSchoolId) {
+      return { ok: false, error: "school_mismatch" };
+    }
+    if (body.role !== "direction") return { ok: false, error: "not_authorized" };
+    return { ok: false, error: "invalid_response" };
+  }
+
+  const token = body.token;
+  const authenticated = await probeAuthenticatedAdmin(
+    contextUrl.toString(),
+    (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set("Authorization", `Bearer ${token}`);
+      return fetcher(input, {
+        ...init,
+        headers,
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+      });
+    },
+    { expectedSchoolId, timeoutMs: options.timeoutMs }
+  );
+  if (!authenticated.ok) {
+    return {
+      ok: false,
+      error:
+        authenticated.error === "school_mismatch"
+          ? "school_mismatch"
+          : authenticated.error === "unauthenticated"
+            ? "invalid_credentials"
+            : authenticated.error === "invalid_response"
+              ? "invalid_response"
+              : "unreachable",
+    };
+  }
+  if (authenticated.userId !== body.user.id) {
+    return { ok: false, error: "invalid_response" };
+  }
+
+  return {
+    ok: true,
+    token,
+    expiresAt: body.expiresAt as string,
+    userId: authenticated.userId,
+    role: authenticated.role,
+    schoolId: expectedSchoolId,
   };
 }

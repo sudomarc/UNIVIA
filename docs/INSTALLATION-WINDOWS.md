@@ -1,137 +1,91 @@
-# UNIVIA Windows — installation, pas à pas (français simple)
+# UNIVIA Windows — installation et premier démarrage
 
-> **État honnête au 2026-12-24** : le serveur local, les rôles, la
-> sauvegarde/restauration, le journal, la sync quotidienne et la configuration
-> des installeurs (NSIS + MSI) sont dans le dépôt et testés automatiquement.
-> **L'installeur n'a pas encore été fabriqué ni installé sur un vrai Windows**
-> (pas de compilateur Windows dans l'environnement de développement, CI
-> GitHub bloquée par la facturation). Les étapes B ci-dessous sont à faire
-> une fois sur le Windows de Patrick. L'issue #600 reste ouverte jusque-là.
+> **État du code au 30 décembre 2026 :** le shell Tauri ouvre le même assistant `/setup` que le Web. Le client contient le provisioning du profil Local/Cet ordinateur et le serveur Node SEA. Le build et l'installation doivent encore être prouvés sur un vrai Windows ; le premier chargement du setup hébergé exige Internet.
 
-Deux chemins : **A. Tester tout de suite** (sans installeur) —
-**B. Fabriquer l'installeur Windows**.
+## 1. Parcours initial
 
----
+1. Installer UNIVIA depuis le paquet NSIS/MSI lorsqu'il est disponible.
+2. Ouvrir UNIVIA : le client affiche `https://univiaschool.vercel.app/setup`.
+3. Activer la licence Ed25519 ; elle est revérifiée côté serveur. La liste de révocation publiée après émission n'est pas encore distribuée automatiquement (#646).
+4. Choisir **Cloud** ou **Local**.
+5. En Cloud, l'assistant vérifie le service ; aucune base SQLite locale n'est lancée.
+6. En Local, choisir **Cet ordinateur** ou **Serveur dédié existant**.
 
-## A. Tester tout de suite
+Le choix de source de vérité est explicite. Une ancienne base `%APPDATA%\\com.carbone.univia\\univia.sqlite` suffit à bloquer le passage silencieux vers Cloud ou vers un serveur dédié, même si le nouveau fichier de configuration locale n’existe pas encore. Une panne réseau ne déclenche jamais de bascule automatique entre local et cloud.
 
-1. Installe **Node.js LTS 22 ou plus** : https://nodejs.org → bouton LTS → tout par défaut.
-2. Ouvre un terminal dans le dossier du dépôt UNIVIA.
-3. Lance le serveur local en mode test (ce poste seulement, pas le réseau) :
+## 2. Local — Cet ordinateur
 
-   ```powershell
-   $env:UNIVIA_LOCAL_DATA_DIR = "$env:USERPROFILE\univia-data"
-   $env:UNIVIA_SCHOOL_ID = "ecole-test"
-   $env:UNIVIA_SCHOOL_NAME = "École Test"
-   $env:UNIVIA_ALLOW_INSECURE_LOOPBACK = "1"
-   $env:UNIVIA_ADMIN_USERNAME = "direction"
-   $env:UNIVIA_ADMIN_PASSWORD = "un-mot-de-passe-long"
-   npm run desktop:local-server
-   ```
+### Mise à niveau d’une ancienne version Tauri
 
-4. Ouvre le navigateur sur **http://127.0.0.1:47821** et connecte-toi avec le
-   compte direction créé à l'étape 3. Il n'y a **aucun PIN ni compte par
-   défaut** : crée ensuite un compte par rôle (Scolarité, Comptabilité,
-   Enseignant, Agent, Admissions) depuis l'API ou avec l'aide de Marco.
-5. Parcours à tester (chaque action arrive dans la file d'un autre rôle) :
-   Admissions enregistre une candidature → Direction décide → Scolarité
-   valide → Comptabilité encaisse → Direction voit l'encaissement ;
-   Enseignant saisit une note → Scolarité publie ; Agent pointe un matricule.
-6. Direction : **Sauvegarder maintenant**, puis **Synchroniser** (le cloud
-   doit être configuré, voir plus bas ; sinon un message clair l'indique et
-   rien n'est perdu).
+Avant d’exécuter l’installateur mis à jour, fermez complètement l’ancienne application UNIVIA et vérifiez que son ancien processus serveur n’écoute plus sur TCP 47821. Si le port reste occupé, ne forcez pas l’arrêt d’un processus inconnu : fermez l’ancienne application, puis redémarrez Windows si nécessaire.
 
-La base de l'école vit dans le dossier de données (`univia.sqlite`), les
-sauvegardes quotidiennes dans `sauvegardes\` (30 gardées), le journal dans
-`journal.log`. Pour repartir de zéro en test : arrête le serveur (Ctrl+C),
-supprime le dossier de données, relance.
+La base existante reste à son emplacement historique `%APPDATA%\com.carbone.univia\univia.sqlite`. Le nouveau serveur ouvre cette même base et conserve son `installation_id` et sa file d’attente. Il vérifie le `school_id` intégré à SQLite contre la nouvelle licence ; une autre école est refusée sans modifier la base. Ne supprimez pas ce dossier pendant la mise à niveau. Faites une sauvegarde vérifiée avant de remplacer l’installateur.
 
-## Le réseau de l'école (plusieurs postes)
+L’ancienne configuration TLS et ses variables d’environnement ne sont pas réutilisées automatiquement. Le nouvel assistant demande une licence valide, génère une nouvelle identité TLS et réinitialise le code d’appairage ; il faudra distribuer le nouveau certificat racine aux postes LAN.
+Ce profil est disponible depuis le client Windows (pas depuis un navigateur ordinaire). En mise à niveau d’une ancienne installation Tauri, le serveur réutilise le fichier historique `%APPDATA%\\com.carbone.univia\\univia.sqlite` : il ne déplace ni ne remplace la base. Le contrôle `school_id` intégré à SQLite bloque l’ouverture si la licence ne correspond pas à l’école existante. Ne supprimez pas le dossier AppData pendant la mise à niveau.
 
-Le mode LAN exige **HTTPS** : sans certificat, le serveur refuse d'écouter
-sur le réseau (il ne sert que le poste lui-même). Plan certificat :
+1. Saisir un nom DNS interne complet, par exemple `univia.etablissement.local`. Il doit être résolu par les autres postes du LAN.
+2. Définir l'identifiant et un mot de passe fort pour le premier compte Direction.
+3. L'assistant demande au shell Tauri d'initialiser son dossier local, de générer une racine CA et un certificat serveur pour ce nom DNS, puis de démarrer le binaire local.
+4. La licence signée est revérifiée avant l'ouverture du serveur ; une liste de révocation vérifiée n'est appliquée que lorsqu'elle est fournie. Le mot de passe Direction est haché par LocalAuth.
+5. Une fois le serveur vérifié, l'assistant authentifie le compte Direction auprès du LocalAuth du serveur.
 
-1. Crée une autorité interne (par exemple avec `mkcert`) sur le poste serveur,
-   émet un certificat pour le nom du serveur (ex. `univia.ecole.local`) ou son
-   adresse IP fixe.
-2. Installe l'autorité racine sur chaque poste de l'école (une fois).
-3. Lance le serveur avec `UNIVIA_TLS_CERT_FILE` et `UNIVIA_TLS_KEY_FILE`,
-   plus `UNIVIA_SETUP_TOKEN` : un code secret affiché à l'installateur, demandé
-   par l'assistant de configuration. Sans ce code, le serveur ne révèle ni
-   l'école ni l'installation sur le réseau.
-4. Pare-feu Windows : autorise l'application sur les **réseaux privés**
-   uniquement. Réserve l'adresse IP du poste serveur dans le routeur
-   (bail DHCP statique) pour qu'elle ne change pas.
-5. Autres postes : navigateur sur `https://univia.ecole.local:47821`,
-   rien à installer. Rotation : réémettre le certificat avant expiration
-   (1 an) et redémarrer le service ; la clé privée reste sur le poste serveur.
+Le dossier local est séparé des fichiers de l'application. Le serveur utilise HTTPS. Une règle entrante TCP 47821 est tentée sur le profil **Privé** uniquement ; si Windows refuse sa création automatique, un administrateur doit créer cette règle manuellement. N'autorisez pas le port sur le profil Public.
 
-## Synchronisation quotidienne et cloud lecture seule
+### Autres postes de l'établissement
 
-- Le directeur connecte Internet une fois par jour ; le service synchronise
-  automatiquement à 18 h (réglable : `UNIVIA_SYNC_HOUR`) et sauvegarde.
-- Configuration cloud : `UNIVIA_CLOUD_SYNC_URL` (HTTPS) et
-  `UNIVIA_CLOUD_SCHOOL_TOKEN` (jeton propre à l'école, fourni par UNIVIA,
-  jamais dans le dépôt). Le cloud reçoit une **projection lecture seule**
-  pour les familles ; il ne réécrit jamais dans l'école.
-- Hors ligne ou cloud en panne : les actions restent en file, réessayées
-  avec des délais croissants ; après 8 échecs un événement passe en
-  « bloqué » visible dans l'état Direction, jamais supprimé en silence.
+1. Depuis le setup, télécharger le certificat racine public à l'adresse `/.well-known/univia/ca.cer`.
+2. Installer ce certificat dans « Autorités de certification racines de confiance » sur chaque poste client, après vérification de son empreinte avec l'administrateur.
+3. Vérifier que le nom DNS choisi résout bien vers le poste serveur.
+4. Ouvrir le setup UNIVIA sur chaque poste et choisir Local → Serveur dédié existant ; saisir l'adresse HTTPS et le code d'appairage.
 
-## Licence
+Ne partagez jamais le fichier PFX, sa passphrase, le fichier de configuration local ou le dossier de données. Le certificat `.cer` est le seul élément à distribuer aux postes clients.
 
-Licence annuelle liée à une seule école, postes illimités, prix provisoire
-2 000 000 GNF/an. Expiration : 30 jours de grâce (écriture possible), puis
-lecture seule — **les données restent toujours consultables et exportables**.
-La révocation passe par une liste signée (`NEXT_PUBLIC_UNIVIA_REVOCATION_LIST`)
-distribuable hors ligne. `UNIVIA_LICENSE_STATE` (`active`, `grace`,
-`read_only`, `revoked`) reflète l'état vérifié à l'activation.
+**Limite :** le serveur local est lancé par le client Windows et redémarre lorsque ce client est relancé. Il n'est pas encore installé comme service Windows indépendant qui démarre automatiquement sans session utilisateur. Garder l'application ouverte sur le poste hôte pendant les heures de travail.
 
-## B. Fabriquer l'installeur Windows (.exe NSIS + .msi)
+## 3. Local — Serveur dédié existant
 
-Une seule fois, sur ton Windows :
+Le parcours actuel peut vérifier et rejoindre un serveur HTTPS déjà installé et autorisé par l'administrateur informatique.
 
-1. **Node.js LTS**, **Rust** (https://rustup.rs), **Visual Studio Build
-   Tools** (charge « Développement Desktop en C++ »).
-2. Clés auto-update (une seule fois) :
-   `npx @tauri-apps/cli signer generate -w "$env:USERPROFILE\.tauri\univia.key"`
-   puis colle la clé **publique** affichée dans `src-tauri\tauri.conf.json`
-   (`plugins.updater.pubkey`), à la place du texte `REMPLACER_...`.
-   La clé **privée** ne quitte jamais ton poste, jamais dans GitHub.
-3. Lance :
+L'installateur autonome qui crée un service Windows dédié, sa tâche de démarrage, son ACL et son pare-feu n'est pas livré dans ce lot. Ne saisissez pas des identifiants administrateur distants dans le client ; aucune connexion SSH/WinRM automatique n'est effectuée. L'installation serveur doit être exécutée localement par l'administrateur autorisé selon une procédure distincte avant l'appairage des clients.
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
-   ```
+## 4. Cloud
 
-   Le script lance les tests, fabrique le serveur en exécutable unique
-   (sidecar), puis les installeurs dans
-   `src-tauri\target\release\bundle\nsis\` et `...\msi\`.
-4. Sans certificat de signature de code (Authenticode, décision/coût à
-   prendre), SmartScreen affichera « Windows a protégé votre ordinateur » :
-   « Informations complémentaires » → « Exécuter quand même ».
+- La base Cloud UNIVIA est la source de vérité.
+- Le client ne démarre aucun serveur SQLite local.
+- Internet est requis pour utiliser l'application et charger le setup initial.
 
-## Installer à l'école, désinstaller, restaurer
+## 5. Synchronisation et continuité du mode Local
 
-1. Poste serveur (direction ou secrétariat, branché, allumé aux heures de
-   travail) : lance l'installeur, tout par défaut, autorise le pare-feu
-   (réseaux privés).
-2. Premier lancement : active la licence de l'école, crée le compte
-   direction, puis un compte par rôle. Change tout mot de passe temporaire.
-3. **Désinstallation** : l'application se désinstalle normalement ; les
-   données de l'école (`%APPDATA%\com.carbone.univia\`) sont **conservées**
-   pour ne jamais perdre la base par accident. Supprime ce dossier à la main
-   seulement si l'école veut vraiment tout effacer, après sauvegarde externe.
-4. **Restauration** : arrête l'application, copie la sauvegarde choisie
-   (`sauvegardes\univia-sauvegarde-*.sqlite`) par-dessus `univia.sqlite`
-   dans le dossier de données (garde une copie de l'ancienne base), relance.
-   Une sauvegarde d'une autre école est refusée par l'outil de restauration.
-5. Copie régulièrement `sauvegardes\` sur une clé USB ou un disque externe.
+- SQLite locale reste la source de vérité.
+- L'outbox durable conserve les événements en cas de coupure réseau, avec idempotence, backoff et dead-letter.
+- Le cloud ne renvoie aucune écriture métier dans la base locale.
+- **La synchronisation cloud réelle n'est pas encore activée** : le jeton d'ingestion par établissement n'est pas provisionné. Suivi dans [#644](https://github.com/sudomarc/UNIVIA/issues/644). N'embarquez jamais une clé Supabase `service_role` ou secret dans le client.
 
-## Ce qui reste à prouver sur Windows réel
+## 6. Licence
 
-Build NSIS+MSI, installation, premier démarrage, deuxième poste LAN +
-pare-feu + certificat, désinstallation (données conservées), restauration,
-mise à jour signée (clés à générer chez Patrick), certificat Authenticode
-(décision). Tant que ce n'est pas fait, ne pas annoncer l'installeur comme
-prêt pour les écoles.
+Le mode Local prévoit 30 jours de grâce puis lecture seule, sans suppression ni verrouillage des données. Le SaaS Cloud applique sa politique séparée DEC-040 : 7 jours de grâce puis suspension. La liste signée de révocation est vérifiée par le serveur local à chaque démarrage.
+
+## 7. Build et preuve
+
+Prérequis : Node.js 22+, Rust stable, Visual Studio Build Tools avec la charge « Développement Desktop en C++ », et WebView2.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
+```
+
+Le script exécute tests/typecheck, construit le serveur Node SEA, puis construit les paquets NSIS et MSI.
+
+## 8. Preuves restantes
+
+Avant toute annonce « prêt pour les établissements », fournir :
+
+- CI GitHub avec runners actifs : tests, typecheck, lint, build web, cargo check et build Windows MSI/NSIS.
+- Installation Windows réelle ; démarrage, fermeture, redémarrage et reprise.
+- Test sur au moins deux postes du même LAN avec DNS, CA, pare-feu et certificat valides.
+- Service dédié indépendant de l'application cliente.
+- Test sauvegarde/restauration et mise à jour signée.
+- Provisioning d'un jeton d'ingestion par établissement, rotation/révocation et sync Cloud réelle (#644).
+- Premier setup Local hors ligne, sans charger le site hébergé.
+
+Aucun test Linux, test statique ou fichier de workflow ne vaut preuve d'installation Windows.

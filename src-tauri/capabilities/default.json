@@ -1,23 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
-  "description": "Interface locale bundlée uniquement : aucun contenu distant. Sidecar serveur local et updater signée, rien d'autre.",
+  "description": "La page officielle /setup peut uniquement choisir un mode et provisionner une seule fois le serveur local ; aucun shell, accès fichiers ou accès réseau natif n'est exposé.",
   "identifier": "default",
   "permissions": [
-    "core:default",
-    "updater:default",
-    {
-      "allow": [
-        {
-          "args": false,
-          "name": "binaries/univia-local-server",
-          "sidecar": true
-        }
-      ],
-      "identifier": "shell:allow-execute"
-    }
+    "local-provision:allow-provision-local-server",
+    "local-provision:allow-set-deployment-mode"
   ],
   "windows": [
-    "main",
-    "splash"
-  ]
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "https://univiaschool.vercel.app/setup*"
+    ]
+  },
+  "local": false
 }

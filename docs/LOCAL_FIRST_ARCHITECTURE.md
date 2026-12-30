@@ -1,99 +1,67 @@
 # Architecture local-first Windows (décision #595 / #208)
 
-Statut : décision actée le 2026-12-23 par Patrick. Ce document fixe
-l'architecture cible. **État au 2026-12-24 (Bloc D)** : parcours `/setup`
-durci, licence Ed25519 + révocation signée, serveur local complet
-(`desktop/` : rôles métier, auth, sauvegarde, journal, sync quotidienne,
-connecteur cloud lecture seule), Tauri bundlé local + sidecar préparé,
-NSIS+MSI configurés, guide `docs/INSTALLATION-WINDOWS.md`.
-**Limites assumées** : aucun installateur Windows signé, aucune
-installation Windows réelle, aucun test multi-postes LAN réel n'est
-prouvé à ce jour.
+Statut : décision produit actée le 2026-12-23. Ce document décrit l'architecture cible et sépare le code présent des preuves encore manquantes.
+
+**État du code dans la branche `feat/desktop-setup-parity` au 2026-12-30** :
+- le shell Tauri ouvre le setup hébergé partagé Web/Windows ;
+- LocalAuth possède son propre login et son bearer de session éphémère, séparés des sessions Supabase ;
+- le mode Local dispose des profils « Cet ordinateur » et « Serveur dédié existant » ;
+- le profil « Cet ordinateur » dispose d'un chemin de provisioning Windows natif, d'un binaire Node SEA, d'une licence Ed25519 vérifiée au démarrage, d'une liste de révocation signée, d'un certificat TLS pour un nom DNS interne, d'un compte Direction initial et d'un redémarrage du serveur lorsque le client Tauri est relancé ;
+- le profil « Serveur dédié existant » sait rejoindre une installation HTTPS déjà provisionnée ; son installateur autonome n'est pas livré ;
+- le serveur local garde une outbox SQLite durable et le connecteur cloud lecture seule ;
+- **aucune preuve d'exécution/compilation Windows n'est disponible dans cette branche** et aucune validation de production n'en découle.
 
 ## 1. Décision
 
-UNIVIA pour écoles fonctionne **local-first sur Windows** :
+UNIVIA propose un produit unique avec trois profils de déploiement :
 
-- **Application Windows** : Tauri 2 (WebView système, binaire léger).
-- **Serveur local dans l'établissement** : processus Node accompagné
-  d'une base **SQLite en mode WAL**, hébergée sur le poste-serveur de
-  l'école. La base locale est la **source de vérité**.
-- **Postes navigateur sur le LAN** : les autres postes de
-  l'établissement (secrétariat, salle des profs, salle de pointage)
-  accèdent au serveur local via un simple navigateur, sans
-  installation. **Postes illimités** dans l'établissement.
-- **Synchronisation quotidienne école → cloud** : push planifié du
-  delta local vers le cloud Supabase via l'outbox idempotente (voir
-  `desktop/local-store.ts` et `desktop/sync-worker.ts`).
-- **Cloud en projection lecture seule** pour les étudiants et les
-  parents (consultation web), et pour la sauvegarde. Le cloud ne
-  réécrit jamais dans l'école (projection cloud, migration
-  `20261231000200_cloud_projection.sql`).
+1. **Ordinateur de l'établissement** : le client Windows peut initialiser un serveur local sur le PC courant.
+2. **Serveur dédié existant** : les clients rejoignent un serveur HTTPS préparé par l'administrateur informatique.
+3. **Cloud Carbone** : la base Cloud UNIVIA est la source de vérité.
 
-## 2. Licence annuelle signée Ed25519
+Pour les deux profils locaux, la base SQLite locale est la source de vérité métier. L'absence d'Internet ne bloque pas les opérations métier locales. La synchronisation prévue est unidirectionnelle local → cloud ; le cloud ne réécrit jamais dans la base locale. Aucune bascule automatique ou résolution de conflit multi-master n'est admise.
 
-- Une **licence annuelle liée à une école** (pair `school_id` /
-  `school_slug`), signée **Ed25519** par l'éditeur ; seul le
-  vérificateur à clé publique embarque dans le produit (voir
-  `src/lib/desktop-onboarding.ts`, jeton `UNIVIA1`).
-- **Postes illimités** (`workstations: "unlimited"`), synchronisation
-  cloud quotidienne et sauvegarde cloud **incluses**.
-- **Grâce de 30 jours** après expiration : l'application reste
-  utilisable en écriture pendant la grâce, puis passe en **lecture
-  seule** (consultation et export toujours possibles).
-- **Les données de l'école ne sont jamais bloquées, verrouillées ni
-  supprimées**, quel que soit l'état de licence : lecture, export et
-  synchronisation vers le cloud restent toujours permis ; seule
-  l'écriture locale s'arrête après la grâce.
-- La licence est **indépendante des permissions utilisateurs** :
-  entitlements d'abonnement et permissions par rôle restent deux
-  contrôles séparés, conformément aux invariants du produit.
+## 2. Serveur local
 
-## 3. Prix
+- SQLite WAL, schéma versionné, outbox transactionnelle et événements idempotents.
+- Authentification LocalAuth par rôle, mots de passe dérivés avec scrypt, sessions hachées.
+- Sauvegarde locale vérifiée, journal, reprise après coupure et planification quotidienne dans le processus serveur.
+- HTTPS obligatoire hors loopback. Le client Windows peut générer une CA locale, un certificat serveur lié à un nom DNS choisi et un PFX ; la CA publique est téléchargeable pour les postes du LAN.
+- La règle pare-feu automatique, lorsqu'elle est autorisée, est limitée au profil Windows Private.
+- Le client lance le processus serveur et le relance lors de son prochain démarrage. **Il ne l'installe pas encore en service Windows indépendant qui démarre sans session utilisateur.**
+- Le client ne donne aucun accès de shell ou d'accès fichiers à la page distante ; les deux commandes natives de setup sont explicitement limitées.
 
-Licence annuelle **2 000 000 GNF / an** par établissement, **à titre
-provisoire** (décision du 2026-12-23, à réviser après le pilote) —
-affichée publiquement sur `/tarifs` via `src/lib/public-pricing.ts`.
-Les plans SaaS mensuels/annuels du catalogue restent non vendables
-(`PLANS_CATALOG`, prix `null`) tant que la tarification n'est pas
-validée commercialement.
+## 3. Licence
 
-## 4. Chaînes de données
+- Licence annuelle signée Ed25519 liée à un établissement.
+- La vérification côté serveur se fait sur le jeton de licence et l'identifiant de l'établissement. Le champ `revokedAt` est contrôlé ; la distribution de la liste signée des révocations reste à livrer (#646).
+- 30 jours de grâce en mode Local, puis lecture seule ; aucune suppression ou confiscation des données.
+- La licence ne remplace jamais les permissions par rôle.
 
-```
-Postes navigateur (LAN) ─┐
-                         ├─▶ Serveur local Node + SQLite WAL  ──▶ Source de vérité école
-Application Windows ─────┘              │
-                                        │ outbox idempotente (push quotidien, op_id)
-                                        ▼
-                        Cloud Supabase — projection LECTURE SEULE
-                        (consultation étudiant/parent + sauvegarde)
-```
+## 4. Synchronisation et projection Cloud
 
-- Aucune écriture étudiant/parent depuis le web, conformément à la
-  décision lecture seule du 2026-12-23 (#595) : la consultation web
-  étudiant/parent s'appuie sur la projection cloud, jamais sur des
-  mutations.
-- La synchronisation est **résiliente hors ligne** : les opérations
-  locales sont journalisées dans l'outbox et livrées à la reprise,
-  avec backoff et dead letters conservées ; rien n'est perdu
-  silencieusement.
-- Les cartes QR imprimables et le scanner PWA restent fonctionnels
-  sur le LAN : le pointage écrit dans la base locale.
+La file et le connecteur existent dans le code, mais **la sync Cloud n'est pas opérationnelle de bout en bout** : la RPC de projection est réservée au rôle `service_role` et le jeton d'ingestion par école n'est pas encore provisionné. Cette dépendance est suivie dans [#644](https://github.com/sudomarc/UNIVIA/issues/644).
 
-## 5. Ce qui est livré ici / ce qui reste à produire
+Aucune clé Supabase `service_role` ou API secret ne doit être embarquée dans le client, le serveur local, le dépôt ou une variable publique. Il faut une authentification de service propre à l'établissement, avec stockage de hash, rotation, révocation, isolation tenant et vérification côté serveur. Le cloud reçoit seulement la projection autorisée et n'envoie jamais de mutations vers SQLite.
 
-| Élément | État |
-| --- | --- |
-| Licence Ed25519 (vérification, grâce 30 j, lecture seule, jamais de blocage) | Livré + testé (`tests/desktop-onboarding.test.ts`) |
-| Outbox locale SQLite WAL idempotente | Livré + testé (`tests/local-sync.test.ts`) |
-| Projection cloud lecture seule | Livrée (migration + sync, PR #599) |
-| Parcours `/setup` local/cloud + shell Tauri 2 | Livré (PR #604), non déployé |
-| Décision d'architecture et garanties produit | Ce document |
-| Installateur Windows signé + auto-update signé | **Non prouvé** (MSI jamais compilé, CI bloquée facturation) |
-| Test multi-postes LAN réel / charge SQLite WAL | **Non produit** |
-| Job de planification quotidien réel (cron local) | **À produire** |
+## 5. Trois profils et état actuel
 
-Ces éléments restants ne sont pas prétendus livrés : aucune capture,
-aucun installateur et aucun test Windows ne sont avancés sans
-production réelle.
+| Profil | Fonction disponible dans la branche | Éléments non livrés / non prouvés |
+| --- | --- | --- |
+| Cloud | Setup Cloud ; aucun serveur SQLite ne démarre sur une installation fraîche | Build Windows, connexion Cloud de bout en bout et installation réelle |
+| Local — Cet ordinateur | Provisioning natif Windows codé ; licence, TLS, premier compte et démarrage du sidecar | Build/installation Windows, test LAN, service indépendant, sauvegarde/restauration en conditions réelles |
+| Local — Serveur dédié | Le client peut vérifier et rejoindre un serveur HTTPS déjà installé | Paquet/installation autonome, tâche de démarrage, administration isolée et recette dédiée |
+| Local → Cloud | Outbox, worker, sink et projection lecture seule présents | Jeton par école, endpoint d'ingestion sécurisé, sync réelle et recette d'idempotence cloud (#644) |
+
+## 6. Vérifications attendues avant annonce de disponibilité
+
+- CI complète : tests, typecheck, lint, build web, validation Cargo/Tauri et build NSIS+MSI sur runner Windows.
+- Installation sur Windows réel, ouverture, fermeture et redémarrage.
+- Serveur local accessible depuis au moins deux postes du LAN avec DNS, CA et pare-feu vérifiés.
+- Authentification Direction LocalAuth, rôles et isolation de l'établissement vérifiés.
+- Panne réseau, sauvegarde/restauration et reprise après interruption reproduites.
+- Installation autonome serveur dédié validée.
+- Jeton de synchronisation par école, rotation/révocation et ingestion cloud validées sans clé Supabase dans le binaire.
+- Premier démarrage Local sans Internet si ce niveau d'autonomie est annoncé.
+
+Une configuration Tauri, un workflow ou un test statique ne constitue pas une preuve de build ni d'installation Windows.

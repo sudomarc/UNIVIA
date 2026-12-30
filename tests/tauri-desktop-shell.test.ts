@@ -1,67 +1,179 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")) as {
-  version: string;
-  build: { frontendDist: string; devUrl: string };
+  build: { devUrl: string; frontendDist: string; beforeDevCommand: string };
   app: {
+    withGlobalTauri: boolean;
     security: { capabilities: string[]; csp: string };
-    windows: Array<{ label: string; title: string }>;
+    windows: Array<{ label: string; title: string; url?: string; visible?: boolean }>;
   };
   bundle: {
     targets: string[];
-    externalBin: string[];
+    resources?: Record<string, string>;
     createUpdaterArtifacts: boolean;
     windows: { webviewInstallMode: { type: string }; nsis: { languages: string[] } };
   };
   plugins: { updater: { endpoints: string[]; pubkey: string } };
 };
 
-test("Windows shell bundles the local UI, no remote cloud frontend", () => {
-  assert.equal(config.build.frontendDist, "../desktop/ui");
-  assert.ok(existsSync("desktop/ui/index.html"));
-  assert.deepEqual(config.app.windows.map((window) => window.label), ["splash", "main"]);
-  assert.match(config.app.security.csp, /connect-src 'self' http:\/\/127\.0\.0\.1:47821/);
+const setupUrl = "https://univiaschool.vercel.app/setup";
+const developmentUrl = "http://localhost:3000/setup";
+
+test("Windows opens the official shared setup route", () => {
+  assert.equal(config.app.windows.length, 1);
+  const main = config.app.windows[0];
+  assert.equal(main?.label, "main");
+  assert.equal(main?.url, undefined);
+  assert.equal(config.build.frontendDist, setupUrl);
+  assert.equal(config.build.beforeDevCommand, "npm run dev");
+  assert.equal(main?.visible, true);
+  assert.equal(main?.title, "UNIVIA");
+  assert.equal(config.build.devUrl, developmentUrl);
+  assert.equal(config.app.withGlobalTauri, true);
+  assert.ok(config.app.security.csp.includes("connect-src"));
+  assert.ok(config.app.security.csp.includes("127.0.0.1:47821"));
+  assert.ok(config.app.security.csp.includes("https:"));
+  assert.ok(config.app.security.csp.includes("https://univiaschool.vercel.app"));
 });
 
-test("local UI capabilities are narrow: sidecar + updater only", () => {
-  assert.deepEqual(config.app.security.capabilities, ["default"]);
+test("the remote setup receives only the two scoped provisioning commands", () => {
+  assert.deepEqual(config.app.security.capabilities, ["default", "development"]);
   const capability = JSON.parse(readFileSync("src-tauri/capabilities/default.json", "utf8")) as {
-    permissions: unknown[];
+    permissions: string[];
+    local?: boolean;
+    remote?: { urls?: string[] };
   };
-  const text = JSON.stringify(capability.permissions);
-  assert.match(text, /shell:allow-execute/);
-  assert.match(text, /univia-local-server/);
-  assert.match(text, /updater:default/);
-  assert.doesNotMatch(text, /fs:|http:|opener/);
+  assert.deepEqual(capability.permissions, [
+    "local-provision:allow-provision-local-server",
+    "local-provision:allow-set-deployment-mode",
+  ]);
+  assert.equal(capability.local, false);
+  assert.deepEqual(capability.remote?.urls, ["https://univiaschool.vercel.app/setup*"]);
+  assert.ok(!capability.remote?.urls?.some((url) => url.startsWith("http://localhost")));
+  assert.doesNotMatch(JSON.stringify(capability), /core:|shell:|fs:|http:|opener|updater:/);
+
+  const permissions = readFileSync("src-tauri/permissions/local-provision.toml", "utf8");
+  assert.ok(permissions.includes('commands.allow = ["provision_local_server"]'));
+  assert.ok(permissions.includes('commands.allow = ["set_deployment_mode"]'));
 });
 
-test("NSIS + MSI, embedded WebView2, sidecar declared, updater prepared without private key", () => {
+test("Cloud starts no local database; Local / this computer provisions only on explicit command", () => {
+  const native = readFileSync("src-tauri/src/lib.rs", "utf8");
+  assert.ok(native.includes("fn provision_local_server"));
+  assert.ok(native.includes("fn is_valid_dns_name"));
+  assert.ok(native.includes('"-HostName"'));
+  assert.ok(native.includes("fn set_deployment_mode"));
+  assert.ok(native.includes('local_profile.as_deref() == Some("this_computer")'));
+  assert.ok(native.includes('selection.mode != "local"'));
+  assert.ok(native.includes("start_local_server(&app, &config, Some("));
+  assert.ok(native.includes("local_data_migration_required"));
+  assert.ok(native.includes("admin_bootstrap_pending"));
+  assert.ok(native.includes("!config.admin_bootstrap_pending"));
+  assert.ok(native.includes('data_directory(&app)?.join("univia.sqlite").is_file()'));
+  assert.ok(native.includes("installation_config_exists"));
+  assert.ok(native.includes("if server_is_listening() {"));
+  assert.ok(native.includes(".stdin(Stdio::null())"));
+  assert.ok(native.includes("CREATE_NO_WINDOW"));
+  assert.ok(native.includes('Command::new("powershell.exe")'));
+  assert.ok(native.includes("let data_dir = data_directory(app)?;"));
+  assert.ok(native.includes("%APPDATA%\\com.carbone.univia"));
+  assert.doesNotMatch(native, /tauri_plugin_shell|shell\(\)\.command|Command::new\("cmd/);
+
+  const server = readFileSync("desktop/local-server.ts", "utf8");
+  assert.ok(server.includes("verifyLicenseToken(licenseToken, licensePublicKey"));
+  assert.ok(server.includes("UNIVIA_VERIFY_LICENSE_ONLY"));
+  assert.ok(native.includes("verify_license_with_sidecar("));
+  assert.ok(server.includes("UNIVIA_TLS_PFX_FILE"));
+  assert.ok(server.includes("/.well-known/univia/ca.cer"));
+  assert.ok(server.includes("UNIVIA_CORS_ORIGINS"));
+  assert.ok(server.includes("UNIVIA_LOCAL_UI_FILE"));
+  assert.ok(server.includes('join(process.cwd(), "desktop", "ui", "index.html")'));
+  assert.ok(native.includes('.env("UNIVIA_LOCAL_UI_FILE", &ui_file)'));
+  assert.ok(native.includes('.env("UNIVIA_INSTALLATION_ID", &config.installation_id)'));
+  assert.ok(native.includes("firewall_configured: tls.firewall_configured"));
+  assert.ok(server.includes("installationId: installationId || undefined"));
+  assert.ok(!server.includes("import.meta.dirname"));
+
+  assert.equal(config.bundle.resources?.["../scripts/provision-local-tls.ps1"], "provision-local-tls.ps1");
+  assert.equal(config.bundle.resources?.["../desktop/ui"], "ui");
+  assert.equal(
+    config.bundle.resources?.["binaries/univia-local-server-x86_64-pc-windows-msvc.exe"],
+    "univia-local-server.exe",
+  );
+});
+
+test("NSIS + MSI bundle the fixed Windows server package and TLS helper", () => {
   assert.deepEqual(config.bundle.targets, ["nsis", "msi"]);
-  assert.deepEqual(config.bundle.externalBin, ["binaries/univia-local-server"]);
   assert.equal(config.bundle.windows.webviewInstallMode.type, "embedBootstrapper");
   assert.deepEqual(config.bundle.windows.nsis.languages, ["French"]);
   assert.equal(config.bundle.createUpdaterArtifacts, true);
-  assert.match(config.plugins.updater.endpoints[0], /^https:\/\//);
-  // Clé publique updater réelle (minisign, base64) ; la privée reste en secret.
-  const pubkey = Buffer.from(config.plugins.updater.pubkey, "base64").toString("utf8");
-  assert.match(pubkey, /^untrusted comment: minisign public key: [0-9A-F]+\nRW[0-9A-Za-z+/=]+/);
-  assert.ok(existsSync("src-tauri/icons/icon.ico"));
+  assert.ok(config.plugins.updater.endpoints[0].startsWith("https://"));
+
+  const publicKey = Buffer.from(config.plugins.updater.pubkey, "base64").toString("utf8");
+  assert.ok(publicKey.startsWith("untrusted comment: minisign public key: "));
+  assert.ok(publicKey.includes(String.fromCharCode(10) + "RW"));
 
   const workflow = readFileSync(".github/workflows/desktop-windows.yml", "utf8");
-  assert.match(workflow, /windows-latest/);
-  assert.match(workflow, /nsis,msi/);
-  assert.match(workflow, /unsigned/);
-  // La clé privée ne vient que du secret GitHub, jamais en clair dans le workflow.
-  assert.match(workflow, /TAURI_SIGNING_PRIVATE_KEY: \$\{\{ secrets\.TAURI_SIGNING_PRIVATE_KEY \}\}/);
-  assert.doesNotMatch(workflow, /TAURI_SIGNING_PRIVATE_KEY:\s*(?!\$\{\{)\S/);
+  assert.ok(workflow.includes("windows-latest"));
+  assert.ok(workflow.includes("postject@1.0.0-alpha.6"));
+  assert.ok(workflow.includes("esbuild@0.28.2"));
+  assert.ok(workflow.includes("postject"));
+  assert.ok(workflow.includes("setup-dedicated-server.ps1"));
+  assert.ok(workflow.includes("univia-local-server-x86_64-pc-windows-msvc.exe"));
+  assert.ok(workflow.includes("npx tauri build --bundles nsis,msi"));
 
-  const cargo = readFileSync("src-tauri/Cargo.toml", "utf8");
-  assert.match(cargo, /tauri-plugin-shell/);
-  assert.match(cargo, /tauri-plugin-updater/);
-  const lib = readFileSync("src-tauri/src/lib.rs", "utf8");
-  assert.match(lib, /sidecar\("univia-local-server"\)/);
-  assert.ok(existsSync("scripts/build-windows.ps1"));
-  assert.ok(existsSync("docs/INSTALLATION-WINDOWS.md"));
+  const buildScript = readFileSync("scripts/build-windows.ps1", "utf8");
+  assert.ok(buildScript.includes("postject@1.0.0-alpha.6"));
+  assert.ok(buildScript.includes("esbuild@0.28.2"));
+  assert.ok(buildScript.includes("postject"));
+  assert.ok(buildScript.includes("setup-dedicated-server.ps1"));
+  assert.ok(buildScript.includes("npm run tauri:build:windows"));
+  assert.ok(buildScript.includes("univia-local-server-x86_64-pc-windows-msvc.exe"));
+  const dedicatedSetup = readFileSync("scripts/setup-dedicated-server.ps1", "utf8");
+  assert.ok(dedicatedSetup.includes("$env:UNIVIA_VERIFY_LICENSE_ONLY = \"1\""));
+  assert.ok(dedicatedSetup.indexOf("$env:UNIVIA_VERIFY_LICENSE_ONLY") < dedicatedSetup.indexOf("$tlsJson ="));
+  const dedicatedLauncher = readFileSync("scripts/start-local-server.ps1", "utf8");
+  assert.ok(dedicatedSetup.includes('Test-Path (Join-Path $root "data\\univia.sqlite")'));
+  assert.ok(dedicatedSetup.includes("$licenseToken = $null"));
+  assert.ok(dedicatedSetup.includes("$tls = $null"));
+  assert.ok(dedicatedSetup.includes('$portProbe.Connect("127.0.0.1", 47821)'));
+  assert.ok(dedicatedSetup.includes("$secure.Dispose()"));
+  assert.ok(dedicatedLauncher.includes("Start-Process -FilePath"));
+  assert.ok(dedicatedLauncher.includes("$config = $null"));
+  assert.ok(dedicatedLauncher.includes('Remove-Item "Env:\\$name"'));
+  const tlsScript = readFileSync("scripts/provision-local-tls.ps1", "utf8");
+  assert.ok(tlsScript.includes("New-SelfSignedCertificate"));
+  assert.ok(tlsScript.includes("$hostName"));
+  assert.ok(tlsScript.includes("-DnsName $dnsNames"));
+  assert.ok(tlsScript.includes("$hasAlphabeticLabel"));
+  assert.ok(tlsScript.includes("$rootTrusted = $true"));
+  assert.ok(tlsScript.includes("$pfxExported = $true"));
+  assert.ok(workflow.includes('Copy-Item "desktop/ui" "dist/univia-dedicated-server/ui" -Recurse -Force'));
+  assert.ok(buildScript.includes('Copy-Item "desktop/ui" "dist/univia-dedicated-server/ui" -Recurse -Force'));
+});
+
+test("the dedicated-server pairing flow gates local network fetches on user action", () => {
+  const setup = readFileSync("src/app/setup/SetupClient.tsx", "utf8");
+  assert.ok(setup.includes('name: "local-network"'));
+  assert.ok(setup.includes('localNetworkPermission === "denied"'));
+  assert.ok(setup.includes("this explicit form submission"));
+  assert.ok(setup.includes("autorisez-la pour continuer"));
+  const nextConfig = readFileSync("next.config.mjs", "utf8");
+  assert.ok(nextConfig.includes("local-network=(self)"));
+});
+
+test("Tauri development uses a separate local-only capability with the same narrow commands", () => {
+  const capability = JSON.parse(readFileSync("src-tauri/capabilities/development.json", "utf8")) as {
+    permissions: string[];
+    local?: boolean;
+    remote?: { urls?: string[] };
+  };
+  assert.equal(capability.local, true);
+  assert.equal(capability.remote, undefined);
+  assert.deepEqual(capability.permissions, [
+    "local-provision:allow-provision-local-server",
+    "local-provision:allow-set-deployment-mode",
+  ]);
 });
