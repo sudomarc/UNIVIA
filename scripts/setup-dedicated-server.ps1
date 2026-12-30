@@ -96,14 +96,16 @@ $licenseToken = $null
 
 Write-Host ""
 Write-Host "Configuration créée dans $configPath."
-Write-Host "Adresse LAN : https://$($tls.host):47821"
-Write-Host "Code d'appairage : $($tls.setupToken)"
-Write-Host "Certificat racine public : $($tls.caFile)"
+Write-Host "Adresse LAN : https://${serverHost}:47821"
+Write-Host "Code d'appairage : $pairingCode"
+Write-Host "Certificat racine public : $caFile"
 Write-Host "Empreinte SHA-256 du certificat racine :"
-certutil.exe -hashfile $tls.caFile SHA256
+certutil.exe -hashfile $caFile SHA256
 Write-Host ""
 Write-Host "L'administrateur doit distribuer le fichier .cer hors bande, puis vérifier son empreinte sur chaque poste client."
 Write-Host "Le PFX, sa passphrase et install.json contiennent des secrets : ne les copiez jamais vers les postes clients."
+if (-not $firewallConfigured) { Write-Warning "La règle TCP 47821 n'a pas été créée. Autorisez ce port uniquement sur le profil réseau Privé de Windows." }
+$pairingCode = $null
 Write-Host "Le serveur va démarrer au premier plan. Cette console doit rester ouverte."
 
 & $launcher -ConfigPath $configPath -ExecutablePath $exe -BootstrapDirection
