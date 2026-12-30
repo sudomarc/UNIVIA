@@ -11,7 +11,7 @@
 5. En Cloud, l'assistant vérifie le service ; aucune base SQLite locale n'est lancée.
 6. En Local, choisir **Cet ordinateur** ou **Serveur dédié existant**.
 
-Le choix de source de vérité est explicite. Une panne réseau ne déclenche jamais de bascule automatique entre local et cloud.
+Le choix de source de vérité est explicite. Une ancienne base `%APPDATA%\\com.carbone.univia\\univia.sqlite` suffit à bloquer le passage silencieux vers Cloud ou vers un serveur dédié, même si le nouveau fichier de configuration locale n’existe pas encore. Une panne réseau ne déclenche jamais de bascule automatique entre local et cloud.
 
 ## 2. Local — Cet ordinateur
 
