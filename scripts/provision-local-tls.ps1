@@ -8,6 +8,11 @@ param(
 $ErrorActionPreference = "Stop"
 $root = $null
 $leaf = $null
+$rootPath = $null
+$pfxPath = $null
+$rootExported = $false
+$pfxExported = $false
+$rootTrusted = $false
 
 try {
   $data = [System.IO.Path]::GetFullPath($DataDirectory)
@@ -44,8 +49,11 @@ try {
   }
 
   Export-Certificate -Cert $root -FilePath $rootPath -Force | Out-Null
+  $rootExported = $true
   Export-PfxCertificate -Cert $leaf -FilePath $pfxPath -Password $pfxPassword -ChainOption BuildChain -Force | Out-Null
+  $pfxExported = $true
   Import-Certificate -FilePath $rootPath -CertStoreLocation "Cert:\CurrentUser\Root" | Out-Null
+  $rootTrusted = $true
 
   # The server leaf private key lives in the PFX; discard the root key after signing.
   Remove-Item -Path "Cert:\CurrentUser\My\$($root.Thumbprint)" -Force
@@ -83,6 +91,15 @@ catch {
   }
   if ($leaf) {
     Remove-Item -Path "Cert:\CurrentUser\My\$($leaf.Thumbprint)" -Force -ErrorAction SilentlyContinue
+  }
+  if ($root -and $rootTrusted) {
+    Remove-Item -Path "Cert:\CurrentUser\Root\$($root.Thumbprint)" -Force -ErrorAction SilentlyContinue
+  }
+  if ($rootExported -and $rootPath -and (Test-Path $rootPath)) {
+    Remove-Item -Path $rootPath -Force -ErrorAction SilentlyContinue
+  }
+  if ($pfxExported -and $pfxPath -and (Test-Path $pfxPath)) {
+    Remove-Item -Path $pfxPath -Force -ErrorAction SilentlyContinue
   }
   [Console]::Error.WriteLine($_.Exception.Message)
   exit 1
