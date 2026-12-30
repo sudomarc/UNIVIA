@@ -31,6 +31,6 @@ npm run tauri:build:windows
 if ($LASTEXITCODE -ne 0) { throw "Build Tauri en echec." }
 
 Write-Host "== Termine =="
-Write-Host "Installeurs dans src-tauri\target\release\bundle\nsis\ et ...\msi\ "
+Write-Host "Installeurs dans src-tauri\target\release\bundle\nsis\ et ...\msi\"
 Write-Host "Le premier demarrage ouvre le setup UNIVIA heberge. Internet est requis pour charger ce setup."
 Write-Host "Sans certificat Authenticode, SmartScreen affichera un avertissement a l'installation."
