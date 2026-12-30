@@ -11,7 +11,6 @@
       {
         "label": "main",
         "title": "UNIVIA",
-        "url": "https://univiaschool.vercel.app/setup",
         "width": 1280,
         "height": 860,
         "minWidth": 900,
@@ -27,7 +26,8 @@
   },
   "build": {
     "devUrl": "http://localhost:3000/setup",
-    "frontendDist": "../desktop/ui"
+    "frontendDist": "https://univiaschool.vercel.app/setup",
+    "beforeDevCommand": "npm run dev"
   },
   "bundle": {
     "active": true,
