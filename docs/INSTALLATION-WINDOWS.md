@@ -15,6 +15,13 @@ Le choix de source de vérité est explicite. Une panne réseau ne déclenche ja
 
 ## 2. Local — Cet ordinateur
 
+### Mise à niveau d’une ancienne version Tauri
+
+Avant d’exécuter l’installateur mis à jour, fermez complètement l’ancienne application UNIVIA et vérifiez que son ancien processus serveur n’écoute plus sur TCP 47821. Si le port reste occupé, ne forcez pas l’arrêt d’un processus inconnu : fermez l’ancienne application, puis redémarrez Windows si nécessaire.
+
+La base existante reste à son emplacement historique `%APPDATA%\com.carbone.univia\univia.sqlite`. Le nouveau serveur ouvre cette même base et conserve son `installation_id` et sa file d’attente. Il vérifie le `school_id` intégré à SQLite contre la nouvelle licence ; une autre école est refusée sans modifier la base. Ne supprimez pas ce dossier pendant la mise à niveau. Faites une sauvegarde vérifiée avant de remplacer l’installateur.
+
+L’ancienne configuration TLS et ses variables d’environnement ne sont pas réutilisées automatiquement. Le nouvel assistant demande une licence valide, génère une nouvelle identité TLS et réinitialise le code d’appairage ; il faudra distribuer le nouveau certificat racine aux postes LAN.
 Ce profil est disponible depuis le client Windows (pas depuis un navigateur ordinaire). En mise à niveau d’une ancienne installation Tauri, le serveur réutilise le fichier historique `%APPDATA%\\com.carbone.univia\\univia.sqlite` : il ne déplace ni ne remplace la base. Le contrôle `school_id` intégré à SQLite bloque l’ouverture si la licence ne correspond pas à l’école existante. Ne supprimez pas le dossier AppData pendant la mise à niveau.
 
 1. Saisir un nom DNS interne complet, par exemple `univia.etablissement.local`. Il doit être résolu par les autres postes du LAN.
