@@ -67,7 +67,7 @@ create or replace function public.univia_issue_school_sync_token(
 ) returns uuid
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   licence public.univia_licence_registry%rowtype;
@@ -122,7 +122,7 @@ create or replace function public.univia_revoke_school_sync_token(
 ) returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   changed integer;
@@ -155,7 +155,7 @@ create or replace function public.univia_ingest_events(
 ) returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   accepted uuid[] := '{}';
