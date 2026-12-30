@@ -5,6 +5,7 @@ import {
   LICENSE_TOKEN_PREFIX,
   advanceOnboarding,
   authenticateLocalAdmin,
+  calculateLicenseStatusAt,
   initialOnboardingState,
   probeAuthenticatedAdmin,
   probeCloud,
@@ -572,4 +573,36 @@ test("état Local prêt exige un profil local valide et une session métier atte
     { type: "select_local_profile", profile: "unexpected" } as unknown as OnboardingEvent
   );
   assert.deepEqual(selected, { ok: false, error: "wrong_mode" });
+});
+
+
+test("le statut de licence Local évolue sans redémarrer le serveur", () => {
+  const claims = {
+    issuer: "univia" as const,
+    version: 1 as const,
+    licenseId: "lic-synthetic-005",
+    schoolId: "school-alpha",
+    schoolName: "Institut Alpha",
+    issuedAt: "2026-01-01T00:00:00.000Z",
+    expiresAt: "2026-02-01T00:00:00.000Z",
+  };
+  assert.equal(
+    calculateLicenseStatusAt(claims, { now: new Date("2026-01-31T23:59:59.000Z") }),
+    "active"
+  );
+  assert.equal(
+    calculateLicenseStatusAt(claims, { now: new Date("2026-02-15T00:00:00.000Z") }),
+    "grace"
+  );
+  assert.equal(
+    calculateLicenseStatusAt(claims, { now: new Date("2026-03-04T00:00:00.000Z") }),
+    "read_only"
+  );
+  assert.equal(
+    calculateLicenseStatusAt(claims, {
+      now: new Date("2026-01-15T00:00:00.000Z"),
+      revokedLicenseIds: ["lic-synthetic-005"],
+    }),
+    "revoked"
+  );
 });
