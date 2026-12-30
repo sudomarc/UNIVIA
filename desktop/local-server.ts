@@ -141,10 +141,14 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
       ? config.licenseState()
       : (config.licenseState ?? "active");
   const app = new LocalApp(store, licenseState);
-  if (config.initialDirection) {
+  const initialDirection = config.initialDirection;
+  // Do not keep the cleartext bootstrap password on the long-lived server
+  // config object after LocalAuth has consumed it.
+  config.initialDirection = undefined;
+  if (initialDirection) {
     const created = auth.bootstrapDirection(
-      config.initialDirection.username,
-      config.initialDirection.password
+      initialDirection.username,
+      initialDirection.password
     );
     if (created) journal.warn("initial_direction_created", { username: created.username });
   }
