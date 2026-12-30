@@ -14,7 +14,6 @@ const SETUP_ORIGIN: &str = "https://univiaschool.vercel.app";
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, OpenOptions},
-    io::{Read, Write},
     net::TcpStream,
     path::{Path, PathBuf},
     process::{Command, Stdio},
