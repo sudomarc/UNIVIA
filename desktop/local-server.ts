@@ -503,6 +503,7 @@ if (process.env.UNIVIA_VERIFY_LICENSE_ONLY === "1") {
     const dataDirectory = process.env.UNIVIA_LOCAL_DATA_DIR;
     const schoolId = process.env.UNIVIA_SCHOOL_ID;
     const schoolName = process.env.UNIVIA_SCHOOL_NAME;
+    const installationId = process.env.UNIVIA_INSTALLATION_ID;
     if (!dataDirectory || !schoolId || !schoolName) {
       console.error("UNIVIA_LOCAL_DATA_DIR, UNIVIA_SCHOOL_ID et UNIVIA_SCHOOL_NAME sont requis.");
       process.exitCode = 2;
@@ -559,6 +560,7 @@ if (process.env.UNIVIA_VERIFY_LICENSE_ONLY === "1") {
       dataDirectory,
       schoolId: verifiedSchoolId,
       schoolName: verifiedSchoolName,
+      installationId: installationId || undefined,
       protocolVersion: process.env.UNIVIA_PROTOCOL_VERSION,
       tls:
         pfxFile
