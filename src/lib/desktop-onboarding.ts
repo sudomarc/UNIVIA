@@ -162,6 +162,7 @@ export function advanceOnboarding(
   }
 
   if (event.type === "select_mode") {
+    if (event.mode !== "local" && event.mode !== "cloud") return transitionError("wrong_mode");
     if (current.step !== "license_activated" || !current.schoolId) {
       return transitionError("license_required");
     }
@@ -172,6 +173,9 @@ export function advanceOnboarding(
   }
 
   if (event.type === "select_local_profile") {
+    if (event.profile !== "this_computer" && event.profile !== "dedicated_server") {
+      return transitionError("wrong_mode");
+    }
     if (current.step !== "mode_selected" || current.mode !== "local") {
       return transitionError("wrong_mode");
     }
@@ -761,8 +765,8 @@ export function validateOnboardingState(value: unknown): OnboardingState | null 
   if (value.mode !== undefined && value.mode !== "local" && value.mode !== "cloud") return null;
   if (value.localProfile !== undefined && value.localProfile !== "this_computer" && value.localProfile !== "dedicated_server") return null;
   if (value.mode === "cloud" && value.localProfile !== undefined) return null;
-  if (value.schoolId !== undefined && (typeof value.schoolId !== "string" || !value.schoolId)) return null;
-  if (value.schoolName !== undefined && typeof value.schoolName !== "string") return null;
+  if (value.schoolId !== undefined && (typeof value.schoolId !== "string" || !/^[A-Za-z0-9._:-]{2,128}$/.test(value.schoolId))) return null;
+  if (value.schoolName !== undefined && (typeof value.schoolName !== "string" || value.schoolName.trim().length < 2 || value.schoolName.length > 200)) return null;
   if (value.tour !== undefined && value.tour !== "completed" && value.tour !== "skipped") return null;
   if (value.readinessCheckedAt !== undefined && !isIsoDate(value.readinessCheckedAt)) return null;
 
@@ -780,7 +784,10 @@ export function validateOnboardingState(value: unknown): OnboardingState | null 
     }
   }
   if (atLeast("mode_selected") && !value.mode) return null;
-  if (step !== "mode_selected" && value.mode === "local" && !value.localProfile) return null;
+  if (step === "mode_selected" && value.mode === "local" && value.localProfile !== undefined) {
+    if (value.localProfile !== "this_computer" && value.localProfile !== "dedicated_server") return null;
+  }
+  if (step !== "mode_selected" && value.mode === "local" && value.localProfile !== "this_computer" && value.localProfile !== "dedicated_server") return null;
   if (step === "local_server_verified" || (atLeast("admin_activated") && value.mode === "local")) {
     if (!isRecord(value.localServer)) return null;
     const server = value.localServer;
