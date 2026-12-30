@@ -383,6 +383,9 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
         },
         handler
       );
+      // TLS has loaded the PFX into its secure context; do not keep the
+      // passphrase in the long-lived application config object.
+      config.tls.passphrase = "";
     } else {
       if (!existsSync(config.tls.certificateFile) || !existsSync(config.tls.keyFile)) {
         store.close();
@@ -534,6 +537,19 @@ if (
             }
           : undefined,
     });
+
+    // Bootstrap and cryptographic material are no longer needed as environment
+    // variables after the DB, auth, TLS context and licence state are created.
+    for (const key of [
+      "UNIVIA_ADMIN_USERNAME",
+      "UNIVIA_ADMIN_PASSWORD",
+      "UNIVIA_LICENSE_TOKEN",
+      "UNIVIA_REVOCATION_LIST_TOKEN",
+      "UNIVIA_TLS_PFX_PASSPHRASE",
+    ]) {
+      delete process.env[key];
+    }
+
     if (process.env.UNIVIA_CLOUD_SYNC_URL && process.env.UNIVIA_CLOUD_SCHOOL_TOKEN) {
       cloudSink = createCloudProjectionSink({
         endpoint: process.env.UNIVIA_CLOUD_SYNC_URL,
