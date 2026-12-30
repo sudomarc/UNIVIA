@@ -54,6 +54,24 @@ if ($licenseToken.Length -gt 4096 -or $licenseToken -notmatch '^UNIVIA1\.') {
   throw "Le jeton de licence n'a pas le format UNIVIA1 attendu."
 }
 
+# Verify the signed licence before creating certificates, applying ACLs or
+# changing the Windows firewall. The executable exits without touching SQLite.
+$env:UNIVIA_VERIFY_LICENSE_ONLY = "1"
+$env:UNIVIA_SCHOOL_ID = $schoolId
+$env:UNIVIA_LICENSE_TOKEN = $licenseToken
+try {
+  & $exe
+  $licenseExitCode = $LASTEXITCODE
+}
+finally {
+  Remove-Item Env:\UNIVIA_VERIFY_LICENSE_ONLY -ErrorAction SilentlyContinue
+  Remove-Item Env:\UNIVIA_SCHOOL_ID -ErrorAction SilentlyContinue
+  Remove-Item Env:\UNIVIA_LICENSE_TOKEN -ErrorAction SilentlyContinue
+}
+if ($licenseExitCode -ne 0) {
+  throw "La signature de licence ou l'identifiant école n'est pas valide. Aucun certificat ni règle réseau n'a été créé."
+}
+
 $tlsJson = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $tlsScript -DataDirectory $root -HostName $hostName
 if ($LASTEXITCODE -ne 0) {
   throw "La préparation TLS a échoué. Consultez le message précédent."
