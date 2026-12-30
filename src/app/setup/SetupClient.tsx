@@ -96,6 +96,7 @@ export default function SetupClient() {
   const [localUsername, setLocalUsername] = useState("");
   const [localPassword, setLocalPassword] = useState("");
   const [initialAdminUsername, setInitialAdminUsername] = useState("direction");
+  const [localHostName, setLocalHostName] = useState("");
   const [initialAdminPassword, setInitialAdminPassword] = useState("");
   const [provisioningLicenseToken, setProvisioningLicenseToken] = useState("");
   const [caCertificateUrl, setCaCertificateUrl] = useState<string | null>(null);
@@ -241,6 +242,10 @@ export default function SetupClient() {
         setError("L’identifiant Direction doit contenir 3 à 64 caractères : lettres minuscules, chiffres, point, tiret ou souligné.");
         return;
       }
+      if (!/^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(localHostName.trim().toLowerCase())) {
+        setError("Indiquez un nom DNS local valide (ex. univia.etablissement.local), résolu par les postes du réseau.");
+        return;
+      }
       if (initialAdminPassword.length < 10 || initialAdminPassword.length > 200) {
         setError("Le mot de passe Direction doit contenir au moins 10 caractères.");
         return;
@@ -254,6 +259,7 @@ export default function SetupClient() {
         licenseToken: token,
         adminUsername: bootstrapUsername,
         adminPassword: bootstrapPassword,
+        hostName: localHostName.trim().toLowerCase(),
         revocationListToken: REVOCATION_LIST_TOKEN ?? null,
       });
       setInitialAdminPassword("");
@@ -264,7 +270,7 @@ export default function SetupClient() {
       setCaCertificateUrl(provision.caCertificateUrl);
       setLocalFirewallConfigured(provision.firewallConfigured);
 
-      const targetBaseUrl = serverUrl.trim() || provision.baseUrl;
+      const targetBaseUrl = provision.baseUrl;
       setServerUrl(targetBaseUrl);
       setCaCertificateUrl(`${targetBaseUrl.replace(/\\/+$/, "")}/.well-known/univia/ca.cer`);
       const server = await probeLocalServer(targetBaseUrl, state.schoolId, fetch, {
@@ -635,8 +641,9 @@ export default function SetupClient() {
                   <textarea id="provision-license" required rows={3} value={provisioningLicenseToken} onChange={(event) => setProvisioningLicenseToken(event.target.value.replace(/\s+/g, ""))} autoComplete="off" spellCheck={false} />
                 </>
               ) : null}
-              <label htmlFor="local-computer-url">Adresse réseau du serveur (modifiable si le nom du PC ne répond pas)</label>
-              <input id="local-computer-url" type="url" value={serverUrl} onChange={(event) => setServerUrl(event.target.value)} placeholder="https://NOM-DU-PC.local:47821" autoComplete="url" />
+              <label htmlFor="local-host-name">Nom DNS local du serveur</label>
+              <input id="local-host-name" type="text" required value={localHostName} onChange={(event) => setLocalHostName(event.target.value.toLowerCase())} placeholder="univia.etablissement.local" autoComplete="off" />
+              <p className={styles.hint}>Ce nom doit être résolu par les postes de l’établissement (DNS interne ou entrée DNS locale). Le certificat HTTPS sera émis pour ce nom précis.</p>
               <p className={styles.hint}>Le mot de passe est transmis une seule fois au serveur, puis stocké sous forme de vérificateur scrypt. La licence est vérifiée à nouveau par le serveur avant l’ouverture du port. L’application configure le pare-feu privé si Windows autorise cette opération.</p>
               <button className={styles.primaryButton} type="submit" disabled={pending}>
                 {pending ? "Création du serveur sécurisé…" : "Créer le serveur sur cet ordinateur →"}
