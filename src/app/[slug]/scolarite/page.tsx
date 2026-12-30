@@ -7,6 +7,9 @@ import { roleCanAccess } from "@/lib/school-permissions";
 import {
   buildScolariteQueues,
   canAccessScolariteWorkspace,
+  scolariteTaskTiming,
+  sortScolariteTasksByUrgency,
+  summarizeQueueTiming,
   totalPendingTasks,
   type ScolariteCounts,
   type ScolariteTaskItem,
@@ -70,6 +73,7 @@ export default async function SchoolScolaritePage({
     applications_additional_docs: await count("applications", ["additional_docs_requested"]),
   };
   const queues = buildScolariteQueues(counts);
+  const todayIso = new Date().toISOString().slice(0, 10);
 
   // Écrans de traitement (#201) : tâches réelles du tenant, actions via
   // les API existantes. Une file dont la table n'est pas déployée est
@@ -107,14 +111,16 @@ export default async function SchoolScolaritePage({
     student_id: string;
     enrollment_number: string | null;
     status: string;
+    created_at: string;
   };
-  type GradeRow = { id: string; student_id: string; score: number | string | null; status: string };
+  type GradeRow = { id: string; student_id: string; score: number | string | null; status: string; created_at: string };
   type ResultRow = {
     id: string;
     student_id: string;
     status: string;
     average: number | string | null;
     decision: string | null;
+    created_at: string;
   };
   const enrollments = (enrollmentRows.data ?? []) as EnrollmentRow[];
   const grades = (gradeRows.data ?? []) as GradeRow[];
@@ -142,7 +148,7 @@ export default async function SchoolScolaritePage({
     )
   );
   const studentName = (id: string) => nameById.get(id) ?? "Étudiant introuvable";
-  const treatmentItems: ScolariteTaskItem[] = [
+  const treatmentItems: ScolariteTaskItem[] = sortScolariteTasksByUrgency([
     ...enrollments.map((row) => ({
       id: row.id,
       kind: "enrollment" as const,
@@ -151,6 +157,7 @@ export default async function SchoolScolaritePage({
         ? `Inscription ${row.enrollment_number}`
         : "Inscription administrative",
       status: row.status,
+      timing: scolariteTaskTiming({ createdAt: row.created_at, todayIso }),
     })),
     ...grades.map((row) => ({
       id: row.id,
@@ -158,6 +165,7 @@ export default async function SchoolScolaritePage({
       studentName: studentName(row.student_id),
       detail: row.score === null ? "Note sans score" : `Score ${row.score}`,
       status: row.status,
+      timing: scolariteTaskTiming({ createdAt: row.created_at, todayIso }),
     })),
     ...results.map((row) => ({
       id: row.id,
@@ -170,8 +178,73 @@ export default async function SchoolScolaritePage({
         .filter(Boolean)
         .join(" · "),
       status: row.status,
+      timing: scolariteTaskTiming({ createdAt: row.created_at, todayIso }),
     })),
-  ];
+  ].map((item) => ({ ...item, timing: item.timing! })));
+
+  // Ancienneté/échéances par file (#201) : candidatures avec leur
+  // délai pièces réel quand il existe, autres files en ancienneté.
+  const applicationsFull = await access.supabase
+    .from("applications")
+    .select("id,status,created_at,additional_docs_deadline")
+    .eq("school_id", schoolId)
+    .in("status", ["submitted", "under_review", "additional_docs_requested"])
+    .order("created_at", { ascending: true })
+    .limit(200);
+  let applicationData: Record<string, unknown>[] =
+    (applicationsFull.data ?? []) as Record<string, unknown>[];
+  if (applicationsFull.error) {
+    const fallback = await access.supabase
+      .from("applications")
+      .select("id,status,created_at")
+      .eq("school_id", schoolId)
+      .in("status", ["submitted", "under_review", "additional_docs_requested"])
+      .order("created_at", { ascending: true })
+      .limit(200);
+    applicationData = ((fallback.data ?? []) as Record<string, unknown>[]).map(
+      (row) => ({ ...row, additional_docs_deadline: null })
+    );
+  }
+  type ApplicationRow = {
+    id: string;
+    status: string;
+    created_at: string;
+    additional_docs_deadline: string | null;
+  };
+  const applications = applicationData as unknown as ApplicationRow[];
+  const queueTimingByKey: Record<string, string> = {
+    inscriptions_brouillon: summarizeQueueTiming(
+      treatmentItems.filter((i) => i.kind === "enrollment" && i.status === "draft").map((i) => i.timing!)
+    ).label,
+    inscriptions_en_attente: summarizeQueueTiming(
+      treatmentItems.filter((i) => i.kind === "enrollment" && i.status === "pending").map((i) => i.timing!)
+    ).label,
+    notes_soumises: summarizeQueueTiming(
+      treatmentItems.filter((i) => i.kind === "grade").map((i) => i.timing!)
+    ).label,
+    resultats_calcules: summarizeQueueTiming(
+      treatmentItems.filter((i) => i.kind === "result" && i.status === "calculated").map((i) => i.timing!)
+    ).label,
+    resultats_valides: summarizeQueueTiming(
+      treatmentItems.filter((i) => i.kind === "result" && i.status === "validated").map((i) => i.timing!)
+    ).label,
+    candidatures_soumises: summarizeQueueTiming(
+      applications
+        .filter((a) => a.status !== "additional_docs_requested")
+        .map((a) => scolariteTaskTiming({ createdAt: a.created_at, todayIso }))
+    ).label,
+    candidatures_pieces: summarizeQueueTiming(
+      applications
+        .filter((a) => a.status === "additional_docs_requested")
+        .map((a) =>
+          scolariteTaskTiming({
+            createdAt: a.created_at,
+            dueDate: a.additional_docs_deadline,
+            todayIso,
+          })
+        )
+    ).label,
+  };
 
   // Écran cohorte de progression (#189) : résultats validés/publiés,
   // parcours, règle rattachée et décisions déjà enregistrées. Tables
@@ -328,7 +401,9 @@ export default async function SchoolScolaritePage({
                 <li key={queue.key} className={styles.listRow}>
                   <div className={styles.listMain}>
                     <span className={styles.listTitle}>{queue.label}</span>
-                    <span className={styles.listMeta}>Action : {queue.action}</span>
+                    <span className={styles.listMeta}>
+                      Action : {queue.action} · {queueTimingByKey[queue.key] ?? ""}
+                    </span>
                   </div>
                   <span className={styles.pill}>{queue.count}</span>
                   <Link className={styles.inlineLink} href={`/${slug}${queue.href_suffix}`}>

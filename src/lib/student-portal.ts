@@ -152,3 +152,45 @@ export const PORTAL_DOCUMENT_TYPE_LABELS: Record<string, string> = {
   proces_verbal: "Procès-verbal",
   recu_paiement: "Reçu de paiement",
 };
+
+/**
+ * Téléchargement d'un document personnel (#203) : URL signée courte
+ * (60 s, même durée que les pièces candidat/bourse) émise côté serveur
+ * uniquement si le document appartient à l'étudiant du lien actif, dans
+ * ce tenant, et reste valide. Un identifiant forgé (autre étudiant,
+ * autre tenant, document révoqué) est refusé sans révéler son existence.
+ */
+export const PORTAL_DOCUMENT_SIGNED_URL_TTL_SECONDS = 60;
+
+export type PortalDocumentRow = {
+  id: string;
+  school_id: string;
+  student_id: string | null;
+  status: string;
+  document_type: string;
+  reference: string;
+};
+
+export function authorizePortalDocument(
+  document: PortalDocumentRow | null,
+  input: { schoolId: string; studentId: string }
+): { ok: true } | { ok: false; error: string; status: 404 } {
+  if (
+    !document ||
+    document.school_id !== input.schoolId ||
+    document.student_id !== input.studentId ||
+    document.status !== "valid"
+  ) {
+    return { ok: false, error: "document_introuvable", status: 404 };
+  }
+  return { ok: true };
+}
+
+/** Chemin privé du PDF régénéré depuis le snapshot immuable (#386). */
+export function portalDocumentStoragePath(input: {
+  schoolId: string;
+  studentId: string;
+  documentId: string;
+}): string {
+  return `${input.schoolId}/student-portal/${input.studentId}/${input.documentId}.pdf`;
+}

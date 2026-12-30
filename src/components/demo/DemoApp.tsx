@@ -54,6 +54,10 @@ import styles from "@/components/schools/SchoolWorkspace.module.css";
 import barStyles from "./DemoApp.module.css";
 import { handleDemoApi } from "@/lib/demo-app-api";
 import {
+  buildAccountingReport,
+  type CategorieDepense,
+} from "@/lib/comptabilite";
+import {
   DEMO_ACTORS,
   DEMO_SCHOOL_NAME,
   DEMO_SLUG,
@@ -80,6 +84,9 @@ import {
   totalPendingTasks,
   type ScolariteCounts,
   type ScolariteTaskItem,
+  scolariteTaskTiming,
+  sortScolariteTasksByUrgency,
+  summarizeQueueTiming,
 } from "@/lib/scolarite-workspace";
 import { roleCanAccess, type SchoolRole } from "@/lib/school-permissions";
 import type { SchoolNavigationItem } from "@/lib/school-navigation";
@@ -640,6 +647,25 @@ export default function DemoApp() {
           rejectionReason: (payment.rejection_reason as string) ?? null,
         };
       });
+    const report = buildAccountingReport({
+      payments: state.payments.map((payment) => ({
+        id: payment.id,
+        montant_gnf: Number(payment.montant_gnf ?? 0),
+        recu_le: String(payment.recu_le),
+        validation_status: payment.validation_status as never,
+        student_name: studentName(state, payment.student_id),
+        fee_label:
+          (state.fees.find((fee) => fee.id === payment.fee_id)?.libelle as string | undefined) ?? null,
+      })),
+      expenses: state.expenses.map((expense) => ({
+        id: expense.id,
+        libelle: String(expense.libelle),
+        categorie: (expense.categorie ?? "autre") as CategorieDepense,
+        montant_gnf: Number(expense.montant_gnf ?? 0),
+        date_depense: String(expense.date_depense),
+        cancelled_at: (expense.cancelled_at as string | null) ?? null,
+      })),
+    });
     const recentPayments = state.payments
       .filter((payment) => payment.validation_status === "validated" || payment.validation_status === "legacy")
       .slice(0, 8);
@@ -692,6 +718,43 @@ export default function DemoApp() {
               </table>
             </div>
           </article>
+        </section>
+        <section className={styles.panel} aria-label="Rapport comptabilité filtré">
+          <div className={styles.panelHeader}>
+            <div>
+              <h2 className={styles.panelTitle}>Rapport filtré</h2>
+              <p className={styles.panelHint}>
+                Mêmes filtres et totaux à l&apos;écran, en export CSV et en
+                impression PDF. Recettes = paiements validés ou historiques
+                uniquement ; en attente/rejetés listés mais non comptés.
+              </p>
+            </div>
+          </div>
+          <div className={styles.panelBody}>
+            <p className={styles.panelHint}>
+              {report.totaux.nb_ecritures} écriture(s) · Recettes {money(report.totaux.recettes_gnf)} ·
+              Dépenses {money(report.totaux.depenses_gnf)} · Solde {money(report.totaux.solde_gnf)}
+              {report.totaux.nb_non_comptabilisees > 0
+                ? ` · ${report.totaux.nb_non_comptabilisees} non comptabilisée(s)`
+                : ""}
+            </p>
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead><tr><th>Date</th><th>Type</th><th>Libellé</th><th>Statut</th><th>Montant</th></tr></thead>
+                <tbody>
+                  {report.rows.slice(0, 50).map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.date}</td>
+                      <td>{row.type === "recette" ? "Recette" : "Dépense"}</td>
+                      <td>{row.libelle}</td>
+                      <td>{row.statut}{row.counted ? "" : " (non comptée)"}</td>
+                      <td className={styles.money}>{money(row.montant_gnf)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
         <section className={styles.panel} aria-label="Files comptables">
           <div className={styles.panelBody}>
@@ -761,7 +824,7 @@ export default function DemoApp() {
       applications_additional_docs: state.applications.filter((app) => app.status === "additional_docs_requested").length,
     };
     const queues = buildScolariteQueues(counts);
-    const items: ScolariteTaskItem[] = [
+    const items: ScolariteTaskItem[] = sortScolariteTasksByUrgency([
       ...state.enrollments
         .filter((row) => ["draft", "pending"].includes(String(row.status)))
         .map((row) => ({
@@ -770,6 +833,7 @@ export default function DemoApp() {
           studentName: studentName(state, row.student_id),
           detail: `Inscription ${String(row.enrollment_number ?? "")}`,
           status: String(row.status),
+          timing: scolariteTaskTiming({ createdAt: String(row.created_at ?? state.today), todayIso: state.today }),
         })),
       ...state.gradeTasks
         .filter((row) => row.status === "submitted")
@@ -779,6 +843,7 @@ export default function DemoApp() {
           studentName: studentName(state, row.student_id),
           detail: `Score ${String(row.score)}`,
           status: String(row.status),
+          timing: scolariteTaskTiming({ createdAt: String(row.created_at ?? state.today), todayIso: state.today }),
         })),
       ...state.results
         .filter((row) => ["calculated", "validated"].includes(String(row.status)))
@@ -788,8 +853,34 @@ export default function DemoApp() {
           studentName: studentName(state, row.student_id),
           detail: `Moyenne ${String(row.average)} · décision ${String(row.decision ?? "")}`,
           status: String(row.status),
+          timing: scolariteTaskTiming({ createdAt: String(row.created_at ?? state.today), todayIso: state.today }),
         })),
-    ];
+    ].map((item) => ({ ...item, timing: item.timing! })));
+    const queueTiming = (predicate: (item: ScolariteTaskItem) => boolean) =>
+      summarizeQueueTiming(items.filter(predicate).map((item) => item.timing!)).label;
+    const queueTimingByKey: Record<string, string> = {
+      inscriptions_brouillon: queueTiming((i) => i.kind === "enrollment" && i.status === "draft"),
+      inscriptions_en_attente: queueTiming((i) => i.kind === "enrollment" && i.status === "pending"),
+      notes_soumises: queueTiming((i) => i.kind === "grade"),
+      resultats_calcules: queueTiming((i) => i.kind === "result" && i.status === "calculated"),
+      resultats_valides: queueTiming((i) => i.kind === "result" && i.status === "validated"),
+      candidatures_soumises: summarizeQueueTiming(
+        state.applications
+          .filter((app) => ["submitted", "under_review"].includes(String(app.status)))
+          .map((app) => scolariteTaskTiming({ createdAt: String(app.created_at ?? state.today), todayIso: state.today }))
+      ).label,
+      candidatures_pieces: summarizeQueueTiming(
+        state.applications
+          .filter((app) => app.status === "additional_docs_requested")
+          .map((app) =>
+            scolariteTaskTiming({
+              createdAt: String(app.created_at ?? state.today),
+              dueDate: (app.additional_docs_deadline as string | null) ?? null,
+              todayIso: state.today,
+            })
+          )
+      ).label,
+    };
     const rule = state.collections["academic-rules"]?.[0];
     const cohortRows: ProgressionCohortRow[] = state.results
       .filter((row) => ["validated", "published"].includes(String(row.status)))
@@ -828,7 +919,7 @@ export default function DemoApp() {
                 <li key={queue.key} className={styles.listRow}>
                   <div className={styles.listMain}>
                     <span className={styles.listTitle}>{queue.label}</span>
-                    <span className={styles.listMeta}>Action : {queue.action}</span>
+                    <span className={styles.listMeta}>Action : {queue.action} · {queueTimingByKey[queue.key] ?? ""}</span>
                   </div>
                   <span className={styles.pill}>{queue.count}</span>
                   <a className={styles.inlineLink} href={`/${DEMO_SLUG}${queue.href_suffix}`}>Ouvrir</a>

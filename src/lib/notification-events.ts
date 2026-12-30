@@ -84,6 +84,11 @@ export const NOTIFICATION_EVENT_CATALOG: Record<
     channels: ["in_app"],
     payloadKeys: ["reference", "period"],
   },
+  "quota.threshold_alert": {
+    mandatory: true,
+    channels: ["in_app"],
+    payloadKeys: ["reference", "metric", "state", "period"],
+  },
   "finance.monthly_report_generated": {
     mandatory: true,
     channels: ["in_app"],

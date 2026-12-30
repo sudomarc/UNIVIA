@@ -68,6 +68,7 @@ export default function StudentPortal({ slug }: { slug: string }) {
   const [loading, setLoading] = useState(true);
   const [httpStatus, setHttpStatus] = useState<number | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const online = useSyncExternalStore(
     (onChange) => {
       window.addEventListener("online", onChange);
@@ -113,6 +114,29 @@ export default function StudentPortal({ slug }: { slug: string }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Load the personal dossier from the tenant API on mount.
     void load();
   }, [load]);
+
+  // Téléchargement personnel (#203) : URL signée courte émise par le
+  // serveur après contrôle du lien compte ↔ étudiant.
+  const downloadDocument = useCallback(
+    async (documentId: string) => {
+      setDownloadError(null);
+      try {
+        const response = await fetch(
+          `/api/schools/${encodeURIComponent(slug)}/student-portal/documents/${encodeURIComponent(documentId)}/download`,
+          { credentials: "same-origin", cache: "no-store" }
+        );
+        const body = (await response.json().catch(() => ({}))) as { url?: string };
+        if (!response.ok || !body.url) {
+          setDownloadError("Téléchargement indisponible pour ce document.");
+          return;
+        }
+        window.location.assign(body.url);
+      } catch {
+        setDownloadError("Réseau indisponible. Réessayez dans un instant.");
+      }
+    },
+    [slug]
+  );
 
   const state = resolveStudentPortalViewState({
     loading,
@@ -289,11 +313,36 @@ export default function StudentPortal({ slug }: { slug: string }) {
                     </span>
                   ) : null}
                 </span>
-                <strong>{document.reference}</strong>
+                <span>
+                  <strong>{document.reference}</strong>{" "}
+                  <button
+                    type="button"
+                    className={styles.button}
+                    onClick={() => void downloadDocument(document.id)}
+                  >
+                    Télécharger
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
         )}
+        {downloadError ? (
+          <p className={styles.text} role="alert">{downloadError}</p>
+        ) : null}
+        <p className={styles.text}>
+          <a
+            className={styles.button}
+            href={`/api/schools/${encodeURIComponent(slug)}/student-portal/transcript`}
+          >
+            Relevé de résultats publiés (PDF)
+          </a>
+        </p>
+        <p className={styles.meta}>
+          Document de consultation versionné, basé sur vos résultats
+          publiés. Il ne vaut pas relevé officiel tant que
+          l&apos;établissement n&apos;a pas validé son modèle.
+        </p>
       </section>
     </main>
   );

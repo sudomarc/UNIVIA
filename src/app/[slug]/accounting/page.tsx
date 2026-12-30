@@ -12,6 +12,13 @@ import {
   type AccountingCounts,
   type PaymentQueueItem,
 } from "@/lib/accounting-workspace";
+import {
+  buildAccountingReport,
+  parseAccountingReportFilters,
+  CATEGORIES_DEPENSE,
+  CATEGORIE_DEPENSE_LABEL,
+  type CategorieDepense,
+} from "@/lib/comptabilite";
 import AccountingWorkspace from "@/components/schools/AccountingWorkspace";
 import FeeObligationGeneration from "@/components/schools/FeeObligationGeneration";
 import PaymentMethodAdmin from "@/components/schools/PaymentMethodAdmin";
@@ -46,8 +53,15 @@ function money(value: number): string {
   return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value) + " GNF";
 }
 
-export default async function SchoolAccountingPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function SchoolAccountingPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await params;
+  const rawSearch = await searchParams;
   const jar = await cookies();
   const result = await resolveSchoolAccess(
     jar.get(SESSION_COOKIE)?.value,
@@ -192,6 +206,69 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
   const collected = sum(payments.filter((payment) => countsAsCollected(payment.validation_status)));
   const spent = sum(expenses.filter((expense) => !expense.cancelled_at));
   const scheduled = scheduledFees.amount;
+  // Rapport filtré (#202) : mêmes filtres, lignes et totaux pour
+  // l'écran, l'export CSV et l'impression (route accounting/report).
+  const reportParams = new URLSearchParams();
+  for (const key of ["from", "to", "kind", "status", "categorie", "q"]) {
+    const value = rawSearch[key];
+    if (typeof value === "string" && value) reportParams.set(key, value);
+  }
+  const parsedFilters = parseAccountingReportFilters(reportParams);
+  const reportFilters = parsedFilters.ok ? parsedFilters.filters : {};
+  const [reportPayments, reportExpenses] = await Promise.all([
+    access.supabase.from("payments")
+      .select("id,student_id,fee_id,montant_gnf,recu_le,validation_status")
+      .eq("school_id", access.school.id)
+      .order("recu_le", { ascending: false }).limit(5000),
+    access.supabase.from("expenses")
+      .select("id,libelle,categorie,montant_gnf,date_depense,cancelled_at")
+      .eq("school_id", access.school.id)
+      .order("date_depense", { ascending: false }).limit(5000),
+  ]);
+  // Libellés du rapport alignés sur la route d'export (recherche q).
+  const reportStudentIds = [...new Set(((reportPayments.data ?? []) as { student_id: string }[]).map((row) => row.student_id))];
+  const reportFeeIds = [...new Set(((reportPayments.data ?? []) as { fee_id: string }[]).map((row) => row.fee_id))];
+  const [reportStudents, reportFees] = await Promise.all([
+    reportStudentIds.length
+      ? access.supabase.from("students").select("id,nom,prenom").eq("school_id", access.school.id).in("id", reportStudentIds)
+      : Promise.resolve({ data: [], error: null }),
+    reportFeeIds.length
+      ? access.supabase.from("fees").select("id,libelle,annee_scolaire").eq("school_id", access.school.id).in("id", reportFeeIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  for (const student of (reportStudents.data ?? []) as { id: string; nom: string; prenom: string | null }[]) {
+    studentNameById.set(student.id, [student.prenom, student.nom].filter(Boolean).join(" "));
+  }
+  for (const fee of (reportFees.data ?? []) as { id: string; libelle: string; annee_scolaire: string }[]) {
+    feeLabelById.set(fee.id, `${fee.libelle} · ${fee.annee_scolaire}`);
+  }
+  type ReportPaymentRow = PaymentRow & { student_id: string; fee_id: string };
+  const reportPaymentRows = (reportPayments.data ?? []) as ReportPaymentRow[];
+  const report = buildAccountingReport(
+    {
+      payments: reportPaymentRows.map((payment) => ({
+        id: payment.id,
+        montant_gnf: Number(payment.montant_gnf ?? 0),
+        recu_le: payment.recu_le,
+        validation_status: payment.validation_status ?? null,
+        student_name: studentNameById.get(payment.student_id) ?? null,
+        fee_label: feeLabelById.get(payment.fee_id) ?? null,
+      })),
+      expenses: ((reportExpenses.data ?? []) as ExpenseRow[]).map((expense) => ({
+        id: expense.id,
+        libelle: expense.libelle,
+        categorie: (expense.categorie ?? "autre") as CategorieDepense,
+        montant_gnf: Number(expense.montant_gnf ?? 0),
+        date_depense: expense.date_depense,
+        cancelled_at: expense.cancelled_at ?? null,
+      })),
+    },
+    reportFilters
+  );
+  const reportQuery = reportParams.toString();
+  const reportHref = (format: string) =>
+    `/api/schools/${encodeURIComponent(slug)}/accounting/report?format=${format}${reportQuery ? `&${reportQuery}` : ""}`;
+
   const metric = (label: string, value: number, hint: string) => (
     <article className={styles.metric} key={label}>
       <div className={styles.metricLabel}>{label}</div>
@@ -290,6 +367,83 @@ export default async function SchoolAccountingPage({ params }: { params: Promise
             <p className={styles.panelHint}>
               Hors périmètre de cet espace : {ACCOUNTING_OUT_OF_SCOPE.join(" · ")}.
             </p>
+          </div>
+        </section>
+
+        <section className={styles.panel} aria-label="Rapport comptabilité filtré">
+          <div className={styles.panelHeader}>
+            <div>
+              <h2 className={styles.panelTitle}>Rapport filtré</h2>
+              <p className={styles.panelHint}>
+                Mêmes filtres et totaux à l&apos;écran, en export CSV et en
+                impression PDF. Recettes = paiements validés ou historiques
+                uniquement ; en attente/rejetés listés mais non comptés.
+              </p>
+            </div>
+          </div>
+          <div className={styles.panelBody}>
+            <form method="get">
+              <label>Du <input className={styles.input} type="date" name="from" defaultValue={reportFilters.from ?? ""} /></label>{" "}
+              <label>Au <input className={styles.input} type="date" name="to" defaultValue={reportFilters.to ?? ""} /></label>{" "}
+              <label>Type{" "}
+                <select className={styles.select} name="kind" defaultValue={reportFilters.kind ?? "all"}>
+                  <option value="all">Tout</option>
+                  <option value="recette">Recettes</option>
+                  <option value="depense">Dépenses</option>
+                </select>
+              </label>{" "}
+              <label>Statut paiement{" "}
+                <select className={styles.select} name="status" defaultValue={reportFilters.status ?? ""}>
+                  <option value="">Tous</option>
+                  <option value="validated">Validés</option>
+                  <option value="legacy">Historiques</option>
+                  <option value="pending">En attente</option>
+                  <option value="rejected">Rejetés</option>
+                </select>
+              </label>{" "}
+              <label>Catégorie{" "}
+                <select className={styles.select} name="categorie" defaultValue={reportFilters.categorie ?? ""}>
+                  <option value="">Toutes</option>
+                  {CATEGORIES_DEPENSE.map((categorie) => (
+                    <option key={categorie} value={categorie}>{CATEGORIE_DEPENSE_LABEL[categorie]}</option>
+                  ))}
+                </select>
+              </label>{" "}
+              <label>Recherche <input className={styles.input} type="search" name="q" defaultValue={reportFilters.query ?? ""} /></label>{" "}
+              <button type="submit" className={styles.button}>Filtrer</button>{" "}
+              <a className={styles.inlineLink} href={reportHref("csv")}>Exporter CSV</a>{" "}
+              <a className={styles.inlineLink} href={reportHref("print")}>Imprimer PDF</a>
+            </form>
+            {!parsedFilters.ok ? (
+              <p className={styles.panelHint} role="alert">Filtre invalide : rapport non filtré affiché.</p>
+            ) : null}
+            <p className={styles.panelHint}>
+              {report.totaux.nb_ecritures} écriture(s) · Recettes {money(report.totaux.recettes_gnf)} ·
+              Dépenses {money(report.totaux.depenses_gnf)} · Solde {money(report.totaux.solde_gnf)}
+              {report.totaux.nb_non_comptabilisees > 0
+                ? ` · ${report.totaux.nb_non_comptabilisees} non comptabilisée(s)`
+                : ""}
+            </p>
+            {report.rows.length === 0 ? (
+              <div className={styles.empty}>Aucune écriture pour ces filtres.</div>
+            ) : (
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead><tr><th>Date</th><th>Type</th><th>Libellé</th><th>Statut</th><th>Montant</th></tr></thead>
+                  <tbody>
+                    {report.rows.slice(0, 50).map((row) => (
+                      <tr key={row.id}>
+                        <td>{row.date}</td>
+                        <td>{row.type === "recette" ? "Recette" : "Dépense"}</td>
+                        <td>{row.libelle}</td>
+                        <td>{row.statut}{row.counted ? "" : " (non comptée)"}</td>
+                        <td className={styles.money}>{money(row.montant_gnf)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </section>
 

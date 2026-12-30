@@ -13,8 +13,9 @@ export type QuotaMetric = "users" | "students" | "storage_gb" | "scans";
 export const QUOTA_SOURCES: Readonly<Record<QuotaMetric, string>> = {
   users: "school_memberships actives du tenant",
   students: "students non archivés du tenant",
-  storage_gb: "school_usage mesuré par la plateforme",
-  scans: "présences scannées sur la période du tenant",
+  storage_gb:
+    "tailles enregistrées des pièces du tenant (bourses + candidatures)",
+  scans: "présences source=scan du tenant sur la période",
 };
 
 export type QuotaPolicy = {
@@ -73,4 +74,45 @@ export function quotaPeriodKey(date: Date): string {
 
 export function isQuotaPeriodKey(value: string): boolean {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+}
+
+/**
+ * Mesures serveur stockage/scans (#211), sources définies :
+ * - stockage : somme des tailles enregistrées des pièces du tenant
+ *   (justificatifs de bourse + pièces de candidature), convertie en Go.
+ *   Les photos sans taille enregistrée ne sont pas estimées.
+ * - scans : présences `source = 'scan'` du tenant sur la période.
+ * Aucune valeur déclarée par le tenant n'entre dans ces mesures.
+ */
+export function storageGbFromBytes(bytes: number): number {
+  if (!Number.isFinite(bytes) || bytes <= 0) return 0;
+  return Math.round((bytes / 1_000_000_000) * 1000) / 1000;
+}
+
+export type QuotaAlert = {
+  metric: QuotaMetric;
+  state: "warning" | "exceeded";
+  percent: number | null;
+  /** Jamais de blocage sans politique commerciale validée (Patrick). */
+  action: "warn" | "block";
+  dedupe_key: string;
+};
+
+/** Alertes à émettre pour une période : warning/exceeded uniquement. */
+export function quotaAlerts(
+  evaluations: readonly QuotaEvaluation[],
+  period: string
+): QuotaAlert[] {
+  return evaluations
+    .filter(
+      (evaluation): evaluation is QuotaEvaluation & { state: "warning" | "exceeded" } =>
+        evaluation.state === "warning" || evaluation.state === "exceeded"
+    )
+    .map((evaluation) => ({
+      metric: evaluation.metric,
+      state: evaluation.state,
+      percent: evaluation.percent,
+      action: evaluation.action === "block" ? "block" : "warn",
+      dedupe_key: `quota:${evaluation.metric}:${period}:${evaluation.state}`,
+    }));
 }

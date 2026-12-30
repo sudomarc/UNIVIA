@@ -222,7 +222,7 @@ export function createDemoState(now: Date = new Date()): DemoState {
       libelle: "Frais de scolarité — tranche 1",
       annee_scolaire: "2026-2027",
       montant_gnf: 1500000 + index * 250000,
-      echeance: shiftDate(today, 20),
+      echeance: shiftDate(today, -12),
       created_at: at(shiftDate(today, -90), "09:00"),
     },
     {
