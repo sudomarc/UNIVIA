@@ -23,6 +23,11 @@ node --experimental-sea-config desktop/sea-config.json
 New-Item -ItemType Directory -Force "src-tauri/binaries" | Out-Null
 Copy-Item (Get-Command node).Source "src-tauri/binaries/univia-local-server-x86_64-pc-windows-msvc.exe" -Force
 npx postject "src-tauri/binaries/univia-local-server-x86_64-pc-windows-msvc.exe" NODE_SEA_BLOB dist/sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+New-Item -ItemType Directory -Force "dist/univia-dedicated-server" | Out-Null
+Copy-Item "src-tauri/binaries/univia-local-server-x86_64-pc-windows-msvc.exe" "dist/univia-dedicated-server/univia-local-server.exe"
+Copy-Item "scripts/provision-local-tls.ps1","scripts/start-local-server.ps1","desktop/local-install.example.json","docs/DEDICATED-SERVER-MANUAL.md" "dist/univia-dedicated-server/"
+Compress-Archive -Path "dist/univia-dedicated-server/*" -DestinationPath "dist/univia-dedicated-server-windows-x64.zip" -Force
+
 
 Write-Host "== 4. Cles auto-update Tauri (une seule fois) =="
 if (-not (Test-Path "$env:USERPROFILE\.tauri\univia.key")) {
