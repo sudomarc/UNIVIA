@@ -5,7 +5,7 @@
       "capabilities": [
         "default"
       ],
-      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:47821 https://127.0.0.1:47821 https:"
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' https://univiaschool.vercel.app; style-src 'self' 'unsafe-inline' https://univiaschool.vercel.app; img-src 'self' data: https:; font-src 'self' data: https://univiaschool.vercel.app; connect-src 'self' http://127.0.0.1:47821 https://127.0.0.1:47821 https:"
     },
     "windows": [
       {
@@ -64,7 +64,8 @@
     },
     "resources": {
       "../scripts/provision-local-tls.ps1": "provision-local-tls.ps1",
-      "binaries/univia-local-server-x86_64-pc-windows-msvc.exe": "univia-local-server.exe"
+      "binaries/univia-local-server-x86_64-pc-windows-msvc.exe": "univia-local-server.exe",
+      "../desktop/ui": "ui"
     }
   },
   "identifier": "com.carbone.univia",
