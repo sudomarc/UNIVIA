@@ -458,7 +458,41 @@ export function closeLocalServer(local: LocalServer, timeoutMs = 5_000): Promise
   });
 }
 
-if (
+if (process.env.UNIVIA_VERIFY_LICENSE_ONLY === "1") {
+  void (async () => {
+    const schoolId = process.env.UNIVIA_SCHOOL_ID;
+    const licenseToken = process.env.UNIVIA_LICENSE_TOKEN;
+    const revocationToken = process.env.UNIVIA_REVOCATION_LIST_TOKEN;
+    if (!schoolId || !licenseToken) {
+      process.exitCode = 2;
+      return;
+    }
+    let revokedLicenseIds: string[] | undefined;
+    if (revocationToken) {
+      const revocation = await verifyRevocationListToken(
+        revocationToken,
+        UNIVIA_LICENSE_PUBLIC_KEY_B64URL
+      );
+      if (!revocation.ok) {
+        process.exitCode = 2;
+        return;
+      }
+      revokedLicenseIds = revocation.revokedLicenseIds;
+    }
+    const verified = await verifyLicenseToken(
+      licenseToken,
+      UNIVIA_LICENSE_PUBLIC_KEY_B64URL,
+      { expectedSchoolId: schoolId, revokedLicenseIds }
+    );
+    if (!verified.ok || verified.license.status === "revoked") {
+      process.exitCode = 2;
+      return;
+    }
+    process.exitCode = 0;
+  })().catch(() => {
+    process.exitCode = 2;
+  });
+} else if (
   process.env.UNIVIA_SIDECAR === "1" ||
   process.argv[1]?.includes("local-server")
 ) {
