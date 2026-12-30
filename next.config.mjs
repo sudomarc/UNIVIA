@@ -17,7 +17,7 @@ const nextConfig = {
       { key: "X-Frame-Options", value: "DENY" },
       { key: "X-XSS-Protection", value: "1; mode=block" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-      { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
+      { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), local-network=(self)" },
       // CSP restrictif : scripts/styles 'self' + inline pour styles (CSS modules)
       // 'unsafe-eval' requis pour Next.js dev (HMR) — en production next build le retire
       {
