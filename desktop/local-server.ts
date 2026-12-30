@@ -469,8 +469,9 @@ if (
     }
     const tlsCertificate = process.env.UNIVIA_TLS_CERT_FILE;
     const tlsKey = process.env.UNIVIA_TLS_KEY_FILE;
+    const pfxFile = process.env.UNIVIA_TLS_PFX_FILE;
     const insecureLoopback = process.env.UNIVIA_ALLOW_INSECURE_LOOPBACK === "1";
-    if ((!tlsCertificate || !tlsKey) && !insecureLoopback) {
+    if (!pfxFile && (!tlsCertificate || !tlsKey) && !insecureLoopback) {
       console.error(
         "TLS requis : UNIVIA_TLS_CERT_FILE et UNIVIA_TLS_KEY_FILE (ou UNIVIA_ALLOW_INSECURE_LOOPBACK=1 pour un test sur ce poste seul)."
       );
@@ -494,7 +495,6 @@ if (
     }
     const licenseState = verifiedLicense.license.status as LicenseWriteState;
     let cloudSink: ProjectionSink | undefined;
-    const pfxFile = process.env.UNIVIA_TLS_PFX_FILE;
     const local = createLocalServer({
       dataDirectory,
       schoolId,
@@ -553,8 +553,8 @@ if (
     );
     scheduler.start();
     const { host } = await listenLocalServer(local, port);
-    local.journal.info("server_started", { host, port, tls: Boolean(tlsCertificate) });
-    console.log(`UNIVIA local server listening on ${host}:${port} (${tlsCertificate ? "https" : "http loopback"})`);
+    local.journal.info("server_started", { host, port, tls: Boolean(pfxFile || tlsCertificate) });
+    console.log(`UNIVIA local server listening on ${host}:${port} (${pfxFile || tlsCertificate ? "https" : "http loopback"})`);
     const shutdown = () => {
       scheduler.stop();
       void closeLocalServer(local).then(() => process.exit(0));
