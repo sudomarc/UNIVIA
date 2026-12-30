@@ -108,11 +108,13 @@ test("NSIS + MSI bundle the fixed Windows server package and TLS helper", () => 
   const workflow = readFileSync(".github/workflows/desktop-windows.yml", "utf8");
   assert.ok(workflow.includes("windows-latest"));
   assert.ok(workflow.includes("postject"));
+  assert.ok(workflow.includes("setup-dedicated-server.ps1"));
   assert.ok(workflow.includes("univia-local-server-x86_64-pc-windows-msvc.exe"));
   assert.ok(workflow.includes("npx tauri build --bundles nsis,msi"));
 
   const buildScript = readFileSync("scripts/build-windows.ps1", "utf8");
   assert.ok(buildScript.includes("postject"));
+  assert.ok(buildScript.includes("setup-dedicated-server.ps1"));
   assert.ok(buildScript.includes("npm run tauri:build:windows"));
   assert.ok(buildScript.includes("univia-local-server-x86_64-pc-windows-msvc.exe"));
   const tlsScript = readFileSync("scripts/provision-local-tls.ps1", "utf8");
