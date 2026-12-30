@@ -31,3 +31,7 @@ Le propriétaire/mainteneur peut effectuer lui-même la revue et fusionner sa pr
 
 ## Pull requests
 La description doit préciser : problème, solution, périmètre, tests réellement exécutés, limites et éventuels risques. Les changements de documentation doivent rester cohérents avec le code et la CI. **Inclure `Closes #XXX` pour lier l'issue traitée.**
+
+## Labels GitHub
+
+Taxonomie obligatoire : `type:*` (feature, bug, security, chore, docs, test, task, performance), `priority:P0` à `priority:P3`, `difficulty:easy|medium|hard|expert`, `size:XS|S|M|L|XL`, et `area:*` (platform, finance, security, attendance, mobile, devex, admissions, academic, notifications, portals, analytics). Chaque issue ouverte porte au minimum un label de type, de priorité, de difficulté, de taille et de domaine quand ils sont connus.
