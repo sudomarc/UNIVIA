@@ -82,6 +82,8 @@ test("Cloud starts no local database; Local / this computer provisions only on e
 
   const server = readFileSync("desktop/local-server.ts", "utf8");
   assert.ok(server.includes("verifyLicenseToken(licenseToken, licensePublicKey"));
+  assert.ok(server.includes("UNIVIA_VERIFY_LICENSE_ONLY"));
+  assert.ok(native.includes("verify_license_with_sidecar("));
   assert.ok(server.includes("UNIVIA_TLS_PFX_FILE"));
   assert.ok(server.includes("/.well-known/univia/ca.cer"));
   assert.ok(server.includes("UNIVIA_CORS_ORIGINS"));
@@ -122,6 +124,8 @@ test("NSIS + MSI bundle the fixed Windows server package and TLS helper", () => 
   assert.ok(buildScript.includes("npm run tauri:build:windows"));
   assert.ok(buildScript.includes("univia-local-server-x86_64-pc-windows-msvc.exe"));
   const dedicatedSetup = readFileSync("scripts/setup-dedicated-server.ps1", "utf8");
+  assert.ok(dedicatedSetup.includes("$env:UNIVIA_VERIFY_LICENSE_ONLY = \"1\""));
+  assert.ok(dedicatedSetup.indexOf("$env:UNIVIA_VERIFY_LICENSE_ONLY") < dedicatedSetup.indexOf("$tlsJson ="));
   const dedicatedLauncher = readFileSync("scripts/start-local-server.ps1", "utf8");
   assert.ok(dedicatedSetup.includes('Test-Path (Join-Path $root "data\\univia.sqlite")'));
   assert.ok(dedicatedSetup.includes("$licenseToken = $null"));
