@@ -128,6 +128,14 @@ test("NSIS + MSI bundle the fixed Windows server package and TLS helper", () => 
   assert.ok(buildScript.includes('Copy-Item "desktop/ui" "dist/univia-dedicated-server/ui" -Recurse -Force'));
 });
 
+test("the dedicated-server pairing flow gates local network fetches on user action", () => {
+  const setup = readFileSync("src/app/setup/SetupClient.tsx", "utf8");
+  assert.ok(setup.includes('name: "local-network"'));
+  assert.ok(setup.includes('localNetworkPermission === "denied"'));
+  assert.ok(setup.includes("this explicit form submission"));
+  assert.ok(setup.includes("autorisez-la pour continuer"));
+});
+
 test("Tauri development uses a separate local-only capability with the same narrow commands", () => {
   const capability = JSON.parse(readFileSync("src-tauri/capabilities/development.json", "utf8")) as {
     permissions: string[];
