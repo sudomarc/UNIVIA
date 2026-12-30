@@ -17,6 +17,44 @@
  *   return data.signedUrl;
  */
 
+export type PrivateStudentPhotoPath = {
+  schoolId: string;
+  filename: string;
+  /** Chemin d'objet DANS le bucket privé, sans préfixe `student-photos/`. */
+  objectPath: string;
+};
+
+/**
+ * Parse strict d'une référence privée `student-photos/<school_id>/<fichier>`
+ * (#162). Refuse tout le reste : bucket legacy public, traversée `..`,
+ * segments vides ou supplémentaires, nom de fichier hors liste blanche.
+ * C'est le seul format accepté pour générer une URL signée.
+ */
+export function parsePrivateStudentPhotoPath(
+  photoUrl: string | null | undefined
+): PrivateStudentPhotoPath | null {
+  if (!photoUrl) return null;
+  const parts = photoUrl.split("/");
+  if (parts.length !== 3 || parts[0] !== "student-photos") return null;
+  const [, schoolId, filename] = parts;
+  // Identifiant d'établissement (UUID en base) : jeton sans point ni
+  // séparateur ; l'appartenance tenant est vérifiée par égalité avec
+  // l'établissement de la session, jamais par le seul format.
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]{2,63}$/.test(schoolId)) {
+    return null;
+  }
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(filename) || filename.includes("..")) {
+    return null;
+  }
+  return { schoolId: schoolId.toLowerCase(), filename, objectPath: `${schoolId.toLowerCase()}/${filename}` };
+}
+
+/** Durée d'URL signée bornée côté serveur : 60 s à 1 h, jamais au choix libre du client. */
+export function clampSignedUrlExpirySeconds(value: unknown): number {
+  const seconds = typeof value === "number" && Number.isFinite(value) ? Math.floor(value) : 3600;
+  return Math.min(3600, Math.max(60, seconds));
+}
+
 export function studentPhotoSrc(
   photoUrl: string | null | undefined,
   supabaseUrl: string | null | undefined
@@ -110,14 +148,10 @@ export async function resolveStudentPhotoUrlServer(
   // Nouveau format : bucket privé 'student-photos'
   // Format : 'student-photos/<school_id>/filename.png'
   // Générer une URL signée côté serveur
-  if (photoUrl.startsWith("student-photos/")) {
-    const pathParts = photoUrl.split("/");
-    if (pathParts.length !== 3) {
-      return null; // Format invalide
-    }
-    const pathSchoolId = pathParts[1];
+  const parsed = parsePrivateStudentPhotoPath(photoUrl);
+  if (parsed) {
     // Sécurité : vérifier que le chemin appartient à l'établissement
-    if (pathSchoolId !== schoolId) {
+    if (parsed.schoolId !== schoolId.toLowerCase()) {
       return null; // Tentative d'accès inter-établissement
     }
     return createStudentPhotoSignedUrl(supabaseAdmin, photoUrl);

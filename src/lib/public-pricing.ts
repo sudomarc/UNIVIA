@@ -2,7 +2,8 @@
  * Offre publique UNIVIA (#592, #595).
  *
  * Le prix de la licence annuelle est celui décidé par Patrick le
- * 2026-12-23 : 2 000 000 GNF par an, à titre provisoire après le pilote.
+ * 2026-12-23 et confirmé définitif pour le pilote le 2026-12-30 (#208) :
+ * 2 000 000 GNF par an et par école.
  * Il reste séparé de `PLANS_CATALOG` (#208), dont les prix mensuels et
  * annuels ne sont pas encore validés commercialement (`null`).
  */
@@ -11,8 +12,11 @@ export const ANNUAL_LICENSE_CURRENCY = "GNF" as const;
 export const ANNUAL_LICENSE_PRICE_GNF = 2_000_000 as const;
 export const ANNUAL_LICENSE_PERIOD = "an" as const;
 export const ANNUAL_LICENSE_DECIDED_ON = "2026-12-23" as const;
+/** Confirmation « définitif pilote » par Patrick, 2026-12-30 (#208). */
+export const ANNUAL_LICENSE_CONFIRMED_ON = "2026-12-30" as const;
+export const ANNUAL_LICENSE_STATUS = "definitif_pilote" as const;
 export const ANNUAL_LICENSE_DECIDED_BY = "Patrick" as const;
-export const ANNUAL_LICENSE_PROVISIONAL = true as const;
+export const ANNUAL_LICENSE_PROVISIONAL = false as const;
 
 export const ANNUAL_LICENSE = {
   code: "licence_annuelle_local_first",
@@ -23,8 +27,10 @@ export const ANNUAL_LICENSE = {
   schools_per_license: 1,
   workstations: "illimités dans l'établissement",
   provisional: ANNUAL_LICENSE_PROVISIONAL,
+  status: ANNUAL_LICENSE_STATUS,
   decided_by: ANNUAL_LICENSE_DECIDED_BY,
   decided_on: ANNUAL_LICENSE_DECIDED_ON,
+  confirmed_on: ANNUAL_LICENSE_CONFIRMED_ON,
   includes: [
     "Application Windows et serveur local dans l'établissement",
     "Postes illimités dans l'établissement sur le réseau local",
@@ -56,6 +62,7 @@ export function publicPricingSummary() {
     period: ANNUAL_LICENSE.period,
     label: annualLicensePriceLabel(),
     provisional: ANNUAL_LICENSE.provisional,
+    status: ANNUAL_LICENSE.status,
     includes: ANNUAL_LICENSE.includes,
   };
 }

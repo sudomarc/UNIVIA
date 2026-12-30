@@ -1,7 +1,8 @@
 /**
  * #586 — fournisseur WhatsApp/SMS simulé sur l'outbox existante (#221).
  *
- * Décision Patrick requise avant tout envoi réel (fournisseur + coût, #221) :
+ * Décision Patrick du 2026-12-30 (#221) : WhatsApp d'abord, SMS en
+ * secours. Le fournisseur et le coût de l'envoi réel restent à décider :
  * par défaut et par construction, ce module ne peut fonctionner qu'en mode
  * `simulated`. Toute tentative de mode `live` est refusée (fail closed),
  * chaque message journalisé porte `provider: "simulated"` et
@@ -26,6 +27,36 @@ import {
 
 export type MessageChannel = "whatsapp" | "sms";
 export type SendMode = "simulated" | "live";
+
+/**
+ * Politique de canal décidée par Patrick le 2026-12-30 (#221) :
+ * WhatsApp est le canal principal, le SMS n'intervient qu'en secours
+ * (WhatsApp désactivé par l'utilisateur, ou échec définitif/épuisement
+ * des retries WhatsApp) — jamais en double envoi simultané. Le mode
+ * reste `simulated` et `real_send` reste false tant que le fournisseur
+ * et le coût de l'envoi réel ne sont pas décidés et migrés.
+ */
+export const MESSAGE_CHANNEL_POLICY = {
+  primary: "whatsapp",
+  fallback: "sms",
+  mode: "simulated",
+  real_send: false,
+  decided_by: "Patrick",
+  decided_on: "2026-12-30",
+} as const;
+
+/**
+ * Préférences par défaut d'un nouvel utilisateur : WhatsApp et son
+ * secours SMS activés, mais aucun numéro n'est deviné — sans
+ * `phone_e164` explicite, tout message est supprimé et journalisé
+ * (`numero_invalide`). L'utilisateur peut désactiver chaque canal.
+ */
+export const DEFAULT_MESSAGE_PREFERENCES: MessagePreferences = {
+  phone: null,
+  whatsapp_enabled: true,
+  sms_enabled: true,
+  opted_out_events: [],
+};
 
 export type MessageEventCode =
   | "action_request.decided"

@@ -59,7 +59,10 @@ test("prix public : 2 000 000 GNF par an décidé par Patrick, sans toucher aux 
   assert.equal(ANNUAL_LICENSE.price_gnf, 2_000_000);
   assert.equal(ANNUAL_LICENSE.currency, "GNF");
   assert.equal(ANNUAL_LICENSE.schools_per_license, 1);
-  assert.equal(ANNUAL_LICENSE.provisional, true);
+  // Décision Patrick 2026-12-30 (#208) : définitif pour le pilote.
+  assert.equal(ANNUAL_LICENSE.provisional, false);
+  assert.equal(ANNUAL_LICENSE.status, "definitif_pilote");
+  assert.equal(ANNUAL_LICENSE.confirmed_on, "2026-12-30");
   assert.match(ANNUAL_LICENSE.decided_by, /Patrick/);
   assert.equal(formatGnfAmount(2_000_000), "2 000 000 GNF");
   assert.equal(annualLicensePriceLabel(), "2 000 000 GNF / an");

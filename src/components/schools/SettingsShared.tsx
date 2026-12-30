@@ -365,8 +365,8 @@ type NotificationPreferences = {
 const PREF_ROWS: { key: keyof NotificationPreferences; label: string; hint: string; icon: SettingsIconName }[] = [
   { key: "in_app_enabled", label: "Dans l’application", icon: "bell", hint: "Centre de notifications UNIVIA" },
   { key: "email_enabled", label: "E-mail", icon: "mail", hint: "Envoi simulé pour le moment" },
-  { key: "sms_enabled", label: "SMS", icon: "phone", hint: "Envoi simulé pour le moment" },
-  { key: "whatsapp_enabled", label: "WhatsApp", icon: "phone", hint: "Envoi simulé pour le moment" },
+  { key: "whatsapp_enabled", label: "WhatsApp", icon: "phone", hint: "Canal principal — envoi simulé pour le moment" },
+  { key: "sms_enabled", label: "SMS", icon: "phone", hint: "Secours si WhatsApp échoue — envoi simulé pour le moment" },
 ];
 
 /**
@@ -395,8 +395,8 @@ export function NotificationPrefs() {
       setPrefs({
         in_app_enabled: body.preferences.in_app_enabled !== false,
         email_enabled: body.preferences.email_enabled !== false,
-        sms_enabled: body.preferences.sms_enabled === true,
-        whatsapp_enabled: body.preferences.whatsapp_enabled === true,
+        sms_enabled: body.preferences.sms_enabled !== false,
+        whatsapp_enabled: body.preferences.whatsapp_enabled !== false,
       });
     } catch {
       setError("Préférences indisponibles.");

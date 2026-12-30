@@ -59,8 +59,10 @@ async function getMessagePreferences(admin: Admin, userId: string) {
     .maybeSingle();
   return {
     phone: (data?.phone_e164 as string | null) ?? null,
-    whatsapp_enabled: data?.whatsapp_enabled ?? false,
-    sms_enabled: data?.sms_enabled ?? false,
+    // Décision Patrick 2026-12-30 (#221) : WhatsApp d'abord, SMS secours,
+    // activés par défaut ; sans numéro explicite, suppression journalisée.
+    whatsapp_enabled: data?.whatsapp_enabled ?? true,
+    sms_enabled: data?.sms_enabled ?? true,
     opted_out_events: (data?.opted_out_events as string[] | null) ?? [],
   };
 }

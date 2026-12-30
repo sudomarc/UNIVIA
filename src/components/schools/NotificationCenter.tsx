@@ -29,6 +29,7 @@ type Preferences = {
   email_enabled: boolean;
   push_enabled: boolean;
   sms_enabled: boolean;
+  whatsapp_enabled: boolean;
   category_preferences: Record<string, { enabled: boolean; channels: ("in_app" | "email" | "push" | "sms")[] }>;
   quiet_hours_start: string | null;
   quiet_hours_end: string | null;
@@ -235,6 +236,7 @@ export default function NotificationCenter() {
           email_enabled: preferences.email_enabled,
           push_enabled: preferences.push_enabled,
           sms_enabled: preferences.sms_enabled,
+          whatsapp_enabled: preferences.whatsapp_enabled,
           category_preferences: preferences.category_preferences,
           quiet_hours_start: preferences.quiet_hours_start || null,
           quiet_hours_end: preferences.quiet_hours_end || null,
@@ -358,7 +360,8 @@ export default function NotificationCenter() {
                   ["in_app_enabled", "Dans l'application"],
                   ["email_enabled", "E-mail"],
                   ["push_enabled", "Notifications push"],
-                  ["sms_enabled", "SMS"],
+                  ["whatsapp_enabled", "WhatsApp (canal principal, simulé)"],
+                  ["sms_enabled", "SMS (secours, simulé)"],
                 ] as const).map(([key, label]) => (
                   <label className={styles.preferenceRow} key={key}>
                     <span>{label}</span>
