@@ -28,6 +28,7 @@ struct LocalInstallConfig {
     school_id: String,
     school_name: String,
     license_token: String,
+    revocation_list_token: Option<String>,
     setup_token: String,
     installation_id: String,
     host: String,
@@ -170,6 +171,7 @@ fn start_local_server(
         .env("UNIVIA_CORS_ORIGINS", SETUP_ORIGIN)
         .env("UNIVIA_LICENSE_TOKEN", &config.license_token)
         .env("UNIVIA_LICENSE_PUBLIC_KEY", LICENSE_PUBLIC_KEY)
+        .env("UNIVIA_REVOCATION_LIST_TOKEN", config.revocation_list_token.as_deref().unwrap_or(""))
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(log_file));
 
@@ -277,6 +279,7 @@ fn provision_local_server(
     license_token: String,
     admin_username: String,
     admin_password: String,
+    revocation_list_token: Option<String>,
 ) -> Result<LocalProvisionResponse, String> {
     if !cfg!(target_os = "windows") {
         return Err("local_provisioning_windows_only".to_string());
@@ -289,6 +292,7 @@ fn provision_local_server(
         || admin_password.len() > 200
         || license_token.is_empty()
         || license_token.len() > 4096
+        || revocation_list_token.as_ref().is_some_and(|token| token.len() > 262144)
     {
         return Err("local_provision_input_invalid".to_string());
     }
@@ -323,6 +327,7 @@ fn provision_local_server(
         school_id,
         school_name: school_name.trim().to_string(),
         license_token,
+        revocation_list_token,
         setup_token: tls.setup_token,
         installation_id: tls.installation_id,
         host: tls.host,
