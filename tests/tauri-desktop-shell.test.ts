@@ -68,6 +68,7 @@ test("Cloud starts no local database; Local / this computer provisions only on e
   assert.ok(native.includes('selection.mode == "local"'));
   assert.ok(native.includes("start_local_server(&app, &config, Some("));
   assert.ok(native.includes("local_data_migration_required"));
+  assert.ok(native.includes("if server_is_listening() {"));
   assert.ok(native.includes("let data_dir = data_directory(app)?;"));
   assert.ok(native.includes("%APPDATA%\\com.carbone.univia"));
   assert.doesNotMatch(native, /tauri_plugin_shell|shell\(\)\.command|Command::new\("cmd/);
@@ -115,6 +116,8 @@ test("NSIS + MSI bundle the fixed Windows server package and TLS helper", () => 
   assert.ok(tlsScript.includes("$hostName"));
   assert.ok(tlsScript.includes("-DnsName $dnsNames"));
   assert.ok(tlsScript.includes("$hasAlphabeticLabel"));
+  assert.ok(tlsScript.includes("$rootTrusted = $true"));
+  assert.ok(tlsScript.includes("$pfxExported = $true"));
   assert.ok(workflow.includes('Copy-Item "desktop/ui" "dist/univia-dedicated-server/ui" -Recurse -Force'));
   assert.ok(buildScript.includes('Copy-Item "desktop/ui" "dist/univia-dedicated-server/ui" -Recurse -Force'));
 });
