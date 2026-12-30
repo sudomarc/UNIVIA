@@ -331,13 +331,27 @@ fn provision_local_server(
 
     let install_path = local_install_path(&app)?;
     if install_path.exists() {
-        let existing = read_local_install(&app)?.ok_or_else(|| "local_install_config_invalid".to_string())?;
+        let mut existing = read_local_install(&app)?
+            .ok_or_else(|| "local_install_config_invalid".to_string())?;
         if existing.school_id != school_id {
             return Err("another_school_already_installed".to_string());
         }
-        if !server_is_listening() {
-            start_local_server(&app, &existing, Some((&admin_username, &admin_password)))?;
+        if server_is_listening() {
+            if existing.license_token != license_token
+                || existing.revocation_list_token != revocation_list_token
+            {
+                return Err("local_server_restart_required_for_license_update".to_string());
+            }
+            return Ok(provision_response(&existing, false));
         }
+
+        // A prior launch may have failed after the protected config and TLS
+        // material were committed. Refresh only the signed license inputs;
+        // keep the existing school identity, CA, PFX and installation data.
+        existing.license_token = license_token;
+        existing.revocation_list_token = revocation_list_token;
+        write_json(&install_path, &existing)?;
+        start_local_server(&app, &existing, Some((&admin_username, &admin_password)))?;
         return Ok(provision_response(&existing, false));
     }
 
