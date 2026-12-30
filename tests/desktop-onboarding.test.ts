@@ -238,14 +238,15 @@ test("révocation après émission via liste signée hors ligne", async () => {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const revocationPayload = Buffer.from(
     JSON.stringify({
-      issuer: "univia", version: 1, issuedAt: "2026-06-01T00:00:00.000Z",
+      issuer: "univia", version: 1, sequence: 1,
+      issuedAt: "2026-06-01T00:00:00.000Z", expiresAt: "2026-06-30T00:00:00.000Z",
       revokedLicenseIds: ["lic-synthetic-001"],
     })
   );
   const revocationToken = `${REVOCATION_TOKEN_PREFIX}.${base64Url(revocationPayload)}.${base64Url(sign(null, revocationPayload, privateKey))}`;
   const publicDer = publicKey.export({ type: "spki", format: "der" }) as Buffer;
   const revocationKey = base64Url(publicDer.subarray(publicDer.length - 32));
-  const list = await verifyRevocationListToken(revocationToken, revocationKey);
+  const list = await verifyRevocationListToken(revocationToken, revocationKey, { now: new Date("2026-06-02T00:00:00.000Z") });
   assert.equal(list.ok, true);
   if (!list.ok) throw new Error("revocation list");
   // Même clé publique en production pour licence et révocation ; ici on
@@ -256,7 +257,7 @@ test("révocation après émission via liste signée hors ligne", async () => {
   });
   assert.equal(result.ok, true);
   if (result.ok) assert.equal(result.license.status, "revoked");
-  const forgedList = await verifyRevocationListToken(revocationToken, fixture.publicKey);
+  const forgedList = await verifyRevocationListToken(revocationToken, fixture.publicKey, { now: new Date("2026-06-02T00:00:00.000Z") });
   assert.equal(forgedList.ok, false);
 });
 

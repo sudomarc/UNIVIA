@@ -9,6 +9,8 @@
 export const LICENSE_TOKEN_PREFIX = "UNIVIA1";
 /** Clé publique Ed25519 de production, identique dans le client et le sidecar. Rotation = nouvelle release signée. */
 export const UNIVIA_LICENSE_PUBLIC_KEY_B64URL = "0XhpG0ALUIJcHlpfoJ7UzcalNEZsGLeOJIJyBFJLW0A";
+/** Clés publiques de confiance (rotation : ajouter la nouvelle, retirer l'ancienne après transition). */
+export const UNIVIA_LICENSE_PUBLIC_KEYS_B64URL: string[] = [UNIVIA_LICENSE_PUBLIC_KEY_B64URL];
 export const LICENSE_GRACE_DAYS = 30;
 export const DESKTOP_PROTOCOL_VERSION = "1.0";
 
@@ -450,19 +452,84 @@ export async function verifyLicenseToken(
 
 
 export const REVOCATION_TOKEN_PREFIX = "UNIVIA-REV1";
+/** Endpoint officiel de distribution (même origine en Web, absolu en local). */
+export const REVOCATION_LIST_PATH = "/api/license/revocation";
+export const REVOCATION_LIST_OFFICIAL_URL =
+  "https://univiaschool.vercel.app/api/license/revocation";
+/** Une liste signée vaut au plus 45 jours ; au-delà elle est refusée. */
+export const REVOCATION_LIST_MAX_VALIDITY_MS = 45 * 24 * 60 * 60 * 1000;
+/**
+ * Politique hors ligne explicite : une copie vérifiée reste utilisable
+ * jusqu'à son expiration signée (≤ 45 jours). Passé ce délai sans
+ * rafraîchissement réussi, le serveur local passe en lecture seule
+ * (données préservées) et le setup refuse toute nouvelle activation.
+ */
+export const REVOCATION_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+export type RevocationListClaims = {
+  issuer: "univia";
+  version: 1;
+  /** Séquence strictement croissante à chaque publication (anti-rollback). */
+  sequence: number;
+  issuedAt: string;
+  expiresAt: string;
+  revokedLicenseIds: string[];
+};
+
+export type VerifiedRevocationList = {
+  token: string;
+  sequence: number;
+  issuedAt: string;
+  expiresAt: string;
+  revokedLicenseIds: string[];
+};
+
+export type RevocationVerificationFailure =
+  | LicenseVerificationFailure
+  | "revocation_expired"
+  | "revocation_rollback";
+
+export type RevocationVerificationResult =
+  | { ok: true; list: VerifiedRevocationList; revokedLicenseIds: string[]; issuedAt: string }
+  | { ok: false; error: RevocationVerificationFailure };
+
+function isRevocationClaims(value: unknown): value is RevocationListClaims {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    record.issuer === "univia" &&
+    record.version === 1 &&
+    typeof record.sequence === "number" &&
+    Number.isSafeInteger(record.sequence) &&
+    record.sequence >= 1 &&
+    typeof record.issuedAt === "string" &&
+    Number.isFinite(Date.parse(record.issuedAt)) &&
+    typeof record.expiresAt === "string" &&
+    Number.isFinite(Date.parse(record.expiresAt)) &&
+    Array.isArray(record.revokedLicenseIds) &&
+    record.revokedLicenseIds.length <= 10000 &&
+    record.revokedLicenseIds.every(
+      (id) => typeof id === "string" && id.length >= 8 && id.length <= 128
+    ) &&
+    new Set(record.revokedLicenseIds as string[]).size ===
+      (record.revokedLicenseIds as string[]).length
+  );
+}
 
 /**
- * Liste de révocation signée Ed25519 (même clé publique que les licences),
- * distribuable hors ligne : c'est elle qui rend la révocation effective
- * après émission, contrairement à un champ dans le jeton lui-même.
+ * Liste de révocation signée Ed25519 (clé publique uniquement côté client),
+ * versionnée par `sequence`, datée et expirante. La rotation de clé se fait
+ * par release : pendant la transition, l'ancienne et la nouvelle clé
+ * publiques sont toutes deux de confiance, puis l'ancienne est retirée.
+ * Refuse : signature invalide, liste expirée, validité > 45 jours,
+ * horodatage futur, et rollback (séquence ou issuedAt qui recule par
+ * rapport à la dernière liste vérifiée fournie en `cached`).
  */
 export async function verifyRevocationListToken(
   token: string,
-  publicKeyBase64Url: string | undefined
-): Promise<
-  | { ok: true; revokedLicenseIds: string[]; issuedAt: string }
-  | { ok: false; error: LicenseVerificationFailure }
-> {
+  publicKeyBase64Url: string | string[] | undefined,
+  options: { now?: Date; cached?: VerifiedRevocationList | null } = {}
+): Promise<RevocationVerificationResult> {
   if (typeof token !== "string" || token.length > 262144) {
     return { ok: false, error: "invalid_format" };
   }
@@ -470,14 +537,16 @@ export async function verifyRevocationListToken(
   if (parts.length !== 3 || parts[0] !== REVOCATION_TOKEN_PREFIX) {
     return { ok: false, error: "invalid_format" };
   }
-  if (!publicKeyBase64Url) return { ok: false, error: "public_key_unavailable" };
+  const publicKeys = (Array.isArray(publicKeyBase64Url)
+    ? publicKeyBase64Url
+    : publicKeyBase64Url
+      ? [publicKeyBase64Url]
+      : []
+  ).filter(Boolean);
+  if (publicKeys.length === 0) return { ok: false, error: "public_key_unavailable" };
   const payloadBytes = decodeBase64Url(parts[1]);
   const signatureBytes = decodeBase64Url(parts[2]);
-  const publicKeyBytes = decodeBase64Url(publicKeyBase64Url);
-  if (!payloadBytes || !signatureBytes || !publicKeyBytes) {
-    return { ok: false, error: "invalid_encoding" };
-  }
-  if (publicKeyBytes.length !== 32 || signatureBytes.length !== 64) {
+  if (!payloadBytes || !signatureBytes || signatureBytes.length !== 64) {
     return { ok: false, error: "invalid_encoding" };
   }
   let claims: unknown;
@@ -486,44 +555,218 @@ export async function verifyRevocationListToken(
   } catch {
     return { ok: false, error: "invalid_claims" };
   }
-  const record = claims as Record<string, unknown> | null;
+  if (!isRevocationClaims(claims)) return { ok: false, error: "invalid_claims" };
+
+  let signatureValid = false;
+  for (const publicKey of publicKeys) {
+    const publicKeyBytes = decodeBase64Url(publicKey);
+    if (!publicKeyBytes || publicKeyBytes.length !== 32) continue;
+    try {
+      const key = await crypto.subtle.importKey(
+        "raw",
+        asBufferSource(publicKeyBytes),
+        { name: "Ed25519" },
+        false,
+        ["verify"]
+      );
+      if (
+        await crypto.subtle.verify(
+          { name: "Ed25519" },
+          key,
+          asBufferSource(signatureBytes),
+          asBufferSource(payloadBytes)
+        )
+      ) {
+        signatureValid = true;
+        break;
+      }
+    } catch {
+      return { ok: false, error: "verification_unavailable" };
+    }
+  }
+  if (!signatureValid) return { ok: false, error: "invalid_signature" };
+
+  const now = options.now?.getTime() ?? Date.now();
+  const issuedAt = Date.parse(claims.issuedAt);
+  const expiresAt = Date.parse(claims.expiresAt);
   if (
-    !record ||
-    record.issuer !== "univia" ||
-    record.version !== 1 ||
-    typeof record.issuedAt !== "string" ||
-    !Number.isFinite(Date.parse(record.issuedAt)) ||
-    !Array.isArray(record.revokedLicenseIds) ||
-    record.revokedLicenseIds.length > 10000 ||
-    !record.revokedLicenseIds.every(
-      (id) => typeof id === "string" && id.length >= 8 && id.length <= 128
-    )
+    expiresAt <= issuedAt ||
+    expiresAt - issuedAt > REVOCATION_LIST_MAX_VALIDITY_MS ||
+    issuedAt > now + REVOCATION_CLOCK_SKEW_MS
   ) {
     return { ok: false, error: "invalid_claims" };
   }
-  try {
-    const key = await crypto.subtle.importKey(
-      "raw",
-      asBufferSource(publicKeyBytes),
-      { name: "Ed25519" },
-      false,
-      ["verify"]
-    );
-    const valid = await crypto.subtle.verify(
-      { name: "Ed25519" },
-      key,
-      asBufferSource(signatureBytes),
-      asBufferSource(payloadBytes)
-    );
-    if (!valid) return { ok: false, error: "invalid_signature" };
-    return {
-      ok: true,
-      revokedLicenseIds: record.revokedLicenseIds as string[],
-      issuedAt: record.issuedAt,
-    };
-  } catch {
-    return { ok: false, error: "verification_unavailable" };
+  if (expiresAt <= now) return { ok: false, error: "revocation_expired" };
+  const cached = options.cached;
+  if (cached) {
+    const cachedIssuedAt = Date.parse(cached.issuedAt);
+    if (
+      claims.sequence < cached.sequence ||
+      issuedAt < cachedIssuedAt ||
+      (claims.sequence === cached.sequence && token !== cached.token)
+    ) {
+      return { ok: false, error: "revocation_rollback" };
+    }
   }
+  const list: VerifiedRevocationList = {
+    token,
+    sequence: claims.sequence,
+    issuedAt: claims.issuedAt,
+    expiresAt: claims.expiresAt,
+    revokedLicenseIds: [...claims.revokedLicenseIds],
+  };
+  return { ok: true, list, revokedLicenseIds: list.revokedLicenseIds, issuedAt: list.issuedAt };
+}
+
+/** Fraîcheur d'une copie vérifiée à un instant donné (politique hors ligne). */
+export function revocationListFreshness(
+  list: VerifiedRevocationList | null | undefined,
+  now: Date = new Date()
+): "missing" | "fresh" | "expired" {
+  if (!list) return "missing";
+  return Date.parse(list.expiresAt) > now.getTime() ? "fresh" : "expired";
+}
+
+export type RevocationFetchResult =
+  | { ok: true; list: VerifiedRevocationList; source: "network" | "cache" }
+  | {
+      ok: false;
+      error: "unreachable" | "invalid_response" | RevocationVerificationFailure;
+      /** Dernière copie vérifiée, même expirée, pour diagnostic/lecture seule. */
+      cached: VerifiedRevocationList | null;
+    };
+
+/**
+ * Récupère la liste signée depuis la source officielle, la vérifie et
+ * refuse tout rollback par rapport au cache. Hors ligne : retombe sur la
+ * copie vérifiée si elle est encore fraîche, sinon échoue explicitement
+ * (jamais de liste vide silencieuse).
+ */
+export async function fetchRevocationList(options: {
+  endpoint?: string;
+  fetcher?: typeof fetch;
+  publicKey?: string | string[];
+  cached?: VerifiedRevocationList | null;
+  now?: Date;
+  timeoutMs?: number;
+  allowInsecureLoopback?: boolean;
+}): Promise<RevocationFetchResult> {
+  const endpoint = options.endpoint ?? REVOCATION_LIST_PATH;
+  const cached = options.cached ?? null;
+  const now = options.now ?? new Date();
+  if (/^https?:\/\//i.test(endpoint)) {
+    let url: URL;
+    try {
+      url = new URL(endpoint);
+    } catch {
+      return { ok: false, error: "invalid_response", cached };
+    }
+    const loopback = ["127.0.0.1", "localhost", "::1"].includes(url.hostname);
+    if (
+      url.username ||
+      url.password ||
+      (url.protocol !== "https:" && !(options.allowInsecureLoopback && loopback))
+    ) {
+      return { ok: false, error: "invalid_response", cached };
+    }
+  } else if (!endpoint.startsWith("/")) {
+    return { ok: false, error: "invalid_response", cached };
+  }
+  const fetcher = options.fetcher ?? fetch;
+  let token: string | null = null;
+  try {
+    const response = await fetchWithTimeout(
+      fetcher,
+      endpoint,
+      { headers: { Accept: "application/json" }, cache: "no-store", redirect: "error" },
+      options.timeoutMs ?? 5000
+    );
+    if (!response.ok) throw new Error("revocation_http_error");
+    const body = (await response.json()) as { token?: unknown };
+    token = typeof body?.token === "string" ? body.token : null;
+    if (!token) return { ok: false, error: "invalid_response", cached };
+  } catch {
+    if (revocationListFreshness(cached, now) === "fresh" && cached) {
+      return { ok: true, list: cached, source: "cache" };
+    }
+    return { ok: false, error: "unreachable", cached };
+  }
+  const verified = await verifyRevocationListToken(
+    token,
+    options.publicKey ?? UNIVIA_LICENSE_PUBLIC_KEYS_B64URL,
+    { now, cached }
+  );
+  if (!verified.ok) {
+    // Une réponse invalide/rollback n'écrase jamais le cache ; si le cache
+    // est encore frais on continue avec lui, sinon on échoue fermé.
+    if (revocationListFreshness(cached, now) === "fresh" && cached) {
+      return { ok: true, list: cached, source: "cache" };
+    }
+    return { ok: false, error: verified.error, cached };
+  }
+  return { ok: true, list: verified.list, source: "network" };
+}
+
+export const REVOCATION_CACHE_KEY = "univia.revocation-list.v1";
+
+export type RevocationCacheStorage = {
+  load: () => Promise<VerifiedRevocationList | null> | VerifiedRevocationList | null;
+  save: (list: VerifiedRevocationList) => Promise<void> | void;
+};
+
+/**
+ * Cache navigateur de la liste signée (jeton public signé, aucun secret).
+ * Le contenu stocké est revérifié cryptographiquement à chaque lecture :
+ * un localStorage falsifié ne peut ni inventer ni faire reculer la liste.
+ * L'expiration n'efface pas la copie : elle sert de plancher anti-rollback.
+ */
+export function createBrowserRevocationCache(
+  publicKey: string | string[] = UNIVIA_LICENSE_PUBLIC_KEYS_B64URL
+): RevocationCacheStorage {
+  return {
+    async load() {
+      try {
+        const raw = window.localStorage.getItem(REVOCATION_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as { token?: unknown };
+        if (typeof parsed?.token !== "string") return null;
+        // now = issuedAt inconnu avant vérification : on vérifie la
+        // signature sans rejeter une copie expirée (plancher anti-rollback),
+        // en datant le contrôle à l'émission revendiquée si elle est passée.
+        const payload = parsed.token.split(".")[1];
+        const decoded = payload ? decodeBase64Url(payload) : null;
+        let claimedIssuedAt = Date.now();
+        if (decoded) {
+          try {
+            const claims = JSON.parse(new TextDecoder().decode(decoded)) as {
+              issuedAt?: unknown;
+            };
+            if (typeof claims.issuedAt === "string") {
+              claimedIssuedAt = Math.min(Date.parse(claims.issuedAt) || Date.now(), Date.now());
+            }
+          } catch {
+            return null;
+          }
+        }
+        const verified = await verifyRevocationListToken(parsed.token, publicKey, {
+          now: new Date(claimedIssuedAt),
+        });
+        return verified.ok ? verified.list : null;
+      } catch {
+        return null;
+      }
+    },
+    save(list) {
+      try {
+        window.localStorage.setItem(
+          REVOCATION_CACHE_KEY,
+          JSON.stringify({ token: list.token, sequence: list.sequence })
+        );
+      } catch {
+        /* stockage indisponible : la vérification réseau reste la source */
+      }
+    },
+  };
 }
 
 /** fetch borné dans le temps : une sonde ne pend jamais l'assistant. */
