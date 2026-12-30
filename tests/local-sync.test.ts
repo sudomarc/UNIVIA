@@ -274,6 +274,26 @@ test("transaction métier + outbox atomique : tout ou rien", async () => {
 });
 
 
+test("le mot de passe de bootstrap Direction est retiré de la configuration active", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "univia-bootstrap-secret-"));
+  const local = createLocalServer({
+    dataDirectory: directory,
+    schoolId: "school-alpha",
+    schoolName: "Institut Alpha",
+    allowInsecureLoopback: true,
+    initialDirection: { username: "direction", password: "synthetic-strong-password" },
+  });
+  try {
+    assert.equal(local.config.initialDirection, undefined);
+    const session = local.auth.login("direction", "synthetic-strong-password");
+    assert.equal(session.actor.role, "direction");
+    assert.equal(session.actor.schoolId, "school-alpha");
+  } finally {
+    await closeLocalServer(local);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("CORS Local autorise uniquement le setup hébergé et les en-têtes LocalAuth", async () => {
   const directory = mkdtempSync(join(tmpdir(), "univia-cors-"));
   const origin = "https://univiaschool.vercel.app";
