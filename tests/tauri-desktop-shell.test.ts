@@ -130,6 +130,8 @@ test("NSIS + MSI bundle the fixed Windows server package and TLS helper", () => 
   assert.ok(dedicatedSetup.includes('Test-Path (Join-Path $root "data\\univia.sqlite")'));
   assert.ok(dedicatedSetup.includes("$licenseToken = $null"));
   assert.ok(dedicatedSetup.includes("$tls = $null"));
+  assert.ok(dedicatedSetup.includes('$portProbe.Connect("127.0.0.1", 47821)'));
+  assert.ok(dedicatedSetup.includes("$secure.Dispose()"));
   assert.ok(dedicatedLauncher.includes("Start-Process -FilePath"));
   assert.ok(dedicatedLauncher.includes("$config = $null"));
   assert.ok(dedicatedLauncher.includes('Remove-Item "Env:\\$name"'));
