@@ -340,8 +340,13 @@ export default function SetupClient() {
     setError(null);
     setNotice(null);
     try {
+      const pairingCode = setupToken.trim().toLowerCase();
+      if (!/^[a-f0-9]{32}$/.test(pairingCode)) {
+        setError("Le code d’appairage doit contenir exactement 32 caractères hexadécimaux.");
+        return;
+      }
       const result = await probeLocalServer(serverUrl.trim(), state.schoolId, fetch, {
-        setupToken: setupToken.trim() || undefined,
+        setupToken: pairingCode,
       });
       if (!result.ok) {
         const messages = {
@@ -553,7 +558,21 @@ export default function SetupClient() {
           })}
         </ol>
         <p className={styles.sidebarNote}>Vos données restent dans la source de vérité que vous choisissez.</p>
-        <button className={styles.secondaryButton} type="button" onClick={() => { createBrowserOnboardingStorage().clear(); setStateOverride(initialOnboardingState()); setError(null); setNotice(null); }}>
+        <button className={styles.secondaryButton} type="button" onClick={() => {
+          localSession.current = null;
+          verifiedLicenseToken.current = null;
+          setLocalPassword("");
+          setInitialAdminPassword("");
+          setProvisioningLicenseToken("");
+          setSetupToken("");
+          setServerUrl("");
+          setCaCertificateUrl(null);
+          setLocalFirewallConfigured(null);
+          createBrowserOnboardingStorage().clear();
+          setStateOverride(initialOnboardingState());
+          setError(null);
+          setNotice(null);
+        }}>
           Recommencer la configuration
         </button>
       </aside>
@@ -663,7 +682,7 @@ export default function SetupClient() {
               <label htmlFor="server-url">Adresse HTTPS du serveur</label>
               <input id="server-url" type="url" required value={serverUrl || state.localServer?.baseUrl || ""} onChange={(event) => setServerUrl(event.target.value)} placeholder="https://serveur-de-lecole.local:47821" autoComplete="url" />
               <label htmlFor="setup-token">Code d’appairage (affiché par l’installateur serveur)</label>
-              <input id="setup-token" type="text" value={setupToken} onChange={(event) => setSetupToken(event.target.value)} placeholder="Code communiqué par l’administrateur" autoComplete="off" />
+              <input id="setup-token" type="text" required minLength={32} maxLength={32} pattern="[A-Fa-f0-9]{32}" value={setupToken} onChange={(event) => setSetupToken(event.target.value.trim())} placeholder="Code hexadécimal de 32 caractères" autoComplete="off" />
               <p className={styles.hint}>La vérification confirme le certificat HTTPS, l’identité de l’installation, l’établissement et le protocole avant d’accepter le serveur.</p>
               <button className={styles.primaryButton} type="submit" disabled={pending}>
                 {pending ? "Vérification…" : "Vérifier le serveur dédié"} <span aria-hidden="true">→</span>
