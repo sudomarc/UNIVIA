@@ -12,11 +12,11 @@ const REVOCATION_LIST_URL: &str = "https://univiaschool.vercel.app/api/license/r
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, OpenOptions},
-    net::TcpStream,
+    net::{TcpStream, ToSocketAddrs},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Manager};
 
@@ -39,6 +39,8 @@ struct LocalInstallConfig {
     firewall_configured: bool,
     #[serde(default)]
     cloud_sync_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    data_directory: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -69,6 +71,27 @@ struct LocalProvisionResponse {
 struct DeploymentSelection {
     mode: String,
     profile: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OfflineBootstrap {
+    revocation_list_token: Option<String>,
+    school_id: Option<String>,
+    mode: Option<String>,
+    profile: Option<String>,
+    local_server_listening: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SourceMigrationRecord {
+    school_id: String,
+    from_mode: String,
+    to_mode: String,
+    manifest_sha256: String,
+    backup_verified: bool,
+    recorded_at_unix: u64,
 }
 
 fn data_directory(app: &AppHandle) -> Result<PathBuf, String> {
@@ -326,6 +349,145 @@ fn provision_response(config: &LocalInstallConfig, firewall_configured: bool) ->
     }
 }
 
+fn source_migration_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_directory(app)?.join("source-migration.json"))
+}
+
+fn read_source_migration(app: &AppHandle) -> Option<SourceMigrationRecord> {
+    let bytes = fs::read(source_migration_path(app).ok()?).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+/// Bootstrap du shell hors ligne bundlé : liste de révocation déjà
+/// vérifiée lors du provisioning et sélection persistée. Aucun secret
+/// métier n'est exposé (le jeton de révocation est public et signé).
+#[tauri::command]
+fn get_offline_bootstrap(app: AppHandle) -> Result<OfflineBootstrap, String> {
+    let install = read_local_install(&app)?;
+    let selection = selection_path(&app)
+        .ok()
+        .and_then(|path| fs::read(path).ok())
+        .and_then(|bytes| serde_json::from_slice::<DeploymentSelection>(&bytes).ok());
+    Ok(OfflineBootstrap {
+        revocation_list_token: install
+            .as_ref()
+            .and_then(|config| config.revocation_list_token.clone()),
+        school_id: install.map(|config| config.school_id),
+        mode: selection.as_ref().map(|value| value.mode.clone()),
+        profile: selection.and_then(|value| value.profile),
+        local_server_listening: server_is_listening(),
+    })
+}
+
+/// Migration explicite entre sources de vérité (#639) : enregistre la
+/// preuve (manifeste SHA-256 + sauvegarde vérifiée) qui seule autorise
+/// ensuite un changement de mode. Jamais automatique, jamais sur panne
+/// réseau. L'enregistrement expire après 7 jours.
+#[tauri::command]
+fn record_source_migration(
+    app: AppHandle,
+    school_id: String,
+    from_mode: String,
+    to_mode: String,
+    manifest_sha256: String,
+    backup_verified: bool,
+) -> Result<(), String> {
+    if !is_valid_school_id(&school_id)
+        || !["cloud", "local"].contains(&from_mode.as_str())
+        || !["cloud", "local"].contains(&to_mode.as_str())
+        || from_mode == to_mode
+        || manifest_sha256.len() != 64
+        || !manifest_sha256.chars().all(|c| c.is_ascii_hexdigit())
+        || !backup_verified
+    {
+        return Err("source_migration_invalid".to_string());
+    }
+    if let Some(install) = read_local_install(&app)? {
+        if install.school_id != school_id {
+            return Err("source_migration_school_mismatch".to_string());
+        }
+    }
+    let record = SourceMigrationRecord {
+        school_id,
+        from_mode,
+        to_mode,
+        manifest_sha256: manifest_sha256.to_lowercase(),
+        backup_verified,
+        recorded_at_unix: now_unix(),
+    };
+    write_json(&source_migration_path(&app)?, &record)
+}
+
+/// Démarrage autonome Windows (#639) : tâche système au boot, sans
+/// session utilisateur. Déclenché uniquement par un clic explicite ;
+/// l'élévation administrateur est demandée par Windows (UAC).
+#[tauri::command]
+fn register_autonomous_startup(app: AppHandle) -> Result<(), String> {
+    if !cfg!(target_os = "windows") {
+        return Err("autonomous_startup_windows_only".to_string());
+    }
+    let install = read_local_install(&app)?
+        .ok_or_else(|| "local_install_required".to_string())?;
+    let selection_bytes = fs::read(selection_path(&app)?)
+        .map_err(|_| "choose_local_this_computer_first".to_string())?;
+    let selection: DeploymentSelection = serde_json::from_slice(&selection_bytes)
+        .map_err(|_| "deployment_selection_invalid".to_string())?;
+    if selection.mode != "local" || selection.profile.as_deref() != Some("this_computer") {
+        return Err("choose_local_this_computer_first".to_string());
+    }
+    let _ = install;
+    let resource_dir = app
+        .path()
+        .resource_dir()
+        .map_err(|_| "resource_directory_unavailable".to_string())?;
+    let script = resource_dir.join("install-univia-service.ps1");
+    if !script.is_file() {
+        return Err("autonomous_startup_script_missing".to_string());
+    }
+    let config_path = local_install_path(&app)?;
+    let executable = sidecar_path(&app)?;
+    let ui_file = resource_dir.join("ui").join("index.html");
+    let arguments = format!(
+        "-NoProfile -ExecutionPolicy Bypass -File \"{}\" -InstallDirectory \"{}\" -ConfigPath \"{}\" -ExecutablePath \"{}\" -UiFile \"{}\"",
+        script.display(),
+        resource_dir.display(),
+        config_path.display(),
+        executable.display(),
+        ui_file.display()
+    );
+    let mut command = Command::new("powershell.exe");
+    command.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        &format!(
+            "Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList '{}'",
+            arguments.replace(''', "''")
+        ),
+    ]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let status = command
+        .status()
+        .map_err(|_| "autonomous_startup_failed".to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("autonomous_startup_failed".to_string())
+    }
+}
+
 #[tauri::command]
 fn set_deployment_mode(
     app: AppHandle,
@@ -352,7 +514,21 @@ fn set_deployment_mode(
     if (legacy_database_exists || installation_config_exists)
         && !(mode == "local" && local_profile.as_deref() == Some("this_computer"))
     {
-        return Err("local_data_migration_required".to_string());
+        // Seule une migration explicite, sauvegardée et vérifiée,
+        // enregistrée il y a moins de 7 jours pour ce mode cible et
+        // cette école, autorise le changement de source de vérité.
+        let install_school = read_local_install(&app)?.map(|config| config.school_id);
+        let migration_authorized = read_source_migration(&app).is_some_and(|record| {
+            record.to_mode == mode
+                && record.backup_verified
+                && now_unix().saturating_sub(record.recorded_at_unix) <= 7 * 24 * 60 * 60
+                && install_school
+                    .as_ref()
+                    .is_none_or(|school| school == &record.school_id)
+        });
+        if !migration_authorized {
+            return Err("local_data_migration_required".to_string());
+        }
     }
 
     let selection = DeploymentSelection {
@@ -472,6 +648,7 @@ fn provision_local_server(
         admin_bootstrap_pending: true,
         firewall_configured: tls.firewall_configured,
         cloud_sync_token,
+        data_directory: Some(data_directory(&app)?.to_string_lossy().to_string()),
     };
     write_json(&install_path, &config)?;
 
@@ -494,11 +671,49 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             set_deployment_mode,
-            provision_local_server
+            provision_local_server,
+            get_offline_bootstrap,
+            record_source_migration,
+            register_autonomous_startup
         ])
         .setup(|app| {
             // Only a persisted Local / this-computer deployment starts SQLite.
             // A Cloud or dedicated-server client never launches a local DB.
+            // Shell hors ligne complet (#639) : si le setup hébergé est
+            // injoignable, basculer vers le parcours bundlé équivalent.
+            // Le mode Cloud n'y est jamais simulé et aucune source de
+            // vérité ne change automatiquement.
+            {
+                let handle = app.handle().clone();
+                thread::spawn(move || {
+                    let reachable = "univiaschool.vercel.app:443"
+                        .to_socket_addrs()
+                        .ok()
+                        .and_then(|mut addresses| addresses.next())
+                        .is_some_and(|address| {
+                            TcpStream::connect_timeout(&address, Duration::from_secs(3)).is_ok()
+                        });
+                    if !reachable {
+                        if let Ok(resource_dir) = handle.path().resource_dir() {
+                            let offline = resource_dir.join("ui").join("offline.html");
+                            if offline.is_file() {
+                                if let Some(window) = handle.get_webview_window("main") {
+                                    let url = format!(
+                                        "file:///{}",
+                                        offline
+                                            .to_string_lossy()
+                                            .replace('\\', "/")
+                                            .replace(' ', "%20")
+                                    );
+                                    let _ = window.eval(&format!(
+                                        "window.location.replace({url:?})"
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                });
+            }
             if let Some(config) = read_local_install(app.handle()).ok().flatten() {
                 let selection = selection_path(app.handle())
                     .ok()

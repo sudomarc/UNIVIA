@@ -181,3 +181,22 @@ Les tests unitaires et d'intégration automatisés ne remplacent pas :
 ## 8. Critère de sortie
 
 L'issue #600 n'est terminée que lorsque les deux modes sont réellement opérationnels, que les scénarios ci-dessus sont testés et que les vérifications Windows réelles sont documentées. Preuve requise : tests, typecheck, lint et build exécutés et chiffrés (localement tant que la CI GitHub est bloquée par la facturation — ne jamais la déclarer verte sans exécution réelle). Une maquette ou une documentation seule ne suffit pas.
+
+## 9. Livraison #639 (2026-12-30) et recette Windows réel
+
+Livré en code : parité setup Web/Windows (mêmes étapes, libellés,
+validations, résumé), shell hors ligne bundlé (`desktop/ui/offline.html`,
+Cloud jamais simulé hors ligne, licence/révocation vérifiées localement),
+service local autonome explicite (tâche système au boot sans session,
+`scripts/install-univia-service.ps1`, configuration `install.json`),
+migration explicite entre sources de vérité (paquet exporté vérifié,
+manifeste SHA-256, enregistrement natif 7 jours, aucune bascule
+automatique).
+
+**Recette restant à Patrick sur Windows réel** (aucune preuve Linux ne la
+remplace) : build NSIS/MSI, installation, premier démarrage en ligne et
+hors ligne (câble/Wi-Fi coupé), choix Cloud (aucun SQLite démarré),
+Local/Cet ordinateur (provisioning, LAN depuis un second poste, CA,
+pare-feu privé), activation du démarrage autonome puis reboot sans
+session, serveur dédié + service, export/vérification d'un paquet de
+migration, changement de mode bloqué sans migration puis autorisé avec.

@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNIVIA — Configuration hors ligne</title>
+<style>
+  :root { --canvas:#f5f7fa; --surface:#fff; --border:#dfe6ee; --text:#14243a; --muted:#5c6b7d; --accent:#1f7a4d; --navy:#102b49; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Segoe UI",system-ui,sans-serif; background:var(--canvas); color:var(--text); }
+  .shell { min-height:100svh; display:grid; grid-template-columns:minmax(240px,30%) 1fr; }
+  .sidebar { display:flex; flex-direction:column; padding:48px 40px; background:var(--navy); color:#fff; }
+  .brand { font-size:22px; font-weight:800; letter-spacing:-.03em; }
+  .eyebrow { margin:0; color:#7fd6a8; font-size:11px; font-weight:700; letter-spacing:.14em; }
+  .progress { display:grid; gap:18px; margin:56px 0 0; padding:0; list-style:none; color:rgba(255,255,255,.46); font-size:14px; }
+  .progress li { display:flex; align-items:center; gap:12px; }
+  .progress li span { display:grid; width:25px; height:25px; place-items:center; border:1px solid rgba(255,255,255,.22); border-radius:50%; font-size:11px; }
+  .progress li.active { color:#fff; font-weight:700; }
+  .progress li.done { color:rgba(255,255,255,.78); }
+  .note { margin-top:auto; color:rgba(255,255,255,.45); font-size:12px; line-height:1.5; }
+  .content { display:flex; flex-direction:column; justify-content:center; width:min(760px,calc(100% - 48px)); margin:0 auto; padding:56px 0; }
+  .card { padding:44px; border:1px solid var(--border); border-radius:24px; background:var(--surface); box-shadow:0 18px 50px rgba(16,43,73,.08); }
+  h1 { margin:12px 0; font-size:34px; letter-spacing:-.04em; line-height:1.08; }
+  .lead { color:var(--muted); line-height:1.55; }
+  label { display:block; margin:18px 0 6px; font-weight:600; font-size:14px; }
+  input, textarea { width:100%; padding:12px 14px; border:1px solid var(--border); border-radius:12px; font:inherit; }
+  .hint { color:var(--muted); font-size:13px; line-height:1.5; }
+  button { cursor:pointer; font:inherit; }
+  .primary { margin-top:24px; padding:14px 22px; border:0; border-radius:999px; background:var(--navy); color:#fff; font-weight:700; }
+  .secondary { margin-top:24px; margin-right:10px; padding:13px 20px; border:1px solid var(--border); border-radius:999px; background:#fff; font-weight:600; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:24px; }
+  .mode { text-align:left; padding:24px; border:1px solid var(--border); border-radius:18px; background:#fff; }
+  .mode strong { display:block; margin-bottom:8px; font-size:17px; }
+  .mode span { color:var(--muted); line-height:1.5; font-size:14px; }
+  .alert { padding:14px 18px; border-radius:14px; margin-bottom:16px; line-height:1.5; }
+  .error { background:#fdf0ef; color:#8c2b23; border:1px solid #f3c6c1; }
+  .notice { background:#edf7f1; color:#14532d; border:1px solid #bfe3cf; }
+  .check { display:flex; gap:12px; align-items:center; padding:12px 0; }
+  .check b { color:var(--accent); }
+  @media (max-width:760px){ .shell{grid-template-columns:1fr} .sidebar{display:none} .grid{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">UNIVIA</div>
+    <p class="eyebrow" style="margin-top:36px">CONFIGURATION HORS LIGNE</p>
+    <p style="color:rgba(255,255,255,.62);line-height:1.45">Un espace fiable pour chaque équipe, même sans Internet.</p>
+    <ol class="progress" id="progress"></ol>
+    <p class="note">Vos données restent dans la source de vérité que vous choisissez. Aucune bascule automatique.</p>
+  </aside>
+  <main class="content">
+    <div id="alert"></div>
+    <section class="card" id="card"></section>
+  </main>
+</div>
+<script>
+"use strict";
+/* Shell hors ligne complet (#639) : mêmes étapes, libellés, validations et
+   résumé que le setup Web (/setup). Le mode Cloud n'est jamais simulé hors
+   ligne. Licence et révocation sont vérifiées localement (Ed25519, clé
+   publique uniquement) ; sans liste de révocation fraîche, l'activation
+   est refusée explicitement. */
+var LICENSE_PUBLIC_KEY = "0XhpG0ALUIJcHlpfoJ7UzcalNEZsGLeOJIJyBFJLW0A";
+var STEP_LABELS = ["Activation","Mode","Connexion","Administrateur","Vérification","Prise en main"];
+var state = { step:0, license:null, licenseToken:"", revocationToken:"", mode:null, profile:null,
+  serverUrl:"", admin:null, sessionToken:"" };
+var invoke = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function alertBox(text, ok){
+  document.getElementById("alert").innerHTML = text ?
+    '<div class="alert '+(ok?"notice":"error")+'" role="alert">'+esc(text)+"</div>" : "";
+}
+function renderProgress(){
+  document.getElementById("progress").innerHTML = STEP_LABELS.map(function(label,i){
+    var cls = i===state.step ? "active" : i<state.step ? "done" : "";
+    return '<li class="'+cls+'"><span>'+(i<state.step?"✓":i+1)+"</span>"+label+"</li>";
+  }).join("");
+}
+function b64urlDecode(value){
+  var padded = value.replace(/-/g,"+").replace(/_/g,"/") + "=".repeat((4-value.length%4)%4);
+  var binary = atob(padded);
+  return Uint8Array.from(binary, function(c){return c.charCodeAt(0);});
+}
+async function verifySigned(token, prefix){
+  var parts = String(token||"").trim().split(".");
+  if (parts.length!==3 || parts[0]!==prefix) return null;
+  var payload, signature, keyBytes;
+  try {
+    payload = b64urlDecode(parts[1]); signature = b64urlDecode(parts[2]);
+    keyBytes = b64urlDecode(LICENSE_PUBLIC_KEY);
+  } catch(e){ return null; }
+  if (signature.length!==64 || keyBytes.length!==32) return null;
+  var claims;
+  try { claims = JSON.parse(new TextDecoder().decode(payload)); } catch(e){ return null; }
+  var key = await crypto.subtle.importKey("raw", keyBytes, {name:"Ed25519"}, false, ["verify"]);
+  var valid = await crypto.subtle.verify({name:"Ed25519"}, key, signature, payload);
+  return valid ? claims : null;
+}
+async function loadBootstrap(){
+  if (!invoke) return;
+  try {
+    var boot = await invoke("get_offline_bootstrap");
+    if (boot && boot.revocationListToken) state.revocationToken = boot.revocationListToken;
+  } catch(e){ /* pas d'installation existante : liste à coller si besoin */ }
+}
+function card(html){ renderProgress(); document.getElementById("card").innerHTML = html; }
+
+function stepLicense(){
+  state.step = 0;
+  card('<p class="eyebrow">ÉTAPE 1 · LICENCE</p><h1>Activez la licence de votre établissement</h1>'
+    + '<p class="lead">Vous êtes hors ligne : la licence est vérifiée localement, sans aucun envoi. '
+    + 'La liste signée de révocation doit être fraîche (copie de l’installation ou jeton fourni par UNIVIA).</p>'
+    + '<form id="f"><label for="license">Clé d’activation</label>'
+    + '<textarea id="license" required rows="4" placeholder="Collez ici la clé reçue par votre établissement"></textarea>'
+    + '<label for="revocation">Liste signée de révocation (si demandée)</label>'
+    + '<textarea id="revocation" rows="3" placeholder="UNIVIA-REV1.…"></textarea>'
+    + '<p class="hint">La clé est vérifiée localement. Elle n’est pas enregistrée ni ajoutée aux journaux.</p>'
+    + '<button class="primary" type="submit">Vérifier la licence →</button></form>');
+  document.getElementById("f").addEventListener("submit", async function(e){
+    e.preventDefault(); alertBox("");
+    var token = document.getElementById("license").value.replace(/\s+/g,"");
+    var revocationToken = document.getElementById("revocation").value.replace(/\s+/g,"") || state.revocationToken;
+    var revocation = await verifySigned(revocationToken, "UNIVIA-REV1");
+    if (!revocation || revocation.issuer!=="univia" || !Array.isArray(revocation.revokedLicenseIds)
+        || Date.parse(revocation.expiresAt) <= Date.now()) {
+      alertBox("La liste de révocation des licences ne peut pas être vérifiée hors ligne. Collez la liste signée fraîche fournie par UNIVIA, ou reconnectez-vous puis réessayez ; aucune activation n’a été effectuée.");
+      return;
+    }
+    var claims = await verifySigned(token, "UNIVIA1");
+    if (!claims || claims.issuer!=="univia" || !claims.schoolId || !claims.licenseId) {
+      alertBox("Cette clé n’est pas authentique ou a été modifiée."); return;
+    }
+    if (revocation.revokedLicenseIds.indexOf(claims.licenseId) >= 0 || (claims.revokedAt && Date.parse(claims.revokedAt) <= Date.now())) {
+      alertBox("Cette licence a été révoquée. Contactez le support UNIVIA."); return;
+    }
+    state.license = claims; state.licenseToken = token; state.revocationToken = revocationToken;
+    var expired = Date.parse(claims.expiresAt) <= Date.now();
+    if (expired) alertBox("La licence est expirée. Après 30 jours de grâce, les données restent accessibles en lecture seule.", true);
+    stepMode();
+  });
+}
+function stepMode(){
+  state.step = 1;
+  card('<p class="eyebrow">ÉTAPE 2 · CHOIX DU MODE</p><h1>Comment votre établissement va-t-il travailler ?</h1>'
+    + '<p class="lead">Ce choix définit la source de vérité. Il ne changera pas automatiquement si le réseau devient indisponible.</p>'
+    + '<div class="grid">'
+    + '<button class="mode" id="m-local" type="button"><strong>Nous avons un serveur dans l’établissement</strong><span>Les équipes travaillent sur le réseau local, même hors ligne.</span></button>'
+    + '<button class="mode" id="m-cloud" type="button"><strong>Nous utilisons UNIVIA Cloud</strong><span>Aucun serveur à installer. Internet est requis : ce mode ne peut pas être configuré hors ligne.</span></button>'
+    + "</div>");
+  document.getElementById("m-local").addEventListener("click", async function(){
+    state.mode = "local";
+    if (invoke) { try { await invoke("set_deployment_mode", {mode:"local", localProfile:"this_computer"}); } catch(e){} }
+    stepProfile();
+  });
+  document.getElementById("m-cloud").addEventListener("click", function(){
+    alertBox("UNIVIA Cloud exige Internet et n’est jamais simulé hors ligne. Reconnectez-vous, puis rouvrez UNIVIA : le setup en ligne reprendra. Aucune bascule automatique n’a été effectuée.");
+  });
+}
+function stepProfile(){
+  state.step = 2;
+  card('<p class="eyebrow">ÉTAPE 3 · HÉBERGEMENT LOCAL</p><h1>Où se trouvera le serveur de votre établissement ?</h1>'
+    + '<p class="lead">La base de données restera sur le serveur local.</p><div class="grid">'
+    + '<button class="mode" id="p-this" type="button"><strong>Cet ordinateur</strong><span>Ce PC Windows héberge la base de l’école et reste allumé pour les autres postes.</span></button>'
+    + '<button class="mode" id="p-dedicated" type="button"><strong>Serveur dédié existant</strong><span>Un serveur physique déjà géré par l’établissement héberge UNIVIA dans un espace isolé.</span></button>'
+    + "</div>");
+  document.getElementById("p-this").addEventListener("click", function(){ state.profile="this_computer"; stepProvision(); });
+  document.getElementById("p-dedicated").addEventListener("click", function(){ state.profile="dedicated_server"; stepDedicated(); });
+}
+function stepProvision(){
+  state.step = 2;
+  card('<p class="eyebrow">ÉTAPE 3 · INSTALLATION LOCALE</p><h1>Configurer cet ordinateur comme serveur UNIVIA</h1>'
+    + '<p class="lead">UNIVIA crée une base séparée, une identité HTTPS et le premier compte Direction.</p>'
+    + '<form id="f"><label for="u">Identifiant du compte Direction</label><input id="u" required value="direction">'
+    + '<label for="p">Mot de passe du compte Direction</label><input id="p" type="password" required minlength="10">'
+    + '<label for="h">Nom DNS local du serveur</label><input id="h" required placeholder="univia.etablissement.local">'
+    + '<label for="s">Jeton de synchronisation Cloud (facultatif)</label><input id="s" type="password" autocomplete="off" placeholder="Fourni par UNIVIA après activation de la licence">'
+    + '<button class="primary" type="submit">Créer le serveur sur cet ordinateur →</button></form>');
+  document.getElementById("f").addEventListener("submit", async function(e){
+    e.preventDefault(); alertBox("");
+    if (!invoke) { alertBox("Le provisioning de cet ordinateur est disponible uniquement depuis l’application Windows UNIVIA."); return; }
+    var username = document.getElementById("u").value.trim();
+    var password = document.getElementById("p").value;
+    var host = document.getElementById("h").value.trim().toLowerCase();
+    var sync = document.getElementById("s").value.trim();
+    try {
+      await invoke("set_deployment_mode", {mode:"local", localProfile:"this_computer"});
+      var provision = await invoke("provision_local_server", {
+        schoolId: state.license.schoolId, schoolName: state.license.schoolName,
+        licenseToken: state.licenseToken, adminUsername: username, adminPassword: password,
+        hostName: host, revocationListToken: state.revocationToken,
+        cloudSyncToken: sync ? sync : null
+      });
+      state.serverUrl = provision.baseUrl;
+      await loginLocal(username, password);
+    } catch(err) {
+      alertBox("Le serveur local n’a pas pu être initialisé. Les données existantes n’ont pas été remplacées. ("+String(err)+")");
+    }
+  });
+}
+function stepDedicated(){
+  state.step = 2;
+  card('<p class="eyebrow">ÉTAPE 3 · SERVEUR DÉDIÉ</p><h1>Reliez le serveur de votre établissement</h1>'
+    + '<p class="lead">L’administrateur informatique doit avoir installé UNIVIA et communiqué son adresse HTTPS et son code d’appairage.</p>'
+    + '<form id="f"><label for="url">Adresse HTTPS du serveur</label><input id="url" type="url" required placeholder="https://serveur-de-lecole.local:47821">'
+    + '<label for="code">Code d’appairage (affiché par l’installateur serveur)</label><input id="code" required minlength="32" maxlength="32">'
+    + '<button class="primary" type="submit">Vérifier le serveur dédié →</button></form>');
+  document.getElementById("f").addEventListener("submit", async function(e){
+    e.preventDefault(); alertBox("");
+    var base = document.getElementById("url").value.replace(/\/+$/,"");
+    var code = document.getElementById("code").value.trim().toLowerCase();
+    try {
+      var res = await fetch(base+"/.well-known/univia/health", {headers:{"x-univia-setup-token":code}});
+      var health = await res.json();
+      if (!res.ok || health.status!=="ok" || health.schoolId!==state.license.schoolId) {
+        alertBox("Ce serveur n’est pas associé à cet établissement ou ne répond pas."); return;
+      }
+      state.serverUrl = base; stepAdmin();
+    } catch(err){ alertBox("Le serveur ne répond pas. Vérifiez qu’il est allumé et que le certificat est approuvé."); }
+  });
+}
+async function loginLocal(username, password){
+  var res = await fetch(state.serverUrl+"/api/auth/login", {
+    method:"POST", headers:{"content-type":"application/json"},
+    body: JSON.stringify({username:username, password:password})
+  });
+  var body = await res.json().catch(function(){return {};});
+  if (!res.ok || body.schoolId!==state.license.schoolId || body.role!=="direction") {
+    stepAdmin(); alertBox("Le serveur local est prêt. Connectez-vous avec le compte Direction pour terminer."); return;
+  }
+  state.sessionToken = body.token; state.admin = body.user; stepReadiness();
+}
+function stepAdmin(){
+  state.step = 3;
+  card('<p class="eyebrow">ÉTAPE 4 · COMPTE ADMINISTRATEUR</p><h1>Activez votre accès administrateur</h1>'
+    + '<div class="check"><b>✓</b><span>Serveur local vérifié — '+esc(state.license.schoolName)+"</span></div>"
+    + '<form id="f"><label for="u">Identifiant Direction</label><input id="u" required>'
+    + '<label for="p">Mot de passe du serveur</label><input id="p" type="password" required>'
+    + '<button class="primary" type="submit">Vérifier le compte Direction →</button></form>');
+  document.getElementById("f").addEventListener("submit", async function(e){
+    e.preventDefault(); alertBox("");
+    try { await loginLocal(document.getElementById("u").value.trim(), document.getElementById("p").value); }
+    catch(err){ alertBox("Le serveur local ne répond pas. Vérifiez le réseau puis réessayez."); }
+  });
+}
+function stepReadiness(){
+  state.step = 4;
+  card('<p class="eyebrow">ÉTAPE 5 · VÉRIFICATION</p><h1>Vérifions que tout est prêt</h1>'
+    + '<div class="check"><b>✓</b><span>Licence associée à '+esc(state.license.schoolName)+"</span></div>"
+    + '<div class="check"><b>✓</b><span>Mode serveur local sélectionné</span></div>'
+    + '<div class="check"><b>✓</b><span>Compte directeur authentifié</span></div>'
+    + '<button class="primary" id="go" type="button">Terminer la vérification →</button>');
+  document.getElementById("go").addEventListener("click", async function(){
+    try {
+      var res = await fetch(state.serverUrl+"/api/auth/context", {
+        headers:{authorization:"Bearer "+state.sessionToken}
+      });
+      if (!res.ok) throw new Error("session");
+      stepTour();
+    } catch(e){ alertBox("La session administrateur n’est plus valide. Reconnectez-vous puis réessayez."); stepAdmin(); }
+  });
+}
+function stepTour(){
+  state.step = 5;
+  card('<p class="eyebrow">ÉTAPE 6 · PRISE EN MAIN</p><h1>Découvrez les premières actions utiles</h1>'
+    + '<p class="lead">Cette visite est facultative. Vous pourrez la reprendre depuis l’aide de votre espace.</p>'
+    + '<button class="secondary" id="skip" type="button">Passer la visite</button>'
+    + '<button class="primary" id="done" type="button">Commencer →</button>');
+  document.getElementById("skip").addEventListener("click", stepReady);
+  document.getElementById("done").addEventListener("click", stepReady);
+}
+function stepReady(){
+  state.step = 5;
+  try {
+    localStorage.setItem("univia.desktop.onboarding.v1", JSON.stringify({
+      version:1, step:"ready", mode:"local", localProfile:state.profile,
+      schoolId:state.license.schoolId, schoolName:state.license.schoolName, tour:"skipped"
+    }));
+  } catch(e){}
+  card('<p class="eyebrow">CONFIGURATION TERMINÉE</p><h1>Votre établissement est prêt.</h1>'
+    + '<p class="lead">Le mode choisi reste explicite : aucune bascule silencieuse vers une autre source de données.</p>'
+    + '<div class="check"><span>Établissement</span><strong>'+esc(state.license.schoolName)+"</strong></div>"
+    + '<div class="check"><span>Mode</span><strong>Serveur local</strong></div>'
+    + '<p><a href="'+esc(state.serverUrl)+'">Ouvrir le serveur de l’établissement →</a></p>');
+}
+loadBootstrap().then(stepLicense);
+</script>
+</body>
+</html>

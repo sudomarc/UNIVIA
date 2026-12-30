@@ -7,7 +7,9 @@ Statut : décision produit actée le 2026-12-23. Ce document décrit l'architect
 - LocalAuth possède son propre login et son bearer de session éphémère, séparés des sessions Supabase ;
 - le mode Local dispose des profils « Cet ordinateur » et « Serveur dédié existant » ;
 - le profil « Cet ordinateur » dispose d'un chemin de provisioning Windows natif, d'un binaire Node SEA, d'une licence Ed25519 vérifiée au démarrage, d'une liste de révocation signée, d'un certificat TLS pour un nom DNS interne, d'un compte Direction initial et d'un redémarrage du serveur lorsque le client Tauri est relancé ;
-- le profil « Serveur dédié existant » sait rejoindre une installation HTTPS déjà provisionnée ; son installateur autonome n'est pas livré ;
+- le profil « Serveur dédié existant » sait rejoindre une installation HTTPS déjà provisionnée ; le paquet dédié peut installer le démarrage autonome Windows (tâche système au boot, `scripts/install-univia-service.ps1`) ;
+- le shell Windows bascule vers un parcours hors ligne bundlé équivalent au setup Web si le setup hébergé est injoignable (Cloud jamais simulé hors ligne) ;
+- la migration entre sources de vérité est explicite : paquet exporté vérifié (sauvegarde + manifeste SHA-256), enregistrement natif, aucune bascule automatique ;
 - le serveur local garde une outbox SQLite durable et le connecteur cloud lecture seule ;
 - **aucune preuve d'exécution/compilation Windows n'est disponible dans cette branche** et aucune validation de production n'en découle.
 
@@ -28,7 +30,7 @@ Pour les deux profils locaux, la base SQLite locale est la source de vérité m�
 - Sauvegarde locale vérifiée, journal, reprise après coupure et planification quotidienne dans le processus serveur.
 - HTTPS obligatoire hors loopback. Le client Windows peut générer une CA locale, un certificat serveur lié à un nom DNS choisi et un PFX ; la CA publique est téléchargeable pour les postes du LAN.
 - La règle pare-feu automatique, lorsqu'elle est autorisée, est limitée au profil Windows Private.
-- Le client lance le processus serveur et le relance lors de son prochain démarrage. **Il ne l'installe pas encore en service Windows indépendant qui démarre sans session utilisateur.**
+- Le client lance le processus serveur et le relance lors de son prochain démarrage. Le démarrage autonome sans session utilisateur s'installe explicitement (bouton setup ou script administrateur) : tâche planifiée système `UNIVIA Local Server` au boot, redémarrage automatique, configuration lue depuis `install.json` (`UNIVIA_LOCAL_CONFIG_FILE`).
 - Le client ne donne aucun accès de shell ou d'accès fichiers à la page distante ; les deux commandes natives de setup sont explicitement limitées.
 
 ## 3. Licence
@@ -49,8 +51,8 @@ Aucune clé Supabase `service_role` ou API secret ne doit être embarquée dans 
 | Profil | Fonction disponible dans la branche | Éléments non livrés / non prouvés |
 | --- | --- | --- |
 | Cloud | Setup Cloud ; aucun serveur SQLite ne démarre sur une installation fraîche | Build Windows, connexion Cloud de bout en bout et installation réelle |
-| Local — Cet ordinateur | Provisioning natif Windows codé ; licence, TLS, premier compte et démarrage du sidecar | Build/installation Windows, test LAN, service indépendant, sauvegarde/restauration en conditions réelles |
-| Local — Serveur dédié | Le client peut vérifier et rejoindre un serveur HTTPS déjà installé | Paquet/installation autonome, tâche de démarrage, administration isolée et recette dédiée |
+| Local — Cet ordinateur | Provisioning natif Windows codé ; licence, TLS, premier compte, sidecar, démarrage autonome explicite, shell hors ligne | Build/installation Windows réel, test LAN, sauvegarde/restauration en conditions réelles |
+| Local — Serveur dédié | Le client peut vérifier et rejoindre un serveur HTTPS déjà installé ; paquet avec service autonome optionnel | Recette Windows Server réelle, administration isolée |
 | Local → Cloud | Outbox, worker, sink, jeton par école hashé, endpoint d'ingestion tenant, rotation/révocation (#644) | Application Production de la migration, déploiement, première émission et sync réelle |
 
 ## 6. Vérifications attendues avant annonce de disponibilité

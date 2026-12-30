@@ -17,6 +17,8 @@ import { calculateLicenseStatusAt, fetchRevocationList, REVOCATION_LIST_OFFICIAL
 import { RevocationCache } from "./revocation-cache.ts";
 import { CloudSyncVault, validateCloudSyncConfig } from "./cloud-sync-config.ts";
 import { createCloudProjectionSink, verifyCloudSyncToken } from "./cloud-sink.ts";
+import { applyLocalInstallConfig } from "./local-config.ts";
+import { exportSourceMigration, verifySourceMigration } from "./source-migration.ts";
 
 export type LocalServerConfig = {
   dataDirectory: string;
@@ -400,6 +402,24 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
         const result = await syncAllPending(store, config.cloudSink);
         journal.info("sync_manual", { ...result });
         json(response, result.ok ? 200 : 502, { ...result });
+      } else if (request.method === "POST" && path === "/api/local/source-migration/export") {
+        // Migration explicite entre sources de vérité (#639) : paquet
+        // vérifié (sauvegarde + manifeste SHA-256), Direction uniquement.
+        if (actor.role !== "direction") throw new Error("forbidden");
+        const bundle = exportSourceMigration(store, backupDirectory);
+        journal.info("source_migration_exported", {
+          schoolId: bundle.manifest.schoolId,
+          pendingSync: bundle.manifest.pendingSync,
+        });
+        json(response, 200, { manifest: bundle.manifest });
+      } else if (request.method === "POST" && path === "/api/local/source-migration/verify") {
+        if (actor.role !== "direction") throw new Error("forbidden");
+        const name = typeof body.manifestFile === "string" ? body.manifestFile : "";
+        if (!/^univia-migration-[A-Za-z0-9-]+\.json$/.test(name)) {
+          throw new Error("migration_manifest_invalid");
+        }
+        const verified = verifySourceMigration(join(backupDirectory, name), config.schoolId);
+        json(response, 200, { verified: true, manifest: verified.manifest });
       } else if (request.method === "POST" && path === "/api/local/backup") {
         if (actor.role !== "direction") throw new Error("forbidden");
         const result = backupStore(store, backupDirectory);
@@ -556,6 +576,11 @@ if (process.env.UNIVIA_VERIFY_LICENSE_ONLY === "1") {
   process.argv[1]?.includes("local-server")
 ) {
   void (async () => {
+    // #639 service autonome : configuration fichier install.json, sans
+    // session utilisateur ni variables posées à la main.
+    if (process.env.UNIVIA_LOCAL_CONFIG_FILE) {
+      applyLocalInstallConfig(process.env.UNIVIA_LOCAL_CONFIG_FILE);
+    }
     const { maybeDailyBackup } = await import("./backup.ts");
     const { DailyScheduler } = await import("./scheduler.ts");
     const dataDirectory = process.env.UNIVIA_LOCAL_DATA_DIR;
