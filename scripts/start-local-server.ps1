@@ -42,6 +42,8 @@ if ($BootstrapDirection) {
   }
   finally {
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+    $securePassword.Dispose()
+    $securePassword = $null
   }
 }
 
@@ -63,6 +65,7 @@ try {
     Remove-Item "Env:\$name" -ErrorAction SilentlyContinue
   }
 
+  $config = $null
   Write-Host "Serveur UNIVIA en cours d'exécution. Journal : $logPath"
   Write-Host "Erreurs : $errorLogPath"
   Write-Host "Gardez cette console ouverte. Ctrl+C arrête le serveur."
