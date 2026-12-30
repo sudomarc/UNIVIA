@@ -75,6 +75,7 @@ test("Cloud starts no local database; Local / this computer provisions only on e
   assert.ok(native.includes("if server_is_listening() {"));
   assert.ok(native.includes(".stdin(Stdio::null())"));
   assert.ok(native.includes("CREATE_NO_WINDOW"));
+  assert.ok(native.includes('Command::new("powershell.exe")'));
   assert.ok(native.includes("let data_dir = data_directory(app)?;"));
   assert.ok(native.includes("%APPDATA%\\com.carbone.univia"));
   assert.doesNotMatch(native, /tauri_plugin_shell|shell\(\)\.command|Command::new\("cmd/);
