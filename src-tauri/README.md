@@ -23,6 +23,17 @@ Le premier chargement exige Internet. Le site hébergé ne reçoit que deux comm
 - Le serveur dédié n'est pas automatiquement provisionné et le mode LAN doit être essayé sur Windows réel avant usage en production.
 - Le serveur ne reçoit pas encore de jeton d'ingestion Cloud par établissement ; l'outbox reste locale jusqu'à #644. N'ajoutez jamais de clé Supabase `service_role` ou secret dans le binaire.
 
+## Développement Tauri
+
+La page hébergée n’est jamais utilisée comme `devUrl` : elle reçoit uniquement les deux commandes de provisioning limitées via sa règle `remote.urls`. Pour développer localement, lancer Next.js sur `http://localhost:3000/setup`, puis démarrer Tauri dans un second terminal :
+
+```powershell
+npm run dev
+npx tauri dev
+```
+
+L’origine locale de développement reçoit les permissions locales de développement ; elle ne correspond pas à l’origine hébergée de production.
+
 ## Build Windows
 
 Prérequis : Node.js 22+, Rust stable, Visual Studio Build Tools (développement Desktop C++) et WebView2.
