@@ -10,6 +10,7 @@ $logPath = Join-Path (Split-Path -Parent $ConfigPath) "server-runtime.log"
 
 $env:UNIVIA_SIDECAR = "1"
 $env:UNIVIA_LOCAL_DATA_DIR = Join-Path (Split-Path -Parent $ConfigPath) "data"
+$env:UNIVIA_LOCAL_UI_FILE = Join-Path $PSScriptRoot "ui\index.html"
 $env:UNIVIA_SCHOOL_ID = [string]$config.schoolId
 $env:UNIVIA_SCHOOL_NAME = [string]$config.schoolName
 $env:UNIVIA_LOCAL_PORT = "47821"
