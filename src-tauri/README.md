@@ -4,20 +4,24 @@ L'application Windows ouvre le même assistant de première configuration que le
 
 `https://univiaschool.vercel.app/setup`
 
-Le parcours existant gère l'activation de licence, le choix **Cloud / serveur local**, les contrôles de disponibilité, l'authentification de l'administrateur et la prise en main. Le shell Tauri ne démarre pas de serveur SQLite au lancement : le mode est choisi dans l'assistant, pas déduit de la machine.
+Le premier chargement exige Internet. Le site hébergé ne reçoit que deux commandes natives strictement limitées : choix du mode et création du serveur local sur cet ordinateur après validation d'une licence signée. Il ne reçoit ni accès fichiers, ni shell, ni exécution de commande arbitraire.
 
-## Comportement actuel des modes
+## Modes actuellement implémentés
 
-- **Cloud** : l'application utilise l'espace UNIVIA Cloud ; aucune base SQLite locale n'est démarrée par le shell.
-- **Serveur local** : l'assistant demande l'adresse HTTPS d'un serveur d'établissement déjà installé et vérifie son identité, son tenant et son protocole.
-- **Limite importante** : cette tranche ne provisionne pas encore « cet ordinateur comme serveur » et n'installe pas UNIVIA à distance sur un serveur dédié. Ces deux profils locaux restent à livrer avant de pouvoir annoncer le déploiement local autonome.
-- **Première ouverture** : le setup est actuellement chargé depuis le site UNIVIA hébergé ; une connexion Internet est nécessaire pour charger l'assistant. Le fonctionnement local hors ligne commence après l'association à un serveur local opérationnel, mais le premier setup n'est pas encore embarqué hors ligne.
+- **Cloud** : la base Cloud UNIVIA reste la source de vérité. Le shell ne lance pas SQLite.
+- **Local — Cet ordinateur** : le shell peut créer une installation dédiée dans son dossier de données, générer une identité TLS, démarrer le binaire du serveur local après vérification Ed25519 de la licence, créer le premier compte Direction, et redémarrer le serveur lorsque l'application est relancée.
+- **Local — Serveur dédié existant** : le setup peut rejoindre un serveur HTTPS déjà installé. L'installateur autonome pour préparer un serveur dédié existant n'est pas encore livré ; la découverte ne lance aucune commande distante.
+- **LAN** : un certificat racine public peut être téléchargé et installé manuellement sur les autres postes. Le nom DNS interne doit être résolu par les clients. Le pare-feu est limité au profil privé lorsqu'une règle peut être créée ; sinon une règle manuelle est nécessaire.
 
-## Sécurité
+## Sécurité et limites réelles
 
-- Le site distant ne reçoit aucune capacité Tauri IPC ; pas d'exécution de commande, accès fichiers ou accès direct aux API natives.
-- Le shell n'exécute aucun serveur local automatiquement.
-- Le serveur local autonome reste dans `desktop/` et se lance séparément via `npm run desktop:local-server` après configuration explicite.
+- La page hébergée n'a aucune capacité native générale ; seules les commandes nommées `provision_local_server` et `set_deployment_mode` lui sont accordées.
+- Le mot de passe Direction est transmis une seule fois au processus de provisioning, puis haché par LocalAuth. Le jeton de session LocalAuth reste en mémoire du navigateur et n'est pas persisté.
+- Le serveur revérifie la licence Ed25519 et la liste signée de révocation à chaque démarrage.
+- Le setup est hébergé : aucun premier démarrage Local sans Internet n'est encore disponible.
+- Le processus local est lancé par l'application Windows ; l'installation comme service Windows indépendant / démarrage système n'est pas encore livrée.
+- Le serveur dédié n'est pas automatiquement provisionné et le mode LAN doit être essayé sur Windows réel avant usage en production.
+- Le serveur ne reçoit pas encore de jeton d'ingestion Cloud par établissement ; l'outbox reste locale jusqu'à #644. N'ajoutez jamais de clé Supabase `service_role` ou secret dans le binaire.
 
 ## Build Windows
 
@@ -27,8 +31,13 @@ Prérequis : Node.js 22+, Rust stable, Visual Studio Build Tools (développement
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 ```
 
-Le script lance les tests et le typecheck puis construit les installeurs NSIS et MSI. Il ne construit ni ne lance de sidecar local dans le client de bureau.
+Le script construit le serveur Node SEA, le place comme ressource du bundle Tauri, puis construit les paquets NSIS et MSI. La CI Windows doit confirmer le résultat ; aucun build réel n'est revendiqué sans preuve de runner.
 
-## Limites non prouvées
+## Preuves à obtenir
 
-Aucun build/installation Windows réel n'est revendiqué par cette documentation. Il reste à démontrer le build MSI/NSIS, l'installation, la connexion à un serveur LAN, la première ouverture hors ligne, l'auto-update signé et la signature Authenticode.
+- Build NSIS et MSI sur runner Windows actif, installation et première ouverture.
+- Provisioning sur Windows réel, redémarrage, certificats, pare-feu et accès depuis un second poste.
+- Installation serveur dédié indépendante de l'application cliente.
+- Démarrage du service sans session interactive, sauvegarde/restauration et mise à jour signée.
+- Synchronisation Cloud par jeton école, idempotence, reprise, rotation/révocation.
+- Setup hors ligne pour le mode Local.
