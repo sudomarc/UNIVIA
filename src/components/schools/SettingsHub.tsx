@@ -700,7 +700,7 @@ export default function SettingsHub({
             hint="Connecté sur cet appareil"
             value={ROLE_LABEL[role]}
           />
-          <AuditBlock key={`${data.audit.length}-${data.audit[0]?.id ?? "vide"}`} slug={slug} initialAudit={data.audit} />
+          <AuditBlock key={`${data.audit.length}-${data.audit[0]?.id ?? "vide"}`} slug={slug} initialAudit={data.audit} canClear={role === "director"} />
         </SettingsSection>
       ) : null}
 
@@ -903,9 +903,11 @@ function YearRow({
 function AuditBlock({
   slug,
   initialAudit,
+  canClear,
 }: {
   slug: string;
   initialAudit: SettingsHubAuditEntry[];
+  canClear: boolean;
 }) {
   const [audit, setAudit] = useState(initialAudit);
   const [busy, setBusy] = useState(false);
@@ -930,6 +932,25 @@ function AuditBlock({
     }
   }
 
+  async function clear() {
+    if (!window.confirm("Effacer tout le journal d’audit de l’établissement ? Une ligne de trace restera.")) return;
+    setBusy(true);
+    setError("");
+    try {
+      await readJson(
+        await fetch(`/api/schools/${encodeURIComponent(slug)}/settings/audit`, {
+          method: "DELETE",
+          credentials: "same-origin",
+        })
+      );
+      await refresh();
+    } catch {
+      setError("Effacement impossible.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <div className={styles.row}>
@@ -938,6 +959,16 @@ function AuditBlock({
           <span className={styles.rowLabel}>Journal d’audit</span>
           <span className={styles.rowHint}>Dernières actions sensibles</span>
         </span>
+        {canClear ? (
+          <button
+            type="button"
+            className={workspaceStyles.buttonSecondary}
+            disabled={busy || audit.length === 0}
+            onClick={() => void clear()}
+          >
+            Effacer
+          </button>
+        ) : null}
         <button
           type="button"
           className={workspaceStyles.buttonSecondary}
