@@ -39,6 +39,6 @@ Cette version ne crée ni service Windows, ni tâche planifiée, ni démarrage a
 
 `install.json` contient la licence et la passphrase PFX. Le PFX, sa passphrase, `install.json` et le dossier de données ne doivent jamais être distribués aux postes clients. Seul le certificat `.cer` public peut être distribué.
 
-Les champs de synchronisation Cloud restent vides tant que le mécanisme de jeton d’ingestion par école (#644) n’est pas livré. La distribution de la liste signée de révocation reste suivie dans #646.
+Le script demande le jeton de synchronisation Cloud par école (facultatif, émis par le Super Admin, voir `docs/CLOUD_SYNC_TOKEN.md`) et récupère la liste signée de révocation officielle (#646). Sans jeton, le serveur local fonctionne ; la sync démarrera après configuration par la Direction.
 
 Ne traitez pas ce paquet comme une solution de production autonome avant les tests réels Windows Server, la mise en place du démarrage automatique, de la sauvegarde/restauration et de la synchronisation sécurisée.

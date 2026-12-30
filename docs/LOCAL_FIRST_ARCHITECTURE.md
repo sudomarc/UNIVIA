@@ -40,7 +40,7 @@ Pour les deux profils locaux, la base SQLite locale est la source de vérité m�
 
 ## 4. Synchronisation et projection Cloud
 
-La file et le connecteur existent dans le code, mais **la sync Cloud n'est pas opérationnelle de bout en bout** : la RPC de projection est réservée au rôle `service_role` et le jeton d'ingestion par école n'est pas encore provisionné. Cette dépendance est suivie dans [#644](https://github.com/sudomarc/UNIVIA/issues/644).
+Le jeton d'ingestion par école est livré dans le code (#644) : émission Super Admin avec affichage unique, hash salé côté cloud, endpoint d'ingestion lié au tenant, rotation/révocation, coffre local 0600 et migration `20270105000000_school_sync_tokens.sql` prouvée sur PostgreSQL éphémère deux écoles. **La sync n'est pas encore opérationnelle en Production** : migration non appliquée (jeton Supabase expiré, sauvegarde/autorisation dédiées requises) et app non déployée. Voir `docs/CLOUD_SYNC_TOKEN.md`.
 
 Aucune clé Supabase `service_role` ou API secret ne doit être embarquée dans le client, le serveur local, le dépôt ou une variable publique. Il faut une authentification de service propre à l'établissement, avec stockage de hash, rotation, révocation, isolation tenant et vérification côté serveur. Le cloud reçoit seulement la projection autorisée et n'envoie jamais de mutations vers SQLite.
 
@@ -51,7 +51,7 @@ Aucune clé Supabase `service_role` ou API secret ne doit être embarquée dans 
 | Cloud | Setup Cloud ; aucun serveur SQLite ne démarre sur une installation fraîche | Build Windows, connexion Cloud de bout en bout et installation réelle |
 | Local — Cet ordinateur | Provisioning natif Windows codé ; licence, TLS, premier compte et démarrage du sidecar | Build/installation Windows, test LAN, service indépendant, sauvegarde/restauration en conditions réelles |
 | Local — Serveur dédié | Le client peut vérifier et rejoindre un serveur HTTPS déjà installé | Paquet/installation autonome, tâche de démarrage, administration isolée et recette dédiée |
-| Local → Cloud | Outbox, worker, sink et projection lecture seule présents | Jeton par école, endpoint d'ingestion sécurisé, sync réelle et recette d'idempotence cloud (#644) |
+| Local → Cloud | Outbox, worker, sink, jeton par école hashé, endpoint d'ingestion tenant, rotation/révocation (#644) | Application Production de la migration, déploiement, première émission et sync réelle |
 
 ## 6. Vérifications attendues avant annonce de disponibilité
 

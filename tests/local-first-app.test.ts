@@ -290,7 +290,7 @@ test("connecteur cloud : HTTPS exigé, jeton école, projection, accusé validé
     () =>
       createCloudProjectionSink({
         endpoint: "http://cloud.example/sync",
-        schoolToken: "jeton-ecole-assez-long",
+        schoolToken: "univia_sync_0123456789abcdef.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
       }),
     /cloud_endpoint_tls_required/
   );
@@ -308,7 +308,7 @@ test("connecteur cloud : HTTPS exigé, jeton école, projection, accusé validé
     let seenBody: Record<string, unknown> = {};
     const sink = createCloudProjectionSink({
       endpoint: "https://cloud.example/sync",
-      schoolToken: "jeton-ecole-assez-long",
+      schoolToken: "univia_sync_0123456789abcdef.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
       projection: () => [{ studentId: "ETU-1" }],
       fetcher: async (_input, init) => {
         seenAuth = String((init?.headers as Record<string, string>).authorization);
@@ -321,7 +321,7 @@ test("connecteur cloud : HTTPS exigé, jeton école, projection, accusé validé
     const result = await syncAllPending(store, sink);
     assert.equal(result.ok, true);
     assert.equal(result.sent, 1);
-    assert.equal(seenAuth, "Bearer jeton-ecole-assez-long");
+    assert.equal(seenAuth, "Bearer univia_sync_0123456789abcdef.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     assert.equal(seenBody.schoolId, "school-alpha");
     assert.deepEqual(seenBody.projection, [{ studentId: "ETU-1" }]);
     store.close();

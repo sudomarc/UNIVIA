@@ -6,7 +6,8 @@ Le serveur autonome héberge la source de vérité métier de l'établissement e
 | --- | --- |
 | `local-store.ts` | SQLite WAL `synchronous=FULL`, schéma versionné, outbox transactionnelle, backoff + dead-letter |
 | `sync-worker.ts` | Push idempotent, accusé strict, reprise après interruption, refus des accusés étrangers ou dupliqués |
-| `cloud-sink.ts` | Connecteur HTTPS de projection lecture seule ; requiert encore le jeton école émis côté cloud (#644) |
+| `cloud-sink.ts` | Connecteur HTTPS de projection lecture seule, jeton par école (#644) |
+| `cloud-sync-config.ts` | Coffre local 0600 du jeton de synchronisation, statut sans secret (#644) |
 | `revocation-cache.ts` | Cache disque vérifié de la liste signée de révocation, anti-rollback, refresh périodique (#646) |
 | `local-auth.ts` | Comptes par rôle liés à l'école, scrypt, sessions hachées, verrouillage |
 | `local-app.ts` | Métier : candidatures, étudiants, paiements, présence, notes |
@@ -49,4 +50,4 @@ Le shell utilise `http://localhost:3000/setup` comme origine de développement. 
 
 ## Limites de livraison
 
-Le jeton cloud par école n'est pas encore provisionné : aucun push Cloud réel n'est possible tant que #644 n'est pas livré. Aucune clé `service_role`/secret Supabase ne doit être embarquée. Build MSI/NSIS, installation Windows et accès LAN réel ne sont pas encore vérifiés sur machine Windows.
+Le jeton cloud par école est livré en code (#644, `docs/CLOUD_SYNC_TOKEN.md`) mais la migration Production n'est pas appliquée (jeton Supabase expiré) : aucun push Cloud réel avant application + déploiement manuel. Aucune clé `service_role`/secret Supabase ne doit être embarquée. Build MSI/NSIS, installation Windows et accès LAN réel ne sont pas encore vérifiés sur machine Windows.

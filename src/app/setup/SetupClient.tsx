@@ -120,6 +120,7 @@ export default function SetupClient() {
   const [localHostName, setLocalHostName] = useState("");
   const [initialAdminPassword, setInitialAdminPassword] = useState("");
   const [provisioningLicenseToken, setProvisioningLicenseToken] = useState("");
+  const [cloudSyncToken, setCloudSyncToken] = useState("");
   const [caCertificateUrl, setCaCertificateUrl] = useState<string | null>(null);
   const [localFirewallConfigured, setLocalFirewallConfigured] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -286,9 +287,11 @@ export default function SetupClient() {
         adminPassword: bootstrapPassword,
         hostName: localHostName.trim().toLowerCase(),
         revocationListToken: revocation.token,
+        cloudSyncToken: cloudSyncToken.trim() ? cloudSyncToken.trim() : null,
       });
       setInitialAdminPassword("");
       setProvisioningLicenseToken("");
+      setCloudSyncToken("");
       verifiedLicenseToken.current = null;
       setHasVerifiedLicenseToken(false);
       setSetupToken(provision.setupToken);
@@ -713,6 +716,9 @@ export default function SetupClient() {
                   <textarea id="provision-license" required rows={3} value={provisioningLicenseToken} onChange={(event) => setProvisioningLicenseToken(event.target.value.replace(/\s+/g, ""))} autoComplete="off" spellCheck={false} />
                 </>
               ) : null}
+              <label htmlFor="cloud-sync-token">Jeton de synchronisation Cloud (facultatif)</label>
+              <input id="cloud-sync-token" type="password" autoComplete="off" value={cloudSyncToken} onChange={(event) => setCloudSyncToken(event.target.value.trim())} placeholder="Fourni par UNIVIA après activation de la licence" />
+              <p className={styles.hint}>Sans ce jeton, le serveur local fonctionne normalement ; la synchronisation quotidienne vers la projection Cloud démarrera dès qu’il sera configuré par la Direction. Il n’est jamais affiché ni journalisé.</p>
               <label htmlFor="local-host-name">Nom DNS local du serveur</label>
               <input id="local-host-name" type="text" required value={localHostName} onChange={(event) => setLocalHostName(event.target.value.toLowerCase())} placeholder="univia.etablissement.local" autoComplete="off" />
               <p className={styles.hint}>Ce nom doit être résolu par les postes de l’établissement (DNS interne ou entrée DNS locale). Le certificat HTTPS sera émis pour ce nom précis.</p>

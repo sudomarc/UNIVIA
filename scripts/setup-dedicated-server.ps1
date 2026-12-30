@@ -53,6 +53,7 @@ $schoolId = (Read-Host "Identifiant école figurant sur la licence").Trim()
 $schoolName = (Read-Host "Nom officiel de l'établissement").Trim()
 $hostName = (Read-Host "Nom DNS interne complet (ex. univia.etablissement.local)").Trim().ToLowerInvariant()
 $licenseToken = Read-SecureText "Jeton de licence Ed25519 UNIVIA"
+$cloudSyncToken = Read-SecureText "Jeton de synchronisation Cloud par école (facultatif, Entrée pour passer)"
 
 if ($schoolId -notmatch '^[A-Za-z0-9._:-]{2,128}$') {
   throw "Identifiant école invalide."
@@ -131,8 +132,8 @@ $config = [ordered]@{
   pfxFile = [string]$tls.pfxFile
   pfxPassphrase = [string]$tls.pfxPassphrase
   caFile = [string]$tls.caFile
-  cloudSyncUrl = ""
-  cloudSchoolToken = ""
+  cloudSyncUrl = "https://univiaschool.vercel.app/api/cloud-sync/ingest"
+  cloudSchoolToken = $cloudSyncToken
 }
 $config | ConvertTo-Json -Depth 4 | Set-Content -Path $configPath -Encoding UTF8
 

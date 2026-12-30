@@ -15,6 +15,8 @@ import { LocalEventStore } from "./local-store.ts";
 import { syncAllPending, type ProjectionSink } from "./sync-worker.ts";
 import { calculateLicenseStatusAt, fetchRevocationList, REVOCATION_LIST_OFFICIAL_URL, UNIVIA_LICENSE_PUBLIC_KEY_B64URL, verifyLicenseToken, verifyRevocationListToken } from "../src/lib/desktop-onboarding.ts";
 import { RevocationCache } from "./revocation-cache.ts";
+import { CloudSyncVault, validateCloudSyncConfig } from "./cloud-sync-config.ts";
+import { createCloudProjectionSink, verifyCloudSyncToken } from "./cloud-sink.ts";
 
 export type LocalServerConfig = {
   dataDirectory: string;
@@ -48,6 +50,7 @@ export type LocalServer = {
   app: LocalApp;
   journal: LocalJournal;
   config: LocalServerConfig;
+  cloudSyncVault: CloudSyncVault;
 };
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -138,6 +141,8 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
   }
   const store = new LocalEventStore(config.dataDirectory, config.schoolId, config.installationId);
   const journal = new LocalJournal(config.dataDirectory);
+  const cloudSyncVault = new CloudSyncVault(config.dataDirectory);
+  cloudSyncVault.load();
   const auth = new LocalAuth(store);
   const licenseState = () =>
     typeof config.licenseState === "function"
@@ -347,8 +352,45 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
           ...store.stats(),
           backups: listBackups(backupDirectory).slice(0, 5),
           cloudConfigured: Boolean(config.cloudSink),
+          cloudSync: cloudSyncVault.config
+            ? cloudSyncVault.status()
+            : { configured: Boolean(config.cloudSink) },
           revocation: config.revocationStatus ? config.revocationStatus() : null,
         });
+      } else if (request.method === "POST" && path === "/api/local/cloud-sync/configure") {
+        // Direction uniquement : le jeton va dans le coffre local 0600,
+        // jamais renvoyé ni journalisé. Aucun envoi métier à la configuration.
+        if (actor.role !== "direction") throw new Error("forbidden");
+        const validated = validateCloudSyncConfig({
+          endpoint:
+            typeof body.endpoint === "string" && body.endpoint.trim()
+              ? body.endpoint
+              : "https://univiaschool.vercel.app/api/cloud-sync/ingest",
+          schoolToken: body.schoolToken,
+        });
+        cloudSyncVault.save(validated);
+        config.cloudSink = createCloudProjectionSink({
+          endpoint: validated.endpoint,
+          schoolToken: validated.schoolToken,
+          projection: () => app.publicProjection(),
+          allowInsecureLoopback: Boolean(config.allowInsecureLoopback),
+        });
+        journal.info("cloud_sync_configured", { ...cloudSyncVault.status() });
+        json(response, 200, { cloudSync: cloudSyncVault.status() });
+      } else if (request.method === "POST" && path === "/api/local/cloud-sync/test") {
+        if (actor.role !== "direction") throw new Error("forbidden");
+        const current = cloudSyncVault.config;
+        if (!current) {
+          json(response, 503, { error: "cloud_not_configured" });
+          return;
+        }
+        const verified = await verifyCloudSyncToken({
+          endpoint: current.endpoint,
+          schoolToken: current.schoolToken,
+          schoolId: config.schoolId,
+          allowInsecureLoopback: Boolean(config.allowInsecureLoopback),
+        });
+        json(response, verified ? 200 : 502, { verified });
       } else if (request.method === "POST" && path === "/api/local/sync") {
         if (actor.role !== "direction") throw new Error("forbidden");
         if (!config.cloudSink) {
@@ -413,7 +455,7 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
   }
   server.headersTimeout = 15_000;
   server.requestTimeout = 30_000;
-  return { server, store, auth, app, journal, config };
+  return { server, store, auth, app, journal, config, cloudSyncVault };
 }
 
 /** Compatibilité ancien nom (diagnostic) — même serveur complet. */
@@ -514,7 +556,6 @@ if (process.env.UNIVIA_VERIFY_LICENSE_ONLY === "1") {
   process.argv[1]?.includes("local-server")
 ) {
   void (async () => {
-    const { createCloudProjectionSink } = await import("./cloud-sink.ts");
     const { maybeDailyBackup } = await import("./backup.ts");
     const { DailyScheduler } = await import("./scheduler.ts");
     const dataDirectory = process.env.UNIVIA_LOCAL_DATA_DIR;
@@ -626,10 +667,23 @@ if (process.env.UNIVIA_VERIFY_LICENSE_ONLY === "1") {
       delete process.env[key];
     }
 
-    if (process.env.UNIVIA_CLOUD_SYNC_URL && process.env.UNIVIA_CLOUD_SCHOOL_TOKEN) {
+    // #644 : jeton par école depuis l'environnement du service ou le coffre
+    // local ; URL officielle par défaut. Aucune clé Supabase embarquée.
+    const envSyncToken = process.env.UNIVIA_CLOUD_SCHOOL_TOKEN;
+    const vaultSync = local.cloudSyncVault.config;
+    if (envSyncToken) {
       cloudSink = createCloudProjectionSink({
-        endpoint: process.env.UNIVIA_CLOUD_SYNC_URL,
-        schoolToken: process.env.UNIVIA_CLOUD_SCHOOL_TOKEN,
+        endpoint:
+          process.env.UNIVIA_CLOUD_SYNC_URL ||
+          "https://univiaschool.vercel.app/api/cloud-sync/ingest",
+        schoolToken: envSyncToken,
+        projection: () => local.app.publicProjection(),
+      });
+      local.config.cloudSink = cloudSink;
+    } else if (vaultSync) {
+      cloudSink = createCloudProjectionSink({
+        endpoint: vaultSync.endpoint,
+        schoolToken: vaultSync.schoolToken,
         projection: () => local.app.publicProjection(),
       });
       local.config.cloudSink = cloudSink;

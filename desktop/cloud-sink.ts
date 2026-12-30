@@ -21,7 +21,7 @@ export function createCloudProjectionSink(config: {
     throw new Error("cloud_endpoint_tls_required");
   }
   if (url.username || url.password) throw new Error("cloud_endpoint_credentials_forbidden");
-  if (!config.schoolToken || config.schoolToken.length < 16) {
+  if (!/^univia_sync_[a-f0-9]{16}\.[A-Za-z0-9_-]{43}$/.test(config.schoolToken ?? "")) {
     throw new Error("cloud_school_token_required");
   }
   const fetcher = config.fetcher ?? fetch;
@@ -63,4 +63,32 @@ export function createCloudProjectionSink(config: {
       }
     },
   };
+}
+
+/**
+ * Vérifie jeton + liaison école sans envoyer aucune donnée métier :
+ * lot vide, accusé vide attendu. Utilisé par la configuration Direction.
+ */
+export async function verifyCloudSyncToken(config: {
+  endpoint: string;
+  schoolToken: string;
+  schoolId: string;
+  timeoutMs?: number;
+  fetcher?: typeof fetch;
+  allowInsecureLoopback?: boolean;
+}): Promise<boolean> {
+  const sink = createCloudProjectionSink({
+    endpoint: config.endpoint,
+    schoolToken: config.schoolToken,
+    timeoutMs: config.timeoutMs,
+    fetcher: config.fetcher,
+    allowInsecureLoopback: config.allowInsecureLoopback,
+    projection: () => [],
+  });
+  try {
+    const result = await sink.push({ schoolId: config.schoolId, events: [] });
+    return result.acceptedEventIds.length === 0;
+  } catch {
+    return false;
+  }
 }

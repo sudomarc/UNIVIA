@@ -30,8 +30,8 @@ $env:UNIVIA_REVOCATION_LIST_URL = if ($config.revocationListUrl) { [string]$conf
 if ($config.revocationListToken) {
   $env:UNIVIA_REVOCATION_LIST_TOKEN = [string]$config.revocationListToken
 }
-if ($config.cloudSyncUrl -and $config.cloudSchoolToken) {
-  $env:UNIVIA_CLOUD_SYNC_URL = [string]$config.cloudSyncUrl
+if ($config.cloudSchoolToken) {
+  $env:UNIVIA_CLOUD_SYNC_URL = if ($config.cloudSyncUrl) { [string]$config.cloudSyncUrl } else { "https://univiaschool.vercel.app/api/cloud-sync/ingest" }
   $env:UNIVIA_CLOUD_SCHOOL_TOKEN = [string]$config.cloudSchoolToken
 }
 
