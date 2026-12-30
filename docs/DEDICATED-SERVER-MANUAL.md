@@ -28,7 +28,7 @@ Copier `local-install.example.json` en `install.json` et renseigner les valeurs 
 - `schoolId` et `schoolName` : identité exacte de l'établissement lié à la licence.
 - `licenseToken` : jeton Ed25519 signé.
 - `revocationListToken` : liste signée courante, si elle est disponible.
-- `setupToken` et `installationId` : valeurs de `$tls`.
+- `setupToken` et `installationId` : valeurs de `$tls`. Le code d’appairage est un GUID sans séparateurs (32 caractères hexadécimaux).
 - `host` : le nom DNS choisi.
 - `pfxFile`, `pfxPassphrase`, `caFile` : valeurs correspondantes de `$tls`.
 - `cloudSyncUrl` et `cloudSchoolToken` : laisser vides tant que le mécanisme de jeton par école (#644) n'est pas livré.
