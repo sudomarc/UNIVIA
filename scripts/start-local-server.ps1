@@ -19,7 +19,6 @@ $env:UNIVIA_TLS_CA_FILE = [string]$config.caFile
 $env:UNIVIA_SETUP_TOKEN = [string]$config.setupToken
 $env:UNIVIA_CORS_ORIGINS = "https://univiaschool.vercel.app"
 $env:UNIVIA_LICENSE_TOKEN = [string]$config.licenseToken
-$env:UNIVIA_LICENSE_PUBLIC_KEY = "0XhpG0ALUIJcHlpfoJ7UzcalNEZsGLeOJIJyBFJLW0A"
 
 if ($config.revocationListToken) {
   $env:UNIVIA_REVOCATION_LIST_TOKEN = [string]$config.revocationListToken
