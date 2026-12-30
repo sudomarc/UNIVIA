@@ -6,6 +6,11 @@ on:
     paths:
       - "src-tauri/**"
       - "desktop/**"
+      - "src/app/setup/**"
+      - "src/lib/desktop-onboarding.ts"
+      - "tests/**"
+      - "scripts/**"
+      - "next.config.mjs"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/desktop-windows.yml"
