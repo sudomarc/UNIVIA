@@ -29,7 +29,6 @@ UNIVIA_TLS_KEY_FILE=/etc/univia/tls/server.key \
 UNIVIA_SETUP_TOKEN=code-affiche-a-linstallateur \
 UNIVIA_CORS_ORIGINS=https://univiaschool.vercel.app \
 UNIVIA_LICENSE_TOKEN=UNIVIA1... \
-UNIVIA_LICENSE_PUBLIC_KEY=... \
 npm run desktop:local-server
 ```
 
