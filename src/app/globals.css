@@ -18,19 +18,19 @@
   --univia-accent: #d9a441;
 
   /* Surfaces groupées : fond neutre, groupes blancs, remplissages sobres */
-  --univia-canvas: #f2f4f7;
+  --univia-canvas: #f5f5f7;
   --univia-surface: #ffffff;
-  --univia-surface-muted: #eceff3;
+  --univia-surface-muted: #f0f0f3;
   --univia-fill: rgba(23, 59, 104, 0.06);
   --univia-fill-strong: rgba(23, 59, 104, 0.1);
-  --univia-separator: rgba(29, 43, 58, 0.1);
-  --univia-border: rgba(29, 43, 58, 0.1);
+  --univia-separator: rgba(0, 0, 0, 0.07);
+  --univia-border: rgba(0, 0, 0, 0.07);
   --univia-border-strong: rgba(29, 43, 58, 0.18);
 
   /* Texte : trois niveaux, pas plus */
-  --univia-ink: #16222e;
-  --univia-ink-soft: #55636f;
-  --univia-ink-muted: #8a95a1;
+  --univia-ink: #1d1d1f;
+  --univia-ink-soft: #515154;
+  --univia-ink-muted: #6e6e73;
   --univia-on-primary: #ffffff;
 
   /* États */
@@ -72,8 +72,8 @@
   --vc-focus: var(--univia-blue);
 
   /* Profondeur : ombres larges et très douces, jamais de bordure lourde */
-  --univia-shadow-sm: 0 1px 2px rgba(18, 43, 73, 0.04), 0 4px 16px rgba(18, 43, 73, 0.04);
-  --univia-shadow-md: 0 8px 32px rgba(18, 43, 73, 0.1), 0 2px 8px rgba(18, 43, 73, 0.05);
+  --univia-shadow-sm: 0 1px 2px rgba(0,0,0,.04), 0 10px 30px rgba(0,0,0,.05);
+  --univia-shadow-md: 0 18px 44px rgba(0,0,0,.10), 0 2px 8px rgba(0,0,0,.05);
   --univia-shadow-lg: 0 24px 64px rgba(18, 43, 73, 0.16), 0 4px 16px rgba(18, 43, 73, 0.06);
   --vc-shadow: var(--univia-shadow-sm);
   --vc-shadow-lg: var(--univia-shadow-md);
@@ -88,8 +88,8 @@
 
   /* Formes : grands rayons, pilules pour les actions */
   --vc-radius-sm: 10px;
-  --vc-radius: 14px;
-  --vc-radius-lg: 20px;
+  --vc-radius: 16px;
+  --vc-radius-lg: 22px;
   --univia-radius-xl: 28px;
   --univia-radius-pill: 999px;
 
@@ -103,7 +103,7 @@
   --vc-type-lg: 17px;
   --vc-type-xl: 22px;
   --univia-type-title: 28px;
-  --univia-type-large-title: 34px;
+  --univia-type-large-title: 40px;
   --vc-weight-regular: 400;
   --vc-weight-medium: 500;
   --vc-weight-semibold: 600;

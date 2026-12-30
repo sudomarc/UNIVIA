@@ -279,8 +279,8 @@ export default function SchoolShell({
     [...navigation, ...utilityNavigation.filter((item) => !navigation.some((nav) => nav.href === item.href))],
     searchQuery
   );
-  const canOpenSettings =
-    role === "director" || role === "admin" || role === "accountant" || role === "registrar";
+  // Paramètres pour tous les rôles staff ; le contenu dépend du rôle.
+  const canOpenSettings = true;
   const unreadPreviewCount = notificationRows?.filter((item) => item.status !== "read" && item.status !== "archived").length ?? 0;
 
   async function loadNotificationPreview() {

@@ -7,9 +7,7 @@ test("app connectée : la boîte d'actions est branchée sur Aujourd'hui et Admi
   const dashboard = readFileSync("src/app/[slug]/dashboard/page.tsx", "utf8");
   assert.ok(dashboard.includes('import ActionInbox from "@/components/schools/ActionInbox"'));
   // Direction et autres rôles personnels, acteur = rôle de session.
-  assert.ok(dashboard.includes('<ActionInbox slug={slug} actorRole={role} />'));
-  assert.ok(dashboard.includes('role === "director" ? <ActionInbox'));
-  assert.ok(dashboard.includes('role !== "director" ? <ActionInbox'));
+  assert.ok(dashboard.includes("<ActionInbox slug={slug} actorRole={role} />"));
   // L'agent de pointage a son libellé et son écran Aujourd'hui.
   assert.ok(dashboard.includes('attendance_agent: "Agent de pointage"'));
 

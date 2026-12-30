@@ -469,7 +469,7 @@ export default function DemoApp() {
         <div className={styles.demoNotice}>
           Environnement de démonstration : les données de cet établissement sont fictives.
         </div>
-        <NowFocus focus={focus} onNavigate={onNavigate} />
+        <NowFocus focus={focus} onNavigate={onNavigate} hero />
         <ActionInbox slug={DEMO_SLUG} actorRole={role} onChanged={bump} />
       </div>
     );
