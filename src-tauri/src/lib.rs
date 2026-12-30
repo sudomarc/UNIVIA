@@ -34,6 +34,8 @@ struct LocalInstallConfig {
     ca_file: String,
     #[serde(default)]
     admin_bootstrap_pending: bool,
+    #[serde(default)]
+    firewall_configured: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -223,6 +225,7 @@ fn start_local_server(
         .env("UNIVIA_LOCAL_UI_FILE", &ui_file)
         .env("UNIVIA_SCHOOL_ID", &config.school_id)
         .env("UNIVIA_SCHOOL_NAME", &config.school_name)
+        .env("UNIVIA_INSTALLATION_ID", &config.installation_id)
         .env("UNIVIA_LOCAL_PORT", LOCAL_PORT)
         .env("UNIVIA_TLS_PFX_FILE", &config.pfx_file)
         .env("UNIVIA_TLS_PFX_PASSPHRASE", &config.pfx_passphrase)
@@ -417,7 +420,7 @@ fn provision_local_server(
             // that account with LocalAuth before it can proceed.
             existing.admin_bootstrap_pending = false;
             let _ = write_json(&install_path, &existing);
-            return Ok(provision_response(&existing, false));
+            return Ok(provision_response(&existing, existing.firewall_configured));
         }
 
         // If the first start failed, retry with the password now supplied by
@@ -451,6 +454,7 @@ fn provision_local_server(
         pfx_passphrase: tls.pfx_passphrase,
         ca_file: tls.ca_file,
         admin_bootstrap_pending: true,
+        firewall_configured: tls.firewall_configured,
     };
     write_json(&install_path, &config)?;
 
@@ -459,7 +463,7 @@ fn provision_local_server(
             let mut completed = config.clone();
             completed.admin_bootstrap_pending = false;
             write_json(&install_path, &completed)?;
-            Ok(provision_response(&completed, tls.firewall_configured))
+            Ok(provision_response(&completed, completed.firewall_configured))
         },
         // Keep config and TLS material after a transient boot failure. A retry
         // can safely start the same installation; LocalAuth bootstraps only
