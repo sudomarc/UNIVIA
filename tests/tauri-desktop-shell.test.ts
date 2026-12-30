@@ -56,6 +56,8 @@ test("the remote setup receives only the two scoped provisioning commands", () =
 test("Cloud starts no local database; Local / this computer provisions only on explicit command", () => {
   const native = readFileSync("src-tauri/src/lib.rs", "utf8");
   assert.ok(native.includes("fn provision_local_server"));
+  assert.ok(native.includes("fn is_valid_dns_name"));
+  assert.ok(native.includes('"-HostName"'));
   assert.ok(native.includes("fn set_deployment_mode"));
   assert.ok(native.includes('local_profile.as_deref() == Some("this_computer")'));
   assert.ok(native.includes('selection.mode == "local"'));
@@ -97,5 +99,8 @@ test("NSIS + MSI bundle the fixed Windows server package and TLS helper", () => 
   assert.ok(buildScript.includes("postject"));
   assert.ok(buildScript.includes("npm run tauri:build:windows"));
   assert.ok(buildScript.includes("univia-local-server-x86_64-pc-windows-msvc.exe"));
-  assert.ok(readFileSync("scripts/provision-local-tls.ps1", "utf8").includes("New-SelfSignedCertificate"));
+  const tlsScript = readFileSync("scripts/provision-local-tls.ps1", "utf8");
+  assert.ok(tlsScript.includes("New-SelfSignedCertificate"));
+  assert.ok(tlsScript.includes("$hostName"));
+  assert.ok(tlsScript.includes("-DnsName $dnsNames"));
 });
