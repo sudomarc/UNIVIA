@@ -58,6 +58,8 @@ export type DemoState = {
   feeSchedules: Row[];
   scholarships: Row[];
   scholarshipDocuments: Row[];
+  installments: Row[];
+  installmentPlanChanges: Row[];
   lessonLogs: Row[];
   teachingSessions: Row[];
   enrollments: Row[];
@@ -598,8 +600,27 @@ export function createDemoState(now: Date = new Date()): DemoState {
       },
     ],
     scholarships: [
-      { id: "demo1-scholarship-001", kind: "bourse", status: "approved", reason: "Bourse d'excellence (démo)", student_id: "demo1-student-004", amount_gnf: 500000, created_at: at(shiftDate(today, -25), "09:00") },
+      { id: "demo1-scholarship-001", kind: "bourse", status: "active", reason: "Bourse d'excellence (démo)", student_id: "demo1-student-004", percentage: null, amount_gnf: 500000, valid_from: null, valid_to: null, funder: null, revision: 1, supersedes_id: null, superseded_by_id: null, modification_reason: null, created_at: at(shiftDate(today, -25), "09:00") },
     ],
+    installments: [0, 1, 2].map((index) => {
+      const fee = feeForStudent(DEMO_STUDENT_ID);
+      const total = Number(fee.montant_gnf);
+      return {
+        id: `demo1-installment-00${index + 1}`,
+        student_id: DEMO_STUDENT_ID,
+        fee_id: fee.id,
+        installment_number: index + 1,
+        total_installments: 3,
+        amount_gnf: Math.floor(total / 3) + (index === 0 ? total % 3 : 0),
+        due_date: shiftDate(today, 15 + index * 30),
+        status: "pending",
+        plan_revision: 1,
+        change_reason: null,
+        changed_by: null,
+        changed_at: null,
+      };
+    }),
+    installmentPlanChanges: [],
     scholarshipDocuments: [
       { id: "demo1-schdoc-001", scholarship_id: "demo1-scholarship-001", file_name: "decision-bourse-demo.pdf", mime_type: "application/pdf", size_bytes: 90000, created_at: at(shiftDate(today, -25), "09:05") },
     ],
@@ -635,7 +656,8 @@ export function createDemoState(now: Date = new Date()): DemoState {
       { id: "demo1-enrollment-002", student_id: "demo1-student-011", enrollment_number: "INS-DEMO-011", status: "draft", created_at: at(shiftDate(today, -1), "09:00") },
     ],
     gradeTasks: [
-      { id: "demo1-grade-001", student_id: DEMO_STUDENT_ID, score: 14.5, status: "submitted", created_at: at(shiftDate(today, -1), "15:00") },
+      { id: "demo1-grade-published", student_id: DEMO_STUDENT_ID, score: 12, status: "published", revision: 1, supersedes_id: null, correction_reason: null, entered_by: "demo1-user-teacher", created_at: at(shiftDate(today, -45), "15:00") },
+      { id: "demo1-grade-001", student_id: DEMO_STUDENT_ID, score: 14.5, status: "submitted", revision: 1, supersedes_id: null, correction_reason: null, entered_by: "demo1-user-teacher", created_at: at(shiftDate(today, -1), "15:00") },
       { id: "demo1-grade-002", student_id: "demo1-student-008", score: 11, status: "submitted", created_at: at(shiftDate(today, -1), "15:10") },
     ],
     results: [

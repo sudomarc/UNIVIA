@@ -106,6 +106,7 @@ async function loadObligations(access: SchoolAccess): Promise<{ ok: true; obliga
       fee_id: row.fee_id as string,
       amount_gnf: Number(row.amount_gnf),
       due_date: row.due_date as string,
+      status: (row.status as string | null) ?? null,
     })),
     fees: (fees.data ?? []).map((row) => ({
       id: row.id as string,
