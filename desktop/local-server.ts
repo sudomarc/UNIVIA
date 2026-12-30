@@ -13,7 +13,7 @@ import { LocalApp, type LicenseWriteState } from "./local-app.ts";
 import { LocalAuth, isLocalRole, type LocalActor } from "./local-auth.ts";
 import { LocalEventStore } from "./local-store.ts";
 import { syncAllPending, type ProjectionSink } from "./sync-worker.ts";
-import { verifyLicenseToken } from "../src/lib/desktop-onboarding.ts";
+import { verifyLicenseToken, verifyRevocationListToken } from "../src/lib/desktop-onboarding.ts";
 
 export type LocalServerConfig = {
   dataDirectory: string;
@@ -485,8 +485,20 @@ if (
       process.exitCode = 2;
       return;
     }
+    const revocationToken = process.env.UNIVIA_REVOCATION_LIST_TOKEN;
+    let revokedLicenseIds: string[] | undefined;
+    if (revocationToken) {
+      const revocation = await verifyRevocationListToken(revocationToken, licensePublicKey);
+      if (!revocation.ok) {
+        console.error("revocation_list_invalid");
+        process.exitCode = 2;
+        return;
+      }
+      revokedLicenseIds = revocation.revokedLicenseIds;
+    }
     const verifiedLicense = await verifyLicenseToken(licenseToken, licensePublicKey, {
       expectedSchoolId: schoolId,
+      revokedLicenseIds,
     });
     if (!verifiedLicense.ok || verifiedLicense.license.status === "revoked") {
       console.error("license_invalid");
