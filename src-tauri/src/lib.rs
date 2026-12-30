@@ -116,7 +116,7 @@ fn is_valid_dns_name(value: &str) -> bool {
             && label.chars().all(|character| character.is_ascii_alphanumeric() || character == '-')
             && label.chars().next().is_some_and(|character| character.is_ascii_alphanumeric())
             && label.chars().last().is_some_and(|character| character.is_ascii_alphanumeric())
-    })
+    }) && value.split('.').any(|label| !label.chars().all(|character| character.is_ascii_digit()))
 }
 
 fn is_valid_username(value: &str) -> bool {
