@@ -43,9 +43,22 @@ test("hub : sections ancrées, bandeau d'état et feuilles de modification", () 
   // État modifié/non enregistré clair dans les feuilles.
   assert.match(hub, /Modifications non enregistrées/);
   assert.match(shared, /Modifications non enregistrées/);
-  // ?section= : défilement + surlignage.
-  assert.match(hub, /scrollIntoView/);
+  // ?section= : ouvre directement la section demandée.
+  assert.match(hub, /initialSection/);
   assert.match(hub, /sectionHighlighted|highlight ===/);
+  // Niveau produit Apple : colonne de sections, détail, recherche réelle.
+  assert.match(hub, /styles\.sidebar/);
+  assert.match(hub, /styles\.detail/);
+  assert.match(hub, /Rechercher un réglage/);
+  assert.match(hub, /matchingSections/);
+  assert.match(hub, /matchingSettings/);
+  assert.match(hub, /styles\.summaryCard/);
+  assert.match(hub, /styles\.toast/);
+  assert.match(shared, /SettingsIcon/);
+  const css = read("src/components/schools/SettingsHub.module.css");
+  assert.match(css, /grid-template-columns: 288px/);
+  assert.match(css, /left: 62px/); // séparateurs inset après l'icône
+  assert.match(css, /prefers-reduced-motion/);
 });
 
 test("hub : rôles, embeds Comptes/Abonnement fusionnés, licence lecture seule", () => {
