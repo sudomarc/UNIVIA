@@ -1,0 +1,14 @@
+{
+  "schoolId": "<school-id-de-la-licence>",
+  "schoolName": "<nom-de-l-etablissement>",
+  "licenseToken": "<jeton-de-licence-signe>",
+  "revocationListToken": "<jeton-de-revocation-signe-ou-chaine-vide>",
+  "setupToken": "<code-secret-genere-par-provision-local-tls>",
+  "installationId": "<uuid-genere-par-provision-local-tls>",
+  "host": "univia.etablissement.local",
+  "pfxFile": "C:\\ProgramData\\Carbone\\UNIVIA\\tls\\univia-local-server.pfx",
+  "pfxPassphrase": "<passphrase-generee-par-provision-local-tls>",
+  "caFile": "C:\\ProgramData\\Carbone\\UNIVIA\\tls\\univia-local-root.cer",
+  "cloudSyncUrl": "",
+  "cloudSchoolToken": ""
+}
