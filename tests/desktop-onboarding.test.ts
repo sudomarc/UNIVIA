@@ -606,3 +606,15 @@ test("le statut de licence Local évolue sans redémarrer le serveur", () => {
     "revoked"
   );
 });
+
+
+test("le nom DNS local accepte un domaine de LAN et refuse IP, espaces et labels invalides", () => {
+  assert.equal(isValidLocalDnsName("univia.etablissement.local"), true);
+  assert.equal(isValidLocalDnsName("UNIVIA-01.CAMPUS.INTERNAL"), true);
+  assert.equal(isValidLocalDnsName("127.0.0.1"), false);
+  assert.equal(isValidLocalDnsName("univia"), false);
+  assert.equal(isValidLocalDnsName("-univia.campus.local"), false);
+  assert.equal(isValidLocalDnsName("univia-.campus.local"), false);
+  assert.equal(isValidLocalDnsName("univia campus.local"), false);
+  assert.equal(isValidLocalDnsName("univia.campus.local."), false);
+});
