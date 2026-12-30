@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   LICENSE_TOKEN_PREFIX,
   advanceOnboarding,
+  authenticateLocalAdmin,
   initialOnboardingState,
   probeAuthenticatedAdmin,
   probeCloud,
@@ -334,4 +335,155 @@ test("état persisté falsifié en ready rejeté ; état complet accepté", () =
     readinessCheckedAt: "2026-06-01T00:00:00.000Z", tour: "skipped",
   };
   assert.equal(validateOnboardingState(valid)?.step, "ready");
+});
+
+
+test("authentifie un directeur LocalAuth avec un bearer éphémère, sans cookie", async () => {
+  const now = new Date("2026-12-30T00:00:00.000Z");
+  const token = "A".repeat(43);
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input);
+    calls.push({ url, init });
+    if (url.endsWith("/api/auth/login")) {
+      return new Response(JSON.stringify({
+        token,
+        expiresAt: new Date(now.getTime() + 60 * 60 * 1000).toISOString(),
+        user: { id: "local-director-1" },
+        role: "direction",
+        schoolId: "school-alpha",
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({
+      user: { id: "local-director-1" },
+      role: "director",
+      schoolId: "school-alpha",
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+
+  const result = await authenticateLocalAdmin(
+    "https://school.example.test",
+    "school-alpha",
+    "direction",
+    "synthetic-password",
+    fetcher,
+    { now }
+  );
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.token, token);
+  assert.equal(result.userId, "local-director-1");
+  assert.equal(result.role, "director");
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0]?.init?.credentials, "omit");
+  assert.equal(calls[1]?.init?.credentials, "omit");
+  assert.equal(new Headers(calls[1]?.init?.headers).get("authorization"), `Bearer ${token}`);
+  assert.equal(calls[0]?.url, "https://school.example.test/api/auth/login");
+  assert.equal(calls[1]?.url, "https://school.example.test/api/auth/context");
+});
+
+test("refuse les comptes locaux non Direction et les sessions d'une autre école", async () => {
+  const now = new Date("2026-12-30T00:00:00.000Z");
+  const expiresAt = new Date(now.getTime() + 60 * 60 * 1000).toISOString();
+  const otherSchool: typeof fetch = async () =>
+    new Response(JSON.stringify({
+      token: "B".repeat(43),
+      expiresAt,
+      user: { id: "local-user-2" },
+      role: "direction",
+      schoolId: "school-beta",
+    }), { status: 200 });
+  assert.deepEqual(
+    await authenticateLocalAdmin(
+      "https://school.example.test", "school-alpha", "direction", "synthetic-password", otherSchool, { now }
+    ),
+    { ok: false, error: "school_mismatch" }
+  );
+
+  const accountant: typeof fetch = async () =>
+    new Response(JSON.stringify({
+      token: "C".repeat(43),
+      expiresAt,
+      user: { id: "local-user-3" },
+      role: "comptabilite",
+      schoolId: "school-alpha",
+    }), { status: 200 });
+  assert.deepEqual(
+    await authenticateLocalAdmin(
+      "https://school.example.test", "school-alpha", "comptabilite", "synthetic-password", accountant, { now }
+    ),
+    { ok: false, error: "not_authorized" }
+  );
+});
+
+test("les identifiants locaux rejetés, URL HTTP et session expirée ne valident jamais le compte", async () => {
+  assert.deepEqual(
+    await authenticateLocalAdmin(
+      "http://school.example.test", "school-alpha", "direction", "synthetic-password",
+      async () => { throw new Error("must not fetch"); }
+    ),
+    { ok: false, error: "tls_required" }
+  );
+
+  const rejected: typeof fetch = async () => new Response(JSON.stringify({ error: "invalid_credentials" }), { status: 401 });
+  assert.deepEqual(
+    await authenticateLocalAdmin(
+      "https://school.example.test", "school-alpha", "direction", "wrong-password", rejected
+    ),
+    { ok: false, error: "invalid_credentials" }
+  );
+
+  const now = new Date("2026-12-30T00:00:00.000Z");
+  const expired: typeof fetch = async () =>
+    new Response(JSON.stringify({
+      token: "D".repeat(43),
+      expiresAt: new Date(now.getTime() - 1000).toISOString(),
+      user: { id: "local-director-4" },
+      role: "direction",
+      schoolId: "school-alpha",
+    }), { status: 200 });
+  assert.deepEqual(
+    await authenticateLocalAdmin(
+      "https://school.example.test", "school-alpha", "direction", "synthetic-password", expired, { now }
+    ),
+    { ok: false, error: "invalid_response" }
+  );
+});
+
+test("une session locale perdue fait reculer l'onboarding avant la readiness", () => {
+  const license = {
+    claims: {
+      issuer: "univia" as const, version: 1 as const, licenseId: "lic-synthetic-001",
+      schoolId: "school-alpha", schoolName: "Institut Alpha",
+      issuedAt: "2026-01-01T00:00:00.000Z", expiresAt: "2027-01-01T00:00:00.000Z",
+    },
+    fingerprint: "a".repeat(64), status: "active" as const,
+  };
+  let state = apply(initialOnboardingState(), { type: "begin_license" });
+  state = apply(state, { type: "license_activated", license });
+  state = apply(state, { type: "select_mode", mode: "local" });
+  state = apply(state, {
+    type: "local_server_verified",
+    server: {
+      baseUrl: "https://school.example.test",
+      installationId: "install-alpha",
+      protocolVersion: "1.0",
+      lastVerifiedAt: "2026-06-01T00:00:00.000Z",
+    },
+  });
+  state = apply(state, {
+    type: "admin_activated",
+    admin: { userId: "local-director-1", role: "director", schoolId: "school-alpha" },
+  });
+  state = apply(state, { type: "readiness_checked" });
+  state = apply(state, { type: "skip_tour" });
+  assert.equal(state.step, "ready");
+  const recovered = advanceOnboarding(state, { type: "local_session_lost" });
+  assert.equal(recovered.ok, true);
+  if (recovered.ok) {
+    assert.equal(recovered.state.step, "local_server_verified");
+    assert.equal(recovered.state.admin, undefined);
+    assert.equal(recovered.state.readinessCheckedAt, undefined);
+    assert.equal(recovered.state.tour, undefined);
+  }
 });
