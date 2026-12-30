@@ -86,6 +86,7 @@ test("Cloud starts no local database; Local / this computer provisions only on e
   assert.ok(server.includes("/.well-known/univia/ca.cer"));
   assert.ok(server.includes("UNIVIA_CORS_ORIGINS"));
   assert.ok(server.includes("UNIVIA_LOCAL_UI_FILE"));
+  assert.ok(server.includes('join(process.cwd(), "desktop", "ui", "index.html")'));
   assert.ok(native.includes('.env("UNIVIA_LOCAL_UI_FILE", &ui_file)'));
   assert.ok(!server.includes("import.meta.dirname"));
 
