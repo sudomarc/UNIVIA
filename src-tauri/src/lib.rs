@@ -108,6 +108,20 @@ fn is_valid_school_id(value: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || "._:-".contains(character))
 }
 
+
+fn is_valid_dns_name(value: &str) -> bool {
+    if value.len() < 3 || value.len() > 253 || value.ends_with('.') {
+        return false;
+    }
+    value.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && label.chars().all(|character| character.is_ascii_alphanumeric() || character == '-')
+            && label.chars().next().is_some_and(|character| character.is_ascii_alphanumeric())
+            && label.chars().last().is_some_and(|character| character.is_ascii_alphanumeric())
+    })
+}
+
 fn is_valid_username(value: &str) -> bool {
     (3..=64).contains(&value.len())
         && value
@@ -195,7 +209,7 @@ fn start_local_server(
     Err("local_server_start_timeout".to_string())
 }
 
-fn provision_local_tls(app: &AppHandle, data_dir: &Path) -> Result<TlsProvisionResult, String> {
+fn provision_local_tls(app: &AppHandle, data_dir: &Path, host_name: &str) -> Result<TlsProvisionResult, String> {
     let script = app
         .path()
         .resource_dir()
@@ -216,6 +230,8 @@ fn provision_local_tls(app: &AppHandle, data_dir: &Path) -> Result<TlsProvisionR
         .arg(script)
         .arg("-DataDirectory")
         .arg(data_dir)
+        .arg("-HostName")
+        .arg(host_name)
         .output()
         .map_err(|_| "local_tls_provisioning_failed".to_string())?;
     if !output.status.success() {
@@ -279,6 +295,7 @@ fn provision_local_server(
     license_token: String,
     admin_username: String,
     admin_password: String,
+    host_name: String,
     revocation_list_token: Option<String>,
 ) -> Result<LocalProvisionResponse, String> {
     if !cfg!(target_os = "windows") {
@@ -288,6 +305,7 @@ fn provision_local_server(
         || school_name.trim().len() < 2
         || school_name.len() > 200
         || !is_valid_username(&admin_username)
+        || !is_valid_dns_name(&host_name)
         || admin_password.len() < 10
         || admin_password.len() > 200
         || license_token.is_empty()
@@ -321,7 +339,7 @@ fn provision_local_server(
         .parent()
         .ok_or_else(|| "local_data_path_invalid".to_string())?;
     fs::create_dir_all(data_dir).map_err(|_| "local_data_directory_unavailable".to_string())?;
-    let tls = provision_local_tls(&app, data_dir)?;
+    let tls = provision_local_tls(&app, data_dir, &host_name)?;
 
     let config = LocalInstallConfig {
         school_id,
