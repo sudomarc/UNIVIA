@@ -152,6 +152,15 @@ fn start_local_server(
     }
 
     let executable = sidecar_path(app)?;
+    let ui_file = app
+        .path()
+        .resource_dir()
+        .map_err(|_| "resource_directory_unavailable".to_string())?
+        .join("ui")
+        .join("index.html");
+    if !ui_file.is_file() {
+        return Err("local_server_ui_package_missing".to_string());
+    }
     let data_dir = local_install_path(app)?
         .parent()
         .ok_or_else(|| "local_data_path_invalid".to_string())?
@@ -172,6 +181,7 @@ fn start_local_server(
     command
         .env("UNIVIA_SIDECAR", "1")
         .env("UNIVIA_LOCAL_DATA_DIR", &data_dir)
+        .env("UNIVIA_LOCAL_UI_FILE", &ui_file)
         .env("UNIVIA_SCHOOL_ID", &config.school_id)
         .env("UNIVIA_SCHOOL_NAME", &config.school_name)
         .env("UNIVIA_LOCAL_PORT", LOCAL_PORT)
