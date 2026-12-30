@@ -7,6 +7,8 @@
  */
 
 export const LICENSE_TOKEN_PREFIX = "UNIVIA1";
+/** Clé publique Ed25519 de production, identique dans le client et le sidecar. Rotation = nouvelle release signée. */
+export const UNIVIA_LICENSE_PUBLIC_KEY_B64URL = "0XhpG0ALUIJcHlpfoJ7UzcalNEZsGLeOJIJyBFJLW0A";
 export const LICENSE_GRACE_DAYS = 30;
 export const DESKTOP_PROTOCOL_VERSION = "1.0";
 
