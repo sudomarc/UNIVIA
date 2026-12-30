@@ -25,7 +25,7 @@ Le fichier `.cer` public est distribué hors bande (support administrateur ou ca
 certutil -user -addstore Root .\univia-local-root.cer
 ```
 
-Le DNS du serveur doit résoudre exactement le nom couvert par le certificat. TCP 47821 doit être autorisé uniquement sur le profil réseau Windows Privé.
+Le DNS du serveur doit résoudre exactement le nom couvert par le certificat. TCP 47821 doit être autorisé uniquement sur le profil réseau Windows Privé. Depuis un navigateur Edge/Chrome, le site HTTPS UNIVIA peut demander l'autorisation « Réseau local » au premier appairage ; accordez-la, puis réessayez si l'accès avait été refusé.
 
 ## Redémarrage et limites
 
