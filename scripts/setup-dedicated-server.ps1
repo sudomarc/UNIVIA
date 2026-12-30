@@ -10,6 +10,7 @@ function Read-SecureText([string]$Prompt) {
   }
   finally {
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+    $secure.Dispose()
   }
 }
 
@@ -30,6 +31,20 @@ if (Test-Path $configPath) {
 }
 if (Test-Path (Join-Path $root "data\univia.sqlite")) {
   throw "Une base SQLite existe déjà dans ce dossier. Ne la rattachez pas automatiquement ; utilisez une procédure de migration sauvegardée."
+}
+
+$portProbe = [System.Net.Sockets.TcpClient]::new()
+try {
+  try {
+    $portProbe.Connect("127.0.0.1", 47821)
+    throw "local_port_already_in_use"
+  }
+  catch [System.Net.Sockets.SocketException] {
+    # A refused loopback connection means the port is currently free.
+  }
+}
+finally {
+  $portProbe.Dispose()
 }
 
 Write-Host "Configuration du serveur local UNIVIA."
