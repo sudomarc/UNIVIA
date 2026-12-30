@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -271,4 +271,72 @@ test("transaction métier + outbox atomique : tout ou rien", async () => {
     });
     assert.equal(store.pendingCount(), 1);
   });
+});
+
+
+test("CORS Local autorise uniquement le setup hébergé et les en-têtes LocalAuth", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "univia-cors-"));
+  const origin = "https://univiaschool.vercel.app";
+  const local = createLocalServer({
+    dataDirectory: directory,
+    schoolId: "school-alpha",
+    schoolName: "Institut Alpha",
+    allowInsecureLoopback: true,
+    corsOrigins: [origin],
+  });
+  try {
+    const { port } = await listenLocalServer(local, 0, "127.0.0.1");
+    const allowed = await fetch(`http://127.0.0.1:${port}/api/auth/login`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,authorization",
+      },
+    });
+    assert.equal(allowed.status, 204);
+    assert.equal(allowed.headers.get("access-control-allow-origin"), origin);
+    assert.match(allowed.headers.get("access-control-allow-headers") ?? "", /authorization/);
+
+    const foreign = await fetch(`http://127.0.0.1:${port}/api/auth/login`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://attacker.example",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,authorization",
+      },
+    });
+    assert.equal(foreign.status, 403);
+    assert.equal(foreign.headers.get("access-control-allow-origin"), null);
+  } finally {
+    await closeLocalServer(local);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("le certificat racine public peut être téléchargé, jamais le PFX", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "univia-ca-"));
+  const caFile = join(directory, "root.cer");
+  const caBytes = Buffer.from("synthetic-public-root-certificate");
+  writeFileSync(caFile, caBytes);
+  const local = createLocalServer({
+    dataDirectory: directory,
+    schoolId: "school-alpha",
+    schoolName: "Institut Alpha",
+    allowInsecureLoopback: true,
+    tlsCaCertificateFile: caFile,
+    corsOrigins: ["https://univiaschool.vercel.app"],
+  });
+  try {
+    const { port } = await listenLocalServer(local, 0, "127.0.0.1");
+    const response = await fetch(`http://127.0.0.1:${port}/.well-known/univia/ca.cer`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "application/pkix-cert");
+    assert.equal(response.headers.get("content-disposition"), 'attachment; filename="univia-local-root.cer"');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), caBytes);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/.well-known/univia/server.pfx`)).status, 404);
+  } finally {
+    await closeLocalServer(local);
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
