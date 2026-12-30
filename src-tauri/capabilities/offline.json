@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "description": "Shell hors ligne bundlé UNIVIA : mêmes commandes étroites que le setup officiel, aucun shell/fichiers/réseau natif libre.",
+  "identifier": "offline",
+  "windows": [
+    "main"
+  ],
+  "local": true,
+  "permissions": [
+    "local-provision:allow-provision-local-server",
+    "local-provision:allow-set-deployment-mode",
+    "local-provision:allow-get-offline-bootstrap",
+    "local-provision:allow-record-source-migration",
+    "local-provision:allow-register-autonomous-startup"
+  ]
+}

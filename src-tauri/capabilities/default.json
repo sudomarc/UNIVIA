@@ -4,7 +4,10 @@
   "identifier": "default",
   "permissions": [
     "local-provision:allow-provision-local-server",
-    "local-provision:allow-set-deployment-mode"
+    "local-provision:allow-set-deployment-mode",
+    "local-provision:allow-get-offline-bootstrap",
+    "local-provision:allow-record-source-migration",
+    "local-provision:allow-register-autonomous-startup"
   ],
   "windows": [
     "main"

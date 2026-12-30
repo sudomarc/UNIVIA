@@ -121,6 +121,11 @@ export default function SetupClient() {
   const [initialAdminPassword, setInitialAdminPassword] = useState("");
   const [provisioningLicenseToken, setProvisioningLicenseToken] = useState("");
   const [cloudSyncToken, setCloudSyncToken] = useState("");
+  const [pendingMigration, setPendingMigration] = useState<
+    { mode: "cloud" | "local"; profile: "this_computer" | "dedicated_server" | null } | null
+  >(null);
+  const [migrationManifest, setMigrationManifest] = useState("");
+  const [migrationBackupVerified, setMigrationBackupVerified] = useState(false);
   const [caCertificateUrl, setCaCertificateUrl] = useState<string | null>(null);
   const [localFirewallConfigured, setLocalFirewallConfigured] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -202,8 +207,11 @@ export default function SetupClient() {
       apply({ type: "select_mode", mode });
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : String(caught);
+      if (message.includes("local_data_migration_required")) {
+        setPendingMigration({ mode, profile: null });
+      }
       setError(message.includes("local_data_migration_required")
-        ? "Une installation locale existe déjà sur cet ordinateur. La bascule Cloud est bloquée tant que les données locales n’ont pas été sauvegardées et migrées explicitement."
+        ? "Une installation locale existe déjà sur cet ordinateur. La bascule est bloquée tant que la migration explicite ci-dessous n’est pas enregistrée."
         : "Le choix du mode n’a pas pu être enregistré par l’application. Réessayez.");
     } finally {
       setPending(false);
@@ -226,9 +234,60 @@ export default function SetupClient() {
       apply({ type: "select_local_profile", profile });
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : String(caught);
+      if (message.includes("local_data_migration_required")) {
+        setPendingMigration({ mode: "local", profile });
+      }
       setError(message.includes("local_data_migration_required")
-        ? "Cet ordinateur contient déjà une base locale. Un changement de profil exige une sauvegarde et une migration vérifiées ; aucune donnée n’a été déplacée."
+        ? "Cet ordinateur contient déjà une base locale. Un changement de profil exige la migration explicite ci-dessous ; aucune donnée n’a été déplacée."
         : "Le profil local n’a pas pu être enregistré. Réessayez.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function recordSourceMigration(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const invoke = getNativeInvoke();
+    if (!invoke || !pendingMigration || !state.schoolId) return;
+    if (!/^[a-fA-F0-9]{64}$/.test(migrationManifest.trim()) || !migrationBackupVerified) {
+      setError("Indiquez l’empreinte SHA-256 du manifeste de migration et confirmez la sauvegarde vérifiée.");
+      return;
+    }
+    setPending(true);
+    try {
+      await invoke("record_source_migration", {
+        schoolId: state.schoolId,
+        fromMode: pendingMigration.mode === "cloud" ? "local" : "cloud",
+        toMode: pendingMigration.mode,
+        manifestSha256: migrationManifest.trim().toLowerCase(),
+        backupVerified: true,
+      });
+      const target = pendingMigration;
+      setPendingMigration(null);
+      setMigrationManifest("");
+      setMigrationBackupVerified(false);
+      setNotice("Migration explicite enregistrée. Vous pouvez maintenant confirmer le nouveau mode ; aucune donnée n’a été déplacée automatiquement.");
+      if (target.profile) {
+        await selectLocalProfile(target.profile);
+      } else {
+        await selectDeploymentMode(target.mode);
+      }
+    } catch {
+      setError("La migration n’a pas pu être enregistrée. Vérifiez le manifeste et l’établissement, puis réessayez.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function registerAutonomousStartup() {
+    const invoke = getNativeInvoke();
+    if (!invoke) return;
+    setPending(true);
+    try {
+      await invoke("register_autonomous_startup");
+      setNotice("Démarrage autonome activé : le serveur local démarrera avec Windows, sans session utilisateur.");
+    } catch {
+      setError("Le démarrage autonome n’a pas pu être installé. Un administrateur Windows doit autoriser l’opération ; le serveur reste utilisable via l’application.");
     } finally {
       setPending(false);
     }
@@ -634,6 +693,24 @@ export default function SetupClient() {
       <section className={styles.content} aria-live="polite">
         {error ? <div className={styles.alertError} role="alert">{error}</div> : null}
         {notice ? <div className={styles.alertNotice} role="status">{notice}</div> : null}
+        {pendingMigration ? (
+          <section className={styles.card}>
+            <p className={styles.eyebrow}>MIGRATION EXPLICITE</p>
+            <h1>Changer de source de vérité</h1>
+            <p className={styles.lead}>Aucune bascule automatique n’a lieu, y compris en panne réseau. Exportez d’abord le paquet de migration depuis le serveur local (Direction), vérifiez-le, puis enregistrez son empreinte ici. La base actuelle n’est ni déplacée ni supprimée par cette étape.</p>
+            <form onSubmit={recordSourceMigration} className={styles.form}>
+              <label htmlFor="migration-manifest">Empreinte SHA-256 du manifeste de migration</label>
+              <input id="migration-manifest" required minLength={64} maxLength={64} pattern="[A-Fa-f0-9]{64}" value={migrationManifest} onChange={(event) => setMigrationManifest(event.target.value.trim())} autoComplete="off" />
+              <label>
+                <input type="checkbox" checked={migrationBackupVerified} onChange={(event) => setMigrationBackupVerified(event.target.checked)} />{" "}
+                Sauvegarde vérifiée et plan de retour prêts
+              </label>
+              <button className={styles.primaryButton} type="submit" disabled={pending}>
+                Enregistrer la migration explicite →
+              </button>
+            </form>
+          </section>
+        ) : null}
 
         {state.step === "license_pending" ? (
           <section className={styles.card}>
@@ -852,6 +929,11 @@ export default function SetupClient() {
               <div><span>Mode</span><strong>{state.mode === "local" ? "Serveur local" : "UNIVIA Cloud"}</strong></div>
               <div><span>Accès</span><strong>{state.admin?.email ?? state.admin?.role}</strong></div>
             </div>
+            {state.mode === "local" && state.localProfile === "this_computer" ? (
+              <button className={styles.secondaryButton} type="button" disabled={pending} onClick={() => void registerAutonomousStartup()}>
+                Démarrer automatiquement avec Windows
+              </button>
+            ) : null}
             {state.mode === "local" && state.localServer ? (
               <a className={styles.primaryButton} href={state.localServer.baseUrl} rel="noreferrer">Ouvrir le serveur de l’établissement <span aria-hidden="true">→</span></a>
             ) : (

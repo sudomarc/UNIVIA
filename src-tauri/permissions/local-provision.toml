@@ -7,3 +7,18 @@ commands.allow = ["provision_local_server"]
 identifier = "allow-set-deployment-mode"
 description = "Allows the official UNIVIA setup page to persist Cloud or Local deployment selection."
 commands.allow = ["set_deployment_mode"]
+
+[[permission]]
+identifier = "allow-get-offline-bootstrap"
+description = "Allows the bundled offline setup to read the verified revocation list token and deployment selection."
+commands.allow = ["get_offline_bootstrap"]
+
+[[permission]]
+identifier = "allow-record-source-migration"
+description = "Allows recording an explicit verified source-of-truth migration before a mode change."
+commands.allow = ["record_source_migration"]
+
+[[permission]]
+identifier = "allow-register-autonomous-startup"
+description = "Allows registering the autonomous Windows startup task for the local server after explicit user action."
+commands.allow = ["register_autonomous_startup"]

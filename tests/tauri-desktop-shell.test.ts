@@ -39,7 +39,7 @@ test("Windows opens the official shared setup route", () => {
 });
 
 test("the remote setup receives only the two scoped provisioning commands", () => {
-  assert.deepEqual(config.app.security.capabilities, ["default", "development"]);
+  assert.deepEqual(config.app.security.capabilities, ["default", "development", "offline"]);
   const capability = JSON.parse(readFileSync("src-tauri/capabilities/default.json", "utf8")) as {
     permissions: string[];
     local?: boolean;
@@ -48,6 +48,9 @@ test("the remote setup receives only the two scoped provisioning commands", () =
   assert.deepEqual(capability.permissions, [
     "local-provision:allow-provision-local-server",
     "local-provision:allow-set-deployment-mode",
+    "local-provision:allow-get-offline-bootstrap",
+    "local-provision:allow-record-source-migration",
+    "local-provision:allow-register-autonomous-startup",
   ]);
   assert.equal(capability.local, false);
   assert.deepEqual(capability.remote?.urls, ["https://univiaschool.vercel.app/setup*"]);
@@ -175,5 +178,8 @@ test("Tauri development uses a separate local-only capability with the same narr
   assert.deepEqual(capability.permissions, [
     "local-provision:allow-provision-local-server",
     "local-provision:allow-set-deployment-mode",
+    "local-provision:allow-get-offline-bootstrap",
+    "local-provision:allow-record-source-migration",
+    "local-provision:allow-register-autonomous-startup",
   ]);
 });

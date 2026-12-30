@@ -48,7 +48,7 @@ finally {
 }
 
 Write-Host "Configuration du serveur local UNIVIA."
-Write-Host "Ce script ne crée pas de service Windows. La console doit rester ouverte pendant l'utilisation."
+Write-Host "À la fin, vous pourrez installer le démarrage autonome (service système) ou lancer le serveur au premier plan."
 $schoolId = (Read-Host "Identifiant école figurant sur la licence").Trim()
 $schoolName = (Read-Host "Nom officiel de l'établissement").Trim()
 $hostName = (Read-Host "Nom DNS interne complet (ex. univia.etablissement.local)").Trim().ToLowerInvariant()
@@ -157,6 +157,42 @@ Write-Host "L'administrateur doit distribuer le fichier .cer hors bande, puis v�
 Write-Host "Le PFX, sa passphrase et install.json contiennent des secrets : ne les copiez jamais vers les postes clients."
 if (-not $firewallConfigured) { Write-Warning "La règle TCP 47821 n'a pas été créée. Autorisez ce port uniquement sur le profil réseau Privé de Windows." }
 $pairingCode = $null
+$autonomous = (Read-Host "Installer le démarrage autonome Windows (service système, administrateur requis) ? o/N").Trim().ToLowerInvariant()
+if ($autonomous -eq "o" -or $autonomous -eq "oui") {
+  # Bootstrap Direction unique : premier démarrage contrôlé avec le mot de
+  # passe transmis une seule fois au processus, puis service autonome.
+  $adminUsername = (Read-Host "Identifiant du premier compte Direction").Trim()
+  $adminPassword = Read-SecureText "Mot de passe Direction (10 caractères minimum)"
+  $env:UNIVIA_SIDECAR = "1"
+  $env:UNIVIA_LOCAL_CONFIG_FILE = $configPath
+  $env:UNIVIA_LOCAL_UI_FILE = $uiFile
+  $env:UNIVIA_CORS_ORIGINS = "https://univiaschool.vercel.app"
+  $env:UNIVIA_ADMIN_USERNAME = $adminUsername
+  $env:UNIVIA_ADMIN_PASSWORD = $adminPassword
+  try {
+    $bootstrap = Start-Process -FilePath $exe -WorkingDirectory $root -NoNewWindow -PassThru
+    $deadline = (Get-Date).AddSeconds(30)
+    $listening = $false
+    while ((Get-Date) -lt $deadline -and -not $listening) {
+      Start-Sleep -Milliseconds 500
+      $probe = [System.Net.Sockets.TcpClient]::new()
+      try { $probe.Connect("127.0.0.1", 47821); $listening = $true }
+      catch [System.Net.Sockets.SocketException] { }
+      finally { $probe.Dispose() }
+    }
+    if (-not $listening) { throw "Le premier démarrage du serveur local a échoué ; service non installé." }
+    Stop-Process -Id $bootstrap.Id -Force
+    $bootstrap.WaitForExit()
+  }
+  finally {
+    foreach ($name in @("UNIVIA_ADMIN_USERNAME", "UNIVIA_ADMIN_PASSWORD")) {
+      Remove-Item "Env:\$name" -ErrorAction SilentlyContinue
+    }
+    $adminPassword = $null
+  }
+  & (Join-Path $root "install-univia-service.ps1") -InstallDirectory $root
+  exit $LASTEXITCODE
+}
 Write-Host "Le serveur va démarrer au premier plan. Cette console doit rester ouverte."
 
 & $launcher -ConfigPath $configPath -ExecutablePath $exe -BootstrapDirection

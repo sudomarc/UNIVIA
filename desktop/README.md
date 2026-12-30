@@ -16,6 +16,9 @@ Le serveur autonome héberge la source de vérité métier de l'établissement e
 | `scheduler.ts` | Sync + sauvegarde quotidiennes planifiées dans le processus serveur |
 | `local-server.ts` | HTTP(S), routes métier, auth, santé minimale, CORS allowlist, rate-limit |
 | `ui/index.html` | Interface autonome du serveur local servie aux postes LAN ; distincte du client Tauri |
+| `ui/offline.html` | Shell de configuration hors ligne bundlé, parité setup Web (#639) |
+| `local-config.ts` | Configuration fichier `install.json` du service autonome (#639) |
+| `source-migration.ts` | Paquet de migration explicite entre sources de vérité, manifeste SHA-256 (#639) |
 
 ## Lancer pour développement
 
@@ -44,8 +47,8 @@ Le shell utilise `http://localhost:3000/setup` comme origine de développement. 
 
 - Le client Windows réutilise la base historique `%APPDATA%\\com.carbone.univia\\univia.sqlite` et refuse l’ouverture si le `school_id` ne correspond pas à la licence. Le serveur local peut fonctionner hors Internet ; le shell Tauri continue toutefois de charger le setup hébergé à chaque lancement.
 - Le client Windows peut initialiser un serveur sur le PC courant, générer le certificat TLS pour un nom DNS choisi, protéger le dossier de données, créer le premier compte Direction et démarrer le binaire serveur.
-- L'application relance ce serveur lors de son prochain démarrage si le profil Local/Cet ordinateur reste sélectionné. Le processus n'est pas encore installé comme service Windows autonome.
-- Pour un serveur dédié déjà existant, l'assistant sait rejoindre une installation HTTPS existante ; l'installateur de service dédié n'est pas encore livré.
+- L'application relance ce serveur lors de son prochain démarrage si le profil Local/Cet ordinateur reste sélectionné. Le démarrage autonome sans session s'installe explicitement (bouton setup ou `install-univia-service.ps1`, tâche système au boot).
+- Pour un serveur dédié déjà existant, l'assistant sait rejoindre une installation HTTPS existante ; le paquet dédié propose le service autonome au boot.
 - Les autres postes doivent faire confiance au certificat racine public ; ne distribuez jamais le PFX ni sa passphrase.
 
 ## Limites de livraison
