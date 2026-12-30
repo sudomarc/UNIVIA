@@ -38,7 +38,6 @@ try {
     -Type SSLServerAuthentication `
     -NotAfter (Get-Date).AddYears(1)
 
-  $rootPassword = ConvertTo-SecureString -String ([guid]::NewGuid().ToString("N")) -Force -AsPlainText
   $pfxPassword = ConvertTo-SecureString -String ([guid]::NewGuid().ToString("N")) -Force -AsPlainText
   $pfxPasswordPlain = [Runtime.InteropServices.Marshal]::PtrToStringUni(
     [Runtime.InteropServices.Marshal]::SecureStringToBSTR($pfxPassword)
@@ -56,6 +55,16 @@ try {
     throw "data_directory_acl_failed"
   }
 
+  $firewallConfigured = $false
+  try {
+    New-NetFirewallRule -DisplayName "UNIVIA Local Server" -Direction Inbound -Protocol TCP -LocalPort 47821 -Action Allow -Profile Private -ErrorAction Stop | Out-Null
+    $firewallConfigured = $true
+  }
+  catch {
+    # Standard users may not have firewall-management privileges.
+    # The application reports this honestly and shows the manual rule.
+  }
+
   [pscustomobject]@{
     host = "$computer.local"
     computerName = $computer
@@ -64,6 +73,7 @@ try {
     caFile = $rootPath
     setupToken = $setupToken
     installationId = $installationId
+    firewallConfigured = $firewallConfigured
   } | ConvertTo-Json -Compress
 }
 catch {
