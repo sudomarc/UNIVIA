@@ -13,11 +13,12 @@ import {
   probeLocalServer,
   verifyLicenseToken,
   verifyRevocationListToken,
+  UNIVIA_LICENSE_PUBLIC_KEY_B64URL,
   type OnboardingState,
 } from "@/lib/desktop-onboarding";
 import styles from "./setup.module.css";
 
-const LICENSE_PUBLIC_KEY = process.env.NEXT_PUBLIC_UNIVIA_LICENSE_PUBLIC_KEY;
+const LICENSE_PUBLIC_KEY = UNIVIA_LICENSE_PUBLIC_KEY_B64URL;
 const REVOCATION_LIST_TOKEN = process.env.NEXT_PUBLIC_UNIVIA_REVOCATION_LIST;
 const EMPTY_ONBOARDING_STATE = initialOnboardingState();
 
