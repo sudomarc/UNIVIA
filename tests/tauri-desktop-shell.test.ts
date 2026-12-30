@@ -121,6 +121,14 @@ test("NSIS + MSI bundle the fixed Windows server package and TLS helper", () => 
   assert.ok(buildScript.includes("setup-dedicated-server.ps1"));
   assert.ok(buildScript.includes("npm run tauri:build:windows"));
   assert.ok(buildScript.includes("univia-local-server-x86_64-pc-windows-msvc.exe"));
+  const dedicatedSetup = readFileSync("scripts/setup-dedicated-server.ps1", "utf8");
+  const dedicatedLauncher = readFileSync("scripts/start-local-server.ps1", "utf8");
+  assert.ok(dedicatedSetup.includes('Test-Path (Join-Path $root "data\\univia.sqlite")'));
+  assert.ok(dedicatedSetup.includes("$licenseToken = $null"));
+  assert.ok(dedicatedSetup.includes("$tls = $null"));
+  assert.ok(dedicatedLauncher.includes("Start-Process -FilePath"));
+  assert.ok(dedicatedLauncher.includes("$config = $null"));
+  assert.ok(dedicatedLauncher.includes('Remove-Item "Env:\\$name"'));
   const tlsScript = readFileSync("scripts/provision-local-tls.ps1", "utf8");
   assert.ok(tlsScript.includes("New-SelfSignedCertificate"));
   assert.ok(tlsScript.includes("$hostName"));
