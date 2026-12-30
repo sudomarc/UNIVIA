@@ -34,7 +34,7 @@ Pour les deux profils locaux, la base SQLite locale est la source de vérité m�
 ## 3. Licence
 
 - Licence annuelle signée Ed25519 liée à un établissement.
-- La vérification côté serveur se fait sur le jeton de licence et l'identifiant de l'établissement. Le champ `revokedAt` est contrôlé ; la distribution de la liste signée des révocations reste à livrer (#646).
+- La vérification côté serveur se fait sur le jeton de licence et l'identifiant de l'établissement. Le champ `revokedAt` est contrôlé et la liste signée de révocation est distribuée par `GET /api/license/revocation` (séquence anti-rollback, expiration ≤ 45 jours, cache local vérifié, recheck périodique, lecture seule si liste périmée hors ligne) : voir `docs/REVOCATION_LIST.md` (#646). La publication effective de la première liste (variable serveur Vercel) et le déploiement restent des actions manuelles de Patrick.
 - 30 jours de grâce en mode Local, puis lecture seule ; aucune suppression ou confiscation des données.
 - La licence ne remplace jamais les permissions par rôle.
 

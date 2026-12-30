@@ -7,6 +7,7 @@
 
 const LOCAL_PORT: &str = "47821";
 const SETUP_ORIGIN: &str = "https://univiaschool.vercel.app";
+const REVOCATION_LIST_URL: &str = "https://univiaschool.vercel.app/api/license/revocation";
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -234,6 +235,7 @@ fn start_local_server(
         .env("UNIVIA_CORS_ORIGINS", SETUP_ORIGIN)
         .env("UNIVIA_LICENSE_TOKEN", &config.license_token)
         .env("UNIVIA_REVOCATION_LIST_TOKEN", config.revocation_list_token.as_deref().unwrap_or(""))
+        .env("UNIVIA_REVOCATION_LIST_URL", REVOCATION_LIST_URL)
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(log_file));
 

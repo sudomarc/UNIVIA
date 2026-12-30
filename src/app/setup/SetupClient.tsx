@@ -12,15 +12,15 @@ import {
   probeAuthenticatedAdmin,
   probeCloud,
   probeLocalServer,
+  createBrowserRevocationCache,
+  fetchRevocationList,
   verifyLicenseToken,
-  verifyRevocationListToken,
   UNIVIA_LICENSE_PUBLIC_KEY_B64URL,
   type OnboardingState,
 } from "@/lib/desktop-onboarding";
 import styles from "./setup.module.css";
 
 const LICENSE_PUBLIC_KEY = UNIVIA_LICENSE_PUBLIC_KEY_B64URL;
-const REVOCATION_LIST_TOKEN = process.env.NEXT_PUBLIC_UNIVIA_REVOCATION_LIST;
 const EMPTY_ONBOARDING_STATE = initialOnboardingState();
 
 type NativeProvisionResponse = {
@@ -71,6 +71,23 @@ const LICENSE_ERRORS: Record<string, string> = {
 
 function isEnvironmentStep(state: OnboardingState) {
   return state.step === "mode_selected" || state.step === "local_server_verified" || state.step === "cloud_verified";
+}
+
+/**
+ * Récupère la liste signée de révocation depuis la source officielle
+ * (#646), avec copie vérifiée en cache pour le hors ligne. Sans liste
+ * fraîche vérifiable, l'activation est refusée : jamais de liste vide
+ * silencieuse qui laisserait passer une licence révoquée.
+ */
+async function loadRevocationList(): Promise<
+  { ok: true; token: string; revokedLicenseIds: string[] } | { ok: false }
+> {
+  const cache = createBrowserRevocationCache();
+  const cached = await cache.load();
+  const result = await fetchRevocationList({ cached });
+  if (!result.ok) return { ok: false };
+  cache.save(result.list);
+  return { ok: true, token: result.list.token, revokedLicenseIds: result.list.revokedLicenseIds };
 }
 
 export default function SetupClient() {
@@ -140,15 +157,12 @@ export default function SetupClient() {
     setError(null);
     setNotice(null);
     try {
-      let revokedLicenseIds: string[] | undefined;
-      if (REVOCATION_LIST_TOKEN) {
-        const revocation = await verifyRevocationListToken(REVOCATION_LIST_TOKEN, LICENSE_PUBLIC_KEY);
-        if (!revocation.ok) {
-          setError("La liste de révocation des licences est illisible. Contactez le support UNIVIA.");
-          return;
-        }
-        revokedLicenseIds = revocation.revokedLicenseIds;
+      const revocation = await loadRevocationList();
+      if (!revocation.ok) {
+        setError("La liste de révocation des licences ne peut pas être vérifiée pour le moment. Vérifiez la connexion puis réessayez ; aucune activation n’a été effectuée.");
+        return;
       }
+      const revokedLicenseIds = revocation.revokedLicenseIds;
       const result = await verifyLicenseToken(licenseToken.trim(), LICENSE_PUBLIC_KEY, {
         revokedLicenseIds,
       });
@@ -236,8 +250,14 @@ export default function SetupClient() {
         setError("La licence doit être ressaisie après un rechargement avant de créer le serveur local.");
         return;
       }
+      const revocation = await loadRevocationList();
+      if (!revocation.ok) {
+        setError("La liste de révocation des licences ne peut pas être vérifiée pour le moment. Vérifiez la connexion puis réessayez ; aucun serveur n’a été créé.");
+        return;
+      }
       const licenseCheck = await verifyLicenseToken(token, LICENSE_PUBLIC_KEY, {
         expectedSchoolId: state.schoolId,
+        revokedLicenseIds: revocation.revokedLicenseIds,
       });
       if (!licenseCheck.ok || licenseCheck.license.status === "revoked") {
         setError("La licence ne peut pas être vérifiée pour cet établissement. Réactivez une licence valide.");
@@ -265,7 +285,7 @@ export default function SetupClient() {
         adminUsername: bootstrapUsername,
         adminPassword: bootstrapPassword,
         hostName: localHostName.trim().toLowerCase(),
-        revocationListToken: REVOCATION_LIST_TOKEN ?? null,
+        revocationListToken: revocation.token,
       });
       setInitialAdminPassword("");
       setProvisioningLicenseToken("");
