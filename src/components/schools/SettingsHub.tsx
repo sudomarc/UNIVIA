@@ -363,12 +363,13 @@ export default function SettingsHub({
 
   type SectionMeta = { id: string; title: string; icon: SettingsIconName; tone: string; keywords: string; visible: boolean };
   const sections: SectionMeta[] = [
+    { id: "compte", title: "Mon compte", icon: "people", tone: "navy", keywords: "compte profil mot de passe session rôle e-mail", visible: true },
     { id: "etablissement", title: "Établissement", icon: "building", tone: "navy", keywords: "nom logo e-mail téléphone adresse site web école", visible: canManage },
     { id: "annee", title: "Année scolaire", icon: "calendar", tone: "blue", keywords: "année période semestre trimestre dates", visible: canEditYear },
     { id: "acces", title: "Personnes et accès", icon: "people", tone: "teal", keywords: "comptes rôles invitations équipe utilisateurs permissions", visible: canManage },
     { id: "licence", title: "Licence et formule", icon: "licence", tone: "gold", keywords: "licence formule abonnement échéance quotas factures renouvellement", visible: showLicence },
     { id: "donnees", title: "Données et synchronisation", icon: "data", tone: "slate", keywords: "synchronisation sauvegarde export import données csv", visible: showData },
-    { id: "notifications", title: "Notifications", icon: "bell", tone: "red", keywords: "notifications e-mail sms whatsapp alertes", visible: canManage },
+    { id: "notifications", title: "Notifications", icon: "bell", tone: "red", keywords: "notifications e-mail sms whatsapp alertes", visible: true },
     { id: "securite", title: "Sécurité", icon: "lock", tone: "gray", keywords: "mot de passe session journal audit sécurité", visible: canManage },
     { id: "serveur-local", title: "Serveur local", icon: "server", tone: "indigo", keywords: "serveur local windows postes réseau synchronisation sauvegarde", visible: Boolean(localServer && canManage) },
     { id: "localisation", title: "Localisation", icon: "globe", tone: "green", keywords: "langue devise fuseau horaire format date heure semaine", visible: canManage },
@@ -388,7 +389,7 @@ export default function SettingsHub({
     { label: "Sauvegarde", section: "donnees" },
     { label: "Exporter", section: "donnees" },
     { label: "WhatsApp", section: "notifications" },
-    { label: "Mot de passe", section: "securite" },
+    { label: "Mot de passe", section: "compte" },
     { label: "Journal d’audit", section: "securite" },
     { label: "Langue", section: "localisation" },
     { label: "Devise", section: "localisation" },
@@ -411,6 +412,7 @@ export default function SettingsHub({
 
   return (
     <div className={styles.hub}>
+      {showLicence || canManage ? (
       <div className={styles.summaryCard} aria-label="État de l’établissement">
         {bannerCards.map((card) => (
           <article key={card.label} className={styles.summaryCell}>
@@ -423,6 +425,7 @@ export default function SettingsHub({
           </article>
         ))}
       </div>
+      ) : null}
 
       {notice ? (
         <p role="status" className={styles.toast}>
@@ -510,6 +513,30 @@ export default function SettingsHub({
               <h2 className={styles.detailTitle}>{activeMeta.title}</h2>
             </header>
           ) : null}
+
+      {effectiveSection === "compte" ? (
+        <SettingsSection id="compte" title="Mon compte" highlighted={highlight === "compte"}>
+          <SettingRow
+            label="Mot de passe"
+            icon="lock"
+            hint={email ?? undefined}
+            value="••••••••"
+            onClick={() => setSheet("password")}
+          />
+          <SettingRow
+            label="Session actuelle"
+            icon="shield"
+            hint="Connecté sur cet appareil"
+            value={ROLE_LABEL[role]}
+          />
+          <SettingRow
+            label="Notifications"
+            icon="bell"
+            hint="Mes préférences personnelles"
+            onClick={() => openSection("notifications")}
+          />
+        </SettingsSection>
+      ) : null}
 
       {canManage && effectiveSection === "etablissement" ? (
         <SettingsSection id="etablissement" title="Établissement" highlighted={highlight === "etablissement"}>
@@ -674,7 +701,7 @@ export default function SettingsHub({
         </SettingsSection>
       ) : null}
 
-      {canManage && effectiveSection === "notifications" ? (
+      {effectiveSection === "notifications" ? (
         <SettingsSection
           id="notifications"
           title="Notifications"
@@ -700,7 +727,7 @@ export default function SettingsHub({
             hint="Connecté sur cet appareil"
             value={ROLE_LABEL[role]}
           />
-          <AuditBlock key={`${data.audit.length}-${data.audit[0]?.id ?? "vide"}`} slug={slug} initialAudit={data.audit} />
+          <AuditBlock key={`${data.audit.length}-${data.audit[0]?.id ?? "vide"}`} slug={slug} initialAudit={data.audit} canClear={role === "director"} />
         </SettingsSection>
       ) : null}
 
@@ -903,9 +930,11 @@ function YearRow({
 function AuditBlock({
   slug,
   initialAudit,
+  canClear,
 }: {
   slug: string;
   initialAudit: SettingsHubAuditEntry[];
+  canClear: boolean;
 }) {
   const [audit, setAudit] = useState(initialAudit);
   const [busy, setBusy] = useState(false);
@@ -930,6 +959,25 @@ function AuditBlock({
     }
   }
 
+  async function clear() {
+    if (!window.confirm("Effacer tout le journal d’audit de l’établissement ? Une ligne de trace restera.")) return;
+    setBusy(true);
+    setError("");
+    try {
+      await readJson(
+        await fetch(`/api/schools/${encodeURIComponent(slug)}/settings/audit`, {
+          method: "DELETE",
+          credentials: "same-origin",
+        })
+      );
+      await refresh();
+    } catch {
+      setError("Effacement impossible.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <div className={styles.row}>
@@ -938,6 +986,16 @@ function AuditBlock({
           <span className={styles.rowLabel}>Journal d’audit</span>
           <span className={styles.rowHint}>Dernières actions sensibles</span>
         </span>
+        {canClear ? (
+          <button
+            type="button"
+            className={workspaceStyles.buttonSecondary}
+            disabled={busy || audit.length === 0}
+            onClick={() => void clear()}
+          >
+            Effacer
+          </button>
+        ) : null}
         <button
           type="button"
           className={workspaceStyles.buttonSecondary}

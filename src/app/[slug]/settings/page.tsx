@@ -37,9 +37,9 @@ export default async function SchoolSettingsPage({
   }
 
   const { access } = result;
-  if (!["director", "admin", "accountant", "registrar"].includes(access.role)) {
-    redirect(`/${slug}/account`);
-  }
+  // Tous les rôles staff ont des paramètres, mais pas les mêmes :
+  // le hub n'affiche que les sections du rôle (Mon compte pour tous,
+  // établissement/licence/données selon le poste).
 
   return (
     <SchoolShell schoolName={access.school.name} slug={slug} role={access.role} email={access.email}>

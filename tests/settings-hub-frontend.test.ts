@@ -102,8 +102,8 @@ test("hub : serveur local seulement en contexte desktop/local ou démo", () => {
 
 test("pages : garde de rôle settings, Mon compte staff, anciennes routes redirigées", () => {
   const settingsPage = read("src/app/[slug]/settings/page.tsx");
-  assert.match(settingsPage, /\["director", "admin", "accountant", "registrar"\]/);
-  assert.match(settingsPage, /redirect\(`\/\$\{slug\}\/account`\)/);
+  // Tous les rôles staff entrent ; le hub filtre les sections par rôle.
+  assert.doesNotMatch(settingsPage, /redirect\(`\/\$\{slug\}\/account`\)/);
   assert.match(settingsPage, /<SettingsHub/);
   const accountPage = read("src/app/[slug]/account/page.tsx");
   assert.match(accountPage, /resolveSchoolAccess/);
@@ -126,7 +126,7 @@ test("shell : menu compte fusionné, fil d'Ariane, recherche Paramètres/Mon com
 
   assert.deepEqual(
     getSchoolUtilityNavigation("ucao", "teacher").map((item) => item.label),
-    ["Mon compte"]
+    ["Mon compte", "Paramètres"]
   );
   assert.deepEqual(
     getSchoolUtilityNavigation("ucao", "accountant").map((item) => item.label),
@@ -134,7 +134,7 @@ test("shell : menu compte fusionné, fil d'Ariane, recherche Paramètres/Mon com
   );
   assert.deepEqual(
     getSchoolUtilityNavigation("ucao", "attendance_agent").map((item) => item.label),
-    ["Mon compte"]
+    ["Mon compte", "Paramètres"]
   );
   assert.equal(schoolBreadcrumbLabel("/ucao/settings"), "Paramètres");
   assert.equal(schoolBreadcrumbLabel("/ucao/account"), "Mon compte");

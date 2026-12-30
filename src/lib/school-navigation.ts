@@ -171,11 +171,13 @@ export function getSchoolUtilityNavigation(
   slug: string,
   role: SchoolRole
 ): SchoolNavigationItem[] {
-  const items: SchoolNavigationItem[] = [{ href: `/${slug}/account`, label: "Mon compte" }];
-  if (role === "director" || role === "admin" || role === "accountant" || role === "registrar") {
-    items.push({ href: `/${slug}/settings`, label: "Paramètres" });
-  }
-  return items;
+  // Paramètres pour tous les rôles staff ; le hub filtre les sections
+  // par rôle, personne ne voit les réglages des autres postes.
+  void role;
+  return [
+    { href: `/${slug}/account`, label: "Mon compte" },
+    { href: `/${slug}/settings`, label: "Paramètres" },
+  ];
 }
 
 /**
