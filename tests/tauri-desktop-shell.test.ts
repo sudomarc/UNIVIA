@@ -32,6 +32,7 @@ test("Windows opens the official shared setup route", () => {
   assert.ok(config.app.security.csp.includes("connect-src"));
   assert.ok(config.app.security.csp.includes("127.0.0.1:47821"));
   assert.ok(config.app.security.csp.includes("https:"));
+  assert.ok(config.app.security.csp.includes("https://univiaschool.vercel.app"));
 });
 
 test("the remote setup receives only the two scoped provisioning commands", () => {
@@ -70,8 +71,12 @@ test("Cloud starts no local database; Local / this computer provisions only on e
   assert.ok(server.includes("UNIVIA_TLS_PFX_FILE"));
   assert.ok(server.includes("/.well-known/univia/ca.cer"));
   assert.ok(server.includes("UNIVIA_CORS_ORIGINS"));
+  assert.ok(server.includes("UNIVIA_LOCAL_UI_FILE"));
+  assert.ok(native.includes('.env("UNIVIA_LOCAL_UI_FILE", &ui_file)'));
+  assert.ok(!server.includes("import.meta.dirname"));
 
   assert.equal(config.bundle.resources?.["../scripts/provision-local-tls.ps1"], "provision-local-tls.ps1");
+  assert.equal(config.bundle.resources?.["../desktop/ui"], "ui");
   assert.equal(
     config.bundle.resources?.["binaries/univia-local-server-x86_64-pc-windows-msvc.exe"],
     "univia-local-server.exe",
@@ -103,4 +108,6 @@ test("NSIS + MSI bundle the fixed Windows server package and TLS helper", () => 
   assert.ok(tlsScript.includes("New-SelfSignedCertificate"));
   assert.ok(tlsScript.includes("$hostName"));
   assert.ok(tlsScript.includes("-DnsName $dnsNames"));
+  assert.ok(workflow.includes('Copy-Item "desktop/ui" "dist/univia-dedicated-server/ui" -Recurse -Force'));
+  assert.ok(buildScript.includes('Copy-Item "desktop/ui" "dist/univia-dedicated-server/ui" -Recurse -Force'));
 });
