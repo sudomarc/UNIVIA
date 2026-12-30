@@ -1,6 +1,7 @@
 param(
   [string]$ConfigPath = (Join-Path $PSScriptRoot "install.json"),
-  [string]$ExecutablePath = (Join-Path $PSScriptRoot "univia-local-server.exe")
+  [string]$ExecutablePath = (Join-Path $PSScriptRoot "univia-local-server.exe"),
+  [switch]$BootstrapDirection
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,6 +20,21 @@ $env:UNIVIA_SETUP_TOKEN = [string]$config.setupToken
 $env:UNIVIA_CORS_ORIGINS = "https://univiaschool.vercel.app"
 $env:UNIVIA_LICENSE_TOKEN = [string]$config.licenseToken
 $env:UNIVIA_LICENSE_PUBLIC_KEY = "0XhpG0ALUIJcHlpfoJ7UzcalNEZsGLeOJIJyBFJLW0A"
+if ($config.revocationListToken) {
+  $env:UNIVIA_REVOCATION_LIST_TOKEN = [string]$config.revocationListToken
+}
+
+if ($BootstrapDirection) {
+  $env:UNIVIA_ADMIN_USERNAME = (Read-Host "Identifiant du premier compte Direction").Trim()
+  $securePassword = Read-Host "Mot de passe Direction (10 caractères minimum)" -AsSecureString
+  $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
+  try {
+    $env:UNIVIA_ADMIN_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+  }
+  finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+  }
+}
 
 if ($config.cloudSyncUrl -and $config.cloudSchoolToken) {
   $env:UNIVIA_CLOUD_SYNC_URL = [string]$config.cloudSyncUrl
@@ -26,5 +42,21 @@ if ($config.cloudSyncUrl -and $config.cloudSchoolToken) {
 }
 
 # Run in the foreground so Windows Task Scheduler monitors the server process.
-& $ExecutablePath *>> $logPath
-exit $LASTEXITCODE
+try {
+  # Foreground process: this console must remain open while the dedicated
+  # server serves LAN clients. No Windows service/task is installed here.
+  & $ExecutablePath *>> $logPath
+  exit $LASTEXITCODE
+}
+finally {
+  foreach ($name in @(
+    "UNIVIA_ADMIN_USERNAME",
+    "UNIVIA_ADMIN_PASSWORD",
+    "UNIVIA_LICENSE_TOKEN",
+    "UNIVIA_REVOCATION_LIST_TOKEN",
+    "UNIVIA_TLS_PFX_PASSPHRASE",
+    "UNIVIA_SETUP_TOKEN"
+  )) {
+    Remove-Item "Env:\$name" -ErrorAction SilentlyContinue
+  }
+}
