@@ -8,6 +8,7 @@ import {
   authenticateLocalAdmin,
   createBrowserOnboardingStorage,
   initialOnboardingState,
+  isValidLocalDnsName,
   probeAuthenticatedAdmin,
   probeCloud,
   probeLocalServer,
@@ -243,7 +244,7 @@ export default function SetupClient() {
         setError("L’identifiant Direction doit contenir 3 à 64 caractères : lettres minuscules, chiffres, point, tiret ou souligné.");
         return;
       }
-      if (!/^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(localHostName.trim().toLowerCase())) {
+      if (!isValidLocalDnsName(localHostName)) {
         setError("Indiquez un nom DNS local valide (ex. univia.etablissement.local), résolu par les postes du réseau.");
         return;
       }
