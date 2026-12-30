@@ -108,6 +108,7 @@ test("NSIS + MSI bundle the fixed Windows server package and TLS helper", () => 
   assert.ok(tlsScript.includes("New-SelfSignedCertificate"));
   assert.ok(tlsScript.includes("$hostName"));
   assert.ok(tlsScript.includes("-DnsName $dnsNames"));
+  assert.ok(tlsScript.includes("$hasAlphabeticLabel"));
   assert.ok(workflow.includes('Copy-Item "desktop/ui" "dist/univia-dedicated-server/ui" -Recurse -Force'));
   assert.ok(buildScript.includes('Copy-Item "desktop/ui" "dist/univia-dedicated-server/ui" -Recurse -Force'));
 });
