@@ -40,7 +40,7 @@ Le shell utilise `http://localhost:3000/setup` comme origine de développement. 
 
 ## Déploiement
 
-- Le client Windows réutilise la base historique `%APPDATA%\\com.carbone.univia\\univia.sqlite` et refuse l’ouverture si le `school_id` ne correspond pas à la licence.
+- Le client Windows réutilise la base historique `%APPDATA%\\com.carbone.univia\\univia.sqlite` et refuse l’ouverture si le `school_id` ne correspond pas à la licence. Le serveur local peut fonctionner hors Internet ; le shell Tauri continue toutefois de charger le setup hébergé à chaque lancement.
 - Le client Windows peut initialiser un serveur sur le PC courant, générer le certificat TLS pour un nom DNS choisi, protéger le dossier de données, créer le premier compte Direction et démarrer le binaire serveur.
 - L'application relance ce serveur lors de son prochain démarrage si le profil Local/Cet ordinateur reste sélectionné. Le processus n'est pas encore installé comme service Windows autonome.
 - Pour un serveur dédié déjà existant, l'assistant sait rejoindre une installation HTTPS existante ; l'installateur de service dédié n'est pas encore livré.
