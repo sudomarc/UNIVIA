@@ -68,6 +68,8 @@ test("Cloud starts no local database; Local / this computer provisions only on e
   assert.ok(native.includes('selection.mode == "local"'));
   assert.ok(native.includes("start_local_server(&app, &config, Some("));
   assert.ok(native.includes("local_data_migration_required"));
+  assert.ok(native.includes('data_directory(&app)?.join("univia.sqlite").is_file()'));
+  assert.ok(native.includes("installation_config_exists"));
   assert.ok(native.includes("if server_is_listening() {"));
   assert.ok(native.includes("let data_dir = data_directory(app)?;"));
   assert.ok(native.includes("%APPDATA%\\com.carbone.univia"));
