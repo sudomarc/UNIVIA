@@ -5,9 +5,6 @@
 //! est vérifiée par le sidecar. Elle ne peut ni exécuter de commandes libres,
 //! ni lire des fichiers, ni choisir un chemin exécutable.
 
-// This is a public Ed25519 verification key. Rotate together with the license
-// issuer and every supported desktop release; never put the private key here.
-const LICENSE_PUBLIC_KEY: &str = "0XhpG0ALUIJcHlpfoJ7UzcalNEZsGLeOJIJyBFJLW0A";
 const LOCAL_PORT: &str = "47821";
 const SETUP_ORIGIN: &str = "https://univiaschool.vercel.app";
 
@@ -184,7 +181,6 @@ fn start_local_server(
         .env("UNIVIA_SETUP_TOKEN", &config.setup_token)
         .env("UNIVIA_CORS_ORIGINS", SETUP_ORIGIN)
         .env("UNIVIA_LICENSE_TOKEN", &config.license_token)
-        .env("UNIVIA_LICENSE_PUBLIC_KEY", LICENSE_PUBLIC_KEY)
         .env("UNIVIA_REVOCATION_LIST_TOKEN", config.revocation_list_token.as_deref().unwrap_or(""))
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(log_file));
