@@ -1,23 +1,23 @@
 # Serveur local UNIVIA (local-first)
 
-Source de vérité métier de l'école en mode local. Le serveur autonome reste un composant séparé du client de bureau Tauri : il peut être lancé sur le poste hôte ou un serveur dédié après configuration explicite.
+Le serveur autonome héberge la source de vérité métier de l'établissement en mode Local. Il est maintenant empaqueté comme binaire Node SEA pour le client Windows ; le client le démarre uniquement après le choix explicite **Local → Cet ordinateur** et la vérification de la licence.
 
 | Module | Rôle |
 | --- | --- |
-| `local-store.ts` | SQLite WAL `synchronous=FULL`, schéma versionné, outbox transactionnelle, backoff + dead-letter, conflit de payload détecté |
-| `sync-worker.ts` | Push idempotent, accusé strict (dupliqué/étranger rejeté), restant réel, anti-concurrence |
-| `cloud-sink.ts` | Connecteur cloud HTTPS lecture seule, jeton par école (environnement) |
+| `local-store.ts` | SQLite WAL `synchronous=FULL`, schéma versionné, outbox transactionnelle, backoff + dead-letter |
+| `sync-worker.ts` | Push idempotent, accusé strict, reprise après interruption, refus des accusés étrangers ou dupliqués |
+| `cloud-sink.ts` | Connecteur HTTPS de projection lecture seule ; requiert encore le jeton école émis côté cloud (#644) |
 | `local-auth.ts` | Comptes par rôle liés à l'école, scrypt, sessions hachées, verrouillage |
-| `local-app.ts` | Métier : candidatures, étudiants, paiements, présence, notes ; écriture + file + événement en une transaction |
-| `backup.ts` | Sauvegarde quotidienne vérifiée (rétention 30), restauration avec copie de sécurité |
+| `local-app.ts` | Métier : candidatures, étudiants, paiements, présence, notes |
+| `backup.ts` | Sauvegarde quotidienne vérifiée et restauration avec copie de sécurité |
 | `journal.ts` | Journal JSONL rotatif, secrets masqués |
-| `scheduler.ts` | Sync + sauvegarde quotidiennes planifiées, sans chevauchement |
-| `local-server.ts` | HTTP(S) : UI de service local, `/api/auth/context`, routes métier, santé minimale publique, CORS allowlist, rate-limit, arrêt borné |
-| `ui/index.html` | Interface autonome du serveur local, également servie aux postes LAN ; ce n'est pas l'interface principale du client Tauri |
+| `scheduler.ts` | Sync + sauvegarde quotidiennes planifiées dans le processus serveur |
+| `local-server.ts` | HTTP(S), routes métier, auth, santé minimale, CORS allowlist, rate-limit |
+| `ui/index.html` | Interface autonome du serveur local servie aux postes LAN ; distincte du client Tauri |
 
-## Lancer
+## Lancer pour développement
 
-Node.js 22+ requis (`node:sqlite`). Voir `docs/INSTALLATION-WINDOWS.md` pour le guide de test et le déploiement local.
+Node.js 22+ requis (`node:sqlite`) :
 
 ```bash
 UNIVIA_LOCAL_DATA_DIR=/var/lib/univia \
@@ -27,11 +27,21 @@ UNIVIA_LOCAL_PORT=47821 \
 UNIVIA_TLS_CERT_FILE=/etc/univia/tls/server.crt \
 UNIVIA_TLS_KEY_FILE=/etc/univia/tls/server.key \
 UNIVIA_SETUP_TOKEN=code-affiche-a-linstallateur \
+UNIVIA_CORS_ORIGINS=https://univiaschool.vercel.app \
+UNIVIA_LICENSE_TOKEN=UNIVIA1... \
+UNIVIA_LICENSE_PUBLIC_KEY=... \
 npm run desktop:local-server
 ```
 
-Sans TLS, le serveur refuse le LAN : seul `UNIVIA_ALLOW_INSECURE_LOOPBACK=1` (127.0.0.1, test sur le poste) est accepté. Santé publique minimale : `GET /.well-known/univia/health` (statut + protocole ; l'identité de l'école n'est révélée qu'en loopback ou avec `x-univia-setup-token`).
+Sans TLS, le serveur refuse le LAN : seul `UNIVIA_ALLOW_INSECURE_LOOPBACK=1` sur 127.0.0.1 est accepté pour les tests. En Windows, le sidecar peut utiliser PFX via `UNIVIA_TLS_PFX_FILE`, `UNIVIA_TLS_PFX_PASSPHRASE` et le certificat racine public via `UNIVIA_TLS_CA_FILE`.
 
-## Limites assumées
+## Déploiement
 
-Le client Tauri ouvre le setup Web officiel mais ne provisionne pas encore le serveur local sur le PC courant ni sur un serveur dédié. L'installeur de serveur local, la configuration TLS/LAN sur Windows réel et le jeton cloud par établissement restent à valider avant toute ouverture aux écoles.
+- Le client Windows peut initialiser un serveur sur le PC courant, générer le certificat TLS pour un nom DNS choisi, protéger le dossier de données, créer le premier compte Direction et démarrer le binaire serveur.
+- L'application relance ce serveur lors de son prochain démarrage si le profil Local/Cet ordinateur reste sélectionné. Le processus n'est pas encore installé comme service Windows autonome.
+- Pour un serveur dédié déjà existant, l'assistant sait rejoindre une installation HTTPS existante ; l'installateur de service dédié n'est pas encore livré.
+- Les autres postes doivent faire confiance au certificat racine public ; ne distribuez jamais le PFX ni sa passphrase.
+
+## Limites de livraison
+
+Le jeton cloud par école n'est pas encore provisionné : aucun push Cloud réel n'est possible tant que #644 n'est pas livré. Aucune clé `service_role`/secret Supabase ne doit être embarquée. Build MSI/NSIS, installation Windows et accès LAN réel ne sont pas encore vérifiés sur machine Windows.
