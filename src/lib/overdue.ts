@@ -97,3 +97,131 @@ export function overdueThresholdReached(daysOverdue: number): number | null {
   }
   return reached;
 }
+
+/**
+ * Obligations complètes (#316) : échéancier (installments) ET frais
+ * hors échéancier. Un frais de la classe sans versement pour cet
+ * étudiant reste une obligation exigible à son échéance (`fees.echeance`,
+ * éventuellement nulle = impayé sans date, jamais d'échéance inventée).
+ * Dès qu'un échéancier existe pour (étudiant, frais), il fait foi seul :
+ * le frais n'est pas compté une seconde fois. La couverture (paiements
+ * validés/historiques + avantages + crédit appliqué) est répartie du
+ * versement le plus ancien au plus récent.
+ */
+export type ObligationSource = "installment" | "fee";
+
+export type BuiltObligation = {
+  key: string;
+  student_id: string;
+  fee_id: string;
+  due_date: string | null;
+  amount_gnf: number;
+  state: ObligationState;
+  remaining_gnf: number;
+  days_overdue: number;
+  source: ObligationSource;
+};
+
+export type InstallmentInput = {
+  student_id: string;
+  fee_id: string;
+  amount_gnf: number;
+  due_date: string;
+};
+
+export type FeeInput = {
+  id: string;
+  classe_id: string | null;
+  montant_gnf: number;
+  echeance: string | null;
+};
+
+export function buildObligations(input: {
+  installments: readonly InstallmentInput[];
+  fees: readonly FeeInput[];
+  students: readonly { id: string; classe_id: string | null }[];
+  /** Couverture totale par `student_id:fee_id` (validés + avantages + crédit). */
+  coverageByStudentFee: ReadonlyMap<string, number>;
+  todayIso: string;
+}): BuiltObligation[] {
+  const obligations: BuiltObligation[] = [];
+  const scheduledPairs = new Set<string>();
+  const allocated = new Map<string, number>();
+
+  const sortedInstallments = [...input.installments].sort((a, b) =>
+    a.due_date.localeCompare(b.due_date)
+  );
+  for (const installment of sortedInstallments) {
+    const pair = `${installment.student_id}:${installment.fee_id}`;
+    scheduledPairs.add(pair);
+    const totalCovered = input.coverageByStudentFee.get(pair) ?? 0;
+    const already = allocated.get(pair) ?? 0;
+    const coveredHere = Math.max(
+      0,
+      Math.min(installment.amount_gnf, totalCovered - already)
+    );
+    allocated.set(pair, already + installment.amount_gnf);
+    const assessment = assessObligation(
+      {
+        dueDate: installment.due_date,
+        amountGnf: installment.amount_gnf,
+        collectedGnf: coveredHere,
+      },
+      input.todayIso
+    );
+    obligations.push({
+      key: `${pair}:${installment.due_date}`,
+      student_id: installment.student_id,
+      fee_id: installment.fee_id,
+      due_date: installment.due_date,
+      amount_gnf: installment.amount_gnf,
+      state: assessment.state,
+      remaining_gnf: assessment.remaining_gnf,
+      days_overdue: assessment.days_overdue,
+      source: "installment",
+    });
+  }
+
+  // Hors échéancier : frais de la classe de l'étudiant sans versement.
+  for (const student of input.students) {
+    if (!student.classe_id) continue;
+    for (const fee of input.fees) {
+      if (fee.classe_id !== student.classe_id) continue;
+      const pair = `${student.id}:${fee.id}`;
+      if (scheduledPairs.has(pair)) continue;
+      const assessment = assessObligation(
+        {
+          dueDate: fee.echeance,
+          amountGnf: fee.montant_gnf,
+          collectedGnf: input.coverageByStudentFee.get(pair) ?? 0,
+        },
+        input.todayIso
+      );
+      obligations.push({
+        key: `${pair}:${fee.echeance ?? "sans-echeance"}`,
+        student_id: student.id,
+        fee_id: fee.id,
+        due_date: fee.echeance,
+        amount_gnf: fee.montant_gnf,
+        state: assessment.state,
+        remaining_gnf: assessment.remaining_gnf,
+        days_overdue: assessment.days_overdue,
+        source: "fee",
+      });
+    }
+  }
+
+  return obligations.sort((a, b) =>
+    (a.due_date ?? "9999-12-31").localeCompare(b.due_date ?? "9999-12-31")
+  );
+}
+
+/** Clé de dédoublonnage de l'alerte étudiant, distincte de la comptabilité. */
+export function overdueStudentAlertDedupeKey(input: {
+  studentId: string;
+  feeId: string;
+  dueDate: string;
+  thresholdDays: number;
+}): string {
+  return `overdue-student:${input.studentId}:${input.feeId}:${input.dueDate}:${input.thresholdDays}`;
+}

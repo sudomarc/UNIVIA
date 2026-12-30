@@ -204,6 +204,7 @@ export default function ScolariteTreatment({
                 <th>Étudiant</th>
                 <th>Détail</th>
                 <th>Statut</th>
+                <th>Ancienneté / échéance</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -215,6 +216,7 @@ export default function ScolariteTreatment({
                     <td>{item.studentName}</td>
                     <td>{item.detail}</td>
                     <td>{item.status}</td>
+                    <td>{item.timing?.label ?? "—"}</td>
                     <td>
                       {actions.length === 0 ? (
                         <span className={styles.hint}>

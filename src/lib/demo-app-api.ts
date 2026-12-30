@@ -42,7 +42,18 @@ import {
   SUPPORTED_LOCALES,
   SUPPORTED_TIMEZONES,
 } from "./localization.ts";
-import { CATEGORIES_DEPENSE, validateDepense } from "./comptabilite.ts";
+import {
+  CATEGORIES_DEPENSE,
+  accountingReportPrintLines,
+  buildAccountingReport,
+  buildAccountingReportCsv,
+  parseAccountingReportFilters,
+  validateDepense,
+  type CategorieDepense,
+} from "./comptabilite.ts";
+import { buildObligations } from "./overdue.ts";
+import { buildTranscript } from "./transcript.ts";
+import { evaluateQuota, quotaAlerts, storageGbFromBytes } from "./quotas.ts";
 import { formatBulletinLines, rankResults } from "./result-ranking.ts";
 import {
   checkCashClosureInput,
@@ -743,54 +754,130 @@ export function handleDemoApi(
   if (head === "accounting") {
     const sub = rest[1] ?? "";
     if (sub === "overdue") {
-      // Relance groupée des impayés (#589), parité app, envoi simulé :
-      // obligations fictives dérivées des frais tranche 1 non soldés.
+      // Échéances (#316), parité app : obligations hors échéancier
+      // dérivées des frais de classe, couverture = paiements validés.
+      // Relance simulée vers comptabilité et étudiant, aucune sanction.
       if (actor !== "accountant") return fail("permission_finance_requise", 403);
-      const obligations = state.students
-        .filter((student) => !student.archived_at)
-        .map((student) => {
-          const fee = state.fees.find(
-            (item) => item.classe_id === student.classe_id && String(item.libelle).includes("tranche 1")
-          );
-          if (!fee) return null;
-          const paid = state.payments
-            .filter(
-              (payment) =>
-                payment.student_id === student.id &&
-                payment.fee_id === fee.id &&
-                ["validated", "legacy"].includes(String(payment.validation_status))
-            )
-            .reduce((sum, payment) => sum + Number(payment.montant_gnf ?? 0), 0);
-          const remaining = Math.max(0, Number(fee.montant_gnf ?? 0) - paid);
-          if (remaining === 0) return null;
-          return {
-            key: `${student.id}:${fee.id}`,
-            student_id: student.id,
-            fee_id: fee.id,
-            student_name: studentName(state, student.id),
-            class_name: className(state, student.classe_id),
-            due_date: state.today,
-            amount_gnf: Number(fee.montant_gnf ?? 0),
-            remaining_gnf: remaining,
-            days_overdue: 12,
-            state: paid > 0 ? "partiellement_paye" : "en_retard",
-          };
-        })
-        .filter(Boolean);
-      if (method === "GET") return ok({ today: state.today, obligations, overdue: obligations });
+      const coverage = new Map<string, number>();
+      for (const payment of state.payments) {
+        if (!["validated", "legacy"].includes(String(payment.validation_status))) continue;
+        const key = `${payment.student_id}:${payment.fee_id}`;
+        coverage.set(key, (coverage.get(key) ?? 0) + Number(payment.montant_gnf ?? 0));
+      }
+      const obligations = buildObligations({
+        installments: [],
+        fees: state.fees.map((fee) => ({
+          id: fee.id,
+          classe_id: (fee.classe_id as string | null) ?? null,
+          montant_gnf: Number(fee.montant_gnf ?? 0),
+          echeance: (fee.echeance as string | null) ?? null,
+        })),
+        students: state.students
+          .filter((student) => !student.archived_at)
+          .map((student) => ({
+            id: student.id,
+            classe_id: (student.classe_id as string | null) ?? null,
+          })),
+        coverageByStudentFee: coverage,
+        todayIso: state.today,
+      }).map((obligation) => ({
+        ...obligation,
+        student_name: studentName(state, obligation.student_id),
+        class_name: className(
+          state,
+          state.students.find((student) => student.id === obligation.student_id)?.classe_id
+        ),
+      }));
+      const overdue = obligations.filter((obligation) => obligation.days_overdue > 0);
+      if (method === "GET") return ok({ today: state.today, obligations, overdue });
       if (method === "POST") {
         const keys = Array.isArray(body.obligation_keys)
           ? new Set(body.obligation_keys.filter((k): k is string => typeof k === "string"))
           : null;
-        const selected = obligations.filter((o) => !keys || keys.has(o!.key));
+        const selected = overdue.filter((o) => !keys || keys.has(o.key));
         logActivity(state, actor, "INSERT", "overdue_alerts", `demo-overdue-${selected.length}`);
+        if (selected.length > 0) {
+          notifyRole(
+            state,
+            "accountant",
+            "Échéances dépassées",
+            `${selected.length} échéance(s) en retard à suivre (démo).`,
+            `/${DEMO_SLUG}/accounting`
+          );
+        }
+        const studentSelected = selected.filter((o) => o.student_id === DEMO_STUDENT_ID);
+        if (studentSelected.length > 0) {
+          notifyRole(
+            state,
+            "student",
+            "Échéance dépassée",
+            "Une échéance de frais est dépassée. Consultez votre dossier (démo).",
+            `/${DEMO_SLUG}/student-portal`
+          );
+        }
         return ok({
           simulated: true,
           alerted: selected.length,
-          results: selected.map((o) => ({ key: o!.key, ok: true })),
+          results: selected.map((o) => ({ key: o.key, ok: true })),
+          alerts_considered: selected.length,
+          alerts_created: selected.length * 2,
+          outbox_inserted: selected.length > 0 ? 1 : 0,
+          outbox_errors: 0,
+          student_alerts_considered: selected.length,
+          student_outbox_inserted: studentSelected.length > 0 ? 1 : 0,
+          student_outbox_errors: 0,
+          students_without_link: 0,
+          sanctions_applied: 0,
         });
       }
       return fail("methode_non_autorisee", 405);
+    }
+    if (sub === "report" && method === "GET") {
+      // Rapport filtré (#202), parité app : mêmes filtres/totaux
+      // écran, CSV et impression.
+      if (actor !== "accountant") return fail("permission_finance_requise", 403);
+      const parsed = parseAccountingReportFilters(params);
+      if (!parsed.ok) return fail(parsed.error, 400);
+      const format = params.get("format") ?? "json";
+      if (!["json", "csv", "print"].includes(format)) return fail("format_invalide", 400);
+      const report = buildAccountingReport(
+        {
+          payments: state.payments.map((payment) => ({
+            id: payment.id,
+            montant_gnf: Number(payment.montant_gnf ?? 0),
+            recu_le: String(payment.recu_le),
+            validation_status: payment.validation_status as never,
+            student_name: studentName(state, payment.student_id),
+            fee_label:
+              (state.fees.find((fee) => fee.id === payment.fee_id)?.libelle as string | undefined) ?? null,
+          })),
+          expenses: state.expenses.map((expense) => ({
+            id: expense.id,
+            libelle: String(expense.libelle),
+            categorie: (expense.categorie ?? "autre") as CategorieDepense,
+            montant_gnf: Number(expense.montant_gnf ?? 0),
+            date_depense: String(expense.date_depense),
+            cancelled_at: (expense.cancelled_at as string | null) ?? null,
+          })),
+        },
+        parsed.filters
+      );
+      if (format === "csv") {
+        return { status: 200, text: buildAccountingReportCsv(report), contentType: "text/csv" };
+      }
+      if (format === "print") {
+        return {
+          status: 200,
+          text: accountingReportPrintLines({
+            schoolName: DEMO_SCHOOL_NAME,
+            filters: parsed.filters,
+            report,
+            generatedAt: nowIso(state),
+          }).join("\n"),
+          contentType: "text/plain",
+        };
+      }
+      return ok({ filters: parsed.filters, rows: report.rows, totaux: report.totaux });
     }
     if (sub === "lookup" && method === "GET") {
       const q = (params.get("q") ?? "").toLocaleLowerCase("fr");
@@ -1411,6 +1498,58 @@ export function handleDemoApi(
     });
   }
 
+  if (head === "student-portal" && rest[1] === "documents" && rest[3] === "download" && method === "GET") {
+    // Téléchargement personnel (#203), parité app : seul le document
+    // de l'étudiant démo, URL signée courte simulée, ID forgé refusé.
+    if (params.get("student_id") && params.get("student_id") !== DEMO_STUDENT_ID) {
+      return fail("dossier_autre_etudiant_interdit", 403);
+    }
+    if (rest[2] !== "demo1-doc-001") return fail("document_introuvable", 404);
+    return ok({
+      url: `/${DEMO_SLUG}/student-portal?document=ATT-DEMO-001`,
+      expires_in: 60,
+    });
+  }
+
+  if (head === "student-portal" && rest[1] === "transcript" && method === "GET") {
+    // Relevé versionné (#187), parité app : publiés de l'étudiant démo
+    // uniquement, document de consultation non officiel.
+    if (params.get("student_id") && params.get("student_id") !== DEMO_STUDENT_ID) {
+      return fail("dossier_autre_etudiant_interdit", 403);
+    }
+    const student = state.students.find((item) => item.id === DEMO_STUDENT_ID);
+    const transcript = buildTranscript({
+      schoolName: DEMO_SCHOOL_NAME,
+      studentName: studentName(state, DEMO_STUDENT_ID),
+      matricule: (student?.matricule as string | null) ?? null,
+      studentId: DEMO_STUDENT_ID,
+      generatedAt: nowIso(state),
+      results: state.results.map((result) => ({
+        id: result.id,
+        student_id: String(result.student_id),
+        status: String(result.status),
+        average: result.average === null || result.average === undefined ? null : Number(result.average),
+        credits_earned: result.credits_earned === null || result.credits_earned === undefined ? null : Number(result.credits_earned),
+        decision: (result.decision as string | null) ?? null,
+        published_at: (result.published_at as string | null) ?? null,
+        period_label: "Semestre (démo)",
+        academic_rule_id: (result.academic_rule_id as string | null) ?? null,
+        deliberation_reference: null,
+        revision: null,
+      })),
+    });
+    if (params.get("format") === "json") {
+      return ok({
+        version: transcript.version,
+        generated_at: transcript.generated_at,
+        official: transcript.official,
+        total_credits: transcript.total_credits,
+        results: transcript.results,
+      });
+    }
+    return { status: 200, text: transcript.lines.join("\n"), contentType: "text/plain" };
+  }
+
   if (head === "student-portal" && method === "GET") {
     const student = state.students.find((item) => item.id === DEMO_STUDENT_ID);
     const payments = state.payments
@@ -1608,12 +1747,50 @@ export function handleDemoApi(
       return fail("permission_facturation_requise", 403);
     }
     if (rest[1] === "usage") {
+      // Quotas (#211), parité app : mesures serveur fictives sur
+      // sources définies, alertes sans blocage inventé.
+      const period = state.today.slice(0, 7);
+      const storageBytes = state.scholarshipDocuments.reduce(
+        (sum, doc) => sum + Number(doc.size_bytes ?? 0),
+        0
+      );
+      const scans = state.attendance.filter(
+        (entry) => entry.source === "scan" || entry.source === "qr"
+      ).length;
+      const quotas = { max_users: 50, max_students: 2000, max_storage_gb: 20, max_scans: null };
+      const evaluations = [
+        evaluateQuota("users", state.members.length, quotas.max_users),
+        evaluateQuota("students", state.students.length, quotas.max_students),
+        evaluateQuota("storage_gb", storageGbFromBytes(storageBytes), quotas.max_storage_gb),
+        evaluateQuota("scans", scans, null),
+      ];
+      const alerts = quotaAlerts(evaluations, period);
+      if (method === "POST") {
+        if (body.action !== "evaluate_alerts") {
+          return fail("mesure_usage_plateforme_requise", 403);
+        }
+        return ok({
+          period,
+          evaluations,
+          alerts,
+          outbox_inserted: 0,
+          outbox_errors: 0,
+          blocking_applied: false,
+          blocking_policy: "a_decider",
+        });
+      }
       return ok({
-        period: state.today.slice(0, 7),
+        period,
         usage: [
-          { id: "demo1-usage-1", module_code: "academic", metric_name: "students", value: state.students.length, period_start: state.today, period_end: state.today, recorded_at: nowIso(state) },
+          { metric_name: "users", value: state.members.length, source: "school_memberships actives du tenant", period_start: state.today, period_end: state.today },
+          { metric_name: "students", value: state.students.length, source: "students non archivés du tenant", period_start: state.today, period_end: state.today },
+          { metric_name: "storage_gb", value: storageGbFromBytes(storageBytes), source: "tailles enregistrées des pièces du tenant (bourses + candidatures)", period_start: state.today, period_end: state.today },
+          { metric_name: "scans", value: scans, source: "présences source=scan du tenant sur la période", period_start: state.today, period_end: state.today },
         ],
-        quotas: { max_users: 50, max_students: 2000, max_storage_gb: 20 },
+        evaluations,
+        alerts,
+        blocking_policy: "a_decider",
+        quotas,
       });
     }
     if (rest[1] === "invoices") return ok({ invoices: [] });

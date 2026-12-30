@@ -104,6 +104,31 @@ export function overdueAlertEvent(input: {
   };
 }
 
+/**
+ * Alerte d'échéance dépassée vers l'étudiant concerné (#316), lecture
+ * seule : payload minimal (échéance + palier, aucun montant, aucun nom,
+ * aucune référence financière), lien vers son portail de consultation.
+ * Aucune sanction, aucun blocage, aucun envoi réel (in-app uniquement ;
+ * le canal message simulé reste réservé à la comptabilité).
+ */
+export function overdueStudentAlertEvent(input: {
+  studentId: string;
+  feeId: string;
+  dueDate: string;
+  thresholdDays: number;
+  schoolSlug: string;
+}): NotificationEventInput {
+  return {
+    event_code: "payment.overdue_alert",
+    dedupe_key: `overdue-student:${input.studentId}:${input.feeId}:${input.dueDate}:${input.thresholdDays}`,
+    payload: {
+      deadline: input.dueDate,
+      threshold: String(input.thresholdDays),
+    },
+    action_path: `/${input.schoolSlug}/student-portal`,
+  };
+}
+
 export type OutboxRow = {
   school_id: string;
   recipient_user_id: string;
@@ -307,4 +332,29 @@ export async function processNotificationOutbox(
     }
   }
   return summary;
+}
+
+/**
+ * Alerte de seuil quota (#211) vers les responsables autorisés :
+ * métrique/état/période uniquement, aucune donnée d'étudiant.
+ * Avertissement seul tant que la politique de blocage n'est pas
+ * décidée par Patrick ; aucun envoi réel (in-app).
+ */
+export function quotaAlertEvent(input: {
+  metric: string;
+  state: string;
+  period: string;
+  schoolSlug: string;
+}): NotificationEventInput {
+  return {
+    event_code: "quota.threshold_alert",
+    dedupe_key: `quota:${input.metric}:${input.period}:${input.state}`,
+    payload: {
+      reference: input.metric,
+      metric: input.metric,
+      state: input.state,
+      period: input.period,
+    },
+    action_path: `/${input.schoolSlug}/subscription`,
+  };
 }

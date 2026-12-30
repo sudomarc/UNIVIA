@@ -117,6 +117,8 @@ export type ScolariteTaskItem = {
   studentName: string;
   detail: string;
   status: string;
+  /** Ancienneté/échéance réelle (#201), si la date de création est connue. */
+  timing?: ScolariteTaskTiming;
 };
 
 export type ScolariteTaskAction = {
@@ -211,4 +213,92 @@ export function scolariteTreatmentErrorLabel(code: string): string {
     erreur_base: "Erreur de base de données. Réessaie dans un instant.",
   };
   return labels[code] ?? "Une erreur est survenue. Vérifie et réessaie.";
+}
+
+/**
+ * Échéances et ancienneté des files Scolarité (#201).
+ *
+ * Aucune échéance institutionnelle n'est inventée : seule une date
+ * réelle portée par la tâche (ex. délai pièces complémentaires
+ * d'admission) produit un état « en retard ». Sinon, on affiche
+ * l'ancienneté en jours depuis la création, triée du plus ancien au
+ * plus récent, pour prioriser sans sanction ni blocage.
+ */
+export type ScolariteTaskTiming = {
+  /** Jours écoulés depuis la création (0 = aujourd'hui). */
+  age_days: number;
+  /** Échéance réelle si elle existe, sinon null. */
+  due_date: string | null;
+  /** Jours de retard sur l'échéance réelle, 0 si pas d'échéance/passée. */
+  days_overdue: number;
+  label: string;
+};
+
+function isoDay(value: string): string {
+  return value.slice(0, 10);
+}
+
+function daysBetweenIso(fromIso: string, toIso: string): number {
+  const from = Date.parse(`${isoDay(fromIso)}T00:00:00.000Z`);
+  const to = Date.parse(`${isoDay(toIso)}T00:00:00.000Z`);
+  if (Number.isNaN(from) || Number.isNaN(to)) return 0;
+  return Math.round((to - from) / 86_400_000);
+}
+
+export function scolariteTaskTiming(input: {
+  createdAt: string;
+  dueDate?: string | null;
+  todayIso: string;
+}): ScolariteTaskTiming {
+  const ageDays = Math.max(0, daysBetweenIso(input.createdAt, input.todayIso));
+  const dueDate = input.dueDate ? isoDay(input.dueDate) : null;
+  const daysOverdue = dueDate
+    ? Math.max(0, daysBetweenIso(dueDate, input.todayIso))
+    : 0;
+  const ageLabel =
+    ageDays === 0
+      ? "aujourd'hui"
+      : ageDays === 1
+        ? "depuis hier"
+        : `depuis ${ageDays} jours`;
+  const label = dueDate
+    ? daysOverdue > 0
+      ? `Échéance ${dueDate} dépassée de ${daysOverdue} jour(s) · ${ageLabel}`
+      : `Échéance ${dueDate} · ${ageLabel}`
+    : `En attente ${ageLabel}`;
+  return { age_days: ageDays, due_date: dueDate, days_overdue: daysOverdue, label };
+}
+
+/** Tri de file : échéances dépassées d'abord, puis plus ancien d'abord. */
+export function sortScolariteTasksByUrgency<T extends { timing: ScolariteTaskTiming }>(
+  items: readonly T[]
+): T[] {
+  return [...items].sort(
+    (a, b) =>
+      b.timing.days_overdue - a.timing.days_overdue ||
+      b.timing.age_days - a.timing.age_days
+  );
+}
+
+export type ScolariteQueueTiming = {
+  /** Ancienneté de la tâche la plus ancienne de la file, ou null. */
+  oldest_age_days: number | null;
+  /** Tâches dont l'échéance réelle est dépassée. */
+  overdue_count: number;
+  label: string;
+};
+
+export function summarizeQueueTiming(
+  timings: readonly ScolariteTaskTiming[]
+): ScolariteQueueTiming {
+  if (timings.length === 0) {
+    return { oldest_age_days: null, overdue_count: 0, label: "Aucune tâche" };
+  }
+  const oldest = Math.max(...timings.map((timing) => timing.age_days));
+  const overdue = timings.filter((timing) => timing.days_overdue > 0).length;
+  const parts = [
+    oldest === 0 ? "plus ancienne : aujourd'hui" : `plus ancienne : ${oldest} jour(s)`,
+  ];
+  if (overdue > 0) parts.push(`${overdue} échéance(s) dépassée(s)`);
+  return { oldest_age_days: oldest, overdue_count: overdue, label: parts.join(" · ") };
 }

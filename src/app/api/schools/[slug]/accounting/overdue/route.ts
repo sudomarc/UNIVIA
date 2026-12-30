@@ -4,23 +4,30 @@ import { resolveSchoolAccess, type SchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 import {
-  assessObligation,
+  buildObligations,
   overdueAlertDedupeKey,
+  overdueStudentAlertDedupeKey,
   overdueThresholdReached,
   todayInTimezone,
+  type BuiltObligation,
 } from "@/lib/overdue";
-import { overdueAlertEvent } from "@/lib/notification-emit";
+import {
+  overdueAlertEvent,
+  overdueStudentAlertEvent,
+} from "@/lib/notification-emit";
 import { emitNotificationFromServer } from "@/lib/notification-outbox-server";
 
 /**
  * Échéances dépassées (#316) — comptabilité seule, alertes uniquement.
- * GET  : obligations d'échéancier évaluées dans le fuseau de
- *        l'établissement (à échoir / en retard / partiel / soldé).
- *        Paiements pending/rejected exclus, avantages et crédit déduits.
- * POST : génère les alertes dédupliquées par palier de retard pour la
- *        comptabilité et les émet dans l'outbox de notifications
- *        (#221, in-app, aucun envoi réel). Aucune sanction ni blocage
- *        automatique.
+ * GET  : obligations évaluées dans le fuseau de l'établissement
+ *        (à échoir / en retard / partiel / impayé / soldé), échéancier
+ *        ET frais hors échéancier. Paiements pending/rejected exclus,
+ *        avantages et crédit déduits.
+ * POST : alertes dédupliquées par palier pour la comptabilité et pour
+ *        chaque étudiant concerné disposant d'un compte lié actif
+ *        (payload minimal, lien lecture seule vers son portail).
+ *        Outbox #221 in-app uniquement, aucun envoi réel, aucune
+ *        sanction ni blocage automatique.
  */
 
 type Context = { params: Promise<{ slug: string }> };
@@ -41,22 +48,14 @@ async function authorize(request: NextRequest, context: Context) {
   return { ok: true as const, access: auth.access };
 }
 
-type ObligationRow = {
-  key: string;
+type ObligationRow = BuiltObligation & {
   student_name: string | null;
   class_name: string | null;
-  student_id: string;
-  fee_id: string;
-  due_date: string;
-  amount_gnf: number;
-  state: string;
-  remaining_gnf: number;
-  days_overdue: number;
 };
 
 async function loadObligations(access: SchoolAccess): Promise<{ ok: true; obligations: ObligationRow[]; today: string } | { ok: false }> {
   const schoolId = access.school.id;
-  const [settings, installments, payments, advantages, credits] = await Promise.all([
+  const [settings, installments, fees, students, payments, advantages, credits] = await Promise.all([
     access.supabase.from("school_settings").select("timezone")
       .eq("school_id", schoolId).maybeSingle(),
     access.supabase.from("installments")
@@ -64,6 +63,13 @@ async function loadObligations(access: SchoolAccess): Promise<{ ok: true; obliga
       .eq("school_id", schoolId)
       .not("student_id", "is", null)
       .order("due_date"),
+    access.supabase.from("fees")
+      .select("id,classe_id,montant_gnf,echeance")
+      .eq("school_id", schoolId),
+    access.supabase.from("students")
+      .select("id,nom,prenom,classe_id")
+      .eq("school_id", schoolId)
+      .is("archived_at", null),
     access.supabase.from("payments")
       .select("student_id,fee_id,montant_gnf,validation_status")
       .eq("school_id", schoolId)
@@ -76,86 +82,60 @@ async function loadObligations(access: SchoolAccess): Promise<{ ok: true; obliga
       .eq("school_id", schoolId)
       .eq("entry_type", "credit_applied"),
   ]);
-  if (installments.error || payments.error || advantages.error || credits.error) {
+  if (installments.error || fees.error || students.error || payments.error || advantages.error || credits.error) {
     return { ok: false };
   }
 
   const timezone = (settings.data?.timezone as string | null) ?? "Africa/Conakry";
   const today = todayInTimezone(timezone);
 
-  const sumBy = (
-    rows: readonly Record<string, unknown>[] | null,
-    amountField: string
-  ) => {
-    const map = new Map<string, number>();
+  const coverage = new Map<string, number>();
+  const addCoverage = (rows: readonly Record<string, unknown>[] | null, amountField: string) => {
     for (const row of rows ?? []) {
       const key = `${row.student_id}:${row.fee_id}`;
-      map.set(key, (map.get(key) ?? 0) + (row[amountField] as number));
+      coverage.set(key, (coverage.get(key) ?? 0) + Number(row[amountField] ?? 0));
     }
-    return map;
   };
-  const collected = sumBy(payments.data as never, "montant_gnf");
-  const advantage = sumBy(advantages.data as never, "advantage_amount_gnf");
-  const credit = sumBy(credits.data as never, "amount_gnf");
+  addCoverage(payments.data as never, "montant_gnf");
+  addCoverage(advantages.data as never, "advantage_amount_gnf");
+  addCoverage(credits.data as never, "amount_gnf");
 
-  // Couverture répartie sur les versements du même frais, du plus ancien
-  // au plus récent : un versement n'est en retard que si la couverture
-  // cumulée ne l'atteint pas.
-  const coveredSoFar = new Map<string, number>();
-  const obligations: ObligationRow[] = [];
-  for (const installment of installments.data ?? []) {
-    const key = `${installment.student_id}:${installment.fee_id}`;
-    const totalCovered =
-      (collected.get(key) ?? 0) + (advantage.get(key) ?? 0) + (credit.get(key) ?? 0);
-    const alreadyAllocated = coveredSoFar.get(key) ?? 0;
-    const coveredHere = Math.max(
-      0,
-      Math.min(installment.amount_gnf as number, totalCovered - alreadyAllocated)
-    );
-    coveredSoFar.set(key, alreadyAllocated + (installment.amount_gnf as number));
-    const assessment = assessObligation(
-      {
-        dueDate: installment.due_date as string,
-        amountGnf: installment.amount_gnf as number,
-        collectedGnf: coveredHere,
-      },
-      today
-    );
-    obligations.push({
-      key: `${installment.student_id}:${installment.fee_id}:${installment.due_date}`,
-      student_name: null,
-      class_name: null,
-      student_id: installment.student_id as string,
-      fee_id: installment.fee_id as string,
-      due_date: installment.due_date as string,
-      amount_gnf: installment.amount_gnf as number,
-      state: assessment.state,
-      remaining_gnf: assessment.remaining_gnf,
-      days_overdue: assessment.days_overdue,
-    });
-  }
+  const built = buildObligations({
+    installments: (installments.data ?? []).map((row) => ({
+      student_id: row.student_id as string,
+      fee_id: row.fee_id as string,
+      amount_gnf: Number(row.amount_gnf),
+      due_date: row.due_date as string,
+    })),
+    fees: (fees.data ?? []).map((row) => ({
+      id: row.id as string,
+      classe_id: (row.classe_id as string | null) ?? null,
+      montant_gnf: Number(row.montant_gnf),
+      echeance: (row.echeance as string | null) ?? null,
+    })),
+    students: (students.data ?? []).map((row) => ({
+      id: row.id as string,
+      classe_id: (row.classe_id as string | null) ?? null,
+    })),
+    coverageByStudentFee: coverage,
+    todayIso: today,
+  });
+
   // Noms/classe pour la relance groupée (#589), tenant-scopés.
-  const studentIds = [...new Set(obligations.map((o) => o.student_id))];
-  if (studentIds.length > 0) {
-    const { data: students } = await access.supabase
-      .from("students")
-      .select("id,nom,prenom,classe_id")
-      .eq("school_id", schoolId)
-      .in("id", studentIds);
-    const classIds = [...new Set((students ?? []).map((st) => st.classe_id).filter(Boolean))];
-    const { data: classes } = classIds.length
-      ? await access.supabase.from("classes").select("id,nom").eq("school_id", schoolId).in("id", classIds)
-      : { data: [] as { id: string; nom: string }[] };
-    const classById = new Map((classes ?? []).map((c) => [c.id as string, c.nom as string]));
-    const studentById = new Map((students ?? []).map((st) => [st.id as string, st]));
-    for (const obligation of obligations) {
-      const student = studentById.get(obligation.student_id);
-      if (student) {
-        obligation.student_name = [student.prenom, student.nom].filter(Boolean).join(" ") || null;
-        obligation.class_name = student.classe_id ? classById.get(student.classe_id as string) ?? null : null;
-      }
-    }
-  }
+  const studentById = new Map((students.data ?? []).map((student) => [student.id as string, student]));
+  const classIds = [...new Set((students.data ?? []).map((student) => student.classe_id).filter(Boolean))];
+  const { data: classes } = classIds.length
+    ? await access.supabase.from("classes").select("id,nom").eq("school_id", schoolId).in("id", classIds)
+    : { data: [] as { id: string; nom: string }[] };
+  const classById = new Map((classes ?? []).map((classe) => [classe.id as string, classe.nom as string]));
+  const obligations: ObligationRow[] = built.map((obligation) => {
+    const student = studentById.get(obligation.student_id);
+    return {
+      ...obligation,
+      student_name: student ? [student.prenom, student.nom].filter(Boolean).join(" ") || null : null,
+      class_name: student?.classe_id ? classById.get(student.classe_id as string) ?? null : null,
+    };
+  });
   return { ok: true, obligations, today };
 }
 
@@ -203,43 +183,62 @@ export async function POST(request: NextRequest, context: Context) {
   const result = await loadObligations(access);
   if (!result.ok) return NextResponse.json({ error: "echeances_indisponibles" }, { status: 500 });
 
-  const alerts = result.obligations
-    .filter(
-      (obligation) =>
-        obligation.days_overdue > 0 &&
-        obligation.remaining_gnf > 0 &&
-        (!selectedKeys || selectedKeys.has(obligation.key))
-    )
-    .map((obligation) => {
-      const threshold = overdueThresholdReached(obligation.days_overdue) ?? 1;
-      return {
-        school_id: access.school.id,
-        student_id: obligation.student_id,
-        fee_id: obligation.fee_id,
-        payment_id: null,
-        days_overdue: obligation.days_overdue,
-        amount_overdue_gnf: obligation.remaining_gnf,
-        status: "sent",
-        dedupe_key: overdueAlertDedupeKey({
-          studentId: obligation.student_id,
-          feeId: obligation.fee_id,
-          dueDate: obligation.due_date,
-          thresholdDays: threshold,
-        }),
-        recipient_role: "accountant",
-        channel: "in_app",
-        reason: `Echeance du ${obligation.due_date} depassee de ${obligation.days_overdue} jour(s)`,
-        delivery_result: "sent",
-        due_date: obligation.due_date,
-        threshold_days: threshold,
-      };
-    });
+  const overdue = result.obligations.filter(
+    (obligation) =>
+      obligation.days_overdue > 0 &&
+      obligation.remaining_gnf > 0 &&
+      obligation.due_date !== null &&
+      (!selectedKeys || selectedKeys.has(obligation.key))
+  );
+  const baseAlert = (obligation: ObligationRow) => ({
+    school_id: access.school.id,
+    student_id: obligation.student_id,
+    fee_id: obligation.fee_id,
+    payment_id: null,
+    days_overdue: obligation.days_overdue,
+    amount_overdue_gnf: obligation.remaining_gnf,
+    status: "sent",
+    channel: "in_app",
+    reason: `Echeance du ${obligation.due_date} depassee de ${obligation.days_overdue} jour(s)`,
+    delivery_result: "sent",
+    due_date: obligation.due_date as string,
+    threshold_days: overdueThresholdReached(obligation.days_overdue) ?? 1,
+  });
+  const alerts = overdue.map((obligation) => {
+    const base = baseAlert(obligation);
+    return {
+      ...base,
+      dedupe_key: overdueAlertDedupeKey({
+        studentId: base.student_id,
+        feeId: base.fee_id,
+        dueDate: base.due_date,
+        thresholdDays: base.threshold_days,
+      }),
+      recipient_role: "accountant",
+    };
+  });
+  // Historique étudiant (#316) : même échéance, destinataire et
+  // dédoublonnage distincts de la comptabilité.
+  const studentAlerts = overdue.map((obligation) => {
+    const base = baseAlert(obligation);
+    return {
+      ...base,
+      dedupe_key: overdueStudentAlertDedupeKey({
+        studentId: base.student_id,
+        feeId: base.fee_id,
+        dueDate: base.due_date,
+        thresholdDays: base.threshold_days,
+      }),
+      recipient_role: "student",
+    };
+  });
 
   let inserted = 0;
-  if (alerts.length > 0) {
+  const allAlerts = [...alerts, ...studentAlerts];
+  if (allAlerts.length > 0) {
     const { data, error } = await access.supabase
       .from("overdue_alerts")
-      .upsert(alerts, { onConflict: "school_id,dedupe_key", ignoreDuplicates: true })
+      .upsert(allAlerts, { onConflict: "school_id,dedupe_key", ignoreDuplicates: true })
       .select("id");
     if (error) return NextResponse.json({ error: "generation_alertes_impossible" }, { status: 500 });
     inserted = data?.length ?? 0;
@@ -259,7 +258,7 @@ export async function POST(request: NextRequest, context: Context) {
       .eq("status", "active");
     for (const accountant of accountants ?? []) {
       for (const alert of alerts) {
-        const result = await emitNotificationFromServer({
+        const emitted = await emitNotificationFromServer({
           schoolId: access.school.id,
           schoolSlug: access.school.slug,
           recipientUserId: accountant.user_id as string,
@@ -271,8 +270,51 @@ export async function POST(request: NextRequest, context: Context) {
             schoolSlug: access.school.slug,
           }),
         });
-        if (result.ok) outboxInserted += result.inserted;
+        if (emitted.ok) outboxInserted += emitted.inserted;
         else outboxErrors += 1;
+      }
+    }
+  }
+
+  // Notification étudiant lecture seule (#316) : uniquement via le lien
+  // compte ↔ étudiant actif créé par l'établissement, dans ce tenant,
+  // payload minimal. Sans lien (ou migration non appliquée), aucune
+  // notification n'est inventée : compté et rapporté.
+  let studentOutboxInserted = 0;
+  let studentOutboxErrors = 0;
+  let studentsWithoutLink = 0;
+  if (studentAlerts.length > 0) {
+    const studentIds = [...new Set(studentAlerts.map((alert) => alert.student_id))];
+    const { data: links, error: linksError } = await access.supabase
+      .from("student_account_links")
+      .select("student_id,user_id")
+      .eq("school_id", access.school.id)
+      .eq("status", "active")
+      .in("student_id", studentIds);
+    if (linksError) {
+      studentsWithoutLink = studentIds.length;
+    } else {
+      const userByStudent = new Map(
+        (links ?? []).map((link) => [link.student_id as string, link.user_id as string])
+      );
+      studentsWithoutLink = studentIds.filter((id) => !userByStudent.has(id)).length;
+      for (const alert of studentAlerts) {
+        const recipientUserId = userByStudent.get(alert.student_id);
+        if (!recipientUserId) continue;
+        const emitted = await emitNotificationFromServer({
+          schoolId: access.school.id,
+          schoolSlug: access.school.slug,
+          recipientUserId,
+          event: overdueStudentAlertEvent({
+            studentId: alert.student_id,
+            feeId: alert.fee_id,
+            dueDate: alert.due_date,
+            thresholdDays: alert.threshold_days,
+            schoolSlug: access.school.slug,
+          }),
+        });
+        if (emitted.ok) studentOutboxInserted += emitted.inserted;
+        else studentOutboxErrors += 1;
       }
     }
   }
@@ -280,14 +322,15 @@ export async function POST(request: NextRequest, context: Context) {
   const response = NextResponse.json({
     simulated: true,
     alerted: alerts.length,
-    results: alerts.map((alert) => ({
-      key: `${alert.student_id}:${alert.fee_id}:${alert.due_date}`,
-      ok: true,
-    })),
+    results: overdue.map((obligation) => ({ key: obligation.key, ok: true })),
     alerts_considered: alerts.length,
     alerts_created: inserted,
     outbox_inserted: outboxInserted,
     outbox_errors: outboxErrors,
+    student_alerts_considered: studentAlerts.length,
+    student_outbox_inserted: studentOutboxInserted,
+    student_outbox_errors: studentOutboxErrors,
+    students_without_link: studentsWithoutLink,
     sanctions_applied: 0,
   });
   if (access.session) setSessionCookies(response, access.session);
