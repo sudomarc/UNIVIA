@@ -85,7 +85,7 @@ test("NSIS + MSI bundle the fixed Windows server package and TLS helper", () => 
 
   const publicKey = Buffer.from(config.plugins.updater.pubkey, "base64").toString("utf8");
   assert.ok(publicKey.startsWith("untrusted comment: minisign public key: "));
-  assert.ok(publicKey.includes("\nRW"));
+  assert.ok(publicKey.includes(String.fromCharCode(10) + "RW"));
 
   const workflow = readFileSync(".github/workflows/desktop-windows.yml", "utf8");
   assert.ok(workflow.includes("windows-latest"));
