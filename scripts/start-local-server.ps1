@@ -17,6 +17,7 @@ $env:UNIVIA_LOCAL_DATA_DIR = Join-Path $logDirectory "data"
 $env:UNIVIA_LOCAL_UI_FILE = Join-Path $PSScriptRoot "ui\index.html"
 $env:UNIVIA_SCHOOL_ID = [string]$config.schoolId
 $env:UNIVIA_SCHOOL_NAME = [string]$config.schoolName
+$env:UNIVIA_INSTALLATION_ID = [string]$config.installationId
 $env:UNIVIA_LOCAL_PORT = "47821"
 $env:UNIVIA_TLS_PFX_FILE = [string]$config.pfxFile
 $env:UNIVIA_TLS_PFX_PASSPHRASE = [string]$config.pfxPassphrase
