@@ -19,6 +19,7 @@ const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")) as 
 };
 
 const setupUrl = "https://univiaschool.vercel.app/setup";
+const developmentUrl = "http://localhost:3000/setup";
 
 test("Windows opens the official shared setup route", () => {
   assert.equal(config.app.windows.length, 1);
@@ -27,7 +28,7 @@ test("Windows opens the official shared setup route", () => {
   assert.equal(main?.url, setupUrl);
   assert.equal(main?.visible, true);
   assert.equal(main?.title, "UNIVIA");
-  assert.equal(config.build.devUrl, setupUrl);
+  assert.equal(config.build.devUrl, developmentUrl);
   assert.equal(config.app.withGlobalTauri, true);
   assert.ok(config.app.security.csp.includes("connect-src"));
   assert.ok(config.app.security.csp.includes("127.0.0.1:47821"));
@@ -47,6 +48,7 @@ test("the remote setup receives only the two scoped provisioning commands", () =
     "local-provision:allow-set-deployment-mode",
   ]);
   assert.deepEqual(capability.remote?.urls, ["https://univiaschool.vercel.app/setup*"]);
+  assert.ok(!capability.remote?.urls?.some((url) => url.startsWith("http://localhost")));
   assert.doesNotMatch(JSON.stringify(capability), /shell:|fs:|http:|opener|updater:/);
 
   const permissions = readFileSync("src-tauri/permissions/local-provision.toml", "utf8");
