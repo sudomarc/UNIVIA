@@ -6,7 +6,7 @@
 
 1. Installer UNIVIA depuis le paquet NSIS/MSI lorsqu'il est disponible.
 2. Ouvrir UNIVIA : le client affiche `https://univiaschool.vercel.app/setup`.
-3. Activer la licence Ed25519 ; elle est revérifiée côté serveur avec la liste signée des révocations.
+3. Activer la licence Ed25519 ; elle est revérifiée côté serveur. La liste de révocation publiée après émission n'est pas encore distribuée automatiquement (#646).
 4. Choisir **Cloud** ou **Local**.
 5. En Cloud, l'assistant vérifie le service ; aucune base SQLite locale n'est lancée.
 6. En Local, choisir **Cet ordinateur** ou **Serveur dédié existant**.
@@ -27,7 +27,7 @@ Ce profil est disponible depuis le client Windows (pas depuis un navigateur ordi
 1. Saisir un nom DNS interne complet, par exemple `univia.etablissement.local`. Il doit être résolu par les autres postes du LAN.
 2. Définir l'identifiant et un mot de passe fort pour le premier compte Direction.
 3. L'assistant demande au shell Tauri d'initialiser son dossier local, de générer une racine CA et un certificat serveur pour ce nom DNS, puis de démarrer le binaire local.
-4. La licence et la liste de révocation sont revérifiées avant l'ouverture du serveur ; le mot de passe Direction est haché par LocalAuth.
+4. La licence signée est revérifiée avant l'ouverture du serveur ; une liste de révocation vérifiée n'est appliquée que lorsqu'elle est fournie. Le mot de passe Direction est haché par LocalAuth.
 5. Une fois le serveur vérifié, l'assistant authentifie le compte Direction auprès du LocalAuth du serveur.
 
 Le dossier local est séparé des fichiers de l'application. Le serveur utilise HTTPS. Une règle entrante TCP 47821 est tentée sur le profil **Privé** uniquement ; si Windows refuse sa création automatique, un administrateur doit créer cette règle manuellement. N'autorisez pas le port sur le profil Public.
