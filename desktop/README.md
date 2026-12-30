@@ -20,13 +20,13 @@ Source de vérité métier de l'école en mode local. Le serveur autonome reste 
 Node.js 22+ requis (`node:sqlite`). Voir `docs/INSTALLATION-WINDOWS.md` pour le guide de test et le déploiement local.
 
 ```bash
-UNIVIA_LOCAL_DATA_DIR=/var/lib/univia \\
-UNIVIA_SCHOOL_ID=school-alpha \\
-UNIVIA_SCHOOL_NAME="Institut Alpha" \\
-UNIVIA_LOCAL_PORT=47821 \\
-UNIVIA_TLS_CERT_FILE=/etc/univia/tls/server.crt \\
-UNIVIA_TLS_KEY_FILE=/etc/univia/tls/server.key \\
-UNIVIA_SETUP_TOKEN=code-affiche-a-linstallateur \\
+UNIVIA_LOCAL_DATA_DIR=/var/lib/univia \
+UNIVIA_SCHOOL_ID=school-alpha \
+UNIVIA_SCHOOL_NAME="Institut Alpha" \
+UNIVIA_LOCAL_PORT=47821 \
+UNIVIA_TLS_CERT_FILE=/etc/univia/tls/server.crt \
+UNIVIA_TLS_KEY_FILE=/etc/univia/tls/server.key \
+UNIVIA_SETUP_TOKEN=code-affiche-a-linstallateur \
 npm run desktop:local-server
 ```
 
