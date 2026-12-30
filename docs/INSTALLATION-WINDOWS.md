@@ -1,105 +1,84 @@
 # UNIVIA Windows — installation et premier démarrage
 
-> **État au 2026-12-30 :** le shell Tauri est en cours d'évolution pour ouvrir le même assistant que le Web : `https://univiaschool.vercel.app/setup`. Cette première tranche ne prouve pas encore qu'un installateur Windows a été construit et installé sur un poste réel. Le premier chargement de l'assistant nécessite Internet.
+> **État du code au 30 décembre 2026 :** le shell Tauri ouvre le même assistant `/setup` que le Web. Le client contient le provisioning du profil Local/Cet ordinateur et le serveur Node SEA. Le build et l'installation doivent encore être prouvés sur un vrai Windows ; le premier chargement du setup hébergé exige Internet.
 
-## 1. Parcours du premier démarrage
+## 1. Parcours initial
 
-1. Installer UNIVIA avec le paquet Windows (NSIS ou MSI) lorsqu'il est disponible.
-2. Ouvrir UNIVIA : l'application affiche le setup officiel `/setup`.
-3. Activer la licence et choisir **UNIVIA Cloud** ou **serveur local**.
-4. Suivre les contrôles de disponibilité, l'authentification du compte directeur/administrateur, les vérifications et la prise en main.
+1. Installer UNIVIA depuis le paquet NSIS/MSI lorsqu'il est disponible.
+2. Ouvrir UNIVIA : le client affiche `https://univiaschool.vercel.app/setup`.
+3. Activer la licence Ed25519 ; elle est revérifiée côté serveur avec la liste signée des révocations.
+4. Choisir **Cloud** ou **Local**.
+5. En Cloud, l'assistant vérifie le service ; aucune base SQLite locale n'est lancée.
+6. En Local, choisir **Cet ordinateur** ou **Serveur dédié existant**.
 
-Le shell Windows ne démarre plus automatiquement un serveur SQLite. Le mode ne doit pas être déduit de l'ordinateur utilisé : il est choisi dans le même assistant que sur le Web.
+Le choix de source de vérité est explicite. Une panne réseau ne déclenche jamais de bascule automatique entre local et cloud.
 
-### Mode Cloud
+## 2. Local — Cet ordinateur
+
+Ce profil est disponible depuis le client Windows (pas depuis un navigateur ordinaire).
+
+1. Saisir un nom DNS interne complet, par exemple `univia.etablissement.local`. Il doit être résolu par les autres postes du LAN.
+2. Définir l'identifiant et un mot de passe fort pour le premier compte Direction.
+3. L'assistant demande au shell Tauri d'initialiser son dossier local, de générer une racine CA et un certificat serveur pour ce nom DNS, puis de démarrer le binaire local.
+4. La licence et la liste de révocation sont revérifiées avant l'ouverture du serveur ; le mot de passe Direction est haché par LocalAuth.
+5. Une fois le serveur vérifié, l'assistant authentifie le compte Direction auprès du LocalAuth du serveur.
+
+Le dossier local est séparé des fichiers de l'application. Le serveur utilise HTTPS. Une règle entrante TCP 47821 est tentée sur le profil **Privé** uniquement ; si Windows refuse sa création automatique, un administrateur doit créer cette règle manuellement. N'autorisez pas le port sur le profil Public.
+
+### Autres postes de l'établissement
+
+1. Depuis le setup, télécharger le certificat racine public à l'adresse `/.well-known/univia/ca.cer`.
+2. Installer ce certificat dans « Autorités de certification racines de confiance » sur chaque poste client, après vérification de son empreinte avec l'administrateur.
+3. Vérifier que le nom DNS choisi résout bien vers le poste serveur.
+4. Ouvrir le setup UNIVIA sur chaque poste et choisir Local → Serveur dédié existant ; saisir l'adresse HTTPS et le code d'appairage.
+
+Ne partagez jamais le fichier PFX, sa passphrase, le fichier de configuration local ou le dossier de données. Le certificat `.cer` est le seul élément à distribuer aux postes clients.
+
+**Limite :** le serveur local est lancé par le client Windows et redémarre lorsque ce client est relancé. Il n'est pas encore installé comme service Windows indépendant qui démarre automatiquement sans session utilisateur. Garder l'application ouverte sur le poste hôte pendant les heures de travail.
+
+## 3. Local — Serveur dédié existant
+
+Le parcours actuel peut vérifier et rejoindre un serveur HTTPS déjà installé et autorisé par l'administrateur informatique.
+
+L'installateur autonome qui crée un service Windows dédié, sa tâche de démarrage, son ACL et son pare-feu n'est pas livré dans ce lot. Ne saisissez pas des identifiants administrateur distants dans le client ; aucune connexion SSH/WinRM automatique n'est effectuée. L'installation serveur doit être exécutée localement par l'administrateur autorisé selon une procédure distincte avant l'appairage des clients.
+
+## 4. Cloud
 
 - La base Cloud UNIVIA est la source de vérité.
-- Aucun serveur SQLite local n'est démarré par le shell Tauri.
-- Une connexion Internet est nécessaire pour l'application et pour charger le premier assistant.
+- Le client ne démarre aucun serveur SQLite local.
+- Internet est requis pour utiliser l'application et charger le setup initial.
 
-### Mode serveur local — limite actuelle
+## 5. Synchronisation et continuité du mode Local
 
-- Le setup demande l'adresse HTTPS d'un serveur UNIVIA local déjà installé et vérifie son identité, son établissement et la compatibilité du protocole.
-- **Cette tranche ne configure pas encore cet ordinateur comme serveur.**
-- **Elle n'installe pas encore UNIVIA à distance sur un serveur dédié existant.**
-- Ces deux profils de déploiement local, ainsi que le setup embarqué utilisable sans Internet, restent à implémenter et à valider avant d'annoncer un déploiement local autonome.
+- SQLite locale reste la source de vérité.
+- L'outbox durable conserve les événements en cas de coupure réseau, avec idempotence, backoff et dead-letter.
+- Le cloud ne renvoie aucune écriture métier dans la base locale.
+- **La synchronisation cloud réelle n'est pas encore activée** : le jeton d'ingestion par établissement n'est pas provisionné. Suivi dans [#644](https://github.com/sudomarc/UNIVIA/issues/644). N'embarquez jamais une clé Supabase `service_role` ou secret dans le client.
 
-Ne jamais basculer automatiquement vers Cloud si le serveur local ne répond plus. Le serveur local reste la source de vérité métier en mode Local ; sa synchronisation vers Cloud est unidirectionnelle. Le Cloud ne réécrit pas les données métier locales.
+## 6. Licence
 
-## 2. Tester séparément le serveur local (développement)
+Le mode Local prévoit 30 jours de grâce puis lecture seule, sans suppression ni verrouillage des données. Le SaaS Cloud applique sa politique séparée DEC-040 : 7 jours de grâce puis suspension. La liste signée de révocation est vérifiée par le serveur local à chaque démarrage.
 
-Le serveur local peut être lancé manuellement pour des tests sur des données synthétiques. Node.js 22+ est requis :
+## 7. Build et preuve
 
-```powershell
-$env:UNIVIA_LOCAL_DATA_DIR = "$env:USERPROFILE\univia-data"
-$env:UNIVIA_SCHOOL_ID = "ecole-test"
-$env:UNIVIA_SCHOOL_NAME = "École Test"
-$env:UNIVIA_ALLOW_INSECURE_LOOPBACK = "1"
-$env:UNIVIA_ADMIN_USERNAME = "direction"
-$env:UNIVIA_ADMIN_PASSWORD = "un-mot-de-passe-long"
-npm run desktop:local-server
-```
-
-Ouvrir ensuite `http://127.0.0.1:47821`. Le mode sans TLS est réservé au loopback et aux tests sur le même poste ; il ne doit jamais être exposé au LAN.
-
-## 3. Réseau local (serveur déjà configuré)
-
-Le LAN exige HTTPS. Avant d'autoriser d'autres postes :
-
-1. Émettre un certificat pour le nom DNS local du serveur ou son IP fixe.
-2. Installer l'autorité racine sur les postes clients.
-3. Configurer le serveur avec `UNIVIA_TLS_CERT_FILE`, `UNIVIA_TLS_KEY_FILE`, un `UNIVIA_SETUP_TOKEN` unique et `UNIVIA_CORS_ORIGINS=https://univiaschool.vercel.app` (origine exacte du setup hébergé).
-4. Autoriser le port du service uniquement sur les réseaux privés et réserver l'adresse du serveur.
-5. Vérifier le certificat, l'identité de l'école et le pare-feu avant d'appairer les postes.
-
-La découverte réseau n'accorde aucun droit d'administration. L'installation sur un serveur dédié devra exiger un canal d'administration déjà configuré, une authentification administrative, un préflight non destructif, une confirmation et un plan de rollback. SSH et WinRM restent des pistes conditionnelles, pas des prérequis universels.
-
-## 4. Synchronisation et continuité en mode Local
-
-- Le serveur local conserve la source de vérité métier.
-- Les événements autorisés sont envoyés périodiquement vers le Cloud UNIVIA.
-- La synchronisation doit être idempotente, traçable et reprenable.
-- Une panne Cloud ne doit pas supprimer la file locale.
-- Une panne du serveur local ne provoque pas de bascule automatique vers le Cloud.
-- Les données qui ne doivent pas être publiées doivent être exclues explicitement.
-
-Le connecteur cloud par établissement et son jeton doivent être provisionnés avant toute ouverture aux écoles. Aucun jeton réel ne doit être commité.
-
-## 5. Licence
-
-Le modèle local prévoit une licence annuelle associée à un seul établissement, avec 30 jours de grâce puis lecture seule ; les données restent consultables et exportables. Le SaaS Cloud suit sa politique de suspension propre (DEC-040, 7 jours de grâce). Ne pas appliquer la politique d'un mode à l'autre.
-
-## 6. Construire les installateurs Windows
-
-Prérequis pour construire depuis Windows : Node.js 22+, Rust stable, Visual Studio Build Tools avec la charge « Développement Desktop en C++ », et WebView2.
-
-Sur le poste de build, générer une paire de clés updater Tauri si elle n'existe pas :
-
-```powershell
-npx @tauri-apps/cli signer generate -w "$env:USERPROFILE\.tauri\univia.key"
-```
-
-Configurer uniquement la clé publique dans `src-tauri\tauri.conf.json`. La clé privée reste hors du dépôt et ne doit jamais être communiquée.
-
-Puis lancer :
+Prérequis : Node.js 22+, Rust stable, Visual Studio Build Tools avec la charge « Développement Desktop en C++ », et WebView2.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 ```
 
-Le script exécute les tests et le typecheck, puis construit les paquets NSIS et MSI. **Le client Tauri ne construit ni n'embarque le sidecar du serveur local dans cette tranche.**
+Le script exécute tests/typecheck, construit le serveur Node SEA, puis construit les paquets NSIS et MSI.
 
-Sans certificat Authenticode, SmartScreen peut afficher un avertissement lors de l'installation.
+## 8. Preuves restantes
 
-## 7. Preuves encore requises
+Avant toute annonce « prêt pour les établissements », fournir :
 
-Avant d'annoncer le client Windows comme prêt pour les établissements, il faut démontrer sur un vrai Windows :
+- CI GitHub avec runners actifs : tests, typecheck, lint, build web, cargo check et build Windows MSI/NSIS.
+- Installation Windows réelle ; démarrage, fermeture, redémarrage et reprise.
+- Test sur au moins deux postes du même LAN avec DNS, CA, pare-feu et certificat valides.
+- Service dédié indépendant de l'application cliente.
+- Test sauvegarde/restauration et mise à jour signée.
+- Provisioning d'un jeton d'ingestion par établissement, rotation/révocation et sync Cloud réelle (#644).
+- Premier setup Local hors ligne, sans charger le site hébergé.
 
-- build NSIS et MSI, installation et premier démarrage ;
-- chargement du setup officiel et choix Cloud/Local ;
-- connexion réelle à un serveur local HTTPS sur le LAN depuis plusieurs postes ;
-- futur provisioning « cet ordinateur » et « serveur dédié » ;
-- reprise après panne, sauvegarde/restauration et mise à jour signée ;
-- premier démarrage utilisable sans Internet si le mode Local est présenté comme entièrement autonome.
-
-Aucune validation Windows réelle n'est déduite d'un test Linux, d'un test statique ou de la seule présence de la configuration Tauri.
+Aucun test Linux, test statique ou fichier de workflow ne vaut preuve d'installation Windows.
