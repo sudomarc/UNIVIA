@@ -894,12 +894,12 @@ export async function authenticateLocalAdmin(
     const base = new URL(baseUrl);
     if (base.username || base.password) return { ok: false, error: "invalid_url" };
     if (base.protocol !== "https:") return { ok: false, error: "tls_required" };
-    base.pathname = `${base.pathname.replace(/\\/+$/, "")}/api/auth/login`;
+    base.pathname = `${base.pathname.replace(/\/+$/, "")}/api/auth/login`;
     base.search = "";
     base.hash = "";
     loginUrl = base;
     contextUrl = new URL(baseUrl);
-    contextUrl.pathname = `${contextUrl.pathname.replace(/\\/+$/, "")}/api/auth/context`;
+    contextUrl.pathname = `${contextUrl.pathname.replace(/\/+$/, "")}/api/auth/context`;
     contextUrl.search = "";
     contextUrl.hash = "";
   } catch {
