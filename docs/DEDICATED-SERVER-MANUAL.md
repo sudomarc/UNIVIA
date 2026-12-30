@@ -1,6 +1,6 @@
 # Paquet serveur dédié Windows — procédure manuelle
 
-Ce paquet contient le binaire serveur Node SEA, le générateur TLS, un lanceur en premier plan et un exemple de configuration. Il ne contient aucune clé privée, licence ou jeton réel.
+Ce paquet contient le binaire serveur Node SEA, l’interface Web locale `ui/`, le générateur TLS, un lanceur en premier plan et un exemple de configuration. Il ne contient aucune clé privée, licence ou jeton réel.
 
 ## Limites
 
@@ -19,7 +19,7 @@ $tlsJson = .\provision-local-tls.ps1 -DataDirectory "C:\ProgramData\Carbone\UNIV
 $tls = $tlsJson | ConvertFrom-Json
 ```
 
-Le script écrit le certificat racine public `tls\univia-local-root.cer`, le PFX privé et les métadonnées de provisioning. Le PFX et sa passphrase ne doivent jamais être copiés vers les postes clients.
+Le script écrit le certificat racine public `tls\univia-local-root.cer`, le PFX privé et les métadonnées de provisioning. Le PFX et sa passphrase ne doivent jamais être copiés vers les postes clients. Distribuez le fichier `.cer` aux autres postes par un canal administrateur hors bande (clé USB ou partage interne contrôlé) et vérifiez son empreinte avec l’administrateur avant de l’installer.
 
 ## Configuration
 
@@ -55,7 +55,8 @@ Ne fermez pas la console pendant l'utilisation LAN. Le serveur ne démarrera pas
 
 - Le serveur écoute en HTTPS sur TCP 47821.
 - Le générateur tente de créer une règle entrante limitée au profil réseau **Privé**. Vérifiez le résultat ; si la règle n'a pas été créée, configurez-la via l'interface Windows Defender Firewall en limitant strictement au profil Privé.
-- Récupérez le certificat racine public via `https://univia.etablissement.local:47821/.well-known/univia/ca.cer` et installez-le sur les postes clients après vérification de son empreinte par l'administrateur.
+- Sur chaque poste client, importez le fichier `.cer` distribué hors bande, après vérification de son empreinte : `certutil -user -addstore Root .\univia-local-root.cer`. N’ignorez pas l’avertissement TLS et ne téléchargez pas ce certificat depuis une connexion HTTPS qui n’est pas encore approuvée.
+- Une fois la racine approuvée, l’endpoint `https://univia.etablissement.local:47821/.well-known/univia/ca.cer` peut servir à vérifier ou récupérer la copie publique ; il ne remplace pas la distribution initiale hors bande.
 - Les clients doivent résoudre exactement le nom DNS couvert par le certificat.
 
 ## Non livré
