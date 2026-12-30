@@ -5,16 +5,16 @@
   "type": "module",
   "dependencies": {
     "@react-native-async-storage/async-storage": "~1.23.1",
-    "@supabase/supabase-js": "^2.45.0",
+    "@supabase/supabase-js": "^2.121.0",
     "expo": "~51.0.0",
     "expo-barcode-scanner": "~13.0.1",
     "expo-camera": "~15.0.16",
     "expo-secure-store": "~13.0.2",
+    "expo-splash-screen": "~0.27.7",
     "expo-status-bar": "~1.12.1",
     "react": "18.2.0",
     "react-native": "0.74.5",
-    "react-native-url-polyfill": "^4.0.0",
-    "expo-splash-screen": "~0.27.7"
+    "react-native-url-polyfill": "^4.0.0"
   },
   "devDependencies": {
     "@testing-library/jest-native": "^5.4.3",
