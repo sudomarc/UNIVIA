@@ -263,11 +263,14 @@ export default function SetupClient() {
       setCaCertificateUrl(provision.caCertificateUrl);
       setLocalFirewallConfigured(provision.firewallConfigured);
 
-      const server = await probeLocalServer(provision.baseUrl, state.schoolId, fetch, {
+      const targetBaseUrl = serverUrl.trim() || provision.baseUrl;
+      setServerUrl(targetBaseUrl);
+      setCaCertificateUrl(`${targetBaseUrl.replace(/\\/+$/, "")}/.well-known/univia/ca.cer`);
+      const server = await probeLocalServer(targetBaseUrl, state.schoolId, fetch, {
         setupToken: provision.setupToken,
       });
       if (!server.ok) {
-        setError("Le serveur a été initialisé, mais sa vérification HTTPS n’a pas abouti. Vérifiez le certificat et le réseau avant de continuer.");
+        setError("Le serveur a été créé mais son adresse n’a pas encore été vérifiée. Vérifiez le nom réseau du PC et le certificat, puis relancez la vérification.");
         return;
       }
       const verifiedState = advanceOnboarding(state, {
@@ -280,7 +283,7 @@ export default function SetupClient() {
       }
 
       const auth = await authenticateLocalAdmin(
-        provision.baseUrl,
+        targetBaseUrl,
         state.schoolId,
         bootstrapUsername,
         bootstrapPassword,
@@ -631,7 +634,9 @@ export default function SetupClient() {
                   <textarea id="provision-license" required rows={3} value={provisioningLicenseToken} onChange={(event) => setProvisioningLicenseToken(event.target.value.replace(/\s+/g, ""))} autoComplete="off" spellCheck={false} />
                 </>
               ) : null}
-              <p className={styles.hint}>Le mot de passe est transmis une seule fois au serveur, puis stocké sous forme de vérificateur scrypt. La licence est vérifiée à nouveau par le serveur avant l’ouverture du port.</p>
+              <label htmlFor="local-computer-url">Adresse réseau du serveur (modifiable si le nom du PC ne répond pas)</label>
+              <input id="local-computer-url" type="url" value={serverUrl} onChange={(event) => setServerUrl(event.target.value)} placeholder="https://NOM-DU-PC.local:47821" autoComplete="url" />
+              <p className={styles.hint}>Le mot de passe est transmis une seule fois au serveur, puis stocké sous forme de vérificateur scrypt. La licence est vérifiée à nouveau par le serveur avant l’ouverture du port. L’application configure le pare-feu privé si Windows autorise cette opération.</p>
               <button className={styles.primaryButton} type="submit" disabled={pending}>
                 {pending ? "Création du serveur sécurisé…" : "Créer le serveur sur cet ordinateur →"}
               </button>
@@ -699,6 +704,15 @@ export default function SetupClient() {
                   placeholder="Mot de passe du compte Direction"
                 />
                 <p className={styles.hint}>La connexion est vérifiée directement par le serveur local. Le mot de passe et le jeton de session ne sont jamais enregistrés dans l’assistant.</p>
+                {state.localServer ? (
+                  <div className={styles.checkRow}>
+                    <div>
+                      <strong>Certificat pour les autres postes</strong>
+                      <p><a href={caCertificateUrl || `${state.localServer.baseUrl}/.well-known/univia/ca.cer`} rel="noreferrer">Télécharger le certificat racine UNIVIA (.cer)</a>. L’administrateur devra l’installer dans les autorités de certification racines de confiance de chaque poste client.</p>
+                      {localFirewallConfigured === false ? <p>Le pare-feu n’a pas pu être configuré automatiquement. Autorisez TCP 47821 uniquement sur le profil réseau privé de Windows.</p> : null}
+                    </div>
+                  </div>
+                ) : null}
                 <button className={styles.primaryButton} type="submit" disabled={pending}>
                   {pending ? "Connexion sécurisée…" : "Vérifier le compte Direction →"}
                 </button>
