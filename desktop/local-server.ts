@@ -13,7 +13,7 @@ import { LocalApp, type LicenseWriteState } from "./local-app.ts";
 import { LocalAuth, isLocalRole, type LocalActor } from "./local-auth.ts";
 import { LocalEventStore } from "./local-store.ts";
 import { syncAllPending, type ProjectionSink } from "./sync-worker.ts";
-import { verifyLicenseToken, verifyRevocationListToken } from "../src/lib/desktop-onboarding.ts";
+import { calculateLicenseStatusAt, verifyLicenseToken, verifyRevocationListToken } from "../src/lib/desktop-onboarding.ts";
 
 export type LocalServerConfig = {
   dataDirectory: string;
@@ -510,7 +510,12 @@ if (
     }
     const verifiedSchoolId = verifiedLicense.license.claims.schoolId;
     const verifiedSchoolName = verifiedLicense.license.claims.schoolName;
-    const licenseState = verifiedLicense.license.status as LicenseWriteState;
+    const revokedIds = revokedLicenseIds ?? [];
+    const licenseState = (): LicenseWriteState =>
+      calculateLicenseStatusAt(verifiedLicense.license.claims, {
+        now: new Date(),
+        revokedLicenseIds: revokedIds,
+      }) ?? "revoked";
     let cloudSink: ProjectionSink | undefined;
     const local = createLocalServer({
       dataDirectory,
