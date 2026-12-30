@@ -235,7 +235,8 @@ fn provision_local_tls(app: &AppHandle, data_dir: &Path, host_name: &str) -> Res
         return Err("local_tls_provisioner_missing".to_string());
     }
 
-    let output = Command::new("powershell.exe")
+    let mut command = Command::new("powershell.exe");
+    command
         .args([
             "-NoProfile",
             "-NonInteractive",
@@ -247,7 +248,16 @@ fn provision_local_tls(app: &AppHandle, data_dir: &Path, host_name: &str) -> Res
         .arg("-DataDirectory")
         .arg(data_dir)
         .arg("-HostName")
-        .arg(host_name)
+        .arg(host_name);
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let output = command
         .output()
         .map_err(|_| "local_tls_provisioning_failed".to_string())?;
     if !output.status.success() {
