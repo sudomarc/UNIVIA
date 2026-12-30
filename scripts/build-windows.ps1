@@ -26,6 +26,7 @@ npx postject "src-tauri/binaries/univia-local-server-x86_64-pc-windows-msvc.exe"
 New-Item -ItemType Directory -Force "dist/univia-dedicated-server" | Out-Null
 Copy-Item "src-tauri/binaries/univia-local-server-x86_64-pc-windows-msvc.exe" "dist/univia-dedicated-server/univia-local-server.exe"
 Copy-Item "scripts/provision-local-tls.ps1","scripts/start-local-server.ps1","desktop/local-install.example.json","docs/DEDICATED-SERVER-MANUAL.md" "dist/univia-dedicated-server/"
+Copy-Item "desktop/ui" "dist/univia-dedicated-server/ui" -Recurse -Force
 Compress-Archive -Path "dist/univia-dedicated-server/*" -DestinationPath "dist/univia-dedicated-server-windows-x64.zip" -Force
 
 
