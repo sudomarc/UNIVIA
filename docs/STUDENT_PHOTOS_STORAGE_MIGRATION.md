@@ -1,182 +1,121 @@
-# Procédure de migration des photos d'élèves vers le stockage privé
+# Photos élèves — privatisation du stockage (#162)
 
-Cette procédure décrit les étapes pour migrer les objets existants du bucket public `students` vers le bucket privé `student-photos`, avec isolation par établissement.
+**Décision Patrick du 2026-12-30** : privatiser les photos élèves avec
+sauvegarde et rollback, dès le jeton Supabase renouvelé. Ce document est le
+runbook d'exécution. **Rien n'a été appliqué en Production par la PR qui
+l'introduit** : ni bucket modifié, ni objet copié/déplacé/supprimé, ni
+`photo_url` réécrit.
 
-## État Production vérifié le 8 décembre 2026 — lecture seule
+## État connu (inventaires lecture seule consignés sur #162)
 
-- Bucket `students` : public, mais 0 objet.
-- Bucket `student-photos` : absent de Production.
+- Bucket `students` : `public = true`, **0 objet** aux contrôles des
+  2026-11-29, 12-06 et 12-16.
+- Bucket `student-photos` : absent de Production au 2026-12-16.
 - Bucket `school-documents` : privé.
-- Bucket `admission-documents` : absent.
-- `students.photo_url` : 1 404 valeurs non nulles, toutes de forme root-relative `/students/...`; aucune URL absolue et aucun objet correspondant dans le bucket `students`.
-- Aucun fichier réel n'a été téléchargé, ouvert ou inspecté. Ces chemins ne prouvent pas que les images résident dans Storage, ni qu'elles sont servies avec une autorisation adaptée.
+- `students.photo_url` : 1 404 valeurs non nulles, toutes root-relative
+  `/students/...` (assets versionnés), aucune référence `students/...`
+  ni URL absolue. Aucun fichier réel n'a été téléchargé ni inspecté.
+- Code : résolution fail-closed (aucune URL publique construite pour le
+  legacy), bucket privé servi uniquement par URL signée serveur après
+  contrôle tenant + rôle (`director`/`admin`/`registrar`), durée bornée
+  60 s–1 h (`src/lib/student-photo-url.ts`,
+  `src/app/api/student-photos/signed-url/route.ts`).
 
-**Cette procédure est un plan, pas un état d'exécution.** Les migrations citées ci-dessous ne sont pas installées en Production à la date de ce contrôle. Ne pas exécuter les étapes, changer la visibilité d'un bucket, déplacer/supprimer des fichiers ou réécrire `photo_url` sans inventaire des destinations, contrôle d'intégrité, sauvegarde vérifiée, rollback et autorisation explicite. Aucun nouveau fichier réel ne doit être envoyé dans le bucket public `students`.
+Ces constats datent : ils doivent être **re-vérifiés en lecture seule**
+juste avant l'exécution, avec le jeton renouvelé.
 
-## Prérequis
+## Préconditions bloquantes (toutes requises)
 
-- Migration `20261203160000_provision_private_student_photo_bucket.sql` appliquée (bucket privé créé, bucket legacy rendu privé)
-- Migration `20261203000000_student_photos_private_storage.sql` appliquée (policies RLS)
-- Accès `service_role` Supabase Production
-- Sauvegarde vérifiée de la base de données Production
+1. Jeton Supabase renouvelé par Patrick via le flux sécurisé (jamais en
+   chat, jamais commité), périmètre minimal.
+2. Sauvegarde Production vérifiée (base + inventaire Storage), avec
+   restauration testée ou, à défaut, point de restauration confirmé.
+3. Revue humaine du plan et de la migration
+   `supabase/migrations/20270104000200_student_photos_privatisation.sql`.
+4. Fenêtre d'exécution choisie ; aucun upload photo pendant l'opération.
 
-## 1. Inventaire des objets legacy
+## Séquence d'exécution
 
-```sql
--- Compter les objets dans le bucket legacy
-SELECT count(*) FROM storage.objects WHERE bucket_id = 'students';
-
--- Lister les objets avec leurs métadonnées
-SELECT id, name, metadata, created_at
-FROM storage.objects
-WHERE bucket_id = 'students'
-ORDER BY created_at;
-```
-
-## 2. Identifier les références photo_url en base
+### 1. Inventaire métadonnées (lecture seule, aucun fichier ouvert)
 
 ```sql
--- Voir la répartition des formats photo_url
-SELECT photo_url, count(*) as count
-FROM students
-WHERE photo_url IS NOT NULL
-GROUP BY photo_url
-ORDER BY count DESC;
+select id, public from storage.buckets order by id;
+select bucket_id, count(*) from storage.objects group by bucket_id;
+select
+  count(*) filter (where photo_url like '/students/%') as assets_racine,
+  count(*) filter (where photo_url like 'students/%') as legacy_bucket,
+  count(*) filter (where photo_url like 'student-photos/%') as prive,
+  count(*) filter (where photo_url is not null) as total_non_null
+from public.students;
 ```
 
-Formats attendus :
-- `/students/verifycheck-student-boy.png` (asset racine public, à conserver)
-- `students/verifycheck-student-boy.png` (bucket public legacy, à migrer)
-- `student-photos/<school_id>/filename.png` (déjà privé, ne pas toucher)
+Exporter ce résultat (comptages seulement) dans le commentaire #162.
 
-## 3. Plan de migration par établissement
+### 2. Cas A — bucket legacy vide (état attendu)
 
-Pour chaque école ayant des photos dans le bucket legacy :
+Appliquer la migration `20270104000200` : elle provisionne le bucket
+privé `student-photos`, ré-affirme les policies tenant/rôle, retire les
+anciennes policies d'écriture et rend `students` privé. Elle **échoue
+explicitement** si le bucket legacy contient des objets : dans ce cas,
+passer au cas B, ne pas contourner.
 
-1. **Lister les objets de l'école** (si le bucket legacy utilise un dossier par école) :
+### 3. Cas B — objets présents dans le bucket legacy
+
+1. Lister les métadonnées (nom, taille, dates) — ne pas télécharger les
+   images pour « regarder ».
+2. Rattacher chaque objet à un établissement via les références
+   `students.photo_url` ; tout objet sans référence ou ambigu est mis de
+   côté et signalé, jamais deviné.
+3. Copier côté serveur (service_role, jamais côté client) vers
+   `student-photos/<school_id>/<fichier>`, sans écraser (`upsert: false`).
+4. Vérifier : comptage avant = comptage après par établissement, tailles
+   égales, échantillon d'URLs signées fonctionnel pour le bon tenant et
+   refusé pour un autre tenant.
+5. Basculer les références dans une transaction, après sauvegarde de la
+   colonne :
+
    ```sql
-   SELECT name FROM storage.objects
-   WHERE bucket_id = 'students'
-   AND name LIKE '<school_id>/%';
+   -- sauvegarde des références avant bascule
+   create table if not exists private.photo_url_backup_162 as
+     select id, school_id, photo_url, now() as backed_up_at
+     from public.students where photo_url like 'students/%';
    ```
 
-2. **Copier vers le bucket privé** (côté serveur avec service_role) :
-   ```bash
-   # Pour chaque objet
-   # Télécharger depuis 'students/<school_id>/filename.png'
-   # Uploader vers 'student-photos/<school_id>/filename.png'
-   ```
+   Puis `update` ciblé par établissement, comptage de lignes modifiées
+   comparé à l'inventaire.
+6. Rejouer la migration `20270104000200` une fois le legacy vide de
+   références ; la suppression des objets legacy et du bucket est une
+   étape **séparée, ultérieure**, après validation complète — pas dans
+   la même fenêtre.
 
-3. **Mettre à jour students.photo_url** :
-   ```sql
-   UPDATE students
-   SET photo_url = 'student-photos/' || school_id || '/' || filename
-   WHERE photo_url = 'students/' || school_id || '/' || filename
-   AND school_id = '<school_id>';
-   ```
+### 4. Vérification post-exécution
 
-## 4. Script de migration automatisé
+- `storage.buckets` : `students.public = false`,
+  `student-photos.public = false`.
+- Policies `storage.objects` du bucket privé relues (tenant + rôle).
+- URL signée : OK pour le personnel du bon établissement, refusée
+  cross-tenant et pour les rôles non autorisés ; étudiant/parent en
+  lecture seule ne peuvent ni lister ni signer.
+- Assets root-relative `/students/...` toujours servis (démo et dossiers
+  existants non cassés).
+- Résultat chiffré commenté sur #162 avant toute clôture.
 
-Utiliser un script Node.js avec service_role (exemple) :
+## Rollback
 
-```typescript
-// migrate-student-photos.ts
-import { createClient } from '@supabase/supabase-js';
+- Cas A : `update storage.buckets set public = true where id = 'students';`
+  (aucun objet n'existait ; le code reste fail-closed, donc aucune URL
+  publique n'est régénérée par l'application).
+- Cas B : restaurer `photo_url` depuis `private.photo_url_backup_162`,
+  puis seulement ensuite rouvrir le bucket legacy si nécessaire. Les
+  copies privées sont conservées jusqu'à validation, jamais supprimées
+  pendant un rollback.
+- Toute divergence de comptage = arrêt, pas de « correction » manuelle
+  silencieuse : commenter #162 avec les chiffres.
 
-const supabase = createClient(url, serviceKey);
+## Interdits
 
-// 1. Lister tous les objets legacy
-const { data: objects } = await supabase.storage
-  .from('students')
-  .list('', { limit: 10000 });
-
-// 2. Pour chaque objet, copier vers le bucket privé
-for (const obj of objects) {
-  const { data: file } = await supabase.storage
-    .from('students')
-    .download(obj.name);
-  
-  if (file) {
-    await supabase.storage
-      .from('student-photos')
-      .upload(obj.name, file, { upsert: true });
-  }
-}
-
-// 3. Mettre à jour la base de données
-// (Nécessite de mapper school_id depuis le nom du fichier ou les métadonnées)
-```
-
-## 5. Vérification post-migration
-
-```sql
--- Vérifier qu'aucun objet ne reste dans le bucket legacy
-SELECT count(*) FROM storage.objects WHERE bucket_id = 'students';
--- Doit retourner 0
-
--- Vérifier les URLs dans students
-SELECT photo_url, count(*)
-FROM students
-WHERE photo_url IS NOT NULL
-GROUP BY photo_url;
-
--- Aucune entrée ne doit commencer par 'students/'
--- Les entrées '/students/...' (assets racine) sont conservées
--- Les entrées 'student-photos/<school_id>/...' sont les nouvelles
-```
-
-## 6. Contrôle d'intégrité
-
-```sql
--- Compter les photos avant/après migration
--- Avant : SELECT count(*) FROM students WHERE photo_url LIKE 'students/%';
--- Après : SELECT count(*) FROM students WHERE photo_url LIKE 'student-photos/%';
-
--- Vérifier l'isolation tenant
-SELECT s.id, s.school_id, s.photo_url
-FROM students s
-WHERE s.photo_url LIKE 'student-photos/%'
-AND split_part(s.photo_url, '/', 2) != s.school_id::text;
--- Doit retourner 0 lignes (aucun cross-tenant)
-```
-
-## 7. Rollback
-
-En cas de problème :
-
-```sql
--- 1. Rétablir les anciennes photo_url (si sauvegarde effectuée)
--- UPDATE students SET photo_url = '<valeur_sauvegardée>' WHERE ...;
-
--- 2. Rendre le bucket legacy public à nouveau
-UPDATE storage.buckets SET public = true WHERE id = 'students';
-
--- 3. Recréer les policies legacy sur 'students'
--- (Voir migration 2026-11-24_student_photos_storage.sql)
-```
-
-## 8. Suppression du bucket legacy (après validation complète)
-
-```sql
--- Supprimer les policies legacy
-DROP POLICY IF EXISTS "admin upload student photos" ON storage.objects;
-DROP POLICY IF EXISTS "admin update student photos" ON storage.objects;
-DROP POLICY IF EXISTS "admin delete student photos" ON storage.objects;
-DROP POLICY IF EXISTS "authenticated read student photos" ON storage.objects;
-
--- Supprimer le bucket (après confirmation que tout est migré)
-DELETE FROM storage.buckets WHERE id = 'students';
-```
-
-## Checklist de validation Production
-
-- [ ] Sauvegarde base de données effectuée et vérifiée
-- [ ] Inventaire objets legacy documenté (nombre, tailles, écoles)
-- [ ] Migration exécutée par établissement avec logs
-- [ ] Comptabilité vérifiée : même nombre de photos avant/après
-- [ ] Isolation tenant validée (aucune photo accessible cross-tenant)
-- [ ] URLs signées fonctionnelles dans l'application
-- [ ] Assets racine `/students/*` toujours accessibles
-- [ ] Tests automatisés passés
-- [ ] Rollback testé et documenté
-- [ ] Bucket legacy supprimé après validation finale
+- Aucun nouveau fichier privé dans le bucket public legacy.
+- Aucun fichier réel copié vers un environnement de test ; fixtures
+  synthétiques uniquement.
+- Aucune clé `service_role` côté client, dans les logs ou dans Git.
+- Aucune suppression du bucket legacy dans la fenêtre de privatisation.

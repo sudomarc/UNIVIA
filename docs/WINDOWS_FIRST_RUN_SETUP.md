@@ -136,7 +136,7 @@ Décisions déjà validées :
 - 30 jours de grâce après expiration, puis lecture seule ;
 - l'accès aux données de l'école n'est jamais bloqué ;
 - synchronisation et sauvegarde cloud incluses dans la licence ;
-- prix provisoire 2 000 000 GNF/an, à réexaminer après le pilote.
+- prix définitif pour le pilote : 2 000 000 GNF/an/école (décision Patrick confirmée le 2026-12-30, #208).
 
 La clé doit être liée à l'identité de l'établissement et vérifiée à l'activation ainsi qu'à la synchronisation quotidienne. La validation cryptographique offline (Ed25519) est adaptée au mode local, mais la révocation et la dernière date de vérification doivent rester visibles et traitées selon la politique de licence.
 

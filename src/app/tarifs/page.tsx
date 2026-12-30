@@ -24,7 +24,8 @@ export const metadata: Metadata = {
  * Page publique tarifs/essai (#592, décision #595).
  *
  * Affiche le prix de la licence annuelle décidé par Patrick
- * (2 000 000 GNF/an, provisoire), l'essai libre sans carte, la démo
+ * (2 000 000 GNF/an/école, définitif pour le pilote depuis le
+ * 2026-12-30), l'essai libre sans carte, la démo
  * accessible immédiatement et le contact WhatsApp configurable.
  */
 export default function TarifsPage() {
@@ -59,8 +60,8 @@ export default function TarifsPage() {
             <strong>{summary.label}</strong>
           </p>
           <p className={styles.priceNote}>
-            Prix provisoire décidé par {ANNUAL_LICENSE.decided_by} le{" "}
-            {ANNUAL_LICENSE.decided_on}, à réviser après le pilote.
+            Prix définitif pour le pilote, décidé par{" "}
+            {ANNUAL_LICENSE.decided_by} le {ANNUAL_LICENSE.confirmed_on}.
           </p>
           <ul className={styles.features}>
             {summary.includes.map((item) => (

@@ -32,7 +32,13 @@ export async function GET(request: NextRequest) {
     in_app_enabled: true,
     email_enabled: true,
     push_enabled: false,
-    sms_enabled: false,
+    // Décision Patrick 2026-12-30 (#221) : WhatsApp d'abord, SMS secours.
+    // Activés par défaut, mais sans numéro explicite rien ne part
+    // (simulation honnête, real_send=false) ; désactivables un par un.
+    sms_enabled: true,
+    whatsapp_enabled: true,
+    phone_e164: null,
+    opted_out_events: [],
     category_preferences: {},
     quiet_hours_start: null,
     quiet_hours_end: null,

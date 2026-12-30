@@ -3,16 +3,24 @@ import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/aut
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
-import { creditBalance, type CreditLedgerEntry } from "@/lib/student-credit";
+import {
+  availableCreditBalance,
+  creditBalance,
+  planCreditExpiry,
+  type CreditLedgerEntry,
+} from "@/lib/student-credit";
 
 /**
  * Crédit étudiant (#303) — comptabilité seule (`student_finance_read` pour
  * la lecture du détail, `finance_write` pour l'affectation).
  *
- * GET  : solde dérivé du ledger immuable + historique des écritures.
+ * GET  : solde utilisable (lots expirés en fin d'année scolaire exclus,
+ *        décision Patrick 2026-12-30) + historique des écritures.
  * POST : affectation automatique atomique via RPC `apply_student_credit`
- *        (verrou par étudiant, idempotence par clé client). Corps :
- *        { idempotency_key: string }.
+ *        (verrou par étudiant, idempotence par clé client ; les lots
+ *        expirés sont soldés avant affectation). Corps :
+ *        { idempotency_key: string }. Avec { action: "expire" } :
+ *        clôture explicite des lots expirés via `expire_student_credit`.
  */
 
 type Context = { params: Promise<{ slug: string; id: string }> };
@@ -42,18 +50,38 @@ export async function GET(request: NextRequest, context: Context) {
   if (!auth.ok) return auth.response;
   const { access, studentId } = auth;
 
-  const { data, error } = await access.supabase
+  let data: unknown[] | null;
+  let error: { message: string } | null;
+  ({ data, error } = await access.supabase
     .from("student_credit_ledger")
-    .select("id,entry_type,amount_gnf,payment_id,fee_id,reason,created_at")
+    .select("id,entry_type,amount_gnf,payment_id,fee_id,academic_year_id,expires_on,reason,created_at")
     .eq("school_id", access.school.id)
     .eq("student_id", studentId)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true }));
+  if (error) {
+    // Migration d'expiration (20270104000000) pas encore appliquée :
+    // repli sur l'ancien schéma, lots sans date = pas d'expiration.
+    ({ data, error } = await access.supabase
+      .from("student_credit_ledger")
+      .select("id,entry_type,amount_gnf,payment_id,fee_id,reason,created_at")
+      .eq("school_id", access.school.id)
+      .eq("student_id", studentId)
+      .order("created_at", { ascending: true }));
+  }
   if (error) return NextResponse.json({ error: "erreur_base" }, { status: 500 });
 
   const entries = (data ?? []) as CreditLedgerEntry[];
+  const today = new Date().toISOString().slice(0, 10);
   const response = NextResponse.json({
     student_id: studentId,
-    balance_gnf: creditBalance(entries),
+    // Solde utilisable : un lot d'année scolaire terminée ne compte plus,
+    // même avant le passage de l'écriture credit_expired.
+    balance_gnf: availableCreditBalance(entries, today),
+    ledger_balance_gnf: creditBalance(entries),
+    expired_pending_gnf: planCreditExpiry(entries, today).reduce(
+      (sum, write) => sum + write.amount_gnf,
+      0
+    ),
     entries: data ?? [],
   });
   if (access.session) setSessionCookies(response, access.session);
@@ -80,7 +108,19 @@ export async function POST(request: NextRequest, context: Context) {
   } catch {
     return NextResponse.json({ error: "corps_invalide" }, { status: 400 });
   }
-  const body = (payload ?? {}) as { idempotency_key?: unknown };
+  const body = (payload ?? {}) as { idempotency_key?: unknown; action?: unknown };
+  if (body.action === "expire") {
+    const { data, error } = await access.supabase.rpc("expire_student_credit", {
+      p_student_id: studentId,
+    });
+    if (error) {
+      const status = error.message.includes("student_not_found") ? 404 : 500;
+      return NextResponse.json({ error: "expiration_credit_impossible" }, { status });
+    }
+    const response = NextResponse.json({ expired_gnf: data ?? 0 });
+    if (access.session) setSessionCookies(response, access.session);
+    return response;
+  }
   if (
     typeof body.idempotency_key !== "string" ||
     body.idempotency_key.trim().length < 8 ||

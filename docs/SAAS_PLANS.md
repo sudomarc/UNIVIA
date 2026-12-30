@@ -11,7 +11,9 @@
 - Après échéance, une période de grâce de sept jours doit précéder la suspension des opérations métier. Les données ne doivent jamais être supprimées à cause d'un défaut de paiement.
 - La reprise doit dépendre d'une confirmation de paiement côté serveur.
 
-Les documents Notion ne valident aucun prix. Les tarifs mensuels et annuels restent donc `NULL` / « À définir ». Les anciens montants présents dans les premières données de référence ne sont pas des prix approuvés.
+Les documents Notion ne valident aucun prix. Les tarifs mensuels et annuels des forfaits ci-dessous restent donc `NULL` / « À définir ». Les anciens montants présents dans les premières données de référence ne sont pas des prix approuvés.
+
+**Licence annuelle pilote (décision Patrick, #208)** : 2 000 000 GNF par an et par école, postes illimités dans l'établissement, synchronisation et sauvegarde cloud incluses, 30 jours de grâce puis lecture seule. Prix d'abord décidé le 2026-12-23 à titre provisoire, confirmé **définitif pour le pilote le 2026-12-30**. Source de vérité code : `src/lib/public-pricing.ts`. Ce prix de licence ne valide ni les prix des forfaits Starter/Professionnel/Entreprise, ni les taxes, ni la matrice des modules, qui restent à valider par le propriétaire produit.
 
 ## Matrice de lancement proposée
 

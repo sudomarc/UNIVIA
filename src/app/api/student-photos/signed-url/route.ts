@@ -1,6 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { REFRESH_COOKIE, requestAccessToken, requireAdmin } from "@/lib/auth";
+import {
+  clampSignedUrlExpirySeconds,
+  parsePrivateStudentPhotoPath,
+} from "@/lib/student-photo-url";
 
 /**
  * POST /api/student-photos/signed-url
@@ -26,32 +30,26 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { photoPath, expiresInSeconds = 3600 } = body as { photoPath: string; expiresInSeconds?: number };
+    const { photoPath, expiresInSeconds } = body as { photoPath: string; expiresInSeconds?: number };
 
-    if (!photoPath || typeof photoPath !== "string") {
-      return NextResponse.json({ error: "photoPath requis" }, { status: 400 });
-    }
-
-    // Validate the path format: student-photos/<school_id>/filename
-    if (!photoPath.startsWith("student-photos/")) {
+    // Format strict student-photos/<school_id>/<fichier> (#162) : le
+    // bucket legacy public et toute traversée sont refusés.
+    const parsed = parsePrivateStudentPhotoPath(
+      typeof photoPath === "string" ? photoPath : null
+    );
+    if (!parsed) {
       return NextResponse.json({ error: "Format de chemin invalide" }, { status: 400 });
     }
-
-    const pathParts = photoPath.split("/");
-    if (pathParts.length !== 3) {
-      return NextResponse.json({ error: "Format de chemin invalide" }, { status: 400 });
-    }
-
-    const pathSchoolId = pathParts[1];
-    if (pathSchoolId !== schoolId) {
+    if (parsed.schoolId !== schoolId.toLowerCase()) {
       return NextResponse.json({ error: "Acces interdit a cet etablissement" }, { status: 403 });
     }
 
-    // Generate signed URL using admin client
+    // createSignedUrl attend le chemin d'objet DANS le bucket, sans le
+    // préfixe student-photos/ ; durée bornée côté serveur (60 s à 1 h).
     const supabaseAdmin = createSupabaseAdmin();
     const { data, error } = await supabaseAdmin.storage
       .from("student-photos")
-      .createSignedUrl(photoPath, expiresInSeconds);
+      .createSignedUrl(parsed.objectPath, clampSignedUrlExpirySeconds(expiresInSeconds));
 
     if (error || !data?.signedUrl) {
       return NextResponse.json({ error: "Impossible de generer l'URL signee" }, { status: 500 });
