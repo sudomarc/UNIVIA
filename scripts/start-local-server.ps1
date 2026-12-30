@@ -35,18 +35,19 @@ if ($BootstrapDirection) {
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
   }
 }
+exit $serverExitCode
 
 if ($config.cloudSyncUrl -and $config.cloudSchoolToken) {
   $env:UNIVIA_CLOUD_SYNC_URL = [string]$config.cloudSyncUrl
   $env:UNIVIA_CLOUD_SCHOOL_TOKEN = [string]$config.cloudSchoolToken
 }
 
-# Run in the foreground so Windows Task Scheduler monitors the server process.
+# Foreground process: this console must remain open while the dedicated
+# server serves LAN clients. No Windows service/task is installed here.
+$serverExitCode = 0
 try {
-  # Foreground process: this console must remain open while the dedicated
-  # server serves LAN clients. No Windows service/task is installed here.
   & $ExecutablePath *>> $logPath
-  exit $LASTEXITCODE
+  $serverExitCode = $LASTEXITCODE
 }
 finally {
   foreach ($name in @(
