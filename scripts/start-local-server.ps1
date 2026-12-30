@@ -20,8 +20,13 @@ $env:UNIVIA_SETUP_TOKEN = [string]$config.setupToken
 $env:UNIVIA_CORS_ORIGINS = "https://univiaschool.vercel.app"
 $env:UNIVIA_LICENSE_TOKEN = [string]$config.licenseToken
 $env:UNIVIA_LICENSE_PUBLIC_KEY = "0XhpG0ALUIJcHlpfoJ7UzcalNEZsGLeOJIJyBFJLW0A"
+
 if ($config.revocationListToken) {
   $env:UNIVIA_REVOCATION_LIST_TOKEN = [string]$config.revocationListToken
+}
+if ($config.cloudSyncUrl -and $config.cloudSchoolToken) {
+  $env:UNIVIA_CLOUD_SYNC_URL = [string]$config.cloudSyncUrl
+  $env:UNIVIA_CLOUD_SCHOOL_TOKEN = [string]$config.cloudSchoolToken
 }
 
 if ($BootstrapDirection) {
@@ -34,12 +39,6 @@ if ($BootstrapDirection) {
   finally {
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
   }
-}
-exit $serverExitCode
-
-if ($config.cloudSyncUrl -and $config.cloudSchoolToken) {
-  $env:UNIVIA_CLOUD_SYNC_URL = [string]$config.cloudSyncUrl
-  $env:UNIVIA_CLOUD_SCHOOL_TOKEN = [string]$config.cloudSchoolToken
 }
 
 # Foreground process: this console must remain open while the dedicated
@@ -56,8 +55,10 @@ finally {
     "UNIVIA_LICENSE_TOKEN",
     "UNIVIA_REVOCATION_LIST_TOKEN",
     "UNIVIA_TLS_PFX_PASSPHRASE",
-    "UNIVIA_SETUP_TOKEN"
+    "UNIVIA_SETUP_TOKEN",
+    "UNIVIA_CLOUD_SCHOOL_TOKEN"
   )) {
     Remove-Item "Env:\$name" -ErrorAction SilentlyContinue
   }
 }
+exit $serverExitCode
