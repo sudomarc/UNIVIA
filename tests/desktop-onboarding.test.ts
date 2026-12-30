@@ -7,6 +7,7 @@ import {
   authenticateLocalAdmin,
   calculateLicenseStatusAt,
   initialOnboardingState,
+  isValidLocalDnsName,
   probeAuthenticatedAdmin,
   probeCloud,
   probeLocalServer,
