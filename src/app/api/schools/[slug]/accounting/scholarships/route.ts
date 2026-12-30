@@ -35,13 +35,23 @@ export async function GET(request: NextRequest, context: Context) {
   if (!auth.ok) return auth.response;
   const { access } = auth;
 
-  const { data, error } = await access.supabase
+  const baseFields =
+    "id,student_id,kind,type,percentage,amount_gnf,fee_id,program_id,academic_year_id,valid_from,valid_to,funder,status,reason,decided_by,decided_at,revoked_by,revoked_at,created_at";
+  let { data, error } = await access.supabase
     .from("scholarships")
-    .select(
-      "id,student_id,kind,type,percentage,amount_gnf,fee_id,program_id,academic_year_id,valid_from,valid_to,funder,status,reason,decided_by,decided_at,revoked_by,revoked_at,created_at"
-    )
+    .select(`${baseFields},revision,supersedes_id,superseded_by_id,modification_reason`)
     .eq("school_id", access.school.id)
     .order("created_at", { ascending: false });
+  if (error && (error as { code?: string }).code === "42703") {
+    // Migration des révisions non appliquée : liste historique inchangée.
+    const legacy = await access.supabase
+      .from("scholarships")
+      .select(baseFields)
+      .eq("school_id", access.school.id)
+      .order("created_at", { ascending: false });
+    data = legacy.data as typeof data;
+    error = legacy.error;
+  }
   if (error) {
     const code = (error as { code?: string }).code;
     if (code === "42P01" || code === "PGRST205" || code === "42703") {

@@ -345,6 +345,128 @@ check("SECURITY DEFINER toutes search_path vide", Number(blocB.secdef_search_pat
 check("aucun privilège structurel authenticated (#308)", Number(blocB.structural_grants) === 0);
 check("aucun SELECT anon sur les tables publiques", Number(blocB.anon_select) === 0);
 
+// Bloc métier (#314/#313) : révisions traçables prouvées en base éphémère.
+const schA = "5c111111-1111-1111-1111-111111111111";
+const feeA2 = "f3333333-3333-3333-3333-333333333333";
+await db.exec(`
+  reset role;
+  insert into public.scholarships(
+    id, school_id, student_id, kind, type, amount_gnf, status, reason,
+    decided_by, decided_at
+  ) values (
+    '${schA}', '${A}', '${stuA}', 'bourse', 'fee_specific', 200, 'active',
+    'Décision fictive', '${dirA}', now()
+  );
+  insert into public.fees(id, classe_id, libelle, annee_scolaire, montant_gnf, school_id)
+    values ('${feeA2}', '${classA}', 'Frais échéancier fictif', '2026-2027', 3000, '${A}');
+  insert into public.installments(
+    school_id, fee_id, student_id, installment_number, total_installments,
+    amount_gnf, due_date, status
+  ) values
+    ('${A}', '${feeA2}', '${stuA}', 1, 3, 1000, '2027-01-01', 'pending'),
+    ('${A}', '${feeA2}', '${stuA}', 2, 3, 1000, '2027-02-01', 'pending'),
+    ('${A}', '${feeA2}', '${stuA}', 3, 3, 1000, '2027-03-01', 'pending');
+  insert into public.payments(student_id, fee_id, school_id, montant_gnf, validation_status)
+    values ('${stuA}', '${feeA2}', '${A}', 1000, 'pending');
+  update public.payments
+     set validation_status = 'validated', validated_by = '${accA}'
+   where school_id = '${A}' and fee_id = '${feeA2}';
+`);
+const schRefused = await asUser(
+  accA,
+  `select public.modify_scholarship_decision(
+     '${schA}', 'bourse', null, 300, 'Motif fictif', 'Modification fictive',
+     null, null, null) as result`
+);
+check("comptable ne modifie pas une décision de bourse (#314)",
+  String(schRefused.error ?? "").includes("permission_direction_requise"),
+  schRefused.error ?? "aucune erreur");
+const schModified = await asUser(
+  dirA,
+  `select public.modify_scholarship_decision(
+     '${schA}', 'bourse', null, 300, 'Motif fictif révisé',
+     'Modification fictive', null, null, null) as result`
+);
+check("Direction modifie en nouvelle révision (#314)",
+  schModified.error === null &&
+    Number(schModified.rows[0]?.result?.revision) === 2 &&
+    schModified.rows[0]?.result?.supersedes_id === schA,
+  schModified.error ?? JSON.stringify(schModified.rows[0] ?? {}));
+const schOld = await db.query(
+  `select status, superseded_by_id is not null as linked
+     from public.scholarships where id = '${schA}'`
+);
+check("ancienne décision superseded et conservée (#314)",
+  schOld.rows[0]?.status === "superseded" && schOld.rows[0]?.linked === true);
+const newSchId = schModified.rows[0]?.result?.id;
+await db.exec(`
+  reset role;
+  insert into public.scholarship_applications(
+    school_id, scholarship_id, student_id, fee_id, initial_amount_gnf,
+    advantage_amount_gnf, remaining_amount_gnf, applied_by
+  ) values ('${A}', '${newSchId}', '${stuA}', '${feeA2}', 3000, 300, 2700, '${accA}');
+`);
+const schAppliedRefused = await asUser(
+  dirA,
+  `select public.modify_scholarship_decision(
+     '${newSchId}', 'bourse', null, 400, 'Motif fictif',
+     'Modification fictive', null, null, null) as result`
+);
+check("décision déjà appliquée non modifiable (#314)",
+  String(schAppliedRefused.error ?? "").includes(
+    "avantage_deja_applique_modification_refusee"
+  ),
+  schAppliedRefused.error ?? "aucune erreur");
+
+const planRefused = await asUser(
+  dirA,
+  `select public.modify_installment_plan(
+     '${stuA}', '${feeA2}', 2, '2027-02-01', 30, 'Motif fictif') as result`
+);
+check("Direction ne modifie pas un échéancier (#313)",
+  String(planRefused.error ?? "").includes("permission_finance_requise"),
+  planRefused.error ?? "aucune erreur");
+const planModified = await asUser(
+  accA,
+  `select public.modify_installment_plan(
+     '${stuA}', '${feeA2}', 2, '2027-02-01', 30, 'Report fictif') as result`
+);
+const planResult = planModified.rows[0]?.result ?? {};
+check("échéancier révisé sur reste dû exact 1700 (#313)",
+  planModified.error === null &&
+    Number(planResult.remaining_gnf) === 1700 &&
+    Number(planResult.coverage_gnf) === 1300 &&
+    Number(planResult.plan_revision) === 2 &&
+    (planResult.installments ?? []).reduce(
+      (sum, entry) => sum + Number(entry.amount_gnf), 0
+    ) === 1700,
+  planModified.error ?? JSON.stringify(planResult));
+const planCancelled = await asUser(
+  accA,
+  `select public.cancel_installment_plan(
+     '${stuA}', '${feeA2}', 'Annulation fictive') as result`
+);
+check("échéancier annulé avec historique (#313)",
+  planCancelled.error === null &&
+    Number(planCancelled.rows[0]?.result?.cancelled_count) === 2,
+  planCancelled.error ?? JSON.stringify(planCancelled.rows[0] ?? {}));
+const planHistory = await db.query(`
+  select
+    (select count(*) from public.installments
+      where school_id = '${A}' and fee_id = '${feeA2}'
+        and status = 'superseded') as superseded,
+    (select count(*) from public.installments
+      where school_id = '${A}' and fee_id = '${feeA2}'
+        and status = 'cancelled') as cancelled,
+    (select count(*) from public.installment_plan_changes
+      where school_id = '${A}' and fee_id = '${feeA2}') as changes
+`);
+check("historique échéancier conservé, rien supprimé (#313)",
+  Number(planHistory.rows[0]?.superseded) === 3 &&
+    Number(planHistory.rows[0]?.cancelled) === 2 &&
+    Number(planHistory.rows[0]?.changes) === 2,
+  JSON.stringify(planHistory.rows[0] ?? {}));
+
 await db.close();
 
 if (failures > 0) {

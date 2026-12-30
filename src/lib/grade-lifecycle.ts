@@ -113,3 +113,52 @@ export function checkGradeCorrection(input: {
   }
   return { allowed: true };
 }
+
+/**
+ * Correction post-publication (#185) : chemin explicite, jamais un
+ * écrasement. Seules la Scolarité et la Direction ouvrent la correction
+ * (l'enseignant signale l'erreur, il ne modifie pas un résultat publié),
+ * avec motif obligatoire. La correction naît `submitted` en nouvelle
+ * révision ; l'ancienne note publiée reste en vigueur jusqu'à la
+ * validation par une autre personne (séparation auteur/validateur).
+ */
+export function checkPostPublicationCorrection(input: {
+  role: string;
+  reason?: string | null;
+  status: string;
+}): GradeTransitionDecision {
+  if (!["registrar", "director"].includes(input.role)) {
+    return { allowed: false, error: "correction_post_publication_reservee" };
+  }
+  if (input.status !== "submitted") {
+    return { allowed: false, error: "correction_post_publication_soumission_requise" };
+  }
+  const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+  if (reason.length < 3 || reason.length > 500) {
+    return { allowed: false, error: "motif_correction_requis" };
+  }
+  return { allowed: true };
+}
+
+/**
+ * Validation d'une correction remplaçant une note validée/publiée :
+ * Scolarité/Direction/admin, jamais l'auteur de la correction.
+ */
+export function checkCorrectionValidation(input: {
+  role: string;
+  status: string;
+  enteredBy: string | null;
+  validatorId: string;
+  previousStatus: string | null;
+}): GradeTransitionDecision {
+  const base = checkGradeValidation({ role: input.role, status: input.status });
+  if (!base.allowed) return base;
+  if (
+    (input.previousStatus === "validated" || input.previousStatus === "published") &&
+    input.enteredBy !== null &&
+    input.enteredBy === input.validatorId
+  ) {
+    return { allowed: false, error: "validation_par_auteur_refusee" };
+  }
+  return { allowed: true };
+}

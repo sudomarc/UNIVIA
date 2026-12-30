@@ -162,3 +162,97 @@ export function paymentMethodErrorLabel(code: string): string {
     "Les moyens de paiement sont momentanément indisponibles."
   );
 }
+
+/**
+ * Modification / annulation d'échéancier (#313) : comptabilité seule,
+ * motif obligatoire, jamais de suppression. Modifier crée une nouvelle
+ * révision du plan sur le reste dû exact (frais moins couverture
+ * validée : paiements validés/historiques, avantage appliqué, crédit
+ * appliqué) ; les anciens versements en attente passent `superseded`,
+ * les versements payés restent intacts. Annuler passe les versements en
+ * attente à `cancelled` : l'obligation retombe alors sur le frais
+ * lui-même (#316), sans double compte ni sanction.
+ */
+export type InstallmentPlanChange =
+  | {
+      ok: true;
+      action: "modify";
+      reason: string;
+      count: number;
+      firstDueDate: string;
+      intervalDays: number;
+    }
+  | { ok: true; action: "cancel"; reason: string }
+  | { ok: false; error: string };
+
+export function parseInstallmentPlanChange(input: {
+  action?: unknown;
+  reason?: unknown;
+  count?: unknown;
+  first_due_date?: unknown;
+  interval_days?: unknown;
+}): InstallmentPlanChange {
+  const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+  if (reason.length < 3 || reason.length > 500) {
+    return { ok: false, error: "motif_changement_echeancier_requis" };
+  }
+  if (input.action === "cancel") return { ok: true, action: "cancel", reason };
+  if (input.action !== "modify") {
+    return { ok: false, error: "action_echeancier_invalide" };
+  }
+  if (
+    typeof input.count !== "number" ||
+    typeof input.first_due_date !== "string" ||
+    typeof input.interval_days !== "number"
+  ) {
+    return { ok: false, error: "champs_invalides" };
+  }
+  // Valide bornes et date avec le même constructeur que la création.
+  const probe = buildInstallmentPlan({
+    totalGnf: Math.max(input.count, 1),
+    count: input.count,
+    firstDueDate: input.first_due_date,
+    intervalDays: input.interval_days,
+  });
+  if (!probe.ok) return { ok: false, error: probe.error };
+  return {
+    ok: true,
+    action: "modify",
+    reason,
+    count: input.count,
+    firstDueDate: input.first_due_date,
+    intervalDays: input.interval_days,
+  };
+}
+
+/** Reste dû exact servant de base à la nouvelle révision du plan. */
+export function installmentRemainingGnf(input: {
+  feeAmountGnf: number;
+  coverageGnf: number;
+}): number {
+  return Math.max(
+    0,
+    Math.floor(input.feeAmountGnf) - Math.max(0, Math.floor(input.coverageGnf))
+  );
+}
+
+const INSTALLMENT_PLAN_ERROR_LABEL: Record<string, string> = {
+  permission_finance_requise:
+    "Accès refusé : les échéanciers sont réservés à la comptabilité.",
+  motif_changement_echeancier_requis:
+    "Un motif écrit est obligatoire, il reste dans l'historique de l'échéancier.",
+  action_echeancier_invalide: "Action inconnue sur l'échéancier.",
+  echeancier_introuvable:
+    "Aucun échéancier actif pour cet étudiant et ce frais.",
+  echeancier_solde:
+    "Frais déjà soldé par la couverture validée : aucun nouvel échéancier à créer.",
+  fonctionnalite_non_deployee:
+    "Fonctionnalité non déployée : la modification des échéanciers n'est pas encore activée sur cet environnement.",
+};
+
+export function installmentPlanErrorLabel(code: string): string {
+  return (
+    INSTALLMENT_PLAN_ERROR_LABEL[code] ??
+    "Les échéanciers sont momentanément indisponibles."
+  );
+}

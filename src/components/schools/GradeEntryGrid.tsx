@@ -130,6 +130,9 @@ export default function GradeEntryGrid({
           existingStatus: row.existing?.status ?? null,
         });
         if (!validation.ok) continue;
+        const needsCorrection =
+          row.existing?.status === "validated" ||
+          row.existing?.status === "published";
         try {
           const response = await fetch(
             `/api/schools/${encodeURIComponent(slug)}/student-grades`,
@@ -143,9 +146,15 @@ export default function GradeEntryGrid({
                 pedagogical_enrollment_id: row.enrollmentId,
                 grade_state: draft.gradeState,
                 score: validation.score,
-                status,
+                status: needsCorrection ? "submitted" : status,
                 ...(draft.correctionReason.trim()
-                  ? { correction_reason: draft.correctionReason.trim() }
+                  ? {
+                      correction_reason: draft.correctionReason.trim(),
+                      // Chemin explicite post-publication (#185) : le
+                      // serveur n'applique le verrou renforcé que si un
+                      // résultat publié existe réellement.
+                      post_publication_correction: true,
+                    }
                   : {}),
               }),
             }
@@ -170,7 +179,7 @@ export default function GradeEntryGrid({
                     existing: {
                       score: validation.score,
                       gradeState: draft.gradeState,
-                      status,
+                      status: needsCorrection ? "submitted" : status,
                       revision: (entry.existing?.revision ?? 0) + 1,
                     },
                   }
@@ -298,6 +307,11 @@ export default function GradeEntryGrid({
                             {needsCorrectionReason ? (
                               <label className={styles.field}>
                                 Motif de correction (obligatoire)
+                                <span className={styles.hint}>
+                                  Après publication : Scolarité/Direction
+                                  uniquement, validation par une autre
+                                  personne, ancienne note conservée.
+                                </span>
                                 <input
                                   className={styles.input}
                                   maxLength={500}

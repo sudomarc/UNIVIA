@@ -52,6 +52,20 @@ import {
   type CategorieDepense,
 } from "./comptabilite.ts";
 import { buildObligations } from "./overdue.ts";
+import {
+  checkScholarshipModification,
+  parseScholarshipDecision,
+  parseScholarshipModification,
+} from "./scholarship.ts";
+import {
+  buildInstallmentPlan,
+  installmentRemainingGnf,
+  parseInstallmentPlanChange,
+} from "./payment-method.ts";
+import {
+  checkCorrectionValidation,
+  checkPostPublicationCorrection,
+} from "./grade-lifecycle.ts";
 import { buildTranscript } from "./transcript.ts";
 import { evaluateQuota, quotaAlerts, storageGbFromBytes } from "./quotas.ts";
 import { formatBulletinLines, rankResults } from "./result-ranking.ts";
@@ -164,7 +178,11 @@ function applyApprovedRequest(state: DemoState, request: Row): void {
     state.scholarships.unshift({
       id: nextDemoId(state, "demo1-scholarship"),
       kind: request.type === "scholarship_approval" ? "bourse" : "reduction",
-      status: "approved",
+      status: "active",
+      revision: 1,
+      supersedes_id: null,
+      superseded_by_id: null,
+      modification_reason: null,
       reason: String(request.title ?? "Décision Direction (démo)"),
       student_id: request.student_id ?? null,
       amount_gnf: amount,
@@ -765,7 +783,13 @@ export function handleDemoApi(
         coverage.set(key, (coverage.get(key) ?? 0) + Number(payment.montant_gnf ?? 0));
       }
       const obligations = buildObligations({
-        installments: [],
+        installments: state.installments.map((row) => ({
+          student_id: String(row.student_id),
+          fee_id: String(row.fee_id),
+          amount_gnf: Number(row.amount_gnf ?? 0),
+          due_date: String(row.due_date),
+          status: String(row.status ?? "pending"),
+        })),
         fees: state.fees.map((fee) => ({
           id: fee.id,
           classe_id: (fee.classe_id as string | null) ?? null,
@@ -1058,14 +1082,197 @@ export function handleDemoApi(
         return ok({ fee_schedule: schedule }, 201);
       }
     }
+    if (sub === "installment-plans") {
+      // Échéanciers (#313), parité app : comptabilité seule, révision /
+      // annulation motivées, historique conservé, reste dû exact.
+      if (actor !== "accountant") return fail("permission_finance_requise", 403);
+      const enrich = (row: Row): Row => ({
+        ...row,
+        student_name: studentName(state, String(row.student_id)),
+        fee_label:
+          state.fees.find((fee) => fee.id === row.fee_id)?.libelle ?? null,
+        fee_amount_gnf:
+          state.fees.find((fee) => fee.id === row.fee_id)?.montant_gnf ?? null,
+      });
+      if (method === "GET") {
+        const studentId = typeof body.student_id === "string" ? body.student_id : null;
+        return ok({
+          installments: state.installments
+            .filter((row) => !studentId || row.student_id === studentId)
+            .map(enrich),
+        });
+      }
+      if (method === "POST") {
+        const student = state.students.find((item) => item.id === body.student_id);
+        const fee = state.fees.find((item) => item.id === body.fee_id);
+        if (!student || !fee || student.classe_id !== fee.classe_id) {
+          return fail("eleve_ou_frais_invalide");
+        }
+        if (
+          state.installments.some(
+            (row) =>
+              row.student_id === body.student_id &&
+              row.fee_id === body.fee_id &&
+              row.status === "pending"
+          )
+        ) {
+          return fail("creation_echeancier_impossible", 409);
+        }
+        const plan = buildInstallmentPlan({
+          totalGnf: Number(fee.montant_gnf),
+          count: Number(body.count),
+          firstDueDate: String(body.first_due_date ?? ""),
+          intervalDays: Number(body.interval_days),
+        });
+        if (!plan.ok) return fail(plan.error);
+        const revision =
+          Math.max(
+            0,
+            ...state.installments
+              .filter((row) => row.student_id === body.student_id && row.fee_id === body.fee_id)
+              .map((row) => Number(row.plan_revision ?? 1))
+          ) + 1;
+        const entries = plan.entries.map((entry) => ({
+          id: nextDemoId(state, "demo1-installment"),
+          student_id: String(body.student_id),
+          fee_id: String(body.fee_id),
+          ...entry,
+          status: "pending",
+          plan_revision: revision,
+          change_reason: null,
+          changed_by: null,
+          changed_at: null,
+        }));
+        state.installments.push(...entries);
+        return ok({ installments: entries.map(enrich) }, 201);
+      }
+      if (method === "PATCH") {
+        const change = parseInstallmentPlanChange(body);
+        if (!change.ok) return fail(change.error);
+        const pending = state.installments.filter(
+          (row) =>
+            row.student_id === body.student_id &&
+            row.fee_id === body.fee_id &&
+            row.status === "pending"
+        );
+        if (!pending.length) return fail("echeancier_introuvable", 404);
+        const previousRevision = Math.max(
+          ...pending.map((row) => Number(row.plan_revision ?? 1))
+        );
+        const previousEntries = pending.map((row) => ({ ...row }));
+        if (change.action === "cancel") {
+          for (const row of pending) {
+            row.status = "cancelled";
+            row.change_reason = change.reason;
+            row.changed_by = userId;
+            row.changed_at = nowIso(state);
+          }
+          state.installmentPlanChanges.push({
+            id: nextDemoId(state, "demo1-plan-change"),
+            student_id: String(body.student_id),
+            fee_id: String(body.fee_id),
+            action: "cancel",
+            reason: change.reason,
+            actor_id: userId,
+            previous_revision: previousRevision,
+            new_revision: null,
+            previous_entries: previousEntries,
+            new_entries: null,
+            created_at: nowIso(state),
+          });
+          return ok({
+            cancelled: {
+              cancelled_count: pending.length,
+              previous_revision: previousRevision,
+            },
+          });
+        }
+        const fee = state.fees.find((item) => item.id === body.fee_id);
+        if (!fee) return fail("echeancier_introuvable", 404);
+        const coverage = state.payments
+          .filter(
+            (payment) =>
+              payment.student_id === body.student_id &&
+              payment.fee_id === body.fee_id &&
+              ["validated", "legacy"].includes(String(payment.validation_status))
+          )
+          .reduce((sum, payment) => sum + Number(payment.montant_gnf ?? 0), 0);
+        const remaining = installmentRemainingGnf({
+          feeAmountGnf: Number(fee.montant_gnf),
+          coverageGnf: coverage,
+        });
+        if (remaining <= 0) return fail("echeancier_solde", 409);
+        const plan = buildInstallmentPlan({
+          totalGnf: remaining,
+          count: change.count,
+          firstDueDate: change.firstDueDate,
+          intervalDays: change.intervalDays,
+        });
+        if (!plan.ok) return fail(plan.error, 422);
+        const newRevision =
+          Math.max(
+            0,
+            ...state.installments
+              .filter((row) => row.student_id === body.student_id && row.fee_id === body.fee_id)
+              .map((row) => Number(row.plan_revision ?? 1))
+          ) + 1;
+        for (const row of pending) {
+          row.status = "superseded";
+          row.change_reason = change.reason;
+          row.changed_by = userId;
+          row.changed_at = nowIso(state);
+        }
+        const entries = plan.entries.map((entry) => ({
+          id: nextDemoId(state, "demo1-installment"),
+          student_id: String(body.student_id),
+          fee_id: String(body.fee_id),
+          ...entry,
+          status: "pending",
+          plan_revision: newRevision,
+          change_reason: null,
+          changed_by: null,
+          changed_at: null,
+        }));
+        state.installments.push(...entries);
+        state.installmentPlanChanges.push({
+          id: nextDemoId(state, "demo1-plan-change"),
+          student_id: String(body.student_id),
+          fee_id: String(body.fee_id),
+          action: "modify",
+          reason: change.reason,
+          actor_id: userId,
+          previous_revision: previousRevision,
+          new_revision: newRevision,
+          previous_entries: previousEntries,
+          new_entries: entries,
+          created_at: nowIso(state),
+        });
+        return ok({
+          plan: {
+            installments: entries.map(enrich),
+            plan_revision: newRevision,
+            previous_revision: previousRevision,
+            remaining_gnf: remaining,
+            coverage_gnf: coverage,
+          },
+          installments: entries.map(enrich),
+        });
+      }
+    }
     if (sub === "scholarships") {
-      if (rest.length === 2 && method === "GET") return ok({ scholarships: state.scholarships });
+      if (rest.length === 2 && method === "GET") {
+        if (actor !== "director" && actor !== "accountant") {
+          return fail("permission_direction_requise", 403);
+        }
+        return ok({ scholarships: state.scholarships });
+      }
       const scholarshipId = rest[2];
       if (rest[3] === "documents" && !rest[4]) {
         if (method === "GET") {
           return ok({ documents: state.scholarshipDocuments.filter((doc) => doc.scholarship_id === scholarshipId) });
         }
         if (method === "POST") {
+          if (actor !== "director") return fail("permission_direction_requise", 403);
           const doc: Row = {
             id: nextDemoId(state, "demo1-schdoc"),
             scholarship_id: scholarshipId,
@@ -1082,9 +1289,76 @@ export function handleDemoApi(
         return ok({ url: "data:text/plain,Justificatif%20de%20d%C3%A9monstration" });
       }
       if (method === "POST" && rest.length === 2) {
-        const scholarship: Row = { id: nextDemoId(state, "demo1-scholarship"), status: "pending", created_at: nowIso(state), ...body };
+        if (actor !== "director") return fail("permission_direction_requise", 403);
+        const parsed = parseScholarshipDecision(body);
+        if (!parsed.ok) return fail(parsed.error);
+        const scholarship: Row = {
+          id: nextDemoId(state, "demo1-scholarship"),
+          student_id: body.student_id ?? null,
+          kind: parsed.decision.kind,
+          percentage: parsed.decision.percentage,
+          amount_gnf: parsed.decision.amountGnf,
+          valid_from: parsed.decision.validFrom,
+          valid_to: parsed.decision.validTo,
+          funder: parsed.decision.funder,
+          status: "active",
+          reason: parsed.decision.reason,
+          revision: 1,
+          supersedes_id: null,
+          superseded_by_id: null,
+          modification_reason: null,
+          created_at: nowIso(state),
+        };
         state.scholarships.unshift(scholarship);
         return ok({ scholarship }, 201);
+      }
+      if (method === "PATCH" && rest.length === 3) {
+        // Modification traçable (#314), parité app : Direction seule,
+        // nouvelle révision, ancienne conservée `superseded`.
+        const current = state.scholarships.find((item) => item.id === scholarshipId);
+        if (!current) return fail("avantage_introuvable", 404);
+        const gate = checkScholarshipModification({
+          role: actor,
+          status: String(current.status),
+          alreadyApplied: Boolean(current.applied_at),
+        });
+        if (!gate.allowed) {
+          return fail(gate.error, gate.error === "permission_direction_requise" ? 403 : 409);
+        }
+        const parsed = parseScholarshipModification(body);
+        if (!parsed.ok) return fail(parsed.error);
+        const scholarship: Row = {
+          ...current,
+          id: nextDemoId(state, "demo1-scholarship"),
+          kind: parsed.decision.kind,
+          percentage: parsed.decision.percentage,
+          amount_gnf: parsed.decision.amountGnf,
+          valid_from: parsed.decision.validFrom,
+          valid_to: parsed.decision.validTo,
+          funder: parsed.decision.funder,
+          status: "active",
+          reason: parsed.decision.reason,
+          revision: Number(current.revision ?? 1) + 1,
+          supersedes_id: current.id,
+          superseded_by_id: null,
+          modification_reason: parsed.modificationReason,
+          created_at: nowIso(state),
+        };
+        current.status = "superseded";
+        current.superseded_by_id = scholarship.id;
+        state.scholarships.unshift(scholarship);
+        return ok({ scholarship });
+      }
+      if (method === "POST" && rest[3] === "revoke") {
+        if (actor !== "director") return fail("permission_direction_requise", 403);
+        const current = state.scholarships.find((item) => item.id === scholarshipId);
+        if (!current || current.status !== "active") {
+          return fail("avantage_introuvable_ou_deja_revoque", 409);
+        }
+        current.status = "revoked";
+        current.revoked_by = userId;
+        current.revoked_at = nowIso(state);
+        return ok({ scholarship: current });
       }
     }
     if (method === "GET" && rest.length === 1) {
@@ -1433,7 +1707,7 @@ export function handleDemoApi(
     }
     if (rest[1] === "payments") {
       const reductions = state.scholarships.filter(
-        (item) => item.student_id === DEMO_STUDENT_ID && item.status === "approved"
+        (item) => item.student_id === DEMO_STUDENT_ID && item.status === "active"
       );
       const payments = state.payments
         .filter((payment) => payment.student_id === DEMO_STUDENT_ID)
@@ -1586,10 +1860,10 @@ export function handleDemoApi(
       ],
       finance: {
         reductions_gnf: state.scholarships
-          .filter((item) => item.student_id === DEMO_STUDENT_ID && item.status === "approved")
+          .filter((item) => item.student_id === DEMO_STUDENT_ID && item.status === "active")
           .reduce((sum, item) => sum + Number(item.amount_gnf ?? 0), 0),
         reductions: state.scholarships.filter(
-          (item) => item.student_id === DEMO_STUDENT_ID && item.status === "approved"
+          (item) => item.student_id === DEMO_STUDENT_ID && item.status === "active"
         ),
         collected_gnf: payments.reduce((sum, payment) => sum + payment.montant_gnf, 0),
         payments,
@@ -1656,13 +1930,93 @@ export function handleDemoApi(
     if (method === "PATCH") {
       const grade = state.gradeTasks.find((item) => item.id === body.id);
       if (!grade) return fail("note_introuvable", 404);
-      grade.status = body.action === "validate" ? "validated" : String(body.action ?? grade.status);
-      return ok({ grade });
+      if (body.action !== "validate") return fail("champs_invalides");
+      const previous = grade.supersedes_id
+        ? state.gradeTasks.find((item) => item.id === grade.supersedes_id)
+        : undefined;
+      const decision = checkCorrectionValidation({
+        role: actor,
+        status: String(grade.status),
+        enteredBy: (grade.entered_by as string | null) ?? null,
+        validatorId: userId,
+        previousStatus: previous ? String(previous.status) : null,
+      });
+      if (!decision.allowed) return fail(decision.error, 422);
+      const recalculation = previous?.status === "published";
+      if (previous && ["validated", "published"].includes(String(previous.status))) {
+        previous.status = "superseded";
+      }
+      grade.status = "validated";
+      grade.validated_by = userId;
+      grade.validated_at = nowIso(state);
+      return ok({
+        student_assessment_grade: grade,
+        grade,
+        result_recalculation_required: recalculation,
+      });
     }
     if (method === "POST") {
-      const grade: Row = { id: nextDemoId(state, "demo1-grade"), student_id: DEMO_STUDENT_ID, score: body.score ?? null, status: String(body.status ?? "draft"), created_at: nowIso(state), ...body };
+      const studentId = String(body.student_id ?? DEMO_STUDENT_ID);
+      // Parité app : la route réelle verrouille par inscription/période
+      // publiée ; la démo, sans ce lien, verrouille la correction qui
+      // vise une note publiée (supersedes_id ou motif de correction).
+      // Une saisie nouvelle sur une autre évaluation reste possible.
+      const targetGrade = body.supersedes_id
+        ? state.gradeTasks.find((item) => item.id === body.supersedes_id)
+        : body.correction_reason
+          ? state.gradeTasks.find(
+              (item) => item.student_id === studentId && item.status === "published"
+            )
+          : undefined;
+      const publishedResult = targetGrade?.status === "published";
+      if (publishedResult && body.post_publication_correction !== true) {
+        return fail("resultat_publie_verrouille", 409);
+      }
+      if (publishedResult && body.post_publication_correction === true) {
+        const gate = checkPostPublicationCorrection({
+          role: actor,
+          reason: typeof body.correction_reason === "string" ? body.correction_reason : null,
+          status: String(body.status ?? "submitted"),
+        });
+        if (!gate.allowed) {
+          return fail(
+            gate.error,
+            gate.error === "correction_post_publication_reservee" ? 403 : 422
+          );
+        }
+        const latest = state.gradeTasks
+          .filter((item) => item.student_id === studentId)
+          .sort((a, b) => Number(b.revision ?? 1) - Number(a.revision ?? 1))[0];
+        if (!latest) return fail("note_publiee_introuvable", 422);
+        if (latest.status === "submitted" && latest.correction_reason) {
+          return fail("correction_deja_en_attente_validation", 409);
+        }
+        const grade: Row = {
+          id: nextDemoId(state, "demo1-grade"),
+          student_id: studentId,
+          score: body.score ?? null,
+          grade_state: body.grade_state ?? "present",
+          status: "submitted",
+          revision: Number(latest.revision ?? 1) + 1,
+          supersedes_id: latest.id,
+          correction_reason: String(body.correction_reason).trim(),
+          entered_by: userId,
+          created_at: nowIso(state),
+        };
+        state.gradeTasks.unshift(grade);
+        return ok(
+          {
+            student_assessment_grade: grade,
+            grade,
+            post_publication_correction: true,
+            validation_required: true,
+          },
+          201
+        );
+      }
+      const grade: Row = { id: nextDemoId(state, "demo1-grade"), student_id: studentId, score: body.score ?? null, status: String(body.status ?? "draft"), revision: 1, supersedes_id: null, correction_reason: body.correction_reason ?? null, entered_by: userId, created_at: nowIso(state) };
       state.gradeTasks.unshift(grade);
-      return ok({ grade }, 201);
+      return ok({ student_assessment_grade: grade, grade }, 201);
     }
   }
 

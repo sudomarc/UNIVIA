@@ -8,9 +8,10 @@ import {
   UUID_PATTERN,
 } from "@/lib/academic-route-auth";
 import {
+  checkCorrectionValidation,
   checkGradeCorrection,
   checkGradeInput,
-  checkGradeValidation,
+  checkPostPublicationCorrection,
   isGradeState,
 } from "@/lib/grade-lifecycle";
 import { assignmentCoversDate } from "@/lib/teaching-assignment";
@@ -71,6 +72,7 @@ export async function POST(request: NextRequest, context: Context) {
   const gradeState = body.grade_state === undefined ? "present" : body.grade_state;
   const correctionReason =
     typeof body.correction_reason === "string" ? body.correction_reason.trim() : null;
+  const postPublicationCorrection = body.post_publication_correction === true;
 
   if (!UUID_PATTERN.test(componentId) || !UUID_PATTERN.test(enrollmentId) ||
       !isGradeState(gradeState) ||
@@ -168,32 +170,75 @@ export async function POST(request: NextRequest, context: Context) {
     }
   }
 
-  // A published result locks its grades unless an explicit correction path is used.
+  // A published result locks its grades unless the explicit
+  // post-publication correction path is used (#185) : Scolarité/Direction
+  // only, reason required, new revision born `submitted`, the published
+  // grade stays in force until validation by another person.
   const { data: publishedResult, error: resultError } = await access.supabase.from("student_results")
     .select("id").eq("school_id", access.school.id)
     .eq("administrative_enrollment_id", adminEnrollment.id)
     .eq("status", "published").limit(1).maybeSingle();
   if (resultError) return tenantJson(access, { error: "erreur_base" }, { status: 500 });
-  if (publishedResult) {
+  const isPostPublication = Boolean(publishedResult) && postPublicationCorrection;
+  if (publishedResult && !postPublicationCorrection) {
     return tenantJson(access, { error: "resultat_publie_verrouille" }, { status: 409 });
   }
+  if (isPostPublication) {
+    const gate = checkPostPublicationCorrection({
+      role: access.role,
+      reason: correctionReason,
+      status,
+    });
+    if (!gate.allowed) {
+      const statusCode = gate.error === "correction_post_publication_reservee" ? 403 : 422;
+      return tenantJson(access, { error: gate.error }, { status: statusCode });
+    }
+  }
 
-  const { data: latest, error: latestError } = await access.supabase.from("student_assessment_grades")
-    .select("id,revision,status").eq("school_id", access.school.id)
+  let { data: latest, error: latestError } = await access.supabase.from("student_assessment_grades")
+    .select("id,revision,status,correction_reason").eq("school_id", access.school.id)
     .eq("assessment_component_id", componentId)
     .eq("pedagogical_enrollment_id", enrollmentId)
     .order("revision", { ascending: false }).limit(1).maybeSingle();
+  if (latestError && (latestError.code === "42703" || latestError.code === "PGRST204")) {
+    const legacy = await access.supabase.from("student_assessment_grades")
+      .select("id,revision,status").eq("school_id", access.school.id)
+      .eq("assessment_component_id", componentId)
+      .eq("pedagogical_enrollment_id", enrollmentId)
+      .order("revision", { ascending: false }).limit(1).maybeSingle();
+    latest = legacy.data
+      ? { ...legacy.data, correction_reason: null }
+      : null;
+    latestError = legacy.error;
+  }
   if (latestError) return tenantJson(access, { error: "erreur_base" }, { status: 500 });
 
+  if (isPostPublication && !latest) {
+    return tenantJson(access, { error: "note_publiee_introuvable" }, { status: 422 });
+  }
+  if (
+    isPostPublication &&
+    latest?.status === "submitted" &&
+    latest.correction_reason
+  ) {
+    return tenantJson(
+      access,
+      { error: "correction_deja_en_attente_validation" },
+      { status: 409 }
+    );
+  }
+
   const correction = checkGradeCorrection({
-    previousStatus: latest?.status ?? null,
+    previousStatus: isPostPublication ? "published" : latest?.status ?? null,
     reason: correctionReason,
   });
   if (!correction.allowed) {
     return tenantJson(access, { error: correction.error }, { status: 422 });
   }
 
-  if (latest) {
+  // Post-publication : l'ancienne note reste en vigueur jusqu'à la
+  // validation de la correction ; sinon remplacement immédiat tracé.
+  if (latest && !isPostPublication) {
     const { error: supersedeError } = await access.supabase.from("student_assessment_grades")
       .update({ status: "superseded" }).eq("id", latest.id).eq("school_id", access.school.id);
     if (supersedeError) return tenantJson(access, { error: "saisie_note_impossible" }, { status: 500 });
@@ -224,6 +269,36 @@ export async function POST(request: NextRequest, context: Context) {
     }
     return tenantJson(access, { error: "saisie_note_impossible" }, { status: 500 });
   }
+
+  if (isPostPublication) {
+    const { error: eventError } = await access.supabase
+      .from("student_grade_events")
+      .insert({
+        school_id: access.school.id,
+        grade_id: data.id,
+        action: "corrected",
+        actor_id: access.userId,
+        actor_role: access.role,
+        reason: correctionReason,
+      });
+    if (eventError) {
+      const missing = eventError.code === "42P01" || eventError.code === "PGRST205";
+      return tenantJson(
+        access,
+        { error: missing ? "fonctionnalite_non_deployee" : "historique_impossible" },
+        { status: missing ? 503 : 500 }
+      );
+    }
+    return tenantJson(
+      access,
+      {
+        student_assessment_grade: data,
+        post_publication_correction: true,
+        validation_required: true,
+      },
+      { status: 201 }
+    );
+  }
   return tenantJson(access, { student_assessment_grade: data }, { status: 201 });
 }
 
@@ -248,17 +323,72 @@ export async function PATCH(request: NextRequest, context: Context) {
     return tenantJson(access, { error: "champs_invalides" }, { status: 400 });
   }
 
-  const { data: current, error: currentError } = await access.supabase
+  let { data: current, error: currentError } = await access.supabase
     .from("student_assessment_grades")
-    .select("id,status")
+    .select("id,status,entered_by,supersedes_id,correction_reason")
     .eq("id", gradeId)
     .eq("school_id", access.school.id)
     .maybeSingle();
+  if (currentError && (currentError.code === "42703" || currentError.code === "PGRST204")) {
+    const legacy = await access.supabase
+      .from("student_assessment_grades")
+      .select("id,status,entered_by,supersedes_id")
+      .eq("id", gradeId)
+      .eq("school_id", access.school.id)
+      .maybeSingle();
+    current = legacy.data ? { ...legacy.data, correction_reason: null } : null;
+    currentError = legacy.error;
+  }
   if (currentError) return tenantJson(access, { error: "erreur_base" }, { status: 500 });
   if (!current) return tenantJson(access, { error: "note_introuvable" }, { status: 404 });
 
-  const decision = checkGradeValidation({ role: access.role, status: current.status });
+  let previousStatus: string | null = null;
+  if (current.supersedes_id) {
+    const { data: previous, error: previousError } = await access.supabase
+      .from("student_assessment_grades")
+      .select("id,status")
+      .eq("id", current.supersedes_id)
+      .eq("school_id", access.school.id)
+      .maybeSingle();
+    if (previousError) return tenantJson(access, { error: "erreur_base" }, { status: 500 });
+    previousStatus = previous?.status ?? null;
+  }
+
+  const decision = checkCorrectionValidation({
+    role: access.role,
+    status: current.status,
+    enteredBy: current.entered_by,
+    validatorId: access.userId,
+    previousStatus,
+  });
   if (!decision.allowed) return tenantJson(access, { error: decision.error }, { status: 422 });
+
+  // Validation atomique (journal + remplacement de l'ancienne note
+  // validée/publiée) quand la migration est appliquée.
+  const { data: rpcData, error: rpcError } = await access.supabase.rpc(
+    "validate_student_grade",
+    { p_grade_id: gradeId }
+  );
+  if (!rpcError) {
+    const result = rpcData as {
+      grade?: unknown;
+      result_recalculation_required?: boolean;
+    } | null;
+    return tenantJson(access, {
+      student_assessment_grade: result?.grade ?? rpcData,
+      result_recalculation_required: Boolean(result?.result_recalculation_required),
+    });
+  }
+  if (rpcError.code !== "PGRST202" && rpcError.code !== "42883") {
+    const known = [
+      "role_non_autorise",
+      "note_introuvable",
+      "note_non_soumise",
+      "validation_par_auteur_refusee",
+    ].find((key) => rpcError.message?.includes(key));
+    if (known) return tenantJson(access, { error: known }, { status: 422 });
+    return tenantJson(access, { error: "validation_impossible" }, { status: 500 });
+  }
 
   const { error: eventError } = await access.supabase.from("student_grade_events").insert({
     school_id: access.school.id,
@@ -266,6 +396,7 @@ export async function PATCH(request: NextRequest, context: Context) {
     action: "validated",
     actor_id: access.userId,
     actor_role: access.role,
+    ...(current.correction_reason ? { reason: current.correction_reason } : {}),
   });
   if (eventError) {
     const missing = eventError.code === "42P01" || eventError.code === "PGRST205";
@@ -290,5 +421,21 @@ export async function PATCH(request: NextRequest, context: Context) {
     .maybeSingle();
   if (error) return tenantJson(access, { error: "validation_impossible" }, { status: 500 });
   if (!data) return tenantJson(access, { error: "note_deja_traitee" }, { status: 409 });
-  return tenantJson(access, { student_assessment_grade: data });
+  if (
+    current.supersedes_id &&
+    (previousStatus === "validated" || previousStatus === "published")
+  ) {
+    const { error: supersedeError } = await access.supabase
+      .from("student_assessment_grades")
+      .update({ status: "superseded" })
+      .eq("id", current.supersedes_id)
+      .eq("school_id", access.school.id);
+    if (supersedeError) {
+      return tenantJson(access, { error: "validation_impossible" }, { status: 500 });
+    }
+  }
+  return tenantJson(access, {
+    student_assessment_grade: data,
+    result_recalculation_required: previousStatus === "published",
+  });
 }

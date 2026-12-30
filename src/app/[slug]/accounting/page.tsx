@@ -22,6 +22,7 @@ import {
 import AccountingWorkspace from "@/components/schools/AccountingWorkspace";
 import FeeObligationGeneration from "@/components/schools/FeeObligationGeneration";
 import PaymentMethodAdmin from "@/components/schools/PaymentMethodAdmin";
+import InstallmentPlanManager from "@/components/schools/InstallmentPlanManager";
 import ScholarshipDocuments from "@/components/schools/ScholarshipDocuments";
 import PaymentValidationQueue from "@/components/schools/PaymentValidationQueue";
 import OverdueBulkRelance from "@/components/schools/OverdueBulkRelance";
@@ -465,6 +466,10 @@ export default async function SchoolAccountingPage({
 
         <section className={styles.sectionStack} aria-label="Moyens de paiement">
           <PaymentMethodAdmin slug={slug} role={access.role} />
+        </section>
+
+        <section className={styles.sectionStack} aria-label="Échéanciers étudiants">
+          <InstallmentPlanManager slug={slug} role={access.role} />
         </section>
 
         <section className={styles.sectionStack} aria-label="Justificatifs de bourse">

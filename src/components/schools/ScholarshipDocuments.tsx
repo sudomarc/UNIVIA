@@ -9,6 +9,7 @@ import {
   canReadScholarshipDocuments,
   canUploadScholarshipDocument,
   scholarshipDocumentErrorLabel,
+  scholarshipModificationErrorLabel,
 } from "@/lib/scholarship";
 
 /**
@@ -24,6 +25,13 @@ type Scholarship = {
   kind: string;
   status: string;
   reason: string;
+  percentage?: number | null;
+  amount_gnf?: number | null;
+  valid_from?: string | null;
+  valid_to?: string | null;
+  funder?: string | null;
+  revision?: number | null;
+  modification_reason?: string | null;
   created_at: string;
 };
 
@@ -41,12 +49,23 @@ const KIND_LABEL: Record<string, string> = {
   exoneration: "Exonération",
 };
 
-async function readJson<T>(response: Response): Promise<T> {
+const STATUS_LABEL: Record<string, string> = {
+  active: "Active",
+  revoked: "Révoquée",
+  expired: "Expirée",
+  superseded: "Remplacée",
+};
+
+async function readJson<T>(
+  response: Response,
+  label: (code: string) => string = scholarshipDocumentErrorLabel
+): Promise<T> {
   const body = (await response.json().catch(() => ({}))) as { error?: string };
   if (!response.ok) {
-    const error = new Error(
-      scholarshipDocumentErrorLabel(body.error ?? "erreur")
-    ) as Error & { code?: string; status?: number };
+    const error = new Error(label(body.error ?? "erreur")) as Error & {
+      code?: string;
+      status?: number;
+    };
     error.code = body.error;
     error.status = response.status;
     throw error;
@@ -68,11 +87,15 @@ export default function ScholarshipDocuments({
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [showModify, setShowModify] = useState(false);
+  const [modifying, setModifying] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [notDeployed, setNotDeployed] = useState(false);
   const [permissionDenied, setPermissionDenied] = useState(false);
   const canUpload = canUploadScholarshipDocument(role);
+  const selected = scholarships.find((item) => item.id === selectedId) ?? null;
+  const canModify = role === "director" && selected?.status === "active";
 
   const noteFailure = useCallback((cause: unknown, fallback: string) => {
     const code = (cause as { code?: string }).code;
@@ -183,6 +206,48 @@ export default function ScholarshipDocuments({
     }
   }
 
+  async function modify(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (modifying || !selectedId || !canModify) return;
+    const form = new FormData(event.currentTarget);
+    const percentage = String(form.get("percentage") ?? "").trim();
+    const amount = String(form.get("amount_gnf") ?? "").trim();
+    setModifying(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await readJson<{ scholarship: Scholarship }>(
+        await fetch(`${base}/${encodeURIComponent(selectedId)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            kind: String(form.get("kind") ?? ""),
+            percentage: percentage ? Number(percentage) : null,
+            amount_gnf: amount ? Number(amount) : null,
+            reason: String(form.get("reason") ?? "").trim(),
+            modification_reason: String(form.get("modification_reason") ?? "").trim(),
+            valid_from: String(form.get("valid_from") ?? "") || null,
+            valid_to: String(form.get("valid_to") ?? "") || null,
+            funder: String(form.get("funder") ?? "").trim() || null,
+          }),
+        }),
+        scholarshipModificationErrorLabel
+      );
+      setNotice(
+        "Décision modifiée : nouvelle révision créée, ancienne conservée dans l'historique."
+      );
+      setShowModify(false);
+      setSelectedId(result.scholarship.id);
+      await load();
+      await loadDocuments(result.scholarship.id);
+    } catch (cause) {
+      noteFailure(cause, "Modification de la décision impossible.");
+    } finally {
+      setModifying(false);
+    }
+  }
+
   async function download(document: ScholarshipDocument) {
     if (!selectedId) return;
     setError("");
@@ -208,6 +273,9 @@ export default function ScholarshipDocuments({
         </div>
         <div className={styles.headerActions}>
           <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
+          {canModify ? (
+            <button type="button" className={styles.buttonSecondary} onClick={() => setShowModify(true)}>Modifier la décision</button>
+          ) : null}
           {canUpload && selectedId ? (
             <button type="button" className={styles.button} onClick={() => setShowUpload(true)}>Déposer le justificatif</button>
           ) : null}
@@ -248,7 +316,9 @@ export default function ScholarshipDocuments({
                 {scholarships.map((scholarship) => (
                   <option key={scholarship.id} value={scholarship.id}>
                     {KIND_LABEL[scholarship.kind] ?? scholarship.kind} ·{" "}
-                    {scholarship.status} · {scholarship.reason}
+                    {STATUS_LABEL[scholarship.status] ?? scholarship.status}
+                    {scholarship.revision ? ` · révision ${scholarship.revision}` : ""} ·{" "}
+                    {scholarship.reason}
                   </option>
                 ))}
               </select>
@@ -323,6 +393,60 @@ export default function ScholarshipDocuments({
                 <button type="button" className={styles.buttonSecondary} onClick={() => setShowUpload(false)}>Annuler</button>
                 <button type="submit" className={styles.button} disabled={uploading}>
                   {uploading ? "Dépôt…" : "Déposer"}
+                </button>
+              </div>
+            </form>
+            </Modal>
+          ) : null}
+
+          {canModify && selected ? (
+            <Modal isOpen={showModify} onClose={() => setShowModify(false)} title="Modifier la décision" size="sm">
+            <form onSubmit={modify} className={styles.manager} key={selected.id}>
+              <p className={styles.hint}>
+                Nouvelle révision motivée : l&apos;ancienne décision reste
+                dans l&apos;historique. Une décision déjà appliquée par la
+                comptabilité ne peut plus être modifiée.
+              </p>
+              <label className={styles.field}>
+                Type d&apos;avantage
+                <select className={styles.select} name="kind" defaultValue={selected.kind} required>
+                  <option value="bourse">Bourse</option>
+                  <option value="reduction">Réduction</option>
+                  <option value="exoneration">Exonération</option>
+                </select>
+              </label>
+              <label className={styles.field}>
+                Pourcentage (ou montant ci-dessous, pas les deux)
+                <input className={styles.input} type="number" name="percentage" min={1} max={100} step="0.01" defaultValue={selected.percentage ?? ""} />
+              </label>
+              <label className={styles.field}>
+                Montant fixe (GNF)
+                <input className={styles.input} type="number" name="amount_gnf" min={1} step={1} defaultValue={selected.amount_gnf ?? ""} />
+              </label>
+              <label className={styles.field}>
+                Motif de la décision
+                <input className={styles.input} name="reason" maxLength={500} required defaultValue={selected.reason} />
+              </label>
+              <label className={styles.field}>
+                Motif de la modification (obligatoire)
+                <input className={styles.input} name="modification_reason" maxLength={500} required />
+              </label>
+              <label className={styles.field}>
+                Valable du
+                <input className={styles.input} type="date" name="valid_from" defaultValue={selected.valid_from ?? ""} />
+              </label>
+              <label className={styles.field}>
+                Valable au
+                <input className={styles.input} type="date" name="valid_to" defaultValue={selected.valid_to ?? ""} />
+              </label>
+              <label className={styles.field}>
+                Financeur (optionnel)
+                <input className={styles.input} name="funder" maxLength={160} defaultValue={selected.funder ?? ""} />
+              </label>
+              <div className={styles.actions}>
+                <button type="button" className={styles.buttonSecondary} onClick={() => setShowModify(false)}>Annuler</button>
+                <button type="submit" className={styles.button} disabled={modifying}>
+                  {modifying ? "Enregistrement…" : "Créer la nouvelle révision"}
                 </button>
               </div>
             </form>

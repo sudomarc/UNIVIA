@@ -178,6 +178,16 @@ export function gradeEntryErrorLabel(code: string): string {
       "Correction d'une note validée/publiée : un motif écrit est obligatoire.",
     resultat_publie_verrouille:
       "Résultat déjà publié : les notes sont verrouillées, correction via la Scolarité.",
+    correction_post_publication_reservee:
+      "Correction après publication réservée à la Scolarité et à la Direction : signale l'erreur à la Scolarité.",
+    correction_post_publication_soumission_requise:
+      "Une correction après publication se soumet à validation, jamais en brouillon.",
+    correction_deja_en_attente_validation:
+      "Une correction de cette note attend déjà sa validation.",
+    note_publiee_introuvable:
+      "Aucune note publiée à corriger pour cet étudiant et cette évaluation.",
+    validation_par_auteur_refusee:
+      "L'auteur d'une correction ne peut pas la valider lui-même.",
     saisie_note_impossible: "Saisie impossible pour le moment. Réessaie.",
     trop_de_requetes: "Trop de demandes. Réessaie dans une minute.",
     erreur_base: "Erreur de base de données. Réessaie dans un instant.",

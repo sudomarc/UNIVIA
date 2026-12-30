@@ -127,6 +127,8 @@ export type InstallmentInput = {
   fee_id: string;
   amount_gnf: number;
   due_date: string;
+  /** cancelled/superseded (#313) : hors obligations, le frais refait foi. */
+  status?: string | null;
 };
 
 export type FeeInput = {
@@ -148,9 +150,12 @@ export function buildObligations(input: {
   const scheduledPairs = new Set<string>();
   const allocated = new Map<string, number>();
 
-  const sortedInstallments = [...input.installments].sort((a, b) =>
-    a.due_date.localeCompare(b.due_date)
-  );
+  const sortedInstallments = input.installments
+    .filter(
+      (installment) =>
+        installment.status !== "cancelled" && installment.status !== "superseded"
+    )
+    .sort((a, b) => a.due_date.localeCompare(b.due_date));
   for (const installment of sortedInstallments) {
     const pair = `${installment.student_id}:${installment.fee_id}`;
     scheduledPairs.add(pair);

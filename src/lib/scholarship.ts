@@ -10,7 +10,7 @@ import { detectAdmissionDocumentMimeType } from "./admission-document.ts";
  */
 
 export type ScholarshipKind = "bourse" | "reduction" | "exoneration";
-export type ScholarshipStatus = "active" | "revoked" | "expired";
+export type ScholarshipStatus = "active" | "revoked" | "expired" | "superseded";
 
 export type ScholarshipDecisionInput = {
   kind?: unknown;
@@ -240,5 +240,68 @@ export function scholarshipDocumentErrorLabel(code: string): string {
   return (
     SCHOLARSHIP_DOCUMENT_ERROR_LABEL[code] ??
     "Les justificatifs de bourse sont momentanément indisponibles."
+  );
+}
+
+/**
+ * Modification d'une décision (#314) : jamais d'écrasement. La Direction
+ * crée une nouvelle révision motivée qui remplace l'ancienne (statut
+ * `superseded`, chaîne supersedes/superseded_by) ; l'ancienne reste
+ * lisible. Une décision déjà appliquée par la comptabilité ne se modifie
+ * plus : l'application exactement-une-fois et les montants constatés
+ * restent la référence, toute régularisation passe par le crédit (#303).
+ */
+export function parseScholarshipModification(
+  input: ScholarshipDecisionInput & { modification_reason?: unknown }
+):
+  | { ok: true; decision: ScholarshipDecision; modificationReason: string }
+  | { ok: false; error: string } {
+  const modificationReason =
+    typeof input.modification_reason === "string"
+      ? input.modification_reason.trim()
+      : "";
+  if (modificationReason.length < 3 || modificationReason.length > 500) {
+    return { ok: false, error: "motif_modification_requis" };
+  }
+  const parsed = parseScholarshipDecision(input);
+  if (!parsed.ok) return parsed;
+  return { ok: true, decision: parsed.decision, modificationReason };
+}
+
+export function checkScholarshipModification(input: {
+  role: string;
+  status: string;
+  alreadyApplied: boolean;
+}): { allowed: true } | { allowed: false; error: string } {
+  if (input.role !== "director") {
+    return { allowed: false, error: "permission_direction_requise" };
+  }
+  if (input.status !== "active") {
+    return { allowed: false, error: "avantage_non_actif" };
+  }
+  if (input.alreadyApplied) {
+    return { allowed: false, error: "avantage_deja_applique_modification_refusee" };
+  }
+  return { allowed: true };
+}
+
+const SCHOLARSHIP_MODIFICATION_ERROR_LABEL: Record<string, string> = {
+  permission_direction_requise:
+    "Accès refusé : seule la Direction peut modifier une décision de bourse.",
+  motif_modification_requis:
+    "Un motif de modification écrit est obligatoire, il reste dans l'historique.",
+  avantage_non_actif:
+    "Cette décision n'est plus active : elle ne peut plus être modifiée.",
+  avantage_deja_applique_modification_refusee:
+    "Décision déjà appliquée par la comptabilité : modification refusée, la régularisation passe par le crédit étudiant.",
+  avantage_introuvable: "Décision de bourse introuvable dans cet établissement.",
+  fonctionnalite_non_deployee:
+    "Fonctionnalité non déployée : la modification des décisions n'est pas encore activée sur cet environnement.",
+};
+
+export function scholarshipModificationErrorLabel(code: string): string {
+  return (
+    SCHOLARSHIP_MODIFICATION_ERROR_LABEL[code] ??
+    "La modification de la décision est momentanément indisponible."
   );
 }

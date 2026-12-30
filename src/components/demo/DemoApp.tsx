@@ -32,6 +32,7 @@ import FeeObligationGeneration from "@/components/schools/FeeObligationGeneratio
 import GradeEntryGrid, { type GradeGridComponent } from "@/components/schools/GradeEntryGrid";
 import NotificationCenter from "@/components/schools/NotificationCenter";
 import PaymentMethodAdmin from "@/components/schools/PaymentMethodAdmin";
+import InstallmentPlanManager from "@/components/schools/InstallmentPlanManager";
 import PaymentValidationQueue from "@/components/schools/PaymentValidationQueue";
 import ProgressionCohort from "@/components/schools/ProgressionCohort";
 import QrWorkspace from "@/components/schools/QrWorkspace";
@@ -783,6 +784,10 @@ export default function DemoApp() {
         </section>
         <section className={styles.sectionStack} aria-label="Moyens de paiement">
           <PaymentMethodAdmin slug={DEMO_SLUG} role={role} />
+        </section>
+
+        <section className={styles.sectionStack} aria-label="Échéanciers étudiants">
+          <InstallmentPlanManager slug={DEMO_SLUG} role={role} />
         </section>
         <section className={styles.sectionStack} aria-label="Justificatifs de bourse">
           <ScholarshipDocuments slug={DEMO_SLUG} role={role} />
