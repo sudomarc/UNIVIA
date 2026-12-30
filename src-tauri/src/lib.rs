@@ -132,6 +132,42 @@ fn server_is_listening() -> bool {
     TcpStream::connect(("127.0.0.1", 47821)).is_ok()
 }
 
+fn verify_license_with_sidecar(
+    app: &AppHandle,
+    school_id: &str,
+    license_token: &str,
+    revocation_list_token: Option<&str>,
+) -> Result<(), String> {
+    let executable = sidecar_path(app)?;
+    let mut command = Command::new(executable);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .env("UNIVIA_VERIFY_LICENSE_ONLY", "1")
+        .env("UNIVIA_SCHOOL_ID", school_id)
+        .env("UNIVIA_LICENSE_TOKEN", license_token)
+        .env(
+            "UNIVIA_REVOCATION_LIST_TOKEN",
+            revocation_list_token.unwrap_or(""),
+        );
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let status = command
+        .status()
+        .map_err(|_| "license_verification_unavailable".to_string())?;
+    if !status.success() {
+        return Err("license_invalid".to_string());
+    }
+    Ok(())
+}
+
 fn sidecar_path(app: &AppHandle) -> Result<PathBuf, String> {
     let path = app
         .path()
@@ -342,6 +378,13 @@ fn provision_local_server(
     {
         return Err("local_provision_input_invalid".to_string());
     }
+
+    verify_license_with_sidecar(
+        &app,
+        &school_id,
+        &license_token,
+        revocation_list_token.as_deref(),
+    )?;
 
     let selection_file = selection_path(&app)?;
     let selection_bytes = fs::read(&selection_file).map_err(|_| "choose_local_this_computer_first".to_string())?;
