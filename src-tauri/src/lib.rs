@@ -32,6 +32,8 @@ struct LocalInstallConfig {
     pfx_file: String,
     pfx_passphrase: String,
     ca_file: String,
+    #[serde(default)]
+    admin_bootstrap_pending: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -338,22 +340,32 @@ fn provision_local_server(
         if existing.school_id != school_id {
             return Err("another_school_already_installed".to_string());
         }
-        if server_is_listening() {
-            if existing.license_token != license_token
-                || existing.revocation_list_token != revocation_list_token
-            {
+        if existing.license_token != license_token
+            || existing.revocation_list_token != revocation_list_token
+        {
+            if server_is_listening() {
                 return Err("local_server_restart_required_for_license_update".to_string());
             }
+            existing.license_token = license_token;
+            existing.revocation_list_token = revocation_list_token;
+        }
+
+        if server_is_listening() {
+            // A previous start may have created the first Direction account
+            // before the process/config write completed. The setup verifies
+            // that account with LocalAuth before it can proceed.
+            existing.admin_bootstrap_pending = false;
+            let _ = write_json(&install_path, &existing);
             return Ok(provision_response(&existing, false));
         }
 
-        // A prior launch may have failed after the protected config and TLS
-        // material were committed. Refresh only the signed license inputs;
-        // keep the existing school identity, CA, PFX and installation data.
-        existing.license_token = license_token;
-        existing.revocation_list_token = revocation_list_token;
+        // If the first start failed, retry with the password now supplied by
+        // the user. LocalAuth only creates the bootstrap user if none exists.
+        existing.admin_bootstrap_pending = true;
         write_json(&install_path, &existing)?;
         start_local_server(&app, &existing, Some((&admin_username, &admin_password)))?;
+        existing.admin_bootstrap_pending = false;
+        write_json(&install_path, &existing)?;
         return Ok(provision_response(&existing, false));
     }
 
@@ -377,11 +389,17 @@ fn provision_local_server(
         pfx_file: tls.pfx_file,
         pfx_passphrase: tls.pfx_passphrase,
         ca_file: tls.ca_file,
+        admin_bootstrap_pending: true,
     };
     write_json(&install_path, &config)?;
 
     match start_local_server(&app, &config, Some((&admin_username, &admin_password))) {
-        Ok(_) => Ok(provision_response(&config, tls.firewall_configured)),
+        Ok(_) => {
+            let mut completed = config.clone();
+            completed.admin_bootstrap_pending = false;
+            write_json(&install_path, &completed)?;
+            Ok(provision_response(&completed, tls.firewall_configured))
+        },
         // Keep config and TLS material after a transient boot failure. A retry
         // can safely start the same installation; LocalAuth bootstraps only
         // when the local user table is empty.
@@ -406,7 +424,7 @@ pub fn run() {
                     .and_then(|bytes| serde_json::from_slice::<DeploymentSelection>(&bytes).ok());
                 if selection.as_ref().is_some_and(|value| {
                     value.mode == "local" && value.profile.as_deref() == Some("this_computer")
-                }) && !server_is_listening()
+                }) && !config.admin_bootstrap_pending && !server_is_listening()
                 {
                     if let Err(error) = start_local_server(app.handle(), &config, None) {
                         eprintln!("UNIVIA local server restart failed: {error}");
