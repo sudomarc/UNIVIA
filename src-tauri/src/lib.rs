@@ -161,10 +161,10 @@ fn start_local_server(
     if !ui_file.is_file() {
         return Err("local_server_ui_package_missing".to_string());
     }
-    let data_dir = local_install_path(app)?
-        .parent()
-        .ok_or_else(|| "local_data_path_invalid".to_string())?
-        .join("data");
+    // Reuse the historical app_data_dir/univia.sqlite path. Older Tauri
+    // builds stored the school's database directly in %APPDATA%\com.carbone.univia.
+    // LocalEventStore verifies the embedded school_id before opening it.
+    let data_dir = data_directory(app)?;
     fs::create_dir_all(&data_dir).map_err(|_| "local_data_directory_unavailable".to_string())?;
 
     let log_path = data_dir.join("server-runtime.log");
