@@ -717,7 +717,7 @@ export default function SetupClient() {
                   <div className={styles.checkRow}>
                     <div>
                       <strong>Certificat pour les autres postes</strong>
-                      <p><a href={caCertificateUrl || `${state.localServer.baseUrl}/.well-known/univia/ca.cer`} rel="noreferrer">Télécharger le certificat racine UNIVIA (.cer)</a>. L’administrateur devra l’installer dans les autorités de certification racines de confiance de chaque poste client.</p>
+                      <p><a href={caCertificateUrl || `${state.localServer.baseUrl}/.well-known/univia/ca.cer`} rel="noreferrer">Télécharger le certificat racine UNIVIA (.cer)</a>. L’administrateur doit récupérer la copie publique sur le PC serveur et la distribuer hors bande aux autres postes. Ne l’installez pas avant d’avoir vérifié son empreinte.</p>
                       {localFirewallConfigured === false ? <p>Le pare-feu n’a pas pu être configuré automatiquement. Autorisez TCP 47821 uniquement sur le profil réseau privé de Windows.</p> : null}
                     </div>
                   </div>
