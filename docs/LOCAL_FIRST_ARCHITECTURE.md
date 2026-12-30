@@ -34,7 +34,7 @@ Pour les deux profils locaux, la base SQLite locale est la source de vérité m�
 ## 3. Licence
 
 - Licence annuelle signée Ed25519 liée à un établissement.
-- La vérification côté serveur se fait sur le jeton de licence, l'identifiant de l'établissement et la liste signée des révocations.
+- La vérification côté serveur se fait sur le jeton de licence et l'identifiant de l'établissement. Le champ `revokedAt` est contrôlé ; la distribution de la liste signée des révocations reste à livrer (#646).
 - 30 jours de grâce en mode Local, puis lecture seule ; aucune suppression ou confiscation des données.
 - La licence ne remplace jamais les permissions par rôle.
 
