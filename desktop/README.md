@@ -34,6 +34,10 @@ npm run desktop:local-server
 
 Sans TLS, le serveur refuse le LAN : seul `UNIVIA_ALLOW_INSECURE_LOOPBACK=1` sur 127.0.0.1 est accepté pour les tests. En Windows, le sidecar peut utiliser PFX via `UNIVIA_TLS_PFX_FILE`, `UNIVIA_TLS_PFX_PASSPHRASE` et le certificat racine public via `UNIVIA_TLS_CA_FILE`.
 
+## Développement Tauri
+
+Le shell utilise `http://localhost:3000/setup` comme origine de développement. Lancer `npm run dev` puis `npx tauri dev` dans un second terminal. Le build distribué ouvre le setup hébergé et la règle `remote.urls` n’accorde les commandes natives qu’à cette route.
+
 ## Déploiement
 
 - Le client Windows réutilise la base historique `%APPDATA%\\com.carbone.univia\\univia.sqlite` et refuse l’ouverture si le `school_id` ne correspond pas à la licence.
