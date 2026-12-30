@@ -1,23 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
-  "description": "Interface locale bundlée uniquement : aucun contenu distant. Sidecar serveur local et updater signée, rien d'autre.",
+  "description": "Aucune capacité Tauri native n'est accordée à la page distante de configuration.",
   "identifier": "default",
   "permissions": [
-    "core:default",
-    "updater:default",
-    {
-      "allow": [
-        {
-          "args": false,
-          "name": "binaries/univia-local-server",
-          "sidecar": true
-        }
-      ],
-      "identifier": "shell:allow-execute"
-    }
+    "core:default"
   ],
   "windows": [
-    "main",
-    "splash"
+    "main"
   ]
 }
