@@ -462,6 +462,7 @@ test("une session locale perdue fait reculer l'onboarding avant la readiness", (
   let state = apply(initialOnboardingState(), { type: "begin_license" });
   state = apply(state, { type: "license_activated", license });
   state = apply(state, { type: "select_mode", mode: "local" });
+  state = apply(state, { type: "select_local_profile", profile: "dedicated_server" });
   state = apply(state, {
     type: "local_server_verified",
     server: {
@@ -486,4 +487,37 @@ test("une session locale perdue fait reculer l'onboarding avant la readiness", (
     assert.equal(recovered.state.readinessCheckedAt, undefined);
     assert.equal(recovered.state.tour, undefined);
   }
+});
+
+
+test("le profil local est obligatoire avant toute validation du serveur", () => {
+  const license = {
+    claims: {
+      issuer: "univia" as const, version: 1 as const, licenseId: "lic-synthetic-002",
+      schoolId: "school-alpha", schoolName: "Institut Alpha",
+      issuedAt: "2026-01-01T00:00:00.000Z", expiresAt: "2027-01-01T00:00:00.000Z",
+    },
+    fingerprint: "b".repeat(64), status: "active" as const,
+  };
+  let state = apply(initialOnboardingState(), { type: "begin_license" });
+  state = apply(state, { type: "license_activated", license });
+  state = apply(state, { type: "select_mode", mode: "local" });
+  assert.deepEqual(
+    advanceOnboarding(state, {
+      type: "local_server_verified",
+      server: {
+        baseUrl: "https://school.example.test",
+        installationId: "install-alpha",
+        protocolVersion: "1.0",
+        lastVerifiedAt: new Date().toISOString(),
+      },
+    }),
+    { ok: false, error: "wrong_mode" }
+  );
+  const selected = advanceOnboarding(state, {
+    type: "select_local_profile",
+    profile: "this_computer",
+  });
+  assert.equal(selected.ok, true);
+  if (selected.ok) assert.equal(selected.state.localProfile, "this_computer");
 });
