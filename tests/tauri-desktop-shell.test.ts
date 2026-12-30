@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")) as {
-  build: { devUrl: string };
+  build: { devUrl: string; frontendDist: string; beforeDevCommand: string };
   app: {
     withGlobalTauri: boolean;
     security: { capabilities: string[]; csp: string };
@@ -25,7 +25,9 @@ test("Windows opens the official shared setup route", () => {
   assert.equal(config.app.windows.length, 1);
   const main = config.app.windows[0];
   assert.equal(main?.label, "main");
-  assert.equal(main?.url, setupUrl);
+  assert.equal(main?.url, undefined);
+  assert.equal(config.build.frontendDist, setupUrl);
+  assert.equal(config.build.beforeDevCommand, "npm run dev");
   assert.equal(main?.visible, true);
   assert.equal(main?.title, "UNIVIA");
   assert.equal(config.build.devUrl, developmentUrl);
