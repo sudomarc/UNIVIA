@@ -345,6 +345,26 @@ export default function SetupClient() {
         setError("Le code d’appairage doit contenir exactement 32 caractères hexadécimaux.");
         return;
       }
+
+      // Chrome/Edge may gate public-to-LAN fetches behind the Local Network
+      // Access permission. Querying does not trigger a prompt; the request
+      // below is deliberately initiated by this explicit form submission.
+      let localNetworkPermission: PermissionState | "unsupported" = "unsupported";
+      if (typeof navigator !== "undefined" && navigator.permissions?.query) {
+        try {
+          const permission = await navigator.permissions.query(
+            { name: "local-network" } as unknown as PermissionDescriptor
+          );
+          localNetworkPermission = permission.state;
+        } catch {
+          // Older browsers do not recognize the granular permission name.
+        }
+      }
+      if (localNetworkPermission === "denied") {
+        setError("L’accès au réseau local est bloqué pour UNIVIA. Dans les paramètres du site de votre navigateur, autorisez « Réseau local », puis revenez vérifier le serveur.");
+        return;
+      }
+
       const result = await probeLocalServer(serverUrl.trim(), state.schoolId, fetch, {
         setupToken: pairingCode,
       });
@@ -352,7 +372,7 @@ export default function SetupClient() {
         const messages = {
           invalid_url: "Indiquez l’adresse du serveur de votre établissement.",
           tls_required: "La connexion au serveur doit être protégée.",
-          unreachable: "Le serveur ne répond pas. Vérifiez qu’il est allumé puis réessayez.",
+          unreachable: "Le serveur ne répond pas. Vérifiez qu’il est allumé, que le certificat est approuvé et que l’accès au réseau local est autorisé pour le site UNIVIA dans votre navigateur, puis réessayez.",
           invalid_response: "Le serveur ne fournit pas une installation UNIVIA compatible.",
           school_mismatch: "Ce serveur est associé à un autre établissement.",
           incompatible: "Le serveur doit être mis à jour avant de continuer.",
@@ -683,7 +703,7 @@ export default function SetupClient() {
               <input id="server-url" type="url" required value={serverUrl || state.localServer?.baseUrl || ""} onChange={(event) => setServerUrl(event.target.value)} placeholder="https://serveur-de-lecole.local:47821" autoComplete="url" />
               <label htmlFor="setup-token">Code d’appairage (affiché par l’installateur serveur)</label>
               <input id="setup-token" type="text" required minLength={32} maxLength={32} pattern="[A-Fa-f0-9]{32}" value={setupToken} onChange={(event) => setSetupToken(event.target.value.trim())} placeholder="Code hexadécimal de 32 caractères" autoComplete="off" />
-              <p className={styles.hint}>La vérification confirme le certificat HTTPS, l’identité de l’installation, l’établissement et le protocole avant d’accepter le serveur.</p>
+              <p className={styles.hint}>La vérification confirme le certificat HTTPS, l’identité de l’installation, l’établissement et le protocole avant d’accepter le serveur. Le navigateur peut demander l’autorisation « Réseau local » pour que le site UNIVIA contacte le serveur de votre établissement ; autorisez-la pour continuer.</p>
               <button className={styles.primaryButton} type="submit" disabled={pending}>
                 {pending ? "Vérification…" : "Vérifier le serveur dédié"} <span aria-hidden="true">→</span>
               </button>
