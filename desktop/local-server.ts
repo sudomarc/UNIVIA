@@ -209,7 +209,7 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
 
     try {
       if (request.method === "GET" && (path === "/" || path === "/index.html")) {
-        const uiFile = process.env.UNIVIA_LOCAL_UI_FILE ?? join(process.cwd(), "ui", "index.html");
+        const uiFile = process.env.UNIVIA_LOCAL_UI_FILE ?? join(process.cwd(), "desktop", "ui", "index.html");
         securityHeaders(response);
         response.setHeader(
           "content-security-policy",
