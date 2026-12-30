@@ -95,6 +95,7 @@ export type OnboardingEvent =
       admin: NonNullable<OnboardingState["admin"]>;
     }
   | { type: "readiness_checked" }
+  | { type: "local_session_lost" }
   | { type: "complete_tour" }
   | { type: "skip_tour" }
   | { type: "reset" };
@@ -199,6 +200,21 @@ export function advanceOnboarding(
       ok: true,
       state: { ...current, step: "admin_activated", admin: event.admin, lastError: undefined },
     };
+  }
+
+  if (event.type === "local_session_lost") {
+    if (
+      current.mode !== "local" ||
+      !["admin_activated", "readiness_checked", "tour_completed", "ready"].includes(current.step)
+    ) {
+      return transitionError("invalid_transition");
+    }
+    const next = { ...current, step: "local_server_verified" } as OnboardingState;
+    delete next.admin;
+    delete next.readinessCheckedAt;
+    delete next.tour;
+    delete next.lastError;
+    return { ok: true, state: next };
   }
 
   if (event.type === "readiness_checked") {
@@ -830,5 +846,167 @@ export function createBrowserOnboardingStorage(): OnboardingStorage {
       cachedRaw = null;
       cachedState = null;
     },
+  };
+}
+
+
+export type LocalAdminAuthentication =
+  | {
+      ok: true;
+      token: string;
+      expiresAt: string;
+      userId: string;
+      role: "director" | "admin";
+      schoolId: string;
+    }
+  | {
+      ok: false;
+      error:
+        | "invalid_url"
+        | "tls_required"
+        | "unreachable"
+        | "invalid_credentials"
+        | "account_locked"
+        | "not_authorized"
+        | "invalid_response"
+        | "school_mismatch";
+    };
+
+/**
+ * Authentifie un directeur contre le compte LocalAuth de l'établissement.
+ *
+ * Le bearer opaque n'est retourné qu'à l'appelant : cette fonction ne le
+ * persiste jamais. La vérification du contexte relie ensuite la session au
+ * schoolId attendu. Les cookies sont volontairement désactivés car le setup
+ * hébergé est cross-origin ; aucun token Supabase n'est réutilisé.
+ */
+export async function authenticateLocalAdmin(
+  baseUrl: string,
+  expectedSchoolId: string,
+  username: string,
+  password: string,
+  fetcher: typeof fetch = fetch,
+  options: { timeoutMs?: number; now?: Date } = {}
+): Promise<LocalAdminAuthentication> {
+  let loginUrl: URL;
+  let contextUrl: URL;
+  try {
+    const base = new URL(baseUrl);
+    if (base.username || base.password) return { ok: false, error: "invalid_url" };
+    if (base.protocol !== "https:") return { ok: false, error: "tls_required" };
+    base.pathname = `${base.pathname.replace(/\\/+$/, "")}/api/auth/login`;
+    base.search = "";
+    base.hash = "";
+    loginUrl = base;
+    contextUrl = new URL(baseUrl);
+    contextUrl.pathname = `${contextUrl.pathname.replace(/\\/+$/, "")}/api/auth/context`;
+    contextUrl.search = "";
+    contextUrl.hash = "";
+  } catch {
+    return { ok: false, error: "invalid_url" };
+  }
+
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(
+      fetcher,
+      loginUrl.toString(),
+      {
+        method: "POST",
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ username: username.trim(), password }),
+      },
+      options.timeoutMs
+    );
+  } catch {
+    return { ok: false, error: "unreachable" };
+  }
+
+  if (response.status === 401) return { ok: false, error: "invalid_credentials" };
+  if (response.status === 423) return { ok: false, error: "account_locked" };
+  if (response.status === 403) return { ok: false, error: "not_authorized" };
+  if (!response.ok) return { ok: false, error: "unreachable" };
+
+  let body: {
+    token?: unknown;
+    expiresAt?: unknown;
+    user?: { id?: unknown };
+    role?: unknown;
+    schoolId?: unknown;
+  };
+  try {
+    body = (await response.json()) as typeof body;
+  } catch {
+    return { ok: false, error: "invalid_response" };
+  }
+
+  const now = options.now ?? new Date();
+  const expiry = typeof body.expiresAt === "string" ? Date.parse(body.expiresAt) : NaN;
+  if (
+    typeof body.token !== "string" ||
+    !/^[A-Za-z0-9_-]{43}$/.test(body.token) ||
+    typeof body.user?.id !== "string" ||
+    body.user.id.length === 0 ||
+    body.user.id.length > 128 ||
+    body.role !== "direction" ||
+    typeof body.schoolId !== "string" ||
+    body.schoolId !== expectedSchoolId ||
+    !Number.isFinite(expiry) ||
+    expiry <= now.getTime() ||
+    expiry > now.getTime() + 12 * 60 * 60 * 1000 + 60_000
+  ) {
+    if (typeof body.schoolId === "string" && body.schoolId !== expectedSchoolId) {
+      return { ok: false, error: "school_mismatch" };
+    }
+    if (body.role !== "direction") return { ok: false, error: "not_authorized" };
+    return { ok: false, error: "invalid_response" };
+  }
+
+  const token = body.token;
+  const authenticated = await probeAuthenticatedAdmin(
+    contextUrl.toString(),
+    (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set("Authorization", `Bearer ${token}`);
+      return fetcher(input, {
+        ...init,
+        headers,
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+      });
+    },
+    { expectedSchoolId, timeoutMs: options.timeoutMs }
+  );
+  if (!authenticated.ok) {
+    return {
+      ok: false,
+      error:
+        authenticated.error === "school_mismatch"
+          ? "school_mismatch"
+          : authenticated.error === "unauthenticated"
+            ? "invalid_credentials"
+            : authenticated.error === "invalid_response"
+              ? "invalid_response"
+              : "unreachable",
+    };
+  }
+  if (authenticated.userId !== body.user.id) {
+    return { ok: false, error: "invalid_response" };
+  }
+
+  return {
+    ok: true,
+    token,
+    expiresAt: body.expiresAt as string,
+    userId: authenticated.userId,
+    role: authenticated.role,
+    schoolId: expectedSchoolId,
   };
 }
