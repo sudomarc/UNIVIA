@@ -40,13 +40,22 @@ export default function AccountWorkspace({
     role === "director" || role === "admin" || role === "accountant" || role === "registrar";
 
   return (
-    <div className={styles.hub}>
+    <div className={`${styles.hub} ${styles.accountHub}`}>
+      <div className={styles.identityCard}>
+        <span className={styles.identityMark} aria-hidden="true">
+          {(email ?? schoolName).trim().charAt(0).toUpperCase() || "U"}
+        </span>
+        <span className={styles.identityText}>
+          <span className={styles.identityName}>{email ?? "Compte connecté"}</span>
+          <span className={styles.identityMeta}>{ROLE_LABEL[role]} · {schoolName}</span>
+        </span>
+      </div>
       <SettingsSection id="profil" title="Profil">
-        <SettingRow label="Adresse e-mail" value={email ?? "Compte connecté"} />
-        <SettingRow label="Rôle" value={ROLE_LABEL[role]} />
-        <SettingRow label="Établissement" value={schoolName} />
+        <SettingRow label="Adresse e-mail" icon="mail" value={email ?? "Compte connecté"} />
+        <SettingRow label="Rôle" icon="user" value={ROLE_LABEL[role]} />
+        <SettingRow label="Établissement" icon="building" value={schoolName} />
         <SettingRow
-          label="Langue"
+          label="Langue" icon="globe"
           hint="Définie par l’établissement"
           value={localeLabel(locale)}
           href={
@@ -59,12 +68,12 @@ export default function AccountWorkspace({
 
       <SettingsSection id="securite-compte" title="Sécurité">
         <SettingRow
-          label="Mot de passe"
+          label="Mot de passe" icon="lock"
           hint="12 caractères minimum"
           value="••••••••"
           onClick={() => setPasswordOpen(true)}
         />
-        <SettingRow label="Session actuelle" hint="Connecté sur cet appareil" value="Active" />
+        <SettingRow label="Session actuelle" icon="shield" hint="Connecté sur cet appareil" value="Active" />
       </SettingsSection>
 
       <SettingsSection
@@ -78,7 +87,7 @@ export default function AccountWorkspace({
       {canOpenSettings ? (
         <SettingsSection id="parametres-etablissement" title="Établissement">
           <SettingRow
-            label="Paramètres de l’établissement"
+            label="Paramètres de l’établissement" icon="building"
             hint={
               role === "accountant"
                 ? "Licence et données"

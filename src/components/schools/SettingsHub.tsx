@@ -10,7 +10,7 @@
  * registrar année scolaire (modifiable, academic_write) ; les autres
  * rôles staff sont redirigés vers Mon compte par la page.
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Modal } from "@/components/ui/Modal";
 import workspaceStyles from "@/components/schools/SchoolWorkspace.module.css";
 import styles from "./SettingsHub.module.css";
@@ -23,7 +23,9 @@ import {
   PasswordSheet,
   ROLE_LABEL,
   SettingRow,
+  SettingsIcon,
   SettingsSection,
+  type SettingsIconName,
   TIMEZONE_LABEL,
   formatDay,
   formatDayTime,
@@ -168,13 +170,19 @@ export default function SettingsHub({
   const [loadError, setLoadError] = useState("");
   const [sheet, setSheet] = useState<Sheet>(null);
   const [notice, setNotice] = useState("");
-  const [highlight, setHighlight] = useState<string | null>(null);
+  const [highlight] = useState<string | null>(initialSection);
+  const [activeSection, setActiveSection] = useState<string>(
+    initialSection && (SECTION_IDS as readonly string[]).includes(initialSection)
+      ? initialSection
+      : "etablissement"
+  );
+  const [query, setQuery] = useState("");
+  const [mobileDetail, setMobileDetail] = useState(Boolean(initialSection));
   const [localServer, setLocalServer] = useState<null | {
     label: string;
     detail: string;
     online: boolean | null;
   }>(null);
-  const scrolledRef = useRef(false);
 
   const canManage = role === "director" || role === "admin";
   const canEditYear = canManage || role === "registrar";
@@ -208,25 +216,6 @@ export default function SettingsHub({
     }
   }, [initialData, load]);
 
-  // ?section=acces : défilement + surlignage de la section demandée.
-  useEffect(() => {
-    if (!data || scrolledRef.current) return;
-    const fromUrl =
-      initialSection ??
-      (typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("section")
-        : null);
-    if (!fromUrl || !(SECTION_IDS as readonly string[]).includes(fromUrl)) return;
-    const timer = window.setTimeout(() => {
-      const target = document.getElementById(fromUrl);
-      if (!target) return;
-      scrolledRef.current = true;
-      setHighlight(fromUrl);
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
-      window.setTimeout(() => setHighlight(null), 2600);
-    }, 120);
-    return () => window.clearTimeout(timer);
-  }, [data, initialSection]);
 
   // Serveur local : visible uniquement en contexte desktop/local (ou démo).
   useEffect(() => {
@@ -320,9 +309,11 @@ export default function SettingsHub({
 
   if (loading && !data) {
     return (
-      <div className={styles.hub}>
-        <div className={styles.card}>
-          <p className={styles.stateMessage}>Chargement des paramètres…</p>
+      <div className={styles.hub} aria-label="Chargement des paramètres">
+        <div className={styles.summaryCard}><div className={styles.skeletonRows}><span /></div></div>
+        <div className={styles.layout}>
+          <div className={styles.sidebar}><div className={styles.skeletonRows}><span /><span /><span /><span /></div></div>
+          <div className={styles.detail}><div className={styles.card}><div className={styles.skeletonRows}><span /><span /><span /></div></div></div>
         </div>
       </div>
     );
@@ -370,11 +361,59 @@ export default function SettingsHub({
   const currentYear = data.academic.currentYear;
   const localization = data.localization;
 
+  type SectionMeta = { id: string; title: string; icon: SettingsIconName; tone: string; keywords: string; visible: boolean };
+  const sections: SectionMeta[] = [
+    { id: "etablissement", title: "Établissement", icon: "building", tone: "navy", keywords: "nom logo e-mail téléphone adresse site web école", visible: canManage },
+    { id: "annee", title: "Année scolaire", icon: "calendar", tone: "blue", keywords: "année période semestre trimestre dates", visible: canEditYear },
+    { id: "acces", title: "Personnes et accès", icon: "people", tone: "teal", keywords: "comptes rôles invitations équipe utilisateurs permissions", visible: canManage },
+    { id: "licence", title: "Licence et formule", icon: "licence", tone: "gold", keywords: "licence formule abonnement échéance quotas factures renouvellement", visible: showLicence },
+    { id: "donnees", title: "Données et synchronisation", icon: "data", tone: "slate", keywords: "synchronisation sauvegarde export import données csv", visible: showData },
+    { id: "notifications", title: "Notifications", icon: "bell", tone: "red", keywords: "notifications e-mail sms whatsapp alertes", visible: canManage },
+    { id: "securite", title: "Sécurité", icon: "lock", tone: "gray", keywords: "mot de passe session journal audit sécurité", visible: canManage },
+    { id: "serveur-local", title: "Serveur local", icon: "server", tone: "indigo", keywords: "serveur local windows postes réseau synchronisation sauvegarde", visible: Boolean(localServer && canManage) },
+    { id: "localisation", title: "Localisation", icon: "globe", tone: "green", keywords: "langue devise fuseau horaire format date heure semaine", visible: canManage },
+  ];
+  const visibleSections = sections.filter((section) => section.visible);
+  const effectiveSection = visibleSections.some((section) => section.id === activeSection)
+    ? activeSection
+    : (visibleSections[0]?.id ?? "etablissement");
+  const normalizedQuery = query.trim().toLocaleLowerCase("fr-FR");
+  const searchIndex: { label: string; section: string }[] = [
+    { label: "Nom de l’établissement", section: "etablissement" },
+    { label: "Logo", section: "etablissement" },
+    { label: "Année en cours", section: "annee" },
+    { label: "Comptes et rôles", section: "acces" },
+    { label: "Échéance de la licence", section: "licence" },
+    { label: "Synchronisation", section: "donnees" },
+    { label: "Sauvegarde", section: "donnees" },
+    { label: "Exporter", section: "donnees" },
+    { label: "WhatsApp", section: "notifications" },
+    { label: "Mot de passe", section: "securite" },
+    { label: "Journal d’audit", section: "securite" },
+    { label: "Langue", section: "localisation" },
+    { label: "Devise", section: "localisation" },
+    { label: "Fuseau horaire", section: "localisation" },
+  ].filter((entry) => visibleSections.some((section) => section.id === entry.section));
+  const matchingSections = normalizedQuery
+    ? visibleSections.filter((section) =>
+        `${section.title} ${section.keywords}`.toLocaleLowerCase("fr-FR").includes(normalizedQuery)
+      )
+    : visibleSections;
+  const matchingSettings = normalizedQuery
+    ? searchIndex.filter((entry) => entry.label.toLocaleLowerCase("fr-FR").includes(normalizedQuery))
+    : [];
+  const openSection = (id: string) => {
+    setActiveSection(id);
+    setMobileDetail(true);
+  };
+
+  const activeMeta = visibleSections.find((section) => section.id === effectiveSection);
+
   return (
     <div className={styles.hub}>
-      <div className={styles.banner} aria-label="État de l’établissement">
+      <div className={styles.summaryCard} aria-label="État de l’établissement">
         {bannerCards.map((card) => (
-          <article key={card.label} className={styles.bannerCard}>
+          <article key={card.label} className={styles.summaryCell}>
             <span className={styles.bannerLabel}>
               <span className={`${styles.bannerDot} ${dotClass(card.tone)}`} aria-hidden="true" />
               {card.label}
@@ -386,20 +425,103 @@ export default function SettingsHub({
       </div>
 
       {notice ? (
-        <p role="status" className={styles.savedNote} style={{ padding: 0 }}>
-          {notice}
+        <p role="status" className={styles.toast}>
+          <span className={styles.toastCheck} aria-hidden="true">✓</span> {notice}
         </p>
       ) : null}
 
-      {canManage ? (
+      <div className={`${styles.layout} ${mobileDetail ? styles.layoutDetailOpen : ""}`}>
+        <aside className={styles.sidebar} aria-label="Sections des paramètres">
+          <div className={styles.identityCard}>
+            {data.school.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element -- logo fourni par l’école
+              <img className={styles.identityLogo} src={data.school.logo_url} alt="" />
+            ) : (
+              <span className={styles.identityMark} aria-hidden="true">
+                {data.school.name.trim().charAt(0).toUpperCase() || "U"}
+              </span>
+            )}
+            <span className={styles.identityText}>
+              <span className={styles.identityName}>{data.school.name}</span>
+              <span className={styles.identityMeta}>{ROLE_LABEL[role]}{email ? ` · ${email}` : ""}</span>
+            </span>
+          </div>
+
+          <label className={styles.searchField}>
+            <SettingsIcon name="search" className={styles.searchIcon} />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Rechercher un réglage"
+              aria-label="Rechercher un réglage"
+            />
+            {query ? (
+              <button type="button" className={styles.searchClear} aria-label="Effacer la recherche" onClick={() => setQuery("")}>×</button>
+            ) : null}
+          </label>
+
+          <nav className={styles.navList}>
+            {matchingSections.map((section) => (
+              <button
+                key={section.id}
+                type="button"
+                aria-current={effectiveSection === section.id ? "page" : undefined}
+                className={`${styles.navItem} ${effectiveSection === section.id ? styles.navItemActive : ""}`}
+                onClick={() => openSection(section.id)}
+              >
+                <span className={`${styles.navIcon} ${styles[`tone_${section.tone}`]}`} aria-hidden="true">
+                  <SettingsIcon name={section.icon} />
+                </span>
+                <span className={styles.navLabel}>{section.title}</span>
+                <svg className={styles.navChevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+              </button>
+            ))}
+            {normalizedQuery && matchingSettings.length ? (
+              <div className={styles.searchResults}>
+                <p className={styles.searchResultsTitle}>Réglages</p>
+                {matchingSettings.map((entry) => (
+                  <button key={`${entry.section}-${entry.label}`} type="button" className={styles.searchResult}
+                    onClick={() => { openSection(entry.section); setQuery(""); }}>
+                    <span>{entry.label}</span>
+                    <span className={styles.searchResultSection}>
+                      {visibleSections.find((section) => section.id === entry.section)?.title}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {normalizedQuery && !matchingSections.length && !matchingSettings.length ? (
+              <p className={styles.searchEmpty}>Aucun réglage pour « {query.trim()} ».</p>
+            ) : null}
+          </nav>
+        </aside>
+
+        <div className={styles.detail} key={effectiveSection}>
+          <button type="button" className={styles.backButton} onClick={() => setMobileDetail(false)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+            Paramètres
+          </button>
+          {activeMeta ? (
+            <header className={styles.detailHeader}>
+              <span className={`${styles.detailIcon} ${styles[`tone_${activeMeta.tone}`]}`} aria-hidden="true">
+                <SettingsIcon name={activeMeta.icon} />
+              </span>
+              <h2 className={styles.detailTitle}>{activeMeta.title}</h2>
+            </header>
+          ) : null}
+
+      {canManage && effectiveSection === "etablissement" ? (
         <SettingsSection id="etablissement" title="Établissement" highlighted={highlight === "etablissement"}>
           <SettingRow
             label="Nom"
+            icon="building"
             value={data.school.name}
             onClick={() => setSheet("profile")}
           />
           <SettingRow
             label="Logo"
+            icon="image"
             onClick={() => setSheet("profile")}
           >
             {data.school.logo_url ? (
@@ -411,31 +533,36 @@ export default function SettingsHub({
           </SettingRow>
           <SettingRow
             label="E-mail de contact"
+            icon="mail"
             value={data.school.contact_email ?? "Non renseigné"}
             onClick={() => setSheet("profile")}
           />
           <SettingRow
             label="Téléphone"
+            icon="phone"
             value={data.school.phone ?? "Non renseigné"}
             onClick={() => setSheet("profile")}
           />
           <SettingRow
             label="Adresse"
+            icon="pin"
             value={data.school.address ?? "Non renseignée"}
             onClick={() => setSheet("profile")}
           />
           <SettingRow
             label="Site web"
+            icon="link"
             value={data.school.website ?? "Non renseigné"}
             onClick={() => setSheet("profile")}
           />
         </SettingsSection>
       ) : null}
 
-      {canEditYear ? (
+      {canEditYear && effectiveSection === "annee" ? (
         <SettingsSection id="annee" title="Année scolaire" highlighted={highlight === "annee"}>
           <SettingRow
             label="Année en cours"
+            icon="calendar"
             value={
               currentYear
                 ? `${currentYear.label}${currentYear.starts_on ? ` · ${formatDay(currentYear.starts_on)} → ${formatDay(currentYear.ends_on)}` : ""}`
@@ -467,11 +594,11 @@ export default function SettingsHub({
                 }}
               />
             ))}
-          <SettingRow label="Nouvelle année scolaire" onClick={() => setSheet("year")} />
+          <SettingRow label="Nouvelle année scolaire" icon="calendar" onClick={() => setSheet("year")} />
         </SettingsSection>
       ) : null}
 
-      {canManage ? (
+      {canManage && effectiveSection === "acces" ? (
         <SettingsSection
           id="acces"
           title="Personnes et accès"
@@ -484,20 +611,22 @@ export default function SettingsHub({
         </SettingsSection>
       ) : null}
 
-      {showLicence ? (
+      {showLicence && effectiveSection === "licence" ? (
         <SettingsSection
           id="licence"
           title="Licence et formule"
           hint="Lecture seule : l’activation et le renouvellement se font côté Carbone."
           highlighted={highlight === "licence"}
         >
-          <SettingRow label="État" value={licence.value} />
+          <SettingRow label="État" icon="licence" value={licence.value} />
           <SettingRow
             label="Formule"
+            icon="licence"
             value={data.status.licence.planName ?? "Non renseignée"}
           />
           <SettingRow
             label="Échéance"
+            icon="clock"
             value={data.status.licence.expiresAt ? formatDay(data.status.licence.expiresAt) : "—"}
           />
           <div className={styles.embed}>
@@ -506,10 +635,11 @@ export default function SettingsHub({
         </SettingsSection>
       ) : null}
 
-      {showData ? (
+      {showData && effectiveSection === "donnees" ? (
         <SettingsSection id="donnees" title="Données et synchronisation" highlighted={highlight === "donnees"}>
           <SettingRow
             label="Synchronisation"
+            icon="data"
             hint="Entre le serveur de l’école et Carbone"
             value={
               data.status.sync.lastSyncAt
@@ -519,6 +649,7 @@ export default function SettingsHub({
           />
           <SettingRow
             label="Sauvegarde"
+            icon="shield"
             hint="Copie de secours des données"
             value={
               data.status.backup.lastBackupAt
@@ -528,12 +659,14 @@ export default function SettingsHub({
           />
           <SettingRow
             label="Exporter"
+            icon="export"
             hint="Rapports et présences en CSV"
             href={`/${slug}/reports`}
           />
           {canManage ? (
             <SettingRow
               label="Importer des élèves"
+            icon="import"
               hint="Depuis un fichier, page QR"
               href={`/${slug}/qr`}
             />
@@ -541,7 +674,7 @@ export default function SettingsHub({
         </SettingsSection>
       ) : null}
 
-      {canManage ? (
+      {canManage && effectiveSection === "notifications" ? (
         <SettingsSection
           id="notifications"
           title="Notifications"
@@ -552,16 +685,18 @@ export default function SettingsHub({
         </SettingsSection>
       ) : null}
 
-      {canManage ? (
+      {canManage && effectiveSection === "securite" ? (
         <SettingsSection id="securite" title="Sécurité" highlighted={highlight === "securite"}>
           <SettingRow
             label="Mot de passe"
+            icon="lock"
             hint={email ?? undefined}
             value="••••••••"
             onClick={() => setSheet("password")}
           />
           <SettingRow
             label="Session actuelle"
+            icon="shield"
             hint="Connecté sur cet appareil"
             value={ROLE_LABEL[role]}
           />
@@ -569,7 +704,7 @@ export default function SettingsHub({
         </SettingsSection>
       ) : null}
 
-      {localServer && canManage ? (
+      {localServer && canManage && effectiveSection === "serveur-local" ? (
         <SettingsSection id="serveur-local" title="Serveur local" highlighted={highlight === "serveur-local"}>
           <SettingRow
             label={localServer.label}
@@ -584,12 +719,14 @@ export default function SettingsHub({
           />
           <SettingRow
             label="Dernière synchronisation"
+            icon="data"
             value={
               data.status.sync.lastSyncAt ? formatDayTime(data.status.sync.lastSyncAt) : "Jamais"
             }
           />
           <SettingRow
             label="Dernière sauvegarde"
+            icon="shield"
             value={
               data.status.backup.lastBackupAt
                 ? formatDayTime(data.status.backup.lastBackupAt)
@@ -599,36 +736,41 @@ export default function SettingsHub({
         </SettingsSection>
       ) : null}
 
-      {canManage ? (
+      {canManage && effectiveSection === "localisation" ? (
         <SettingsSection
           id="localisation"
           title="Localisation"
           hint="Langue, devise et formats de l’établissement."
           highlighted={highlight === "localisation"}
         >
-          <SettingRow label="Langue" value={localeLabel(localization.locale)} onClick={() => setSheet("localization")} />
+          <SettingRow label="Langue" icon="globe" value={localeLabel(localization.locale)} onClick={() => setSheet("localization")} />
           <SettingRow
             label="Devise"
+            icon="licence"
             value={CURRENCY_LABEL[localization.currency_code] ?? localization.currency_symbol}
             onClick={() => setSheet("localization")}
           />
           <SettingRow
             label="Fuseau horaire"
+            icon="clock"
             value={TIMEZONE_LABEL[localization.timezone] ?? "Conakry (Guinée)"}
             onClick={() => setSheet("localization")}
           />
           <SettingRow
             label="Format de date"
+            icon="calendar"
             value={dateFormatExample(localization.date_format)}
             onClick={() => setSheet("localization")}
           />
           <SettingRow
             label="Heure"
+            icon="clock"
             value={localization.time_format === "HH:mm:ss" ? "14:30:05" : "14:30"}
             onClick={() => setSheet("localization")}
           />
           <SettingRow
             label="Premier jour de la semaine"
+            icon="calendar"
             value={localization.week_start === 0 ? "Dimanche" : "Lundi"}
             onClick={() => setSheet("localization")}
           />
@@ -644,6 +786,9 @@ export default function SettingsHub({
           />
         </SettingsSection>
       ) : null}
+
+        </div>
+      </div>
 
       <ProfileSheet
         slug={slug}
@@ -728,6 +873,7 @@ function YearRow({
   return (
     <>
       <div className={styles.row}>
+        <span className={styles.rowIcon} aria-hidden="true"><SettingsIcon name="calendar" /></span>
         <span className={styles.rowText}>
           <span className={styles.rowLabel}>{year.label}</span>
           {year.starts_on ? (
@@ -787,6 +933,7 @@ function AuditBlock({
   return (
     <>
       <div className={styles.row}>
+        <span className={styles.rowIcon} aria-hidden="true"><SettingsIcon name="shield" /></span>
         <span className={styles.rowText}>
           <span className={styles.rowLabel}>Journal d’audit</span>
           <span className={styles.rowHint}>Dernières actions sensibles</span>

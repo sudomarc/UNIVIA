@@ -87,11 +87,51 @@ export function formatDayTime(value: string | null | undefined): string {
   }).format(date);
 }
 
+
+/** Icônes sobres des réglages (trait fin, style système). */
+export type SettingsIconName =
+  | "building" | "calendar" | "people" | "licence" | "data" | "bell"
+  | "lock" | "globe" | "server" | "mail" | "phone" | "pin" | "link"
+  | "image" | "shield" | "export" | "import" | "clock" | "user" | "search";
+
+const ICON_PATHS: Record<SettingsIconName, ReactNode> = {
+  building: <><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M16 9h3a1 1 0 0 1 1 1v11"/><path d="M2 21h20"/><path d="M8 7h2m-2 4h2m-2 4h2m4-8h0m0 4h0m0 4h0"/></>,
+  calendar: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></>,
+  people: <><circle cx="9" cy="8" r="3.5"/><path d="M3 20c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.6M18.5 15.4c1.4.7 2.3 2.1 2.6 4.1"/></>,
+  licence: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></>,
+  data: <><ellipse cx="12" cy="5.5" rx="7" ry="2.8"/><path d="M5 5.5v13c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-13"/><path d="M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/></>,
+  bell: <><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></>,
+  lock: <><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></>,
+  globe: <><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3Z"/></>,
+  server: <><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></>,
+  phone: <path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/>,
+  pin: <><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.6"/></>,
+  link: <><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></>,
+  image: <><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 3 3 3-3 5 5"/></>,
+  shield: <><path d="M12 3 5 5.8v5.4c0 4.6 3 7.8 7 9.8 4-2 7-5.2 7-9.8V5.8Z"/><path d="m9 11.5 2 2 4-4"/></>,
+  export: <><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></>,
+  import: <><path d="M12 4v11m0 0 4-4m-4 4-4-4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></>,
+  clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></>,
+  user: <><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-3.8 3.9-6 7.5-6s6.7 2.2 7.5 6"/></>,
+  search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></>,
+};
+
+export function SettingsIcon({ name, className }: { name: SettingsIconName; className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {ICON_PATHS[name]}
+    </svg>
+  );
+}
+
 /** Une ligne de réglage : libellé, valeur actuelle, chevron si modifiable. */
 export function SettingRow({
   label,
   value,
   hint,
+  icon,
   onClick,
   href,
   children,
@@ -99,21 +139,28 @@ export function SettingRow({
   label: string;
   value?: ReactNode;
   hint?: string;
+  icon?: SettingsIconName;
   onClick?: () => void;
   href?: string;
   children?: ReactNode;
 }) {
   const content = (
     <>
+      {icon ? (
+        <span className={styles.rowIcon} aria-hidden="true">
+          <SettingsIcon name={icon} />
+        </span>
+      ) : null}
       <span className={styles.rowText}>
         <span className={styles.rowLabel}>{label}</span>
         {hint ? <span className={styles.rowHint}>{hint}</span> : null}
       </span>
       {children ?? (value !== undefined ? <span className={styles.rowValue}>{value}</span> : null)}
       {onClick || href ? (
-        <span className={styles.rowChevron} aria-hidden="true">
-          ›
-        </span>
+        <svg className={styles.rowChevron} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m9 5 7 7-7 7" />
+        </svg>
       ) : null}
     </>
   );
@@ -315,11 +362,11 @@ type NotificationPreferences = {
   whatsapp_enabled: boolean;
 };
 
-const PREF_ROWS: { key: keyof NotificationPreferences; label: string; hint: string }[] = [
-  { key: "in_app_enabled", label: "Dans l’application", hint: "Centre de notifications UNIVIA" },
-  { key: "email_enabled", label: "E-mail", hint: "Envoi simulé pour le moment" },
-  { key: "sms_enabled", label: "SMS", hint: "Envoi simulé pour le moment" },
-  { key: "whatsapp_enabled", label: "WhatsApp", hint: "Envoi simulé pour le moment" },
+const PREF_ROWS: { key: keyof NotificationPreferences; label: string; hint: string; icon: SettingsIconName }[] = [
+  { key: "in_app_enabled", label: "Dans l’application", icon: "bell", hint: "Centre de notifications UNIVIA" },
+  { key: "email_enabled", label: "E-mail", icon: "mail", hint: "Envoi simulé pour le moment" },
+  { key: "sms_enabled", label: "SMS", icon: "phone", hint: "Envoi simulé pour le moment" },
+  { key: "whatsapp_enabled", label: "WhatsApp", icon: "phone", hint: "Envoi simulé pour le moment" },
 ];
 
 /**
@@ -386,12 +433,15 @@ export function NotificationPrefs() {
   }
 
   if (!prefs && !error) {
-    return <p className={styles.cardNote}>Chargement…</p>;
+    return (<div className={styles.skeletonRows} aria-label="Chargement des préférences"><span /><span /><span /></div>);
   }
   return (
     <>
       {PREF_ROWS.map((row) => (
         <div key={row.key} className={styles.row}>
+          <span className={styles.rowIcon} aria-hidden="true">
+            <SettingsIcon name={row.icon} />
+          </span>
           <span className={styles.rowText}>
             <span className={styles.rowLabel}>{row.label}</span>
             <span className={styles.rowHint}>{row.hint}</span>
