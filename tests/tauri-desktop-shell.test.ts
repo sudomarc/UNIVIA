@@ -39,7 +39,7 @@ test("Windows opens the official shared setup route", () => {
 });
 
 test("the remote setup receives only the two scoped provisioning commands", () => {
-  assert.deepEqual(config.app.security.capabilities, ["default"]);
+  assert.deepEqual(config.app.security.capabilities, ["default", "development"]);
   const capability = JSON.parse(readFileSync("src-tauri/capabilities/default.json", "utf8")) as {
     permissions: string[];
     remote?: { urls?: string[] };
@@ -122,4 +122,18 @@ test("NSIS + MSI bundle the fixed Windows server package and TLS helper", () => 
   assert.ok(tlsScript.includes("$pfxExported = $true"));
   assert.ok(workflow.includes('Copy-Item "desktop/ui" "dist/univia-dedicated-server/ui" -Recurse -Force'));
   assert.ok(buildScript.includes('Copy-Item "desktop/ui" "dist/univia-dedicated-server/ui" -Recurse -Force'));
+});
+
+test("Tauri development uses a separate local-only capability with the same narrow commands", () => {
+  const capability = JSON.parse(readFileSync("src-tauri/capabilities/development.json", "utf8")) as {
+    permissions: string[];
+    local?: boolean;
+    remote?: { urls?: string[] };
+  };
+  assert.equal(capability.local, true);
+  assert.equal(capability.remote, undefined);
+  assert.deepEqual(capability.permissions, [
+    "local-provision:allow-provision-local-server",
+    "local-provision:allow-set-deployment-mode",
+  ]);
 });
