@@ -508,12 +508,14 @@ if (
       process.exitCode = 2;
       return;
     }
+    const verifiedSchoolId = verifiedLicense.license.claims.schoolId;
+    const verifiedSchoolName = verifiedLicense.license.claims.schoolName;
     const licenseState = verifiedLicense.license.status as LicenseWriteState;
     let cloudSink: ProjectionSink | undefined;
     const local = createLocalServer({
       dataDirectory,
-      schoolId,
-      schoolName,
+      schoolId: verifiedSchoolId,
+      schoolName: verifiedSchoolName,
       protocolVersion: process.env.UNIVIA_PROTOCOL_VERSION,
       tls:
         pfxFile
