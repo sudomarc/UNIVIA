@@ -1,16 +1,373 @@
-//! Shell Windows UNIVIA.
+//! Shell Windows UNIVIA avec provisioning local explicite.
 //!
-//! The desktop shell opens the same hosted first-run setup page as the web
-//! application. The selected Cloud or Local mode is handled by that shared
-//! onboarding flow. This client must not start a local SQLite server before
-//! the user has selected a deployment mode.
-//!
-//! The remote webview receives no Tauri IPC capability. Native updater
-//! configuration remains separate from the web application's permissions.
+//! La page distante n'obtient qu'une commande native étroitement limitée :
+//! créer une seule installation locale pour l'école dont la licence signée
+//! est vérifiée par le sidecar. Elle ne peut ni exécuter de commandes libres,
+//! ni lire des fichiers, ni choisir un chemin exécutable.
+
+// This is a public Ed25519 verification key. Rotate together with the license
+// issuer and every supported desktop release; never put the private key here.
+const LICENSE_PUBLIC_KEY: &str = "0XhpG0ALUIJcHlpfoJ7UzcalNEZsGLeOJIJyBFJLW0A";
+const LOCAL_PORT: &str = "47821";
+const SETUP_ORIGIN: &str = "https://univiaschool.vercel.app";
+
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{self, OpenOptions},
+    io::{Read, Write},
+    net::TcpStream,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Manager};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalInstallConfig {
+    school_id: String,
+    school_name: String,
+    license_token: String,
+    setup_token: String,
+    installation_id: String,
+    host: String,
+    pfx_file: String,
+    pfx_passphrase: String,
+    ca_file: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TlsProvisionResult {
+    host: String,
+    computer_name: String,
+    pfx_file: String,
+    pfx_passphrase: String,
+    ca_file: String,
+    setup_token: String,
+    installation_id: String,
+    firewall_configured: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalProvisionResponse {
+    base_url: String,
+    installation_id: String,
+    setup_token: String,
+    ca_certificate_url: String,
+    firewall_configured: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeploymentSelection {
+    mode: String,
+    profile: Option<String>,
+}
+
+fn data_directory(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map_err(|_| "app_data_unavailable".to_string())
+}
+
+fn local_install_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_directory(app)?.join("local-server").join("install.json"))
+}
+
+fn selection_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_directory(app)?.join("deployment-selection.json"))
+}
+
+fn read_local_install(app: &AppHandle) -> Result<Option<LocalInstallConfig>, String> {
+    let path = local_install_path(app)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    let bytes = fs::read(path).map_err(|_| "local_install_config_unreadable".to_string())?;
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|_| "local_install_config_invalid".to_string())
+}
+
+fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
+    let parent = path.parent().ok_or_else(|| "config_path_invalid".to_string())?;
+    fs::create_dir_all(parent).map_err(|_| "config_directory_unavailable".to_string())?;
+    let bytes = serde_json::to_vec_pretty(value).map_err(|_| "config_serialize_failed".to_string())?;
+    let temporary = path.with_extension("tmp");
+    fs::write(&temporary, bytes).map_err(|_| "config_write_failed".to_string())?;
+    fs::rename(temporary, path).map_err(|_| "config_commit_failed".to_string())
+}
+
+fn is_valid_school_id(value: &str) -> bool {
+    (2..=128).contains(&value.len())
+        && value
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "._:-".contains(character))
+}
+
+fn is_valid_username(value: &str) -> bool {
+    (3..=64).contains(&value.len())
+        && value
+            .chars()
+            .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || "._-".contains(character))
+}
+
+fn server_is_listening() -> bool {
+    TcpStream::connect(("127.0.0.1", 47821)).is_ok()
+}
+
+fn sidecar_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let path = app
+        .path()
+        .resource_dir()
+        .map_err(|_| "resource_directory_unavailable".to_string())?
+        .join("univia-local-server.exe");
+    if !path.is_file() {
+        return Err("local_server_package_missing".to_string());
+    }
+    Ok(path)
+}
+
+fn start_local_server(
+    app: &AppHandle,
+    config: &LocalInstallConfig,
+    initial_admin: Option<(&str, &str)>,
+) -> Result<u32, String> {
+    if server_is_listening() {
+        return Err("local_port_already_in_use".to_string());
+    }
+
+    let executable = sidecar_path(app)?;
+    let data_dir = local_install_path(app)?
+        .parent()
+        .ok_or_else(|| "local_data_path_invalid".to_string())?
+        .join("data");
+    fs::create_dir_all(&data_dir).map_err(|_| "local_data_directory_unavailable".to_string())?;
+
+    let log_path = data_dir.join("server-runtime.log");
+    let log_file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path)
+        .map_err(|_| "local_server_log_unavailable".to_string())?;
+    let stdout = log_file
+        .try_clone()
+        .map_err(|_| "local_server_log_unavailable".to_string())?;
+
+    let mut command = Command::new(executable);
+    command
+        .env("UNIVIA_SIDECAR", "1")
+        .env("UNIVIA_LOCAL_DATA_DIR", &data_dir)
+        .env("UNIVIA_SCHOOL_ID", &config.school_id)
+        .env("UNIVIA_SCHOOL_NAME", &config.school_name)
+        .env("UNIVIA_LOCAL_PORT", LOCAL_PORT)
+        .env("UNIVIA_TLS_PFX_FILE", &config.pfx_file)
+        .env("UNIVIA_TLS_PFX_PASSPHRASE", &config.pfx_passphrase)
+        .env("UNIVIA_TLS_CA_FILE", &config.ca_file)
+        .env("UNIVIA_SETUP_TOKEN", &config.setup_token)
+        .env("UNIVIA_CORS_ORIGINS", SETUP_ORIGIN)
+        .env("UNIVIA_LICENSE_TOKEN", &config.license_token)
+        .env("UNIVIA_LICENSE_PUBLIC_KEY", LICENSE_PUBLIC_KEY)
+        .stdout(Stdio::from(stdout))
+        .stderr(Stdio::from(log_file));
+
+    if let Some((username, password)) = initial_admin {
+        command
+            .env("UNIVIA_ADMIN_USERNAME", username)
+            .env("UNIVIA_ADMIN_PASSWORD", password);
+    }
+
+    let child = command.spawn().map_err(|_| "local_server_start_failed".to_string())?;
+    let pid = child.id();
+    drop(child);
+
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        if server_is_listening() {
+            return Ok(pid);
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
+    Err("local_server_start_timeout".to_string())
+}
+
+fn provision_local_tls(app: &AppHandle, data_dir: &Path) -> Result<TlsProvisionResult, String> {
+    let script = app
+        .path()
+        .resource_dir()
+        .map_err(|_| "resource_directory_unavailable".to_string())?
+        .join("provision-local-tls.ps1");
+    if !script.is_file() {
+        return Err("local_tls_provisioner_missing".to_string());
+    }
+
+    let output = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+        ])
+        .arg(script)
+        .arg("-DataDirectory")
+        .arg(data_dir)
+        .output()
+        .map_err(|_| "local_tls_provisioning_failed".to_string())?;
+    if !output.status.success() {
+        // Keep PowerShell output out of the UI: it may contain machine details.
+        return Err("local_tls_provisioning_failed".to_string());
+    }
+    serde_json::from_slice(&output.stdout)
+        .map_err(|_| "local_tls_provisioning_invalid".to_string())
+}
+
+fn provision_response(config: &LocalInstallConfig, firewall_configured: bool) -> LocalProvisionResponse {
+    let base_url = format!("https://{}:{}", config.host, LOCAL_PORT);
+    LocalProvisionResponse {
+        ca_certificate_url: format!("{}/.well-known/univia/ca.cer", base_url),
+        base_url,
+        installation_id: config.installation_id.clone(),
+        setup_token: config.setup_token.clone(),
+        firewall_configured,
+    }
+}
+
+#[tauri::command]
+fn set_deployment_mode(
+    app: AppHandle,
+    mode: String,
+    local_profile: Option<String>,
+) -> Result<(), String> {
+    if mode != "cloud" && mode != "local" {
+        return Err("deployment_mode_invalid".to_string());
+    }
+    if mode == "cloud" && local_profile.is_some() {
+        return Err("deployment_profile_invalid".to_string());
+    }
+    if mode == "local"
+        && local_profile.as_deref() != Some("this_computer")
+        && local_profile.as_deref() != Some("dedicated_server")
+    {
+        return Err("deployment_profile_required".to_string());
+    }
+
+    // A configured local data source is never silently replaced by Cloud or
+    // by another server. An explicit backup/verified migration is required.
+    if read_local_install(&app)?.is_some()
+        && !(mode == "local" && local_profile.as_deref() == Some("this_computer"))
+    {
+        return Err("local_data_migration_required".to_string());
+    }
+
+    let selection = DeploymentSelection {
+        mode,
+        profile: local_profile,
+    };
+    write_json(&selection_path(&app)?, &selection)
+}
+
+#[tauri::command]
+fn provision_local_server(
+    app: AppHandle,
+    school_id: String,
+    school_name: String,
+    license_token: String,
+    admin_username: String,
+    admin_password: String,
+) -> Result<LocalProvisionResponse, String> {
+    if !cfg!(target_os = "windows") {
+        return Err("local_provisioning_windows_only".to_string());
+    }
+    if !is_valid_school_id(&school_id)
+        || school_name.trim().len() < 2
+        || school_name.len() > 200
+        || !is_valid_username(&admin_username)
+        || admin_password.len() < 10
+        || admin_password.len() > 200
+        || license_token.is_empty()
+        || license_token.len() > 4096
+    {
+        return Err("local_provision_input_invalid".to_string());
+    }
+
+    let selection_file = selection_path(&app)?;
+    let selection_bytes = fs::read(&selection_file).map_err(|_| "choose_local_this_computer_first".to_string())?;
+    let selection: DeploymentSelection = serde_json::from_slice(&selection_bytes)
+        .map_err(|_| "deployment_selection_invalid".to_string())?;
+    if selection.mode != "local" || selection.profile.as_deref() != Some("this_computer") {
+        return Err("choose_local_this_computer_first".to_string());
+    }
+
+    let install_path = local_install_path(&app)?;
+    if install_path.exists() {
+        let existing = read_local_install(&app)?.ok_or_else(|| "local_install_config_invalid".to_string())?;
+        if existing.school_id != school_id {
+            return Err("another_school_already_installed".to_string());
+        }
+        if !server_is_listening() {
+            start_local_server(&app, &existing, None)?;
+        }
+        return Ok(provision_response(&existing, false));
+    }
+
+    let data_dir = install_path
+        .parent()
+        .ok_or_else(|| "local_data_path_invalid".to_string())?;
+    fs::create_dir_all(data_dir).map_err(|_| "local_data_directory_unavailable".to_string())?;
+    let tls = provision_local_tls(&app, data_dir)?;
+
+    let config = LocalInstallConfig {
+        school_id,
+        school_name: school_name.trim().to_string(),
+        license_token,
+        setup_token: tls.setup_token,
+        installation_id: tls.installation_id,
+        host: tls.host,
+        pfx_file: tls.pfx_file,
+        pfx_passphrase: tls.pfx_passphrase,
+        ca_file: tls.ca_file,
+    };
+    write_json(&install_path, &config)?;
+
+    match start_local_server(&app, &config, Some((&admin_username, &admin_password))) {
+        Ok(_) => Ok(provision_response(&config, tls.firewall_configured)),
+        Err(error) => {
+            let _ = fs::remove_file(&install_path);
+            Err(error)
+        }
+    }
+}
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            set_deployment_mode,
+            provision_local_server
+        ])
+        .setup(|app| {
+            // Only a persisted Local / this-computer deployment starts SQLite.
+            // A Cloud or dedicated-server client never launches a local DB.
+            if let Some(config) = read_local_install(app.handle()).ok().flatten() {
+                let selection = selection_path(app.handle())
+                    .ok()
+                    .and_then(|path| fs::read(path).ok())
+                    .and_then(|bytes| serde_json::from_slice::<DeploymentSelection>(&bytes).ok());
+                if selection.as_ref().is_some_and(|value| {
+                    value.mode == "local" && value.profile.as_deref() == Some("this_computer")
+                }) && !server_is_listening()
+                {
+                    if let Err(error) = start_local_server(app.handle(), &config, None) {
+                        eprintln!("UNIVIA local server restart failed: {error}");
+                    }
+                }
+            }
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("UNIVIA desktop shell failed to start");
 }
