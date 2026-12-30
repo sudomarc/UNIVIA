@@ -303,6 +303,18 @@ function parseIsoDate(value: string): number | null {
   return Number.isFinite(time) ? time : null;
 }
 
+export function calculateLicenseStatusAt(
+  claims: LicenseClaims,
+  options: { now?: Date; revokedLicenseIds?: Iterable<string> } = {}
+): LicenseStatus | null {
+  if (!isLicenseClaims(claims)) return null;
+  const revoked = options.revokedLicenseIds
+    ? new Set(options.revokedLicenseIds)
+    : undefined;
+  if (revoked?.has(claims.licenseId)) return "revoked";
+  return licenseStatus(claims, options.now?.getTime() ?? Date.now());
+}
+
 function licenseStatus(claims: LicenseClaims, now: number): LicenseStatus | null {
   const expiresAt = parseIsoDate(claims.expiresAt);
   const issuedAt = parseIsoDate(claims.issuedAt);
