@@ -482,7 +482,7 @@ if (
       return;
     }
     const licenseToken = process.env.UNIVIA_LICENSE_TOKEN;
-    const licensePublicKey = process.env.UNIVIA_LICENSE_PUBLIC_KEY;
+    const licensePublicKey = UNIVIA_LICENSE_PUBLIC_KEY_B64URL;
     if (!licenseToken || !licensePublicKey) {
       console.error("license_required");
       process.exitCode = 2;
