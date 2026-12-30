@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import UniviaLogo from "@/components/brand/UniviaLogo";
 import {
   advanceOnboarding,
+  authenticateLocalAdmin,
   createBrowserOnboardingStorage,
   initialOnboardingState,
   probeAuthenticatedAdmin,
@@ -56,10 +57,22 @@ export default function SetupClient() {
     () => null
   );
   const [stateOverride, setStateOverride] = useState<OnboardingState | null>(null);
-  const state = stateOverride ?? storedState ?? EMPTY_ONBOARDING_STATE;
+  const localSession = useRef<{ token: string; expiresAt: string; userId: string } | null>(null);
+  const persistedState = stateOverride ?? storedState ?? EMPTY_ONBOARDING_STATE;
+  const state = useMemo(() => {
+    const needsLocalReauthentication =
+      persistedState.mode === "local" &&
+      !localSession.current &&
+      ["admin_activated", "readiness_checked", "tour_completed", "ready"].includes(persistedState.step);
+    if (!needsLocalReauthentication) return persistedState;
+    const recovered = advanceOnboarding(persistedState, { type: "local_session_lost" });
+    return recovered.ok ? recovered.state : persistedState;
+  }, [persistedState]);
   const [licenseToken, setLicenseToken] = useState("");
   const [serverUrl, setServerUrl] = useState("");
   const [setupToken, setSetupToken] = useState("");
+  const [localUsername, setLocalUsername] = useState("");
+  const [localPassword, setLocalPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -174,7 +187,51 @@ export default function SetupClient() {
     }
   }
 
+  async function checkLocalAdmin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!state.schoolId || !state.localServer) return;
+    setPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await authenticateLocalAdmin(
+        state.localServer.baseUrl,
+        state.schoolId,
+        localUsername.trim(),
+        localPassword,
+        fetch
+      );
+      setLocalPassword("");
+      if (!result.ok) {
+        const messages = {
+          invalid_url: "L’adresse du serveur local est invalide.",
+          tls_required: "La connexion au serveur doit être protégée par HTTPS.",
+          unreachable: "Le serveur local ne répond pas. Vérifiez le réseau puis réessayez.",
+          invalid_credentials: "Identifiant ou mot de passe local incorrect.",
+          account_locked: "Ce compte est temporairement verrouillé après plusieurs tentatives.",
+          not_authorized: "Seul le compte Direction peut terminer cette configuration.",
+          invalid_response: "Le serveur local a renvoyé une réponse d’authentification invalide.",
+          school_mismatch: "Ce compte appartient à un autre établissement.",
+        };
+        setError(messages[result.error]);
+        return;
+      }
+      localSession.current = {
+        token: result.token,
+        expiresAt: result.expiresAt,
+        userId: result.userId,
+      };
+      apply({
+        type: "admin_activated",
+        admin: { userId: result.userId, role: result.role, schoolId: result.schoolId },
+      });
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function checkAdmin() {
+    if (state.mode === "local") return;
     setPending(true);
     setError(null);
     setNotice(null);
@@ -210,27 +267,41 @@ export default function SetupClient() {
     setError(null);
     setNotice(null);
     try {
-      if (state.mode === "local" && state.localServer && state.schoolId) {
-        const server = await probeLocalServer(state.localServer.baseUrl, state.schoolId, fetch, {
-          setupToken: setupToken.trim() || undefined,
-        });
-        if (!server.ok) {
-          setError("Le serveur local ne répond plus comme avant. Vérifiez-le puis réessayez.");
+      let authenticatedFetch: typeof fetch;
+      if (state.mode === "local") {
+        const session = localSession.current;
+        if (!session || Date.parse(session.expiresAt) <= Date.now()) {
+          localSession.current = null;
+          const recovered = advanceOnboarding(state, { type: "local_session_lost" });
+          if (recovered.ok) setStateOverride(recovered.state);
+          setError("La session du serveur local a expiré. Reconnectez-vous pour continuer.");
           return;
         }
-      }
-      if (state.mode === "cloud") {
+        authenticatedFetch = (input, init) => {
+          const headers = new Headers(init?.headers);
+          headers.set("Authorization", `Bearer ${session.token}`);
+          return fetch(input, {
+            ...init,
+            headers,
+            credentials: "omit",
+            cache: "no-store",
+            redirect: "error",
+          });
+        };
+      } else {
         const cloud = await probeCloud();
         if (!cloud.ok) {
           setError("UNIVIA Cloud ne répond plus. Vérifiez la connexion puis réessayez.");
           return;
         }
+        authenticatedFetch = (input, init) =>
+          fetch(input, { ...init, credentials: "include" });
       }
       const result = await probeAuthenticatedAdmin(
         state.mode === "local" && state.localServer
           ? `${state.localServer.baseUrl}/api/auth/context`
           : "/api/auth/context",
-        (input, init) => fetch(input, { ...init, credentials: "include" }),
+        authenticatedFetch,
         { expectedSchoolId: state.schoolId }
       );
       if (!result.ok || result.userId !== state.admin.userId) {
@@ -373,10 +444,40 @@ export default function SetupClient() {
             <h1>Activez votre accès administrateur</h1>
             <p className={styles.lead}>Utilisez le compte directeur ou administrateur fourni par UNIVIA. Aucun mot de passe temporaire n’est créé par cet assistant.</p>
             <div className={styles.checkRow}><span className={styles.checkIcon} aria-hidden="true">✓</span><div><strong>{state.mode === "local" ? "Serveur local vérifié" : "UNIVIA Cloud vérifié"}</strong><p>{state.schoolName}</p></div></div>
-            <div className={styles.actions}>
-              <Link className={styles.secondaryButton} href="/login?next=%2Fsetup">Ouvrir la connexion</Link>
-              <button className={styles.primaryButton} type="button" onClick={() => void checkAdmin()} disabled={pending}>{pending ? "Vérification…" : "J’ai terminé la connexion →"}</button>
-            </div>
+            {state.mode === "local" ? (
+              <form className={styles.form} onSubmit={checkLocalAdmin}>
+                <label htmlFor="local-username">Identifiant Direction</label>
+                <input
+                  id="local-username"
+                  name="username"
+                  required
+                  autoComplete="username"
+                  value={localUsername}
+                  onChange={(event) => setLocalUsername(event.target.value)}
+                  placeholder="Identifiant fourni lors de l’installation"
+                />
+                <label htmlFor="local-password">Mot de passe du serveur</label>
+                <input
+                  id="local-password"
+                  name="password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={localPassword}
+                  onChange={(event) => setLocalPassword(event.target.value)}
+                  placeholder="Mot de passe du compte Direction"
+                />
+                <p className={styles.hint}>La connexion est vérifiée directement par le serveur local. Le mot de passe et le jeton de session ne sont jamais enregistrés dans l’assistant.</p>
+                <button className={styles.primaryButton} type="submit" disabled={pending}>
+                  {pending ? "Connexion sécurisée…" : "Vérifier le compte Direction →"}
+                </button>
+              </form>
+            ) : (
+              <div className={styles.actions}>
+                <Link className={styles.secondaryButton} href="/login?next=%2Fsetup">Ouvrir la connexion</Link>
+                <button className={styles.primaryButton} type="button" onClick={() => void checkAdmin()} disabled={pending}>{pending ? "Vérification…" : "J’ai terminé la connexion →"}</button>
+              </div>
+            )}
           </section>
         ) : null}
 
@@ -420,7 +521,11 @@ export default function SetupClient() {
               <div><span>Mode</span><strong>{state.mode === "local" ? "Serveur local" : "UNIVIA Cloud"}</strong></div>
               <div><span>Accès</span><strong>{state.admin?.email ?? state.admin?.role}</strong></div>
             </div>
-            <Link className={styles.primaryButton} href={state.admin ? "/dashboard" : "/login"}>Ouvrir UNIVIA <span aria-hidden="true">→</span></Link>
+            {state.mode === "local" && state.localServer ? (
+              <a className={styles.primaryButton} href={state.localServer.baseUrl} rel="noreferrer">Ouvrir le serveur de l’établissement <span aria-hidden="true">→</span></a>
+            ) : (
+              <Link className={styles.primaryButton} href={state.admin ? "/dashboard" : "/login"}>Ouvrir UNIVIA <span aria-hidden="true">→</span></Link>
+            )}
           </section>
         ) : null}
       </section>
