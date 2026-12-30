@@ -336,11 +336,14 @@ fn provision_local_server(
             return Err("another_school_already_installed".to_string());
         }
         if !server_is_listening() {
-            start_local_server(&app, &existing, None)?;
+            start_local_server(&app, &existing, Some((&admin_username, &admin_password)))?;
         }
         return Ok(provision_response(&existing, false));
     }
 
+    if server_is_listening() {
+        return Err("local_port_already_in_use".to_string());
+    }
     let data_dir = install_path
         .parent()
         .ok_or_else(|| "local_data_path_invalid".to_string())?;
@@ -363,10 +366,10 @@ fn provision_local_server(
 
     match start_local_server(&app, &config, Some((&admin_username, &admin_password))) {
         Ok(_) => Ok(provision_response(&config, tls.firewall_configured)),
-        Err(error) => {
-            let _ = fs::remove_file(&install_path);
-            Err(error)
-        }
+        // Keep config and TLS material after a transient boot failure. A retry
+        // can safely start the same installation; LocalAuth bootstraps only
+        // when the local user table is empty.
+        Err(error) => Err(error)
     }
 }
 
