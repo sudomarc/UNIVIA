@@ -3,7 +3,6 @@
   "description": "La page officielle /setup peut uniquement choisir un mode et provisionner une seule fois le serveur local ; aucun shell, accès fichiers ou accès réseau natif n'est exposé.",
   "identifier": "default",
   "permissions": [
-    "core:default",
     "local-provision:allow-provision-local-server",
     "local-provision:allow-set-deployment-mode"
   ],
@@ -14,5 +13,6 @@
     "urls": [
       "https://univiaschool.vercel.app/setup*"
     ]
-  }
+  },
+  "local": false
 }
