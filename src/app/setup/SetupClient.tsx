@@ -242,7 +242,7 @@ export default function SetupClient() {
         setError("L’identifiant Direction doit contenir 3 à 64 caractères : lettres minuscules, chiffres, point, tiret ou souligné.");
         return;
       }
-      if (!/^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(localHostName.trim().toLowerCase())) {
+      if (!/^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(localHostName.trim().toLowerCase())) {
         setError("Indiquez un nom DNS local valide (ex. univia.etablissement.local), résolu par les postes du réseau.");
         return;
       }
@@ -272,7 +272,7 @@ export default function SetupClient() {
 
       const targetBaseUrl = provision.baseUrl;
       setServerUrl(targetBaseUrl);
-      setCaCertificateUrl(`${targetBaseUrl.replace(/\\/+$/, "")}/.well-known/univia/ca.cer`);
+      setCaCertificateUrl(`${targetBaseUrl.replace(/\/+$/, "")}/.well-known/univia/ca.cer`);
       const server = await probeLocalServer(targetBaseUrl, state.schoolId, fetch, {
         setupToken: provision.setupToken,
       });
