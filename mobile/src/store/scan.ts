@@ -19,6 +19,7 @@ import {
   type FileStore,
 } from "../lib/queue";
 import type { ScanEtat } from "../lib/scanStatus";
+import { serialiserMutation } from "../lib/serialMutation";
 import { identiteScannerCourante, pointer, rejouerPointage } from "../services/api";
 import {
   EncryptedFileStore,
@@ -63,14 +64,6 @@ const encryptedStore: FileStore = {
     await store.save(items);
   },
 };
-
-let mutationTail: Promise<void> = Promise.resolve();
-
-function serialiserMutation<T>(work: () => Promise<T>): Promise<T> {
-  const result = mutationTail.then(work, work);
-  mutationTail = result.then(() => undefined, () => undefined);
-  return result;
-}
 
 const uid = () =>
   "m-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
@@ -208,10 +201,8 @@ export function onFileChange(listener: () => void): () => void {
  * À utiliser lors de la déconnexion complète ou réinitialisation de l'appareil.
  */
 export async function clearAllLocalData(): Promise<void> {
-  await serialiserMutation(async () => {
-    await purgeEncryptedQueueData();
-    emitChange();
-  });
+  await purgeEncryptedQueueData();
+  emitChange();
 }
 
 /**

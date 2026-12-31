@@ -12,6 +12,7 @@
     "expo-secure-store": "~13.0.2",
     "expo-splash-screen": "~0.27.7",
     "expo-status-bar": "~1.12.1",
+    "node-forge": "1.5.0",
     "react": "18.2.0",
     "react-native": "0.74.5",
     "react-native-url-polyfill": "^4.0.0"

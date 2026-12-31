@@ -1,123 +1,67 @@
 /**
  * File de pointage chiffrée pour le stockage hors ligne mobile.
- * Utilise AES-GCM avec une clé dérivée stockée dans SecureStore.
+ * Utilise AES-GCM avec une clé aléatoire stockée dans SecureStore.
  */
 
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { parseFileItems, type FileItem, type FileStore } from "../lib/queue";
+import {
+  chiffrerAvecCle,
+  dechiffrerAvecCle,
+  genererCleChiffrement,
+  validerCleChiffrement,
+} from "../lib/aesGcm";
+import { serialiserMutation } from "../lib/serialMutation";
 import { clearScannerIdentity } from "./scannerIdentityStorage";
 
 const ENCRYPTION_KEY_NAME = "vc.mobile.queue.encryption_key.v1";
 const QUEUE_STORAGE_KEY = "vc.mobile.queue.encrypted.v1";
 const SYNC_STORAGE_KEY = "vc.mobile.sync.encrypted.v1";
-
-// Taille de l'IV pour AES-GCM
-const IV_SIZE = 12;
-// Taille du tag d'authentification
-const TAG_SIZE = 16;
+const LEGACY_QUEUE_KEY = "vc.mobile.queue.v1";
+const LEGACY_ENCRYPTED_QUEUE_KEY = "vc.enc.vc.mobile.queue.v1";
 
 /**
  * Génère une clé de chiffrement aléatoire et la stocke dans SecureStore.
  */
-async function generateAndStoreKey(): Promise<CryptoKey> {
-  const key = await crypto.subtle.generateKey(
-    { name: "AES-GCM", length: 256 },
-    true, // extractable pour pouvoir la stocker
-    ["encrypt", "decrypt"]
-  );
-
-  // Exporter la clé au format raw pour la stocker
-  const exportedKey = await crypto.subtle.exportKey("raw", key);
-  const keyBase64 = btoa(String.fromCharCode(...new Uint8Array(exportedKey)));
-
-  await SecureStore.setItemAsync(ENCRYPTION_KEY_NAME, keyBase64);
+async function generateAndStoreKey(): Promise<string> {
+  const key = genererCleChiffrement();
+  await SecureStore.setItemAsync(ENCRYPTION_KEY_NAME, key);
   return key;
 }
 
 /**
- * Récupère la clé de chiffrement depuis SecureStore.
+ * Charge ou crée la clé une seule fois par processus. Les erreurs SecureStore et
+ * les clés mal formées restent des erreurs : elles ne doivent pas déclencher une
+ * nouvelle clé qui rendrait la file existante irrécupérable.
  */
-async function getEncryptionKey(): Promise<CryptoKey | null> {
-  try {
-    const keyBase64 = await SecureStore.getItemAsync(ENCRYPTION_KEY_NAME);
-    if (!keyBase64) return null;
+let encryptionKeyPromise: Promise<string> | null = null;
 
-    const keyData = Uint8Array.from(atob(keyBase64), (c) => c.charCodeAt(0));
-    return await crypto.subtle.importKey(
-      "raw",
-      keyData,
-      { name: "AES-GCM" },
-      false, // pas extractable une fois importée
-      ["encrypt", "decrypt"]
-    );
-  } catch {
-    return null;
+function getEncryptionKey(): Promise<string> {
+  if (!encryptionKeyPromise) {
+    encryptionKeyPromise = (async () => {
+      const key = await SecureStore.getItemAsync(ENCRYPTION_KEY_NAME);
+      if (key === null) return generateAndStoreKey();
+      validerCleChiffrement(key);
+      return key;
+    })().catch((error: unknown) => {
+      encryptionKeyPromise = null;
+      throw error;
+    });
   }
-}
-
-/**
- * Chiffre des données avec AES-GCM.
- */
-async function encrypt(key: CryptoKey, data: string): Promise<string> {
-  const iv = crypto.getRandomValues(new Uint8Array(IV_SIZE));
-  const encodedData = new TextEncoder().encode(data);
-
-  const encrypted = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv },
-    key,
-    encodedData
-  );
-
-  // Combiner IV + données chiffrées
-  const result = new Uint8Array(IV_SIZE + encrypted.byteLength);
-  result.set(iv);
-  result.set(new Uint8Array(encrypted), IV_SIZE);
-
-  return btoa(String.fromCharCode(...result));
-}
-
-/**
- * Déchiffre des données avec AES-GCM.
- */
-async function decrypt(key: CryptoKey, encryptedData: string): Promise<string> {
-  const data = Uint8Array.from(atob(encryptedData), (c) => c.charCodeAt(0));
-
-  if (data.length < IV_SIZE + TAG_SIZE) {
-    throw new Error("Données chiffrées invalides : trop courtes");
-  }
-
-  const iv = data.slice(0, IV_SIZE);
-  const ciphertext = data.slice(IV_SIZE);
-
-  const decrypted = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv },
-    key,
-    ciphertext
-  );
-
-  return new TextDecoder().decode(decrypted);
+  return encryptionKeyPromise;
 }
 
 /**
  * Implémentation FileStore qui chiffre les données au repos.
  */
 export class EncryptedFileStore implements FileStore {
-  private key: CryptoKey | null = null;
+  private key: string | null = null;
   private initialized = false;
 
   async initialize(): Promise<void> {
     if (this.initialized) return;
-
-    // Vérifier si Web Crypto API est disponible
-    if (typeof crypto === "undefined" || !crypto.subtle) {
-      throw new Error("Web Crypto API non disponible sur cette plateforme");
-    }
-
     this.key = await getEncryptionKey();
-    if (!this.key) {
-      this.key = await generateAndStoreKey();
-    }
     this.initialized = true;
   }
 
@@ -128,7 +72,7 @@ export class EncryptedFileStore implements FileStore {
       const encrypted = await AsyncStorage.getItem(QUEUE_STORAGE_KEY);
       if (!encrypted) return [];
 
-      const decrypted = await decrypt(this.key!, encrypted);
+      const decrypted = dechiffrerAvecCle(this.key!, encrypted);
       const parsed: unknown = JSON.parse(decrypted);
 
       const items = parseFileItems(parsed);
@@ -147,7 +91,7 @@ export class EncryptedFileStore implements FileStore {
 
     try {
       const json = JSON.stringify(items);
-      const encrypted = await encrypt(this.key!, json);
+      const encrypted = chiffrerAvecCle(this.key!, json);
       await AsyncStorage.setItem(QUEUE_STORAGE_KEY, encrypted);
     } catch (error) {
       console.error("[EncryptedQueue] Failed to save queue:", error);
@@ -158,7 +102,7 @@ export class EncryptedFileStore implements FileStore {
   /**
    * Récupère la clé de chiffrement (pour usage interne par EncryptedSyncStore).
    */
-  getKey(): CryptoKey | null {
+  getKey(): string | null {
     return this.key;
   }
 
@@ -167,9 +111,10 @@ export class EncryptedFileStore implements FileStore {
    * Après cela, les données existantes deviennent indéchiffrables.
    */
   async revokeKey(): Promise<void> {
-    await SecureStore.deleteItemAsync(ENCRYPTION_KEY_NAME);
+    encryptionKeyPromise = null;
     this.key = null;
     this.initialized = false;
+    await SecureStore.deleteItemAsync(ENCRYPTION_KEY_NAME);
 
     // Supprimer aussi les données chiffrées
     await AsyncStorage.removeItem(QUEUE_STORAGE_KEY);
@@ -181,7 +126,9 @@ export class EncryptedFileStore implements FileStore {
   static async hasKey(): Promise<boolean> {
     try {
       const key = await SecureStore.getItemAsync(ENCRYPTION_KEY_NAME);
-      return !!key;
+      if (key === null) return false;
+      validerCleChiffrement(key);
+      return true;
     } catch {
       return false;
     }
@@ -248,7 +195,7 @@ export class EncryptedSyncStore {
       const encrypted = await AsyncStorage.getItem(this.KEY);
       if (!encrypted) return null;
 
-      return await decrypt(store.getKey()!, encrypted);
+      return dechiffrerAvecCle(store.getKey()!, encrypted);
     } catch {
       return null;
     }
@@ -258,7 +205,7 @@ export class EncryptedSyncStore {
     const store = new EncryptedFileStore();
     await store.initialize();
 
-    const encrypted = await encrypt(store.getKey()!, value);
+    const encrypted = chiffrerAvecCle(store.getKey()!, value);
     await AsyncStorage.setItem(this.KEY, encrypted);
   }
 
@@ -269,8 +216,16 @@ export class EncryptedSyncStore {
 
 /** Revoke the local queue key and remove queue and sync metadata on logout. */
 export async function purgeEncryptedQueueData(): Promise<void> {
-  const store = new EncryptedFileStore();
-  await store.revokeKey();
-  await EncryptedSyncStore.remove();
-  await clearScannerIdentity();
+  await serialiserMutation(async () => {
+    const store = new EncryptedFileStore();
+    const cleanup = await Promise.allSettled([
+      store.revokeKey(),
+      EncryptedSyncStore.remove(),
+      AsyncStorage.multiRemove([LEGACY_QUEUE_KEY, LEGACY_ENCRYPTED_QUEUE_KEY]),
+      clearScannerIdentity(),
+    ]);
+    if (cleanup.some((result) => result.status === "rejected")) {
+      throw new Error("Purge des données locales incomplète");
+    }
+  });
 }

@@ -18,6 +18,15 @@ Application Android/iOS dédiée au pointage scolaire QR. Le serveur reste l'aut
 - **Historique** : les 20 dernières entrées locales, filtrables par élève/QR, cours, date et statut. Ce n'est pas un registre global des présences de l'établissement.
 - **Compte** : accès aux informations de base et déconnexion.
 
+## Inventaire et limites hors ligne
+
+- **Écriture disponible hors ligne** : uniquement les tentatives de pointage QR déjà rattachées à un cours par le serveur. Le serveur demeure l'autorité finale ; une entrée locale reste EN ATTENTE jusqu'à une confirmation serveur explicite.
+- **Écritures non disponibles hors ligne** : connexion, aperçu/validation de carte et toute opération qui nécessite un nouveau contexte de cours. Un contexte minimum déjà validé peut seulement identifier l'origine locale (compte + établissement), jamais autoriser ou confirmer un pointage.
+- **Lectures** : Accueil et Historique affichent la file locale du scanner. Le contexte des cours et le tableau de bord nécessitent le réseau et ne sont pas mis en cache.
+- **Résolution du scanner** : un doublon confirmé par l'API est considéré comme déjà synchronisé ; un QR définitivement invalide reste rejeté ; une session 401 reste réessayable ; un refus 403 met l'entrée en quarantaine et arrête le lot ; les erreurs transitoires conservent les entrées en attente. Un scan sans cours ou d'une autre origine n'est jamais réaffecté automatiquement. Il n'existe pas encore d'interface de résolution manuelle des éléments en quarantaine.
+- **Rétention actuelle** : aucun délai d'expiration automatique ni limite de taille n'est appliqué aux entrées locales ; elles sont conservées jusqu'à la déconnexion explicite ou l'effacement des données de l'application. À la déconnexion, l'agent est averti, les clés et données chiffrées, les anciennes files et l'identité mise en cache sont purgées. Une durée de rétention métier reste à approuver avant d'en définir une.
+- **Données hors ligne hors scanner** : aucun autre parcours métier mobile ne lit ou n'écrit actuellement de données mises en cache. Ces parcours devront être inventoriés et recevoir une stratégie de conflit et de rétention avant d'être activés hors ligne.
+
 ## Principes de sécurité et de cohérence
 
 - Aucun pointage n'est affiché comme confirmé sur la seule base d'un enregistrement local.
@@ -25,7 +34,7 @@ Application Android/iOS dédiée au pointage scolaire QR. Le serveur reste l'aut
 - Les données de file chiffrées et migrées sont validées entrée par entrée. Un format invalide bloque l'accès à la file sans la remplacer par une file vide ; une migration invalide conserve sa source legacy pour permettre une récupération ultérieure.
 - Les réponses d'accès refusé (403), de session expirée (401) et de requête invalide (400/404 non métier) ne sont pas transformées en pointages hors ligne.
 - Lors d'un rejeu, un refus d'accès serveur (403) isole le pointage local et arrête le lot ; les éléments suivants ne sont pas envoyés pendant ce passage. Une session expirée (401) laisse le pointage en attente pour permettre une nouvelle tentative après reconnexion. La révocation n'annule ni ne valide rétroactivement les données locales.
-- À la déconnexion explicite, l'application avertit l'agent puis révoque la clé locale et supprime l'historique chiffré ainsi que la date de synchronisation. Les pointages en attente non synchronisés sont alors perdus sur cet appareil ; les présences déjà confirmées sur le serveur restent intactes.
+- À la déconnexion explicite, l'application avertit l'agent puis révoque la clé locale et supprime l'historique chiffré, les files legacy et la date de synchronisation. Les pointages en attente non synchronisés sont alors perdus sur cet appareil ; les présences déjà confirmées sur le serveur restent intactes.
 - L'identité minimale mise en cache pour la reprise après redémarrage est supprimée avec la file lors de la déconnexion.
 - Un doublon renvoyé par le serveur est traité comme une présence déjà enregistrée, pas comme une nouvelle présence.
 - Les scans sans cours identifié restent en attente et ne sont jamais rejoués sur une séance ultérieure par supposition. Un nouveau scan en ligne n'est pas assimilé à l'ancien : aucune association implicite ni résolution silencieuse n'est faite.
@@ -75,4 +84,4 @@ La clé Supabase service_role ne doit jamais être incluse dans l'application mo
 
 ## Limites de vérification
 
-Les tests unitaires ne remplacent pas un essai de caméra sur un téléphone réel. Vérifier le flash, le zoom, les vibrations, le scan continu et le comportement hors ligne sur les appareils Android ciblés avant diffusion.
+Les tests unitaires ne remplacent pas un essai sur téléphone réel. Avant diffusion, vérifier sur appareils Android et iOS ciblés : persistance de la clé SecureStore et de la file après redémarrage, chiffrement/déchiffrement natif, fermeture forcée pendant une écriture et un rejeu, reconnexion/reprise sans doublon, révocation serveur avec file en attente, purge au logout, caméra/flash/zoom/vibration et scan continu.

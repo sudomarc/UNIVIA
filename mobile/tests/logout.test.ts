@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { logoutAndPurge } from "../src/lib/logout.ts";
+import { serialiserMutation } from "../src/lib/serialMutation.ts";
 
 function readAuthSource(): string {
   for (const path of ["src/services/auth.ts", "mobile/src/services/auth.ts"]) {
@@ -57,7 +58,22 @@ test("auth logout is wired to the queue purge operation", () => {
   assert.match(implementation, /purgeEncryptedQueueData/);
 });
 
-test("the queue purge is serialized with pending writes and sync operations", () => {
+test("queue mutations and logout purge share a serialized executor", async () => {
+  const calls: string[] = [];
+  let releaseFirst: (() => void) | undefined;
+  const first = serialiserMutation(async () => {
+    calls.push("write-start");
+    await new Promise<void>((resolve) => { releaseFirst = resolve; });
+    calls.push("write-end");
+  });
+  const purge = serialiserMutation(async () => { calls.push("purge"); });
+
+  await Promise.resolve();
+  assert.deepEqual(calls, ["write-start"]);
+  releaseFirst?.();
+  await Promise.all([first, purge]);
+  assert.deepEqual(calls, ["write-start", "write-end", "purge"]);
+
   const paths = ["src/store/scan.ts", "mobile/src/store/scan.ts"];
   let source: string | null = null;
   for (const path of paths) {
@@ -69,13 +85,7 @@ test("the queue purge is serialized with pending writes and sync operations", ()
     }
   }
   assert.ok(source, "Unable to locate the mobile scan store");
-  const start = source.indexOf("export async function clearAllLocalData(): Promise<void> {");
-  const end = source.indexOf("\n}", start);
-  assert.ok(start >= 0 && end > start, "local purge implementation must exist");
-  const implementation = source.slice(start, end);
-
-  assert.match(implementation, /serialiserMutation/);
-  assert.match(implementation, /purgeEncryptedQueueData/);
+  assert.match(source, /serialiserMutation/);
 });
 
 test("the purge revokes its key and removes sync metadata and cached identity", () => {
@@ -98,4 +108,6 @@ test("the purge revokes its key and removes sync metadata and cached identity", 
   assert.match(implementation, /store\.revokeKey\(\)/);
   assert.match(implementation, /EncryptedSyncStore\.remove\(\)/);
   assert.match(implementation, /clearScannerIdentity\(\)/);
+  assert.match(implementation, /LEGACY_QUEUE_KEY/);
+  assert.match(implementation, /serialiserMutation/);
 });

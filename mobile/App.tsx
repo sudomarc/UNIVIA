@@ -23,6 +23,7 @@ import { logout, session } from "./src/services/auth";
 import { enAttente, enAttenteAvecCours, onFileChange, synchroniserFile } from "./src/store/scan";
 import { verifierDisponibiliteServeur } from "./src/services/api";
 import { theme } from "./src/theme";
+import appIcon from "./assets/icon.png";
 
 type Onglet = "accueil" | "scanner" | "historique";
 type EtatServeur = "connecte" | "indisponible" | "verification";
@@ -184,7 +185,7 @@ export default function App() {
       <View style={s.header}>
         <View style={s.brand}>
           <Image
-            source={require("./assets/icon.png")}
+            source={appIcon}
             style={s.logoMark}
             accessibilityLabel="Logo UNIVIA"
           />
