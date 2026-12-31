@@ -173,6 +173,30 @@ begin
     raise exception 'same-instruction retry created a duplicate review event';
   end if;
 
+  begin
+    perform public.transition_application(
+      admissions_lifecycle_app_id, 'under_review', 'Motif différent au rejeu', gen_random_uuid()
+    );
+    raise exception 'REFUSED_DIFFERENT_INSTRUCTION_REPLAY' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_DIFFERENT_INSTRUCTION_REPLAY%' then
+      raise exception 'a different instruction reason was accepted as an idempotent replay';
+    end if;
+    if v_error not like '%transition replay does not match existing outcome%' then
+      raise exception 'unexpected error for a different instruction replay: %', v_error;
+    end if;
+  end;
+  if (select reviewed_at from public.applications where id = admissions_lifecycle_app_id)
+     is distinct from v_reviewed_at then
+    raise exception 'rejected instruction replay changed the review timestamp';
+  end if;
+  if (select count(*) from public.application_events
+      where application_id = admissions_lifecycle_app_id and event_type = 'review_started')
+     is distinct from v_review_events then
+    raise exception 'rejected instruction replay created an audit event';
+  end if;
+
   reset role;
 
   -- =========================================================================

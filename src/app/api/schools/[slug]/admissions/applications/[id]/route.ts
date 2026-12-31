@@ -30,6 +30,9 @@ function transitionFailure(message: string): { error: string; status: 400 | 403 
   if (/decision replay does not match existing outcome/i.test(text)) {
     return { error: "rejeu_decision_incompatible", status: 409 };
   }
+  if (/transition replay does not match existing outcome/i.test(text)) {
+    return { error: "rejeu_transition_incompatible", status: 409 };
+  }
   if (/admissions permission required/i.test(text)) {
     return { error: "permission_admissions_requise", status: 403 };
   }

@@ -336,6 +336,33 @@ test("staff transition RPC supports safe same-outcome retries without changing d
   );
 });
 
+test("instruction retries require the original audited reason", () => {
+  const replayMigration = read(
+    "supabase/migrations/20270106000100_admissions_transition_replay_reason.sql",
+  );
+  assert.match(replayMigration, /select e\.reason into v_existing_reason/);
+  assert.match(replayMigration, /v_existing_reason is distinct from v_reason/);
+  assert.match(replayMigration, /transition replay does not match existing outcome/);
+
+  const fixture = read("supabase/tests/fixtures/admissions_lifecycle_assertions.sql");
+  assert.match(fixture, /Motif différent au rejeu/);
+  assert.match(fixture, /rejected instruction replay changed the review timestamp/);
+  assert.match(fixture, /rejected instruction replay created an audit event/);
+
+  const route = read("src/app/api/schools/[slug]/admissions/applications/[id]/route.ts");
+  assert.match(route, /transition replay does not match existing outcome/);
+  assert.match(route, /rejeu_transition_incompatible.*status: 409/);
+  const workspace = read("src/components/schools/AdmissionsWorkspace.tsx");
+  assert.match(workspace, /rejeu_transition_incompatible:/);
+
+  const ci = read(".github/workflows/ci.yml");
+  assert.equal(
+    ci.split("20270106000100_admissions_transition_replay_reason.sql").length - 1,
+    2,
+    "the reason replay migration must run in both PostgreSQL admissions test jobs",
+  );
+});
+
 test("the admissions workspace asks for the decision motive before accepting or refusing", () => {
   const workspace = read("src/components/schools/AdmissionsWorkspace.tsx");
   assert.match(workspace, /isDecisionStatus\(status\)\s*&&\s*decisionReason\.trim\(\)\.length\s*<\s*DECISION_REASON_MIN_LENGTH/);

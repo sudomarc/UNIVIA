@@ -107,6 +107,7 @@ async function readJson<T>(response: Response): Promise<T> {
       transition_invalide: "Cette transition de statut n'est pas autorisée.",
       motif_decision_requis: "Une décision officielle exige un motif d'au moins 5 caractères.",
       decision_reservee_direction: "Seule la direction peut prendre la décision d'admission.",
+      rejeu_transition_incompatible: "Cette reprise ne correspond pas au motif de l'instruction déjà enregistrée.",
       pieces_non_verifiees: "Des pièces requises ne sont pas encore vérifiées.",
       mise_a_jour_impossible: "La mise à jour n'a pas pu être enregistrée.",
       trop_de_requetes: "Trop de demandes. Réessayez dans une minute.",

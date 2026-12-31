@@ -428,6 +428,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261223000000_candidate_auth_catalog_and_documents_fixes.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261225000002_harden_admissions_conversion_uniqueness.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270106000000_admissions_transition_replay_idempotency.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270106000100_admissions_transition_replay_reason.sql
 
       - name: Assert schema, tenant constraints and Admissions workflow security
         run: |
@@ -482,6 +483,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261223000000_candidate_auth_catalog_and_documents_fixes.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261225000002_harden_admissions_conversion_uniqueness.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270106000000_admissions_transition_replay_idempotency.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270106000100_admissions_transition_replay_reason.sql
 
       - name: Seed two synthetic schools, four staff roles and one candidate
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/admissions_lifecycle_setup.sql
