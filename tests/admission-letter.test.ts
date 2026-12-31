@@ -79,4 +79,9 @@ test("admission letter route gates on eligibility and staff role", () => {
   assert.match(route, /isAdmissionLetterEligible/);
   assert.match(route, /attestation_apres_admission_uniquement/);
   assert.match(route, /"director", "admin", "admissions", "registrar"/);
+  assert.match(route, /requireModuleAccessFromSchoolAccess\(access,\s*"admissions"\)/);
+  assert.ok(
+    route.indexOf("requireModuleAccessFromSchoolAccess") < route.indexOf(".from("),
+    "the Admissions entitlement must be checked before reading the application",
+  );
 });

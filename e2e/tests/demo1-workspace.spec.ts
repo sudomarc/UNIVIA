@@ -18,6 +18,21 @@ test('la démo rend la même application (shell + dashboard direction), sans app
   expect(apiRequests).toEqual([]);
 });
 
+test('la vue Admissions de démo ne charge pas les workflows d’un tenant réel', async ({ page }) => {
+  const workflowRequests: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.includes('/admissions/workflows')) {
+      workflowRequests.push(request.url());
+    }
+  });
+
+  await page.goto('/demo/etablissement-1');
+  await page.getByRole('link', { name: 'Admissions', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Admissions', exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Workflows Admissions' })).toHaveCount(0);
+  expect(workflowRequests).toEqual([]);
+});
+
 test('chaque rôle ne voit que sa navigation, comme dans l\'app', async ({ page }) => {
   await page.goto('/demo/etablissement-1');
 

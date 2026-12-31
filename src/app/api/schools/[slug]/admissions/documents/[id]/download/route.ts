@@ -3,6 +3,7 @@ import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/aut
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type Context = { params: Promise<{ slug: string; id: string }> };
@@ -25,6 +26,10 @@ export async function GET(request: NextRequest, context: Context) {
   if (!roleCanAccess(access.role, "admissions_read")
     && !roleCanAccess(access.role, "academic_read")) {
     return NextResponse.json({ error: "permission_admissions_requise" }, { status: 403 });
+  }
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "admissions");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "tenant:admissions:document:download" });

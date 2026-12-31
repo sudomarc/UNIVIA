@@ -68,7 +68,7 @@ export default async function SchoolAdmissionsPage({ params }: { params: Promise
             vers les Admissions, avant la liste des dossiers. */}
         <NowFocus focus={focus} />
         <ActionInbox slug={slug} actorRole={access.role} />
-        <AdmissionsWorkspace slug={slug} role={access.role} />
+        <AdmissionsWorkspace slug={slug} role={access.role} isDemo={access.school.is_demo} />
       </div>
     </SchoolShell>
   );

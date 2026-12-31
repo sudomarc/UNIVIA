@@ -3,6 +3,7 @@ import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/aut
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 import {
   canAdministerCatalogue,
   catalogueState,
@@ -107,6 +108,16 @@ async function authorize(request: NextRequest, context: Context) {
     return {
       ok: false as const,
       response: NextResponse.json({ error: "permission_catalogue_requise" }, { status: 403 }),
+    };
+  }
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(auth.access, "admissions");
+  if (!entitlementCheck.ok) {
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        { error: entitlementCheck.error },
+        { status: entitlementCheck.status }
+      ),
     };
   }
   return { ok: true as const, access: auth.access };
