@@ -25,6 +25,68 @@ export type FileStore = {
   save(items: FileItem[]): Promise<void>;
 };
 
+const FILE_STATUSES = new Set<FileItem["etat"]>([
+  "en_attente",
+  "confirme",
+  "rejete",
+  "quarantaine",
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === "string";
+}
+
+function isFileItem(value: unknown): value is FileItem {
+  if (!isRecord(value)) return false;
+  if (
+    typeof value.id !== "string" ||
+    value.id.length === 0 ||
+    typeof value.code_qr !== "string" ||
+    typeof value.cours !== "string" ||
+    typeof value.at !== "string" ||
+    typeof value.etat !== "string" ||
+    !FILE_STATUSES.has(value.etat as FileItem["etat"]) ||
+    typeof value.essais !== "number" ||
+    !Number.isInteger(value.essais) ||
+    value.essais < 0 ||
+    !isOptionalString(value.salle) ||
+    !isOptionalString(value.note) ||
+    !isOptionalString(value.eleve) ||
+    !isOptionalString(value.cours_nom)
+  ) {
+    return false;
+  }
+
+  if (value.origin === undefined) return true;
+  return (
+    isRecord(value.origin) &&
+    typeof value.origin.userId === "string" &&
+    value.origin.userId.length > 0 &&
+    typeof value.origin.schoolSlug === "string" &&
+    value.origin.schoolSlug.length > 0
+  );
+}
+
+/**
+ * Validate persisted queue data as a whole; never drop malformed entries and
+ * continue with a partial queue that could later overwrite recoverable data.
+ */
+export function parseFileItems(value: unknown): FileItem[] | null {
+  if (!Array.isArray(value) || !value.every(isFileItem)) return null;
+  return value;
+}
+
+export type ReplayResult =
+  | "confirme"
+  | "doublon"
+  | "rejete_definitif"
+  | "reessayer"
+  | "contexte_invalide";
+
 const REJETS_DEFINITIFS = new Set(["qr_invalide"]);
 
 export function nouvelleEntree(
@@ -52,6 +114,26 @@ export function dejaEnAttente(items: FileItem[], codeQr: string, cours?: string)
       item.code_qr === code &&
       (!cours || !item.cours || item.cours === cours)
   );
+}
+
+/**
+ * Add a server-confirmed scan without rewriting unresolved offline entries.
+ * The local history is idempotent within the creating account and tenant.
+ */
+export function ajouterConfirmationLocale(
+  items: FileItem[],
+  confirmation: FileItem & { origin: QueueOrigin; etat: "confirme" }
+): FileItem[] {
+  const alreadyRecorded = items.some(
+    (item) =>
+      item.origin?.userId === confirmation.origin.userId &&
+      item.origin.schoolSlug === confirmation.origin.schoolSlug &&
+      item.etat === "confirme" &&
+      item.code_qr === confirmation.code_qr &&
+      item.cours === confirmation.cours
+  );
+
+  return alreadyRecorded ? items : [...items, confirmation];
 }
 
 export async function mettreAJour(
@@ -123,7 +205,7 @@ export function resumeFile(items: FileItem[]) {
  */
 export async function synchroniser(
   items: FileItem[],
-  replay: (item: FileItem) => Promise<"confirme" | "doublon" | "rejete_definitif" | "reessayer" | "contexte_invalide">,
+  replay: (item: FileItem) => Promise<ReplayResult>,
   currentOrigin: QueueOrigin | null
 ): Promise<{ items: FileItem[]; synchronises: number }> {
   let synchronises = 0;
@@ -165,7 +247,12 @@ export async function synchroniser(
     } else if (result === "rejete_definitif") {
       out.push({ ...item, etat: "rejete" });
     } else if (result === "contexte_invalide") {
-      out.push({ ...item, etat: "quarantaine", note: "Le compte/établissement courant ne correspond pas à l'origine du pointage." });
+      out.push({
+        ...item,
+        etat: "quarantaine",
+        note: "Contexte ou autorisation serveur invalide : pointage isolé, sans nouvelle écriture automatique.",
+      });
+      blocked = true;
     } else {
       out.push({ ...item, essais: item.essais + 1 });
       blocked = true;

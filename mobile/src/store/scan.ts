@@ -7,6 +7,7 @@
 
 import {
   ajouterEntree,
+  ajouterConfirmationLocale,
   dejaEnAttente,
   nouvelleEntree,
   nombreEnAttente,
@@ -18,8 +19,14 @@ import {
   type FileStore,
 } from "../lib/queue";
 import type { ScanEtat } from "../lib/scanStatus";
+import { serialiserMutation } from "../lib/serialMutation";
 import { identiteScannerCourante, pointer, rejouerPointage } from "../services/api";
-import { EncryptedFileStore, EncryptedSyncStore, migrateFromLegacyStore } from "../services/encryptedQueue";
+import {
+  EncryptedFileStore,
+  EncryptedSyncStore,
+  migrateFromLegacyStore,
+  purgeEncryptedQueueData,
+} from "../services/encryptedQueue";
 
 export type LocalItem = FileItem;
 export type ResumeLocal = ReturnType<typeof resumeFile> & { derniereSynchronisation: string | null };
@@ -57,14 +64,6 @@ const encryptedStore: FileStore = {
     await store.save(items);
   },
 };
-
-let mutationTail: Promise<void> = Promise.resolve();
-
-function serialiserMutation<T>(work: () => Promise<T>): Promise<T> {
-  const result = mutationTail.then(work, work);
-  mutationTail = result.then(() => undefined, () => undefined);
-  return result;
-}
 
 const uid = () =>
   "m-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
@@ -114,52 +113,29 @@ export async function enregistrerScan(
     return mettreEnAttente(codeQr, selection);
   }
 
-  if (etat.kind === "confirmee" || etat.kind === "doublon") {
+  if (etat.kind === "confirmee") {
     try {
       const origin = await identiteScannerCourante();
       if (!origin) return etat;
       await serialiserMutation(async () => {
         await ensureMigration();
         const items = await encryptedStore.load();
-        const coursId = selection?.coursId ?? "";
-        const courseId = etat.coursId ?? coursId;
-        const unresolved = items.map((item) =>
-          item.origin?.userId === origin.userId &&
-          item.origin?.schoolSlug === origin.schoolSlug &&
-          item.etat === "en_attente" && !item.cours && item.code_qr === codeQr.toUpperCase()
-            ? {
-                ...item,
-                cours: courseId,
-                cours_nom: etat.cours ?? selection?.coursNom,
-                eleve: etat.eleve,
-                at: new Date().toISOString(),
-                etat: "confirme" as const,
-                note: "résolu après validation serveur lors d'un nouveau scan",
-              }
-            : item
-        );
-        const alreadyResolved = unresolved.some(
-          (item) =>
-            item.etat === "confirme" &&
-            item.code_qr === codeQr.toUpperCase() &&
-            item.cours === courseId
-        );
+        const confirmation = {
+          ...nouvelleEntree(uid(), {
+            code_qr: codeQr,
+            cours: etat.coursId ?? selection?.coursId ?? "",
+            salle: selection?.salle,
+            at: new Date().toISOString(),
+          }, origin),
+          origin,
+          etat: "confirme" as const,
+          eleve: etat.eleve,
+          cours_nom: etat.cours ?? selection?.coursNom,
+        };
+        const next = ajouterConfirmationLocale(items, confirmation);
+        if (next === items) return;
 
-        if (!alreadyResolved && etat.kind === "confirmee") {
-          unresolved.push({
-            ...nouvelleEntree(uid(), {
-              code_qr: codeQr,
-              cours: courseId,
-              salle: selection?.salle,
-              at: new Date().toISOString(),
-            }, origin),
-            etat: "confirme",
-            eleve: etat.eleve,
-            cours_nom: etat.cours ?? selection?.coursNom,
-          });
-        }
-
-        await encryptedStore.save(unresolved);
+        await encryptedStore.save(next);
         emitChange();
       });
     } catch {
@@ -225,9 +201,7 @@ export function onFileChange(listener: () => void): () => void {
  * À utiliser lors de la déconnexion complète ou réinitialisation de l'appareil.
  */
 export async function clearAllLocalData(): Promise<void> {
-  const store = new EncryptedFileStore();
-  await store.revokeKey();
-  await EncryptedSyncStore.remove();
+  await purgeEncryptedQueueData();
   emitChange();
 }
 

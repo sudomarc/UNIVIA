@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapScanResponse, doitMettreEnFile } from "../src/lib/scanStatus.ts";
+import {
+  mapReplayScanResponse,
+  mapScanResponse,
+  doitMettreEnFile,
+} from "../src/lib/scanStatus.ts";
 
 test("mapScanResponse : 201 → confirmée avec élève et cours", () => {
   const etat = mapScanResponse(201, {
@@ -61,6 +65,22 @@ test("mapScanResponse : session expirée et erreur serveur", () => {
   assert.equal(mapScanResponse(403, { error: "role_requis" }).kind, "acces_refuse");
   assert.equal(mapScanResponse(400, { error: "payload_invalide" }).kind, "erreur_requete");
   assert.equal(mapScanResponse(404, { error: "ressource_absente" }).kind, "erreur_requete");
+});
+
+test("mapReplayScanResponse : refus serveur isole le scan, session expirée reste réessayable", () => {
+  assert.equal(mapReplayScanResponse(201, { ok: true }), "confirme");
+  assert.equal(mapReplayScanResponse(409, { error: "doublon" }), "doublon");
+  assert.equal(mapReplayScanResponse(404, { error: "qr_invalide" }), "rejete_definitif");
+  assert.equal(mapReplayScanResponse(403, { error: "role_requis" }), "contexte_invalide");
+  assert.equal(mapReplayScanResponse(401, { error: "session_invalide" }), "reessayer");
+  assert.equal(mapReplayScanResponse(503, { error: "erreur_base" }), "reessayer");
+});
+
+test("mapReplayScanResponse : le statut HTTP prévaut sur un corps métier incohérent", () => {
+  assert.equal(mapReplayScanResponse(403, { error: "doublon" }), "contexte_invalide");
+  assert.equal(mapReplayScanResponse(500, { error: "doublon" }), "reessayer");
+  assert.equal(mapReplayScanResponse(500, { error: "qr_invalide" }), "reessayer");
+  assert.equal(mapReplayScanResponse(400, { error: "qr_invalide" }), "reessayer");
 });
 
 test("doitMettreEnFile : uniquement réessayable, jamais rejet définitif ni confirmé (politique en DIRECT)", () => {

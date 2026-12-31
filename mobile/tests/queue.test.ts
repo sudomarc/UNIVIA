@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import {
   nouvelleEntree,
   dejaEnAttente,
+  ajouterConfirmationLocale,
   ajouterEntree,
+  parseFileItems,
   verifierSanteStockage,
   nombreEnAttente,
   nombreEnAttenteAvecCours,
@@ -41,6 +43,17 @@ function readScanStoreSource(): string {
   throw new Error("Unable to locate mobile/src/store/scan.ts");
 }
 
+function readEncryptedQueueSource(): string {
+  for (const path of ["src/services/encryptedQueue.ts", "mobile/src/services/encryptedQueue.ts"]) {
+    try {
+      return readFileSync(path, "utf8");
+    } catch {
+      // The test runs from the mobile package in CI and may run from the repo root locally.
+    }
+  }
+  throw new Error("Unable to locate mobile/src/services/encryptedQueue.ts");
+}
+
 test("nouvelleEntree normalise le QR et démarre en attente", () => {
   const entry = nouvelleEntree("id-1", scan, origin);
   assert.equal(entry.code_qr, "VC-001");
@@ -53,6 +66,62 @@ test("dejaEnAttente empêche les doublons locaux par code et cours", () => {
   assert.ok(!dejaEnAttente([entry], "vc-002", "co-1"));
   assert.ok(!dejaEnAttente([entry], "vc-001", "co-2"));
   assert.ok(!dejaEnAttente([{ ...entry, etat: "confirme" }], "vc-001", "co-1"));
+});
+
+test("a confirmed rescan does not silently resolve an older scan without a course", () => {
+  const unresolved = nouvelleEntree("offline-1", {
+    code_qr: "VC-001",
+    cours: "",
+    at: "2026-11-14T08:05:00Z",
+  }, origin);
+  const confirmed = {
+    ...nouvelleEntree("online-2", {
+      code_qr: "VC-001",
+      cours: "course-2",
+      at: "2026-11-14T09:10:00Z",
+    }, origin),
+    origin,
+    etat: "confirme" as const,
+  };
+
+  const next = ajouterConfirmationLocale([unresolved], confirmed);
+
+  assert.deepEqual(next[0], unresolved);
+  assert.equal(next[0].cours, "");
+  assert.equal(next[0].at, "2026-11-14T08:05:00Z");
+  assert.deepEqual(next[1], confirmed);
+});
+
+test("a confirmed entry from another account cannot suppress this account's history", () => {
+  const otherAccountConfirmation = {
+    ...nouvelleEntree("other-account", scan, otherOrigin),
+    origin: otherOrigin,
+    etat: "confirme" as const,
+  };
+  const currentAccountConfirmation = {
+    ...nouvelleEntree("current-account", scan, origin),
+    origin,
+    etat: "confirme" as const,
+  };
+
+  const next = ajouterConfirmationLocale([otherAccountConfirmation], currentAccountConfirmation);
+
+  assert.equal(next.length, 2);
+  assert.equal(next[1].origin?.userId, origin.userId);
+});
+
+test("the scan store records fresh confirmations without rewriting older pending scans", () => {
+  const source = readScanStoreSource();
+  const start = source.indexOf("export async function enregistrerScan(");
+  const end = source.indexOf("\nexport async function synchroniserFile", start);
+  assert.ok(start >= 0 && end > start, "scan recording implementation must exist");
+  const implementation = source.slice(start, end);
+
+  assert.match(implementation, /ajouterConfirmationLocale\(items, confirmation\)/);
+  assert.ok(
+    !implementation.includes('item.etat === "en_attente" && !item.cours'),
+    "a successful rescan must not assign its course/result to an older unresolved item"
+  );
 });
 
 test("résumé distingue les entrées synchronisables des scans sans cours", () => {
@@ -153,6 +222,23 @@ test("reprise après redémarrage : un accusé perdu est rejoué comme doublon c
   assert.equal(replayCalls, 2);
 });
 
+test("synchroniser : accès refusé isole le scan et arrête les écritures de la session", async () => {
+  const first = nouvelleEntree("id-1", scan, origin);
+  const second = nouvelleEntree("id-2", { ...scan, code_qr: "VC-002" }, origin);
+  let calls = 0;
+  const result = await synchroniser([first, second], async () => {
+    calls++;
+    return "contexte_invalide";
+  }, origin);
+
+  assert.equal(calls, 1);
+  assert.equal(result.synchronises, 0);
+  assert.equal(result.items[0].etat, "quarantaine");
+  assert.match(result.items[0].note ?? "", /autorisation|accès/i);
+  assert.equal(result.items[1].etat, "en_attente");
+  assert.equal(result.items[1].essais, 0);
+});
+
 test("un scan hors ligne sans cours n'est jamais attribué à une séance ultérieure", async () => {
   const unresolved = nouvelleEntree("id-unresolved", {
     code_qr: "VC-UNRESOLVED", cours: "", at: "2026-11-23T08:05:00Z",
@@ -190,6 +276,43 @@ test("FileStore virtuel conserve les entrées", async () => {
   const store = storeVirtuel();
   await store.store.save([nouvelleEntree("id-1", scan, origin)]);
   assert.equal((await store.store.load())[0].id, "id-1");
+});
+
+test("parseFileItems preserves valid current and legacy queue entries", () => {
+  const current = nouvelleEntree("id-1", scan, origin);
+  const legacy = nouvelleEntree("legacy-1", scan);
+
+  assert.deepEqual(parseFileItems([current, legacy]), [current, legacy]);
+});
+
+test("parseFileItems rejects malformed entries instead of silently accepting a partial queue", () => {
+  const entry = nouvelleEntree("id-1", scan, origin);
+
+  assert.equal(parseFileItems(null), null);
+  assert.equal(parseFileItems({ items: [entry] }), null);
+  assert.equal(parseFileItems([entry, { ...entry, etat: "unknown" }]), null);
+  assert.equal(parseFileItems([{ ...entry, essais: -1 }]), null);
+  assert.equal(parseFileItems([{ ...entry, origin: { userId: origin.userId } }]), null);
+});
+
+test("encrypted queue and legacy migration validate entries and preserve malformed legacy data", () => {
+  const source = readEncryptedQueueSource();
+  assert.match(source, /const items = parseFileItems\(parsed\);\s*if \(!items\) throw new Error\("Format de queue invalide"\)/);
+
+  const migrationStart = source.indexOf("export async function migrateFromLegacyStore()");
+  const migrationEnd = source.indexOf("/**\n * Store pour la date de dernière synchronisation", migrationStart);
+  assert.ok(migrationStart >= 0 && migrationEnd > migrationStart, "legacy migration must exist");
+  const migration = source.slice(migrationStart, migrationEnd);
+  const validation = migration.indexOf("const items = parseFileItems(parsed)");
+  const invalidGuard = migration.indexOf("if (!items)", validation);
+  const keyCheck = migration.indexOf("EncryptedFileStore.hasKey()");
+  const removal = migration.indexOf("removeItem(legacyKey)", invalidGuard);
+
+  assert.ok(validation >= 0 && invalidGuard > validation);
+  assert.ok(keyCheck > invalidGuard, "a stored key does not bypass legacy-data validation");
+  assert.ok(removal > invalidGuard, "legacy data is removed only after it has passed validation");
+  assert.match(migration.slice(invalidGuard, removal), /preserving it for recovery/);
+  assert.match(migration.slice(invalidGuard, removal), /return false/);
 });
 
 test("les anciens éléments sans origine sont isolés sans tentative de replay", async () => {
