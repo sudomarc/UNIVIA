@@ -292,6 +292,8 @@ test("admission documents use a private bucket, MIME allow-list and expiring URL
 test("staff workflow routes call the audited RPCs and never accept a school from the client", () => {
   const detail = read("src/app/api/schools/[slug]/admissions/applications/[id]/route.ts");
   assert.match(detail, /transition_application/);
+  assert.match(detail, /currentStatus !== status\s*&&\s*!canTransitionApplication/);
+  assert.match(detail, /rejeu_decision_incompatible.*status: 409/);
   assert.match(detail, /crypto\.randomUUID\(\)/);
   assert.match(detail, /\.eq\("school_id", guard\.access\.school\.id\)/);
   assert.doesNotMatch(detail, /status:\s*body\.(accepted|rejected)/);
@@ -312,6 +314,26 @@ test("staff workflow routes call the audited RPCs and never accept a school from
   const verify = read("src/app/api/schools/[slug]/admissions/documents/[id]/route.ts");
   assert.match(verify, /verify_application_document/);
   assert.match(verify, /applications\.school_id/);
+});
+
+test("staff transition RPC supports safe same-outcome retries without changing decisions", () => {
+  const replayMigration = read(
+    "supabase/migrations/20270106000000_admissions_transition_replay_idempotency.sql",
+  );
+  assert.match(replayMigration, /create or replace function public\.transition_application/);
+  assert.match(replayMigration, /for update;/);
+  assert.match(replayMigration, /v_application\.status = p_target_status/);
+  assert.match(replayMigration, /decision replay does not match existing outcome/);
+  assert.match(replayMigration, /'idempotent', true/);
+  assert.match(replayMigration, /v_application\.decision_reason is distinct from v_reason/);
+  assert.doesNotMatch(replayMigration, /private\.is_platform_admin/);
+
+  const ci = read(".github/workflows/ci.yml");
+  assert.equal(
+    ci.split("20270106000000_admissions_transition_replay_idempotency.sql").length - 1,
+    2,
+    "the migration must run in both PostgreSQL admissions test jobs",
+  );
 });
 
 test("the admissions workspace asks for the decision motive before accepting or refusing", () => {

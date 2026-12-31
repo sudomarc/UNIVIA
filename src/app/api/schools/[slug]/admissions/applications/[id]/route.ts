@@ -27,6 +27,9 @@ function transitionFailure(message: string): { error: string; status: 400 | 403 
   if (/only the institutional authority may decide/i.test(text)) {
     return { error: "decision_reservee_direction", status: 403 };
   }
+  if (/decision replay does not match existing outcome/i.test(text)) {
+    return { error: "rejeu_decision_incompatible", status: 409 };
+  }
   if (/admissions permission required/i.test(text)) {
     return { error: "permission_admissions_requise", status: 403 };
   }
@@ -179,7 +182,8 @@ export async function PATCH(request: NextRequest, context: Context) {
   const currentStatus = (application as Record<string, unknown>).status as string;
   if (status !== undefined) {
     if (!isApplicationStatus(currentStatus) || !isApplicationStatus(status)
-      || !canTransitionApplication(guard.access.role, currentStatus, status)) {
+      || (currentStatus !== status
+        && !canTransitionApplication(guard.access.role, currentStatus, status))) {
       return NextResponse.json({ error: "transition_invalide" }, { status: 400 });
     }
 

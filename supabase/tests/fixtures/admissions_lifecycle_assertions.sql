@@ -33,6 +33,8 @@ declare
   v_matricule text;
   v_result jsonb;
   v_events int;
+  v_decision_events int;
+  v_decided_at timestamptz;
   v_notifications int;
   v_error text;
 begin
@@ -205,6 +207,65 @@ begin
   ) then
     raise exception 'decision must be attributed, timestamped and motivated';
   end if;
+
+  select decided_at into v_decided_at
+  from public.applications
+  where id = admissions_lifecycle_app_id;
+  select count(*) into v_decision_events
+  from public.application_events
+  where application_id = admissions_lifecycle_app_id and event_type = 'accepted';
+
+  v_result := public.transition_application(
+    admissions_lifecycle_app_id, 'accepted', 'Dossier conforme et complet', gen_random_uuid()
+  );
+  if (v_result ->> 'idempotent')::boolean is not true then
+    raise exception 'same-outcome retry was not marked idempotent: %', v_result;
+  end if;
+  if (select decided_at from public.applications where id = admissions_lifecycle_app_id)
+     is distinct from v_decided_at then
+    raise exception 'same-outcome retry changed the decision timestamp';
+  end if;
+  if (select count(*) from public.application_events
+      where application_id = admissions_lifecycle_app_id and event_type = 'accepted')
+     is distinct from v_decision_events then
+    raise exception 'same-outcome retry created a duplicate decision event';
+  end if;
+
+  begin
+    perform public.transition_application(
+      admissions_lifecycle_app_id, 'accepted', 'Motif différent au rejeu', gen_random_uuid()
+    );
+    raise exception 'REFUSED_DIFFERENT_DECISION_REPLAY' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_DIFFERENT_DECISION_REPLAY%' then
+      raise exception 'a different decision reason was accepted as an idempotent replay';
+    end if;
+    if v_error not like '%decision replay does not match existing outcome%' then
+      raise exception 'unexpected error for a different decision replay: %', v_error;
+    end if;
+  end;
+
+  reset role;
+  perform set_config('request.jwt.claim.sub', admin_id::text, true);
+  set local role authenticated;
+  begin
+    perform public.transition_application(
+      admissions_lifecycle_app_id, 'accepted', 'Dossier conforme et complet', gen_random_uuid()
+    );
+    raise exception 'REFUSED_ADMIN_DECISION_REPLAY' using errcode = 'P0001';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error like 'REFUSED_ADMIN_DECISION_REPLAY%' then
+      raise exception 'an admin replayed a director-only decision';
+    end if;
+    if v_error not like '%only the institutional authority may decide%' then
+      raise exception 'unexpected error for an admin decision replay: %', v_error;
+    end if;
+  end;
+  reset role;
+  perform set_config('request.jwt.claim.sub', director_id::text, true);
+  set local role authenticated;
 
   -- A second decision on the same application is not allowed.
   begin
