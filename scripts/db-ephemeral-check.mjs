@@ -467,6 +467,155 @@ check("historique échéancier conservé, rien supprimé (#313)",
     Number(planHistory.rows[0]?.changes) === 2,
   JSON.stringify(planHistory.rows[0] ?? {}));
 
+// Crédit étudiant (#303) : les caractères LIKE dans une clé opaque ne
+// doivent pas faire rejouer l'opération d'une autre clé.
+const creditApplyFee = "f4444444-4444-4444-4444-444444444444";
+const creditApplyClass = "c4444444-4444-4444-4444-444444444444";
+const creditApplyStudent = "a4444444-4444-4444-4444-444444444444";
+await db.exec(`
+  reset role;
+  insert into public.classes(id, nom, school_id)
+    values ('${creditApplyClass}', 'Classe crédit fictive', '${A}');
+  insert into public.students(id, nom, prenom, school_id, classe_id)
+    values ('${creditApplyStudent}', 'CréditFictif', 'Test', '${A}', '${creditApplyClass}');
+  insert into public.fees(id, classe_id, libelle, annee_scolaire, montant_gnf, school_id)
+    values ('${creditApplyFee}', '${creditApplyClass}', 'Frais crédit fictif', '2026-2027', 5000, '${A}');
+  insert into public.student_credit_ledger(
+    school_id, student_id, entry_type, amount_gnf, fee_id, idempotency_key, created_by
+  ) values
+    ('${A}', '${creditApplyStudent}', 'credit_created', 500, '${creditApplyFee}', 'credit:fixture:303a', '${accA}');
+`);
+const creditApplyFirst = await asUser(
+  accA,
+  `select fee_id, applied_gnf, remaining_due_gnf from public.apply_student_credit('${creditApplyStudent}', 'wildXcard')`
+);
+const creditApplyReplay = await asUser(
+  accA,
+  `select fee_id, applied_gnf, remaining_due_gnf from public.apply_student_credit('${creditApplyStudent}', 'wildXcard')`
+);
+await db.exec(`
+  reset role;
+  insert into public.student_credit_ledger(
+    school_id, student_id, entry_type, amount_gnf, fee_id, idempotency_key, created_by
+  ) values ('${A}', '${creditApplyStudent}', 'correction', 125, '${creditApplyFee}', 'credit:fixture:303b', '${accA}');
+`);
+const creditApplyDifferentKey = await asUser(
+  accA,
+  `select fee_id, applied_gnf from public.apply_student_credit('${creditApplyStudent}', 'wild_card')`
+);
+await db.exec(`
+  reset role;
+  insert into public.student_credit_ledger(
+    school_id, student_id, entry_type, amount_gnf, fee_id, idempotency_key, created_by
+  ) values ('${A}', '${creditApplyStudent}', 'correction', 75, '${creditApplyFee}', 'credit:fixture:303c', '${accA}');
+`);
+const creditApplyPercentKey = await asUser(
+  accA,
+  `select fee_id, applied_gnf from public.apply_student_credit('${creditApplyStudent}', 'wild%card')`
+);
+const creditApplyWrites = await db.query(`
+  select count(*) as count, coalesce(sum(amount_gnf), 0) as total
+  from public.student_credit_ledger
+  where school_id = '${A}' and student_id = '${creditApplyStudent}'
+    and fee_id = '${creditApplyFee}' and entry_type = 'credit_applied'
+`);
+check("crédit: clé identique rejouée une seule fois (#303)",
+  creditApplyFirst.error === null &&
+    creditApplyReplay.error === null &&
+  creditApplyDifferentKey.error === null &&
+    creditApplyPercentKey.error === null &&
+    Number(creditApplyFirst.rows[0]?.applied_gnf) === 500 &&
+    Number(creditApplyFirst.rows[0]?.remaining_due_gnf) === 4500 &&
+    Number(creditApplyReplay.rows[0]?.applied_gnf) === 500 &&
+    Number(creditApplyWrites.rows[0]?.count) === 3 &&
+    Number(creditApplyWrites.rows[0]?.total) === 700,
+  `first=${creditApplyFirst.error ?? JSON.stringify(creditApplyFirst.rows)}, replay=${creditApplyReplay.error ?? JSON.stringify(creditApplyReplay.rows)}, underscore=${creditApplyDifferentKey.error ?? JSON.stringify(creditApplyDifferentKey.rows)}, percent=${creditApplyPercentKey.error ?? JSON.stringify(creditApplyPercentKey.rows)}, writes=${JSON.stringify(creditApplyWrites.rows[0] ?? {})}`);
+check("crédit: le rejeu conserve le reliquat dû (#303)",
+  creditApplyReplay.error === null &&
+    Number(creditApplyReplay.rows[0]?.remaining_due_gnf) === 4500,
+  creditApplyReplay.error ?? JSON.stringify(creditApplyReplay.rows));
+check("crédit: underscore littéral ne rejoue pas une autre clé (#303)",
+  creditApplyDifferentKey.error === null &&
+    Number(creditApplyDifferentKey.rows[0]?.applied_gnf) === 125,
+  creditApplyDifferentKey.error ?? JSON.stringify(creditApplyDifferentKey.rows));
+check("crédit: pourcentage littéral ne rejoue pas une autre clé (#303)",
+  creditApplyPercentKey.error === null &&
+    Number(creditApplyPercentKey.rows[0]?.applied_gnf) === 75,
+  creditApplyPercentKey.error ?? JSON.stringify(creditApplyPercentKey.rows));
+const creditLedgerAccountantRead = await asUser(
+  accA,
+  `select count(*) as count from public.student_credit_ledger
+   where school_id = '${A}' and student_id = '${creditApplyStudent}'`
+);
+const creditLedgerDirectorRead = await asUser(
+  dirA,
+  `select count(*) as count from public.student_credit_ledger
+   where school_id = '${A}' and student_id = '${creditApplyStudent}'`
+);
+const creditLedgerOtherTenantRead = await asUser(
+  dirB,
+  `select count(*) as count from public.student_credit_ledger
+   where school_id = '${A}' and student_id = '${creditApplyStudent}'`
+);
+check("crédit: comptable lit le ledger de son établissement (#303)",
+  creditLedgerAccountantRead.error === null &&
+    Number(creditLedgerAccountantRead.rows[0]?.count) === 6,
+  creditLedgerAccountantRead.error ?? JSON.stringify(creditLedgerAccountantRead.rows));
+check("crédit: direction ne lit pas le ledger détaillé (#303)",
+  creditLedgerDirectorRead.error === null &&
+    Number(creditLedgerDirectorRead.rows[0]?.count) === 0,
+  creditLedgerDirectorRead.error ?? JSON.stringify(creditLedgerDirectorRead.rows));
+check("crédit: autre établissement ne lit pas le ledger (#303)",
+  creditLedgerOtherTenantRead.error === null &&
+    Number(creditLedgerOtherTenantRead.rows[0]?.count) === 0,
+  creditLedgerOtherTenantRead.error ?? JSON.stringify(creditLedgerOtherTenantRead.rows));
+const creditLedgerDirectorInsert = await asUser(
+  dirA,
+  `insert into public.student_credit_ledger(
+     school_id, student_id, entry_type, amount_gnf, fee_id, idempotency_key, created_by
+   ) values (
+     '${A}', '${creditApplyStudent}', 'correction', 1, '${creditApplyFee}',
+     'credit:denied:303', '${dirA}'
+   ) returning id`
+);
+check("crédit: rôle non comptable ne peut pas écrire le ledger (#303)",
+  creditLedgerDirectorInsert.error !== null,
+  creditLedgerDirectorInsert.error ?? "aucune erreur levée");
+
+// Une échéance facultative plus proche ne doit jamais passer devant un frais
+// obligatoire lors de l'affectation automatique du crédit.
+const creditPriorityStudent = "a4444444-4444-4444-4444-444444444445";
+const creditPriorityClass = "c4444444-4444-4444-4444-444444444445";
+const creditMandatoryFee = "f4444444-4444-4444-4444-444444444445";
+const creditOptionalFee = "f4444444-4444-4444-4444-444444444446";
+await db.exec(`
+  reset role;
+  insert into public.classes(id, nom, school_id)
+    values ('${creditPriorityClass}', 'Classe priorité fictive', '${A}');
+  insert into public.students(id, nom, prenom, school_id, classe_id)
+    values ('${creditPriorityStudent}', 'PrioritéFictive', 'Test', '${A}', '${creditPriorityClass}');
+  insert into public.fees(id, classe_id, libelle, annee_scolaire, montant_gnf, school_id, echeance, category)
+    values
+      ('${creditMandatoryFee}', '${creditPriorityClass}', 'Frais obligatoire fictif', '2026-2027', 5000, '${A}', '2027-02-01', 'mandatory'),
+      ('${creditOptionalFee}', '${creditPriorityClass}', 'Frais facultatif fictif', '2026-2027', 5000, '${A}', '2027-01-01', 'optional');
+  insert into public.student_credit_ledger(
+    school_id, student_id, entry_type, amount_gnf, fee_id, idempotency_key, created_by
+  ) values
+    ('${A}', '${creditPriorityStudent}', 'credit_created', 6000, '${creditMandatoryFee}', 'credit:fixture:303-priority', '${accA}');
+`);
+const creditPriorityAllocations = await asUser(
+  accA,
+  `select fee_id, applied_gnf, remaining_due_gnf
+   from public.apply_student_credit('${creditPriorityStudent}', 'priority-key')`
+);
+check("crédit: les frais obligatoires précèdent les facultatifs (#303)",
+  creditPriorityAllocations.error === null &&
+    creditPriorityAllocations.rows[0]?.fee_id === creditMandatoryFee &&
+    Number(creditPriorityAllocations.rows[0]?.applied_gnf) === 5000 &&
+    creditPriorityAllocations.rows[1]?.fee_id === creditOptionalFee &&
+    Number(creditPriorityAllocations.rows[1]?.applied_gnf) === 1000,
+  creditPriorityAllocations.error ?? JSON.stringify(creditPriorityAllocations.rows));
+
 await db.close();
 
 if (failures > 0) {
