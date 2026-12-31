@@ -13,6 +13,7 @@
  * restent bloqués tant que leurs règles ne sont pas validées.
  */
 
+import { createHash } from "node:crypto";
 import { buildTextPdf } from "./payment-receipt.ts";
 
 export const OFFICIAL_DOCUMENT_TYPES = [
@@ -20,6 +21,9 @@ export const OFFICIAL_DOCUMENT_TYPES = [
   "releve_notes",
   "proces_verbal",
 ] as const;
+
+/** Version actuelle du seul modèle générable sans décision institutionnelle. */
+export const OFFICIAL_DOCUMENT_TEMPLATE_VERSION = "attestation_scolarite-v1";
 
 export type OfficialDocumentType = (typeof OFFICIAL_DOCUMENT_TYPES)[number];
 export type OfficialDocumentStatus = "valid" | "revoked";
@@ -36,6 +40,8 @@ export type OfficialDocumentSnapshot = {
   classeName: string | null;
   academicYearLabel: string | null;
   issuedAt: string;
+  /** Absent uniquement sur les documents historiques créés avant le versionnement. */
+  templateVersion?: string;
 };
 
 /** Charge utile QR : identifiant opaque uniquement. */
@@ -57,6 +63,9 @@ export function officialDocumentLines(input: {
   return [
     `UNIVIA - ${title}`,
     `Reference : ${input.reference}`,
+    ...(input.snapshot.templateVersion
+      ? [`Version du modele : ${input.snapshot.templateVersion}`]
+      : []),
     `Etablissement : ${input.snapshot.schoolName}`,
     `Etudiant : ${input.snapshot.studentName}`,
     ...(input.snapshot.matricule ? [`Matricule : ${input.snapshot.matricule}`] : []),
@@ -75,6 +84,21 @@ export function buildOfficialDocumentPdf(input: {
   snapshot: OfficialDocumentSnapshot;
 }): Uint8Array {
   return buildTextPdf(officialDocumentLines(input));
+}
+
+export function officialDocumentContentHash(pdf: Uint8Array): string {
+  return createHash("sha256").update(pdf).digest("hex");
+}
+
+export function matchesOfficialDocumentContentHash(
+  pdf: Uint8Array,
+  expectedHash: unknown
+): boolean {
+  return (
+    typeof expectedHash === "string" &&
+    /^[0-9a-f]{64}$/.test(expectedHash) &&
+    officialDocumentContentHash(pdf) === expectedHash
+  );
 }
 
 /** Réponse publique minimale : jamais le contenu du document. */
