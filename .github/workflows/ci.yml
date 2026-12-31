@@ -1357,11 +1357,21 @@ jobs:
       - name: Verify generic models, backfill, results, QR and tenant isolation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/academic_structure_assertions.sql
 
+# Validate release safety settings that must not regress.
+  release-policy:
+    name: Release policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate release guardrails
+        run: node scripts/check-release-policy.mjs
+
 # Aggregate status
   status:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-tenant-isolation, postgres-audit, postgres-student-identifiers, postgres-notifications, postgres-finance-rls, postgres-student-photos-private, postgres-finance-rbac, postgres-lmd-admissions-rls, postgres-academic-structure, postgres-admissions-lifecycle, postgres-migration-guard, postgres-migration-safety, postgres-migration-rollback]
+    needs: [typecheck, lint, test, build, e2e, postgres-acl, postgres-migrations, postgres-academic-rules, postgres-tenant-rls, postgres-tenant-isolation, postgres-audit, postgres-student-identifiers, postgres-notifications, postgres-finance-rls, postgres-student-photos-private, postgres-finance-rbac, postgres-lmd-admissions-rls, postgres-academic-structure, postgres-admissions-lifecycle, postgres-migration-guard, postgres-migration-safety, postgres-migration-rollback, release-policy]
     if: always()
     steps:
       - name: Check all jobs passed
@@ -1384,6 +1394,7 @@ jobs:
           needs.postgres-migration-guard.result != 'success' ||
           needs.postgres-migration-safety.result != 'success' ||
           needs.postgres-migration-rollback.result != 'success' ||
+          needs.release-policy.result != 'success' ||
           needs.lint.result != 'success' ||
           needs.test.result != 'success' ||
           needs.build.result != 'success' ||
@@ -1418,6 +1429,7 @@ jobs:
           needs.postgres-migration-guard.result == 'success' &&
           needs.postgres-migration-safety.result == 'success' &&
           needs.postgres-migration-rollback.result == 'success' &&
+          needs.release-policy.result == 'success' &&
           needs.lint.result == 'success' &&
           needs.test.result == 'success' &&
           needs.build.result == 'success' &&
