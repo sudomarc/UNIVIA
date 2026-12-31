@@ -5,9 +5,10 @@ import {
   allowedTransitions,
   isDecisionStatus,
   DECISION_REASON_MIN_LENGTH,
-  type AdmissionsActorRole,
 } from "@/lib/admissions";
+import { roleCanAccess, type SchoolRole } from "@/lib/school-permissions";
 import CataloguePublicationAdmin from "@/components/schools/CataloguePublicationAdmin";
+import AdmissionWorkflowAdmin from "@/components/schools/AdmissionWorkflowAdmin";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
@@ -145,7 +146,15 @@ function displayValue(value: unknown): string {
   return "Valeur structurée";
 }
 
-export default function AdmissionsWorkspace({ slug, role }: { slug: string; role: AdmissionsActorRole }) {
+export default function AdmissionsWorkspace({
+  slug,
+  role,
+  isDemo = false,
+}: {
+  slug: string;
+  role: SchoolRole;
+  isDemo?: boolean;
+}) {
   const base = `/api/schools/${encodeURIComponent(slug)}/admissions/applications`;
   const [applications, setApplications] = useState<ApplicationListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -321,6 +330,9 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
       </div>
 
       <CataloguePublicationAdmin slug={slug} role={role} />
+      {!isDemo && roleCanAccess(role, "admissions_write")
+        ? <AdmissionWorkflowAdmin slug={slug} />
+        : null}
 
       <div className={styles.toolbar}>
         <label className={styles.searchBar}>

@@ -7,6 +7,7 @@ import {
   parseAdmissionWorkflowDefinition,
   readAdmissionWorkflowBody,
 } from "../src/lib/admission-workflow-definition.ts";
+import { createAdmissionWorkflowPublicationIdentity } from "../src/lib/admission-workflow-publication-key.ts";
 
 const migrationPath = "supabase/migrations/20270107000000_admission_workflow_versions.sql";
 const alphaSchool = "00000000-0000-4000-8000-000000000001";
@@ -132,6 +133,35 @@ test("workflow publication fingerprints ignore version and object-key order, not
   assert.equal(canonicalAdmissionWorkflowDefinition({ ...definition, caseType: "finance" }), null);
 });
 
+test("workflow publication identity is deterministic per tenant workflow and semantic draft", async () => {
+  const reordered = {
+    transitions: [{
+      requiredPermission: "admissions.decide",
+      to: "accepted",
+      from: "under_review",
+      id: "accept",
+    }],
+    states: definition.states,
+    initialState: "draft",
+    version: 7,
+    caseType: "admissions",
+    id: "admission-review",
+  };
+  const identity = await createAdmissionWorkflowPublicationIdentity(workflowId, definition);
+  assert.ok(identity);
+  assert.match(identity.idempotencyKey, /^[a-f0-9]{64}$/);
+  assert.match(identity.contentHash, /^[a-f0-9]{64}$/);
+  assert.deepEqual(await createAdmissionWorkflowPublicationIdentity(workflowId, reordered), identity);
+  assert.notDeepEqual(await createAdmissionWorkflowPublicationIdentity(`${workflowId}-other`, definition), identity);
+  assert.notDeepEqual(await createAdmissionWorkflowPublicationIdentity(workflowId, {
+    ...definition,
+    transitions: [{
+      ...definition.transitions[0],
+      to: "rejected",
+    }],
+  }), identity);
+});
+
 test("workflow request parser bounds the body before JSON parsing", async () => {
   const valid = await readAdmissionWorkflowBody(new Request("https://example.test", {
     method: "POST",
@@ -176,13 +206,34 @@ test("admissions workflow routes authorize role and entitlement before tenant da
   assert.match(publish, /idempotency-key/i);
   assert.match(publish, /publish_idempotency_key/);
   assert.match(publish, /publish_request_hash/);
+  assert.match(publish, /x-workflow-content-hash/i);
+  assert.match(publish, /brouillon_modifie_recharger/);
   assert.match(publish, /idempotent:\s*true/);
   assert.ok(
     publish.indexOf(".eq(\"publish_idempotency_key\", idempotencyKey)")
       < publish.indexOf("const version = (latest?.version ?? 0) + 1"),
     "publication retries must be looked up before allocating another version",
   );
+  assert.ok(
+    publish.indexOf("if (previousPublication)")
+      < publish.indexOf("if (expectedRequestHash && expectedRequestHash !== currentDraftHash)"),
+    "an exact retry must return its published snapshot even if a newer draft now exists",
+  );
   assert.match(publish, /cle_idempotence_reutilisee/);
+});
+
+test("workflow editor uses guarded tenant APIs and stays out of the demo", () => {
+  const editor = readFileSync("src/components/schools/AdmissionWorkflowAdmin.tsx", "utf8");
+  assert.match(editor, /\/publish/);
+  assert.match(editor, /Idempotency-Key/);
+  assert.match(editor, /X-Workflow-Content-Hash/);
+  assert.match(editor, /\/activate/);
+  assert.match(editor, /\/simulate/);
+  assert.match(editor, /capacités hypothétiques/i);
+
+  const workspace = readFileSync("src/components/schools/AdmissionsWorkspace.tsx", "utf8");
+  assert.match(workspace, /!isDemo\s*&&\s*roleCanAccess\(role,\s*"admissions_write"\)/);
+  assert.match(workspace, /<AdmissionWorkflowAdmin slug=\{slug\}\s*\/>/);
 });
 
 test("migration enforces tenant RLS, subscription and module entitlement, immutable version ACL", async () => {

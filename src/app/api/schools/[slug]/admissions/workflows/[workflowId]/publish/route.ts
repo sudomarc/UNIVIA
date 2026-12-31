@@ -79,6 +79,10 @@ export async function POST(request: NextRequest, context: Context) {
   if (!IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
     return tenantJson(access, { error: "cle_idempotence_invalide" }, { status: 400 });
   }
+  const expectedRequestHash = request.headers.get("x-workflow-content-hash")?.trim() ?? "";
+  if (expectedRequestHash && !/^[0-9a-f]{64}$/.test(expectedRequestHash)) {
+    return tenantJson(access, { error: "empreinte_contenu_invalide" }, { status: 400 });
+  }
 
   const { data: workflow, error: workflowError } = await access.supabase
     .from("admission_workflows")
@@ -97,7 +101,8 @@ export async function POST(request: NextRequest, context: Context) {
   if (canonicalDefinition === null) {
     return tenantJson(access, { error: "brouillon_invalide" }, { status: 409 });
   }
-  const requestHash = createHash("sha256").update(canonicalDefinition, "utf8").digest("hex");
+  const currentDraftHash = createHash("sha256").update(canonicalDefinition, "utf8").digest("hex");
+  const requestHash = expectedRequestHash || currentDraftHash;
 
   const { data: previousPublication, error: previousError } = await access.supabase
     .from("admission_workflow_versions")
@@ -114,6 +119,9 @@ export async function POST(request: NextRequest, context: Context) {
       requestHash,
       workflow.active_version_id,
     );
+  }
+  if (expectedRequestHash && expectedRequestHash !== currentDraftHash) {
+    return tenantJson(access, { error: "brouillon_modifie_recharger" }, { status: 409 });
   }
 
   const { data: latest, error: latestError } = await access.supabase
