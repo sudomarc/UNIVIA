@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
 import {
   allocateStudentCredit,
   creditBalance,
@@ -122,11 +124,16 @@ test("latest credit-apply migration treats idempotency keys as exact student-sco
   assert.doesNotMatch(migration, /idempotency_key like/i);
 });
 
-test("credit API denies ledger reads and writes to every non-accountant role", () => {
-  const route = readFileSync(
-    "src/app/api/schools/[slug]/accounting/students/[id]/credit/route.ts",
-    "utf8"
-  );
+test("executed credit API returns 403 to non-accountants before touching the ledger", async () => {
+  const routePath = "src/app/api/schools/[slug]/accounting/students/[id]/credit/route.ts";
+  const routeSource = readFileSync(routePath, "utf8");
+  const compiled = ts.transpileModule(routeSource, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+    fileName: routePath,
+  });
   const roles: SchoolRole[] = [
     "director",
     "admin",
@@ -139,19 +146,117 @@ test("credit API denies ledger reads and writes to every non-accountant role", (
   for (const role of roles) {
     assert.equal(roleCanAccess(role, "student_finance_read"), false, `${role} must not read credit details`);
     assert.equal(roleCanAccess(role, "finance_write"), false, `${role} must not mutate credits`);
+
+    let ledgerAccesses = 0;
+    let rpcCalls = 0;
+    let rateLimitCalls = 0;
+    let bodyReads = 0;
+    let accessChecks = 0;
+    let tokenReads = 0;
+
+    const responseJson = (body: unknown, init?: ResponseInit) =>
+      new Response(JSON.stringify(body), {
+        status: init?.status ?? 200,
+        headers: { "content-type": "application/json" },
+      });
+    const mockedRequire = (specifier: string) => {
+      if (specifier === "next/server") return { NextResponse: { json: responseJson } };
+      if (specifier === "@/lib/auth") {
+        return {
+          REFRESH_COOKIE: "refresh-token",
+          requestAccessToken: () => {
+            tokenReads++;
+            return "synthetic-access-token";
+          },
+          setSessionCookies: () => {
+            throw new Error("session cookies must not be changed on denied access");
+          },
+        };
+      }
+      if (specifier === "@/lib/school-access") {
+        return {
+          resolveSchoolAccess: async (token: string, slug: string) => {
+            accessChecks++;
+            assert.equal(token, "synthetic-access-token");
+            assert.equal(slug, "ecole-fictive");
+            return {
+              ok: true,
+              access: {
+                role,
+                school: { id: "11111111-1111-4111-8111-111111111111" },
+                supabase: {
+                  from: () => {
+                    ledgerAccesses++;
+                    throw new Error("denied role reached the ledger");
+                  },
+                  rpc: () => {
+                    rpcCalls++;
+                    throw new Error("denied role reached a credit RPC");
+                  },
+                },
+              },
+            };
+          },
+        };
+      }
+      if (specifier === "@/lib/school-permissions") return { roleCanAccess };
+      if (specifier === "@/lib/rate-limit") {
+        return {
+          applyRateLimit: () => {
+            rateLimitCalls++;
+            return { allowed: true };
+          },
+        };
+      }
+      if (specifier === "@/lib/student-credit") {
+        return {
+          availableCreditBalance: () => { throw new Error("credit balance must not be read"); },
+          creditBalance: () => { throw new Error("ledger balance must not be read"); },
+          planCreditExpiry: () => { throw new Error("credit expiry must not be read"); },
+        };
+      }
+      throw new Error(`Unexpected route dependency: ${specifier}`);
+    };
+
+    const exports: Record<string, unknown> = {};
+    const mockModule = { exports };
+    runInNewContext(compiled.outputText, {
+      exports,
+      module: mockModule,
+      require: mockedRequire,
+    });
+    const handlers = mockModule.exports as {
+      GET: (request: unknown, context: unknown) => Promise<Response>;
+      POST: (request: unknown, context: unknown) => Promise<Response>;
+    };
+    const context = {
+      params: Promise.resolve({
+        slug: "ecole-fictive",
+        id: "22222222-2222-4222-8222-222222222222",
+      }),
+    };
+    const makeRequest = () => ({
+      cookies: { get: () => undefined },
+      async json() {
+        bodyReads++;
+        return { idempotency_key: "synthetic-key-123" };
+      },
+    });
+
+    for (const [method, handler] of [["GET", handlers.GET], ["POST", handlers.POST]] as const) {
+      const response = await handler(makeRequest(), context);
+      assert.equal(response.status, 403, `${method} must deny ${role}`);
+      assert.deepEqual(await response.json(), { error: "permission_finance_requise" });
+    }
+
+    assert.equal(tokenReads, 2, "GET and POST must resolve their authentication token");
+    assert.equal(accessChecks, 2, "GET and POST must resolve access for the requested school");
+    assert.equal(ledgerAccesses, 0, `${role} must not query the ledger`);
+    assert.equal(rpcCalls, 0, `${role} must not invoke a credit RPC`);
+    assert.equal(rateLimitCalls, 0, `${role} must be rejected before mutation handling`);
+    assert.equal(bodyReads, 0, `${role} POST body must not be processed`);
   }
+
   assert.equal(roleCanAccess("accountant", "student_finance_read"), true);
   assert.equal(roleCanAccess("accountant", "finance_write"), true);
-
-  const authorize = route.slice(route.indexOf("async function authorize"), route.indexOf("export async function GET"));
-  assert.match(authorize, /roleCanAccess\(auth\.access\.role, capability\)/);
-  assert.match(authorize, /permission_finance_requise[\s\S]*status: 403/);
-
-  const getHandler = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
-  assert.match(getHandler, /authorize\(request, context, "student_finance_read"\)/);
-  assert.ok(getHandler.indexOf("authorize(request") < getHandler.indexOf('.from("student_credit_ledger")'));
-
-  const postHandler = route.slice(route.indexOf("export async function POST"));
-  assert.match(postHandler, /authorize\(request, context, "finance_write"\)/);
-  assert.ok(postHandler.indexOf("authorize(request") < postHandler.indexOf("request.json()"));
 });
