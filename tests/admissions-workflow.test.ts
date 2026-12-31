@@ -287,6 +287,11 @@ test("admission documents use a private bucket, MIME allow-list and expiring URL
     assert.match(source, /candidate_id|applications\.school_id/);
     assert.doesNotMatch(source, /publicUrl/);
   }
+  assert.match(staffDownload, /requireModuleAccessFromSchoolAccess\(access,\s*"admissions"\)/);
+  assert.ok(
+    staffDownload.indexOf("requireModuleAccessFromSchoolAccess") < staffDownload.indexOf(".from("),
+    "the Admissions entitlement must be checked before reading the document",
+  );
 });
 
 test("staff workflow routes call the audited RPCs and never accept a school from the client", () => {
