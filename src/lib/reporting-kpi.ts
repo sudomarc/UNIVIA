@@ -39,6 +39,13 @@ function unavailable(code: string, reason: string): KpiValue {
 
 export type EnrollmentRow = { status: string; program_id: string };
 
+/** Fetch one extra row so callers can distinguish a complete result from a truncated source. */
+export const MAX_KPI_SOURCE_ROWS = 10_000;
+
+export function isKpiSourceLimitExceeded(rowCount: number): boolean {
+  return rowCount > MAX_KPI_SOURCE_ROWS;
+}
+
 /** Effectifs : inscriptions validées/actives, cellules par formation. */
 export function computeEnrollmentHeadcount(
   rows: readonly EnrollmentRow[],
@@ -157,7 +164,12 @@ export function computeFinanceStudentDetail(
  * Présences : pas de référentiel de séances terminées/attendues.
  * Progression : statistiques officielles bloquées sans règles validées.
  */
-export function unavailableKpi(code: string, rulesValidated: boolean): KpiValue {
+export function unavailableKpi(
+  code: string,
+  rulesValidated: boolean,
+  reason?: string
+): KpiValue {
+  if (reason) return unavailable(code, reason);
   if (code === "progression_rate" && !rulesValidated) {
     return unavailable(code, "regles_non_validees");
   }

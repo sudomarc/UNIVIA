@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
 import {
   buildReportCsv,
   buildReportPdf,
@@ -8,6 +10,8 @@ import {
   computeEnrollmentHeadcount,
   computeFinanceCollected,
   computeFinanceStudentDetail,
+  isKpiSourceLimitExceeded,
+  MAX_KPI_SOURCE_ROWS,
   unavailableKpi,
 } from "../src/lib/reporting-kpi.ts";
 import { canAccessKpi } from "../src/lib/reporting.ts";
@@ -43,6 +47,130 @@ test("enrollment total below the privacy threshold is withheld", () => {
   assert.deepEqual(value.cells, [
     { key: null, count: null, suppressed: true },
   ]);
+});
+
+test("KPI source limit detects truncation instead of treating a capped page as a total", () => {
+  assert.equal(isKpiSourceLimitExceeded(MAX_KPI_SOURCE_ROWS - 1), false);
+  assert.equal(isKpiSourceLimitExceeded(MAX_KPI_SOURCE_ROWS), false);
+  assert.equal(isKpiSourceLimitExceeded(MAX_KPI_SOURCE_ROWS + 1), true);
+
+  const server = readFileSync("src/lib/reporting-kpi-server.ts", "utf8");
+  assert.equal(
+    server.split(".limit(KPI_SOURCE_PROBE_LIMIT)").length - 1,
+    4,
+    "every source query must read one sentinel row beyond the published maximum",
+  );
+  assert.match(server, /limite_source_atteinte/);
+});
+
+test("server KPI calculations with more than 10000 source rows are unavailable, not truncated totals", async () => {
+  const rowsByTable: Record<string, Record<string, unknown>[]> = {
+    administrative_enrollments: Array.from({ length: MAX_KPI_SOURCE_ROWS + 1 }, () => ({
+      status: "active",
+      program_id: "synthetic-program",
+    })),
+    applications: Array.from({ length: MAX_KPI_SOURCE_ROWS + 1 }, () => ({
+      status: "accepted",
+      submitted_at: "2026-12-01T00:00:00.000Z",
+    })),
+    payments: Array.from({ length: MAX_KPI_SOURCE_ROWS + 1 }, () => ({
+      student_id: "synthetic-student",
+      montant_gnf: 100,
+      validation_status: "validated",
+    })),
+  };
+  const limits: number[] = [];
+  const mockSupabaseAdmin = {
+    from(table: string) {
+      const query = {
+        select() { return query; },
+        eq() { return query; },
+        gte() { return query; },
+        lte() { return query; },
+        limit(value: number) {
+          limits.push(value);
+          return query;
+        },
+        then(
+          resolve: (value: { data: Record<string, unknown>[]; error: null }) => unknown,
+          reject?: (reason: unknown) => unknown,
+        ) {
+          return Promise.resolve({ data: rowsByTable[table] ?? [], error: null }).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+  };
+
+  const sourcePath = "src/lib/reporting-kpi-server.ts";
+  const source = readFileSync(sourcePath, "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+    fileName: sourcePath,
+  });
+  const moduleExports: Record<string, unknown> = {};
+  const serverModule = { exports: moduleExports };
+  const routeDependencies: Record<string, unknown> = {
+    "server-only": {},
+    "@/lib/supabase-admin": {
+      createSupabaseAdmin: () => mockSupabaseAdmin,
+    },
+    "@/lib/reporting-kpi": {
+      computeAdmissionsConversion,
+      computeEnrollmentHeadcount,
+      computeFinanceCollected,
+      computeFinanceStudentDetail,
+      isKpiSourceLimitExceeded,
+      MAX_KPI_SOURCE_ROWS,
+      unavailableKpi,
+    },
+    "@/lib/reporting": { canAccessKpi },
+  };
+  runInNewContext(compiled.outputText, {
+    exports: moduleExports,
+    module: serverModule,
+    require: (specifier: string) => {
+      if (!(specifier in routeDependencies)) {
+        throw new Error(`Unexpected reporting dependency: ${specifier}`);
+      }
+      return routeDependencies[specifier];
+    },
+  });
+  const { computeKpiValues } = serverModule.exports as {
+    computeKpiValues: (input: {
+      schoolId: string;
+      role: string;
+      kpiCodes: string[];
+      periodStart: string;
+      periodEnd: string;
+      rulesValidated: boolean;
+    }) => Promise<{ code: string; status: string; value: number | null; reason: string | null }[]>;
+  };
+
+  const values = await computeKpiValues({
+    schoolId: "synthetic-school",
+    role: "director",
+    kpiCodes: [
+      "enrollment_headcount",
+      "admissions_conversion",
+      "finance_collected_aggregate",
+    ],
+    periodStart: "2026-12-01",
+    periodEnd: "2026-12-31",
+    rulesValidated: false,
+  });
+  assert.deepEqual(
+    Array.from(values, ({ code, status, value, reason }) => ({ code, status, value, reason })),
+    [
+      { code: "enrollment_headcount", status: "indisponible", value: null, reason: "limite_source_atteinte" },
+      { code: "admissions_conversion", status: "indisponible", value: null, reason: "limite_source_atteinte" },
+      { code: "finance_collected_aggregate", status: "indisponible", value: null, reason: "limite_source_atteinte" },
+    ],
+  );
+  assert.deepEqual(limits, Array.from({ length: 3 }, () => MAX_KPI_SOURCE_ROWS + 1));
 });
 
 test("admissions conversion is accepted over submitted, null when empty", () => {

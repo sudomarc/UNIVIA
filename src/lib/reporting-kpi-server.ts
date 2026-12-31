@@ -5,11 +5,16 @@ import {
   computeEnrollmentHeadcount,
   computeFinanceCollected,
   computeFinanceStudentDetail,
+  isKpiSourceLimitExceeded,
+  MAX_KPI_SOURCE_ROWS,
   unavailableKpi,
   type KpiValue,
   type PaymentRow,
 } from "@/lib/reporting-kpi";
 import { canAccessKpi } from "@/lib/reporting";
+
+const KPI_SOURCE_LIMIT_REASON = "limite_source_atteinte";
+const KPI_SOURCE_PROBE_LIMIT = MAX_KPI_SOURCE_ROWS + 1;
 
 /**
  * Calcul serveur des KPI (#434), strictement tenant-scopé. Chaque KPI
@@ -41,9 +46,14 @@ export async function computeKpiValues(input: {
           .select("status,program_id")
           .eq("school_id", input.schoolId)
           .lte("enrolled_at", periodEndExclusive)
-          .limit(10000);
+          .limit(KPI_SOURCE_PROBE_LIMIT);
         if (error) throw error;
-        values.push(computeEnrollmentHeadcount(data ?? []));
+        const rows = data ?? [];
+        values.push(
+          isKpiSourceLimitExceeded(rows.length)
+            ? unavailableKpi(code, input.rulesValidated, KPI_SOURCE_LIMIT_REASON)
+            : computeEnrollmentHeadcount(rows)
+        );
       } else if (code === "admissions_conversion") {
         const { data, error } = await admin
           .from("applications")
@@ -51,9 +61,14 @@ export async function computeKpiValues(input: {
           .eq("school_id", input.schoolId)
           .gte("submitted_at", `${input.periodStart}T00:00:00Z`)
           .lte("submitted_at", periodEndExclusive)
-          .limit(10000);
+          .limit(KPI_SOURCE_PROBE_LIMIT);
         if (error) throw error;
-        values.push(computeAdmissionsConversion(data ?? []));
+        const rows = data ?? [];
+        values.push(
+          isKpiSourceLimitExceeded(rows.length)
+            ? unavailableKpi(code, input.rulesValidated, KPI_SOURCE_LIMIT_REASON)
+            : computeAdmissionsConversion(rows)
+        );
       } else if (
         code === "finance_collected_aggregate" ||
         code === "finance_student_detail"
@@ -67,8 +82,16 @@ export async function computeKpiValues(input: {
       } else {
         values.push(unavailableKpi(code, input.rulesValidated));
       }
-    } catch {
-      values.push(unavailableKpi(code, input.rulesValidated));
+    } catch (error) {
+      values.push(
+        unavailableKpi(
+          code,
+          input.rulesValidated,
+          error instanceof Error && error.message === KPI_SOURCE_LIMIT_REASON
+            ? KPI_SOURCE_LIMIT_REASON
+            : undefined
+        )
+      );
     }
   }
   return values;
@@ -84,9 +107,13 @@ async function fetchPayments(
     .eq("students.school_id", input.schoolId)
     .gte("recu_le", input.periodStart)
     .lte("recu_le", input.periodEnd)
-    .limit(10000);
+    .limit(KPI_SOURCE_PROBE_LIMIT);
   if (!withStatus.error) {
-    return (withStatus.data ?? []) as PaymentRow[];
+    const rows = (withStatus.data ?? []) as PaymentRow[];
+    if (isKpiSourceLimitExceeded(rows.length)) {
+      throw new Error(KPI_SOURCE_LIMIT_REASON);
+    }
+    return rows;
   }
   // Colonne validation_status absente avant application autorisée de la
   // migration #302 : tous les paiements existants sont historiques.
@@ -96,7 +123,11 @@ async function fetchPayments(
     .eq("students.school_id", input.schoolId)
     .gte("recu_le", input.periodStart)
     .lte("recu_le", input.periodEnd)
-    .limit(10000);
+    .limit(KPI_SOURCE_PROBE_LIMIT);
   if (legacy.error) throw legacy.error;
-  return (legacy.data ?? []) as PaymentRow[];
+  const rows = (legacy.data ?? []) as PaymentRow[];
+  if (isKpiSourceLimitExceeded(rows.length)) {
+    throw new Error(KPI_SOURCE_LIMIT_REASON);
+  }
+  return rows;
 }
