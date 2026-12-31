@@ -133,14 +133,35 @@ export function canAccessKpi(
 export function suppressSmallCells<T extends { count: number }>(
   cells: readonly T[],
   minCellSize: number
-): (T & { suppressed: boolean })[] {
+): (Omit<T, "count"> & { count: number | null; suppressed: boolean })[] {
   if (!Number.isInteger(minCellSize) || minCellSize < 1) {
     throw new Error("seuil_cellule_invalide");
   }
-  return cells.map((cell) => ({
-    ...cell,
-    suppressed: cell.count > 0 && cell.count < minCellSize,
-  }));
+
+  const suppressed = new Set(
+    cells.flatMap((cell, index) =>
+      cell.count > 0 && cell.count < minCellSize ? [index] : []
+    )
+  );
+  // If exactly one cell is hidden, hide the smallest visible positive cell too:
+  // otherwise the total lets a reader recover the suppressed count by subtraction.
+  if (suppressed.size === 1) {
+    const complementary = cells
+      .map((cell, index) => ({ index, count: cell.count }))
+      .filter(({ index, count }) => !suppressed.has(index) && count >= minCellSize)
+      .sort((a, b) => a.count - b.count || a.index - b.index)[0];
+    if (complementary) suppressed.add(complementary.index);
+  }
+
+  return cells.map((cell, index) => {
+    const isSuppressed = suppressed.has(index);
+    const { count, ...rest } = cell;
+    return {
+      ...rest,
+      count: isSuppressed ? null : count,
+      suppressed: isSuppressed,
+    };
+  });
 }
 
 export type DataFreshness = {
