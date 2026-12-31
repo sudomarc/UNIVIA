@@ -7,6 +7,7 @@ import { applyRateLimit } from "@/lib/rate-limit";
 import {
   buildOfficialDocumentPdf,
   isGeneratableDocumentType,
+  officialDocumentContentHash,
   OFFICIAL_DOCUMENT_TEMPLATE_VERSION,
   verificationPayload,
   type OfficialDocumentSnapshot,
@@ -122,7 +123,7 @@ export async function POST(request: NextRequest, context: Context) {
     type: "attestation_scolarite",
     snapshot,
   });
-  const contentHash = createHash("sha256").update(pdf).digest("hex");
+  const contentHash = officialDocumentContentHash(pdf);
 
   const { data, error } = await access.supabase
     .from("official_documents")

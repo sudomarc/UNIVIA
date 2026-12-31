@@ -151,6 +151,7 @@ test("#203 document personnel : ID forgé autre étudiant/tenant/révoqué refus
   assert.match(route, /createSignedUrl\(storagePath, PORTAL_DOCUMENT_SIGNED_URL_TTL_SECONDS/);
   assert.match(route, /resolvePortalContext/);
   assert.match(route, /\.eq\("student_id", studentId\)/);
+  assert.match(route, /matchesOfficialDocumentContentHash/);
 });
 
 // --- #187 ---------------------------------------------------------------

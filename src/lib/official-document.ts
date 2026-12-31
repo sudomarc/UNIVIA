@@ -13,6 +13,7 @@
  * restent bloqués tant que leurs règles ne sont pas validées.
  */
 
+import { createHash } from "node:crypto";
 import { buildTextPdf } from "./payment-receipt.ts";
 
 export const OFFICIAL_DOCUMENT_TYPES = [
@@ -83,6 +84,21 @@ export function buildOfficialDocumentPdf(input: {
   snapshot: OfficialDocumentSnapshot;
 }): Uint8Array {
   return buildTextPdf(officialDocumentLines(input));
+}
+
+export function officialDocumentContentHash(pdf: Uint8Array): string {
+  return createHash("sha256").update(pdf).digest("hex");
+}
+
+export function matchesOfficialDocumentContentHash(
+  pdf: Uint8Array,
+  expectedHash: unknown
+): boolean {
+  return (
+    typeof expectedHash === "string" &&
+    /^[0-9a-f]{64}$/.test(expectedHash) &&
+    officialDocumentContentHash(pdf) === expectedHash
+  );
 }
 
 /** Réponse publique minimale : jamais le contenu du document. */

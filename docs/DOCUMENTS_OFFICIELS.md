@@ -16,6 +16,11 @@ Le PDF affiche cette version. Les snapshots antérieurs au versionnement restent
 téléchargeables sans version affichée ; aucun numéro de version n'est inventé
 pour ces documents historiques.
 
+Au téléchargement, le PDF régénéré depuis le snapshot doit correspondre à
+l'empreinte enregistrée avant d'être placé dans le stockage privé et servi par
+URL signée. En cas d'écart ou d'empreinte mal formée, le téléchargement échoue
+sans remplacer l'objet stocké ni émettre d'URL.
+
 ## Limites avant usage officiel
 
 Les relevés et procès-verbaux restent bloqués tant que leurs règles métier ne

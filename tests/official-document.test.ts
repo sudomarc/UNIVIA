@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import {
   buildOfficialDocumentPdf,
   isGeneratableDocumentType,
+  matchesOfficialDocumentContentHash,
+  officialDocumentContentHash,
   OFFICIAL_DOCUMENT_TEMPLATE_VERSION,
   publicVerificationView,
   verificationPayload,
@@ -84,6 +86,28 @@ test("legacy snapshots remain renderable without a template version", () => {
   assert.doesNotMatch(text, /Version du modele/);
 });
 
+test("official document download integrity matches only the issued PDF hash", () => {
+  const pdf = buildOfficialDocumentPdf({
+    reference: "DOC-20261217-ABCD1234",
+    type: "attestation_scolarite",
+    snapshot: {
+      schoolName: "Institut Exemple",
+      studentName: "Etudiant Test",
+      matricule: null,
+      classeName: null,
+      academicYearLabel: null,
+      issuedAt: "2026-12-17T10:00:00.000Z",
+      templateVersion: OFFICIAL_DOCUMENT_TEMPLATE_VERSION,
+    },
+  });
+  const hash = officialDocumentContentHash(pdf);
+  assert.match(hash, /^[0-9a-f]{64}$/);
+  assert.equal(matchesOfficialDocumentContentHash(pdf, hash), true);
+  assert.equal(matchesOfficialDocumentContentHash(pdf, "0".repeat(64)), false);
+  assert.equal(matchesOfficialDocumentContentHash(pdf, "invalid"), false);
+  assert.equal(matchesOfficialDocumentContentHash(pdf, null), false);
+});
+
 test("migration: unique reference/token hash, immutable snapshot, revocation history", () => {
   const migration = readFileSync(
     "supabase/migrations/20261227000006_official_documents.sql",
@@ -109,4 +133,17 @@ test("routes: issuance gated, public verify rate-limited and minimal", () => {
   assert.match(verify, /public:documents:verify/);
   assert.match(verify, /publicVerificationView/);
   assert.doesNotMatch(verify, /snapshot/);
+});
+
+test("student document download verifies the immutable hash before storage upload", () => {
+  const download = readFileSync(
+    "src/app/api/schools/[slug]/student-portal/documents/[id]/download/route.ts",
+    "utf8"
+  );
+  assert.match(download, /snapshot,content_hash/);
+  assert.match(download, /matchesOfficialDocumentContentHash\(pdf,\s*document\.content_hash\)/);
+  assert.ok(
+    download.indexOf("matchesOfficialDocumentContentHash") <
+      download.indexOf('.upload(storagePath')
+  );
 });
