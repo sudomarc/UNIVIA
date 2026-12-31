@@ -34,7 +34,8 @@ expiration sont vérifiées côté serveur.
   rejeu 300 s, comparaison en temps constant.
 - Livraison idempotente par `(abonnement, event_id)`, retries bornés
   avec backoff plafonné, historique des tentatives.
-- URL HTTPS uniquement ; les IP privées reconnues et les suffixes locaux
+- URL HTTPS uniquement ; les IP privées reconnues, l'espace partagé
+  RFC 6598 et les suffixes locaux
   (`.localhost`, `.local`, `.internal`, `.lan`, `.home.arpa`) sont refusés.
   Ce contrôle n'effectue pas de résolution DNS : toute future livraison devra
   aussi refuser les résolutions non publiques et les redirections.

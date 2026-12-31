@@ -10,6 +10,7 @@
  */
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 
 export const PARTNER_SCOPES = [
   "students:read",
@@ -65,6 +66,14 @@ export function partnerKeyAuthorized(
 
 const PRIVATE_HOST =
   /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[::1\]|0\.)/i;
+
+function isSharedIpv4Host(hostname: string): boolean {
+  if (isIP(hostname) !== 4) return false;
+  const [firstOctet, secondOctet] = hostname.split(".").map(Number);
+  // RFC 6598 shared address space is not globally reachable.
+  return firstOctet === 100 && secondOctet >= 64 && secondOctet <= 127;
+}
+
 const LOCAL_ONLY_HOST_SUFFIXES = [
   ".localhost",
   ".local",
@@ -89,6 +98,7 @@ export function isSafeWebhookUrl(raw: string): boolean {
   if (url.username || url.password) return false;
   const hostname = url.hostname.toLowerCase().replace(/\.+$/, "");
   if (PRIVATE_HOST.test(hostname)) return false;
+  if (isSharedIpv4Host(hostname)) return false;
   if (LOCAL_ONLY_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix))) {
     return false;
   }
