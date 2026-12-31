@@ -70,10 +70,17 @@ test("mapScanResponse : session expirée et erreur serveur", () => {
 test("mapReplayScanResponse : refus serveur isole le scan, session expirée reste réessayable", () => {
   assert.equal(mapReplayScanResponse(201, { ok: true }), "confirme");
   assert.equal(mapReplayScanResponse(409, { error: "doublon" }), "doublon");
-  assert.equal(mapReplayScanResponse(400, { error: "qr_invalide" }), "rejete_definitif");
+  assert.equal(mapReplayScanResponse(404, { error: "qr_invalide" }), "rejete_definitif");
   assert.equal(mapReplayScanResponse(403, { error: "role_requis" }), "contexte_invalide");
   assert.equal(mapReplayScanResponse(401, { error: "session_invalide" }), "reessayer");
   assert.equal(mapReplayScanResponse(503, { error: "erreur_base" }), "reessayer");
+});
+
+test("mapReplayScanResponse : le statut HTTP prévaut sur un corps métier incohérent", () => {
+  assert.equal(mapReplayScanResponse(403, { error: "doublon" }), "contexte_invalide");
+  assert.equal(mapReplayScanResponse(500, { error: "doublon" }), "reessayer");
+  assert.equal(mapReplayScanResponse(500, { error: "qr_invalide" }), "reessayer");
+  assert.equal(mapReplayScanResponse(400, { error: "qr_invalide" }), "reessayer");
 });
 
 test("doitMettreEnFile : uniquement réessayable, jamais rejet définitif ni confirmé (politique en DIRECT)", () => {

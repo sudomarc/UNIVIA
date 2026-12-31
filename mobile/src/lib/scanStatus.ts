@@ -81,8 +81,8 @@ export function mapReplayScanResponse(
   body: ScanApiBody | null
 ): ReplayResult {
   if (httpStatus === 201) return "confirme";
-  if (body?.error === "doublon") return "doublon";
-  if (body?.error === "qr_invalide") return "rejete_definitif";
+  if (httpStatus === 409 && body?.error === "doublon") return "doublon";
+  if (httpStatus === 404 && body?.error === "qr_invalide") return "rejete_definitif";
   if (httpStatus === 403) return "contexte_invalide";
   return "reessayer";
 }
