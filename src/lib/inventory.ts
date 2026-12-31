@@ -16,6 +16,13 @@ export type InventorySettings = {
   accounting_scope_reference: string | null;
 };
 
+/** Les opérations d'inventaire sont interdites tant que le module du tenant est dormant. */
+export function inventoryModuleOperational(
+  settings: Pick<InventorySettings, "enabled"> | null | undefined
+): boolean {
+  return settings?.enabled === true;
+}
+
 export function validateInventoryActivation(
   settings: InventorySettings
 ): { ok: true } | { ok: false; error: string } {
