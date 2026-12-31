@@ -6,6 +6,7 @@ import {
   dejaEnAttente,
   ajouterConfirmationLocale,
   ajouterEntree,
+  parseFileItems,
   verifierSanteStockage,
   nombreEnAttente,
   nombreEnAttenteAvecCours,
@@ -40,6 +41,17 @@ function readScanStoreSource(): string {
     }
   }
   throw new Error("Unable to locate mobile/src/store/scan.ts");
+}
+
+function readEncryptedQueueSource(): string {
+  for (const path of ["src/services/encryptedQueue.ts", "mobile/src/services/encryptedQueue.ts"]) {
+    try {
+      return readFileSync(path, "utf8");
+    } catch {
+      // The test runs from the mobile package in CI and may run from the repo root locally.
+    }
+  }
+  throw new Error("Unable to locate mobile/src/services/encryptedQueue.ts");
 }
 
 test("nouvelleEntree normalise le QR et démarre en attente", () => {
@@ -211,6 +223,43 @@ test("FileStore virtuel conserve les entrées", async () => {
   const store = storeVirtuel();
   await store.store.save([nouvelleEntree("id-1", scan, origin)]);
   assert.equal((await store.store.load())[0].id, "id-1");
+});
+
+test("parseFileItems preserves valid current and legacy queue entries", () => {
+  const current = nouvelleEntree("id-1", scan, origin);
+  const legacy = nouvelleEntree("legacy-1", scan);
+
+  assert.deepEqual(parseFileItems([current, legacy]), [current, legacy]);
+});
+
+test("parseFileItems rejects malformed entries instead of silently accepting a partial queue", () => {
+  const entry = nouvelleEntree("id-1", scan, origin);
+
+  assert.equal(parseFileItems(null), null);
+  assert.equal(parseFileItems({ items: [entry] }), null);
+  assert.equal(parseFileItems([entry, { ...entry, etat: "unknown" }]), null);
+  assert.equal(parseFileItems([{ ...entry, essais: -1 }]), null);
+  assert.equal(parseFileItems([{ ...entry, origin: { userId: origin.userId } }]), null);
+});
+
+test("encrypted queue and legacy migration validate entries and preserve malformed legacy data", () => {
+  const source = readEncryptedQueueSource();
+  assert.match(source, /const items = parseFileItems\(parsed\);\s*if \(!items\) throw new Error\("Format de queue invalide"\)/);
+
+  const migrationStart = source.indexOf("export async function migrateFromLegacyStore()");
+  const migrationEnd = source.indexOf("/**\n * Store pour la date de dernière synchronisation", migrationStart);
+  assert.ok(migrationStart >= 0 && migrationEnd > migrationStart, "legacy migration must exist");
+  const migration = source.slice(migrationStart, migrationEnd);
+  const validation = migration.indexOf("const items = parseFileItems(parsed)");
+  const invalidGuard = migration.indexOf("if (!items)", validation);
+  const keyCheck = migration.indexOf("EncryptedFileStore.hasKey()");
+  const removal = migration.indexOf("removeItem(legacyKey)", invalidGuard);
+
+  assert.ok(validation >= 0 && invalidGuard > validation);
+  assert.ok(keyCheck > invalidGuard, "a stored key does not bypass legacy-data validation");
+  assert.ok(removal > invalidGuard, "legacy data is removed only after it has passed validation");
+  assert.match(migration.slice(invalidGuard, removal), /preserving it for recovery/);
+  assert.match(migration.slice(invalidGuard, removal), /return false/);
 });
 
 test("les anciens éléments sans origine sont isolés sans tentative de replay", async () => {

@@ -5,7 +5,7 @@
 
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { FileItem, FileStore } from "../lib/queue";
+import { parseFileItems, type FileItem, type FileStore } from "../lib/queue";
 import { clearScannerIdentity } from "./scannerIdentityStorage";
 
 const ENCRYPTION_KEY_NAME = "vc.mobile.queue.encryption_key.v1";
@@ -131,15 +131,13 @@ export class EncryptedFileStore implements FileStore {
       const decrypted = await decrypt(this.key!, encrypted);
       const parsed: unknown = JSON.parse(decrypted);
 
-      if (!Array.isArray(parsed)) {
-        throw new Error("Format de queue invalide");
-      }
-
-      return parsed as FileItem[];
+      const items = parseFileItems(parsed);
+      if (!items) throw new Error("Format de queue invalide");
+      return items;
     } catch (error) {
       console.error("[EncryptedQueue] Failed to load queue:", error);
-      // En cas d'erreur de déchiffrement, retourner une queue vide
-      // mais ne pas supprimer les données pour permettre une récupération
+      // Never replace an unreadable queue with []: callers must fail closed so
+      // a later write cannot overwrite data that may still be recoverable.
       throw new Error("Impossible de déchiffrer la file locale. Données potentiellement corrompues.");
     }
   }
@@ -204,6 +202,15 @@ export async function migrateFromLegacyStore(): Promise<boolean> {
       return true;
     }
 
+    // Validate the plaintext source before considering it already migrated;
+    // an existing key alone does not prove that the migration completed.
+    const parsed: unknown = JSON.parse(legacyData);
+    const items = parseFileItems(parsed);
+    if (!items) {
+      console.warn("[EncryptedQueue] Legacy data format invalid; preserving it for recovery");
+      return false;
+    }
+
     // Vérifier si déjà migré (clé de chiffrement existe)
     const hasKey = await EncryptedFileStore.hasKey();
     if (hasKey) {
@@ -212,17 +219,9 @@ export async function migrateFromLegacyStore(): Promise<boolean> {
       return true;
     }
 
-    // Parser et valider les données legacy
-    const parsed: unknown = JSON.parse(legacyData);
-    if (!Array.isArray(parsed)) {
-      console.warn("[EncryptedQueue] Legacy data format invalid, removing");
-      await AsyncStorage.removeItem(legacyKey);
-      return true;
-    }
-
     // Initialiser le nouveau stockage chiffré et sauvegarder
     const store = new EncryptedFileStore();
-    await store.save(parsed as FileItem[]);
+    await store.save(items);
 
     // Supprimer l'ancien stockage en clair
     await AsyncStorage.removeItem(legacyKey);

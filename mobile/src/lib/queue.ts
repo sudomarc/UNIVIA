@@ -25,6 +25,61 @@ export type FileStore = {
   save(items: FileItem[]): Promise<void>;
 };
 
+const FILE_STATUSES = new Set<FileItem["etat"]>([
+  "en_attente",
+  "confirme",
+  "rejete",
+  "quarantaine",
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === "string";
+}
+
+function isFileItem(value: unknown): value is FileItem {
+  if (!isRecord(value)) return false;
+  if (
+    typeof value.id !== "string" ||
+    value.id.length === 0 ||
+    typeof value.code_qr !== "string" ||
+    typeof value.cours !== "string" ||
+    typeof value.at !== "string" ||
+    typeof value.etat !== "string" ||
+    !FILE_STATUSES.has(value.etat as FileItem["etat"]) ||
+    typeof value.essais !== "number" ||
+    !Number.isInteger(value.essais) ||
+    value.essais < 0 ||
+    !isOptionalString(value.salle) ||
+    !isOptionalString(value.note) ||
+    !isOptionalString(value.eleve) ||
+    !isOptionalString(value.cours_nom)
+  ) {
+    return false;
+  }
+
+  if (value.origin === undefined) return true;
+  return (
+    isRecord(value.origin) &&
+    typeof value.origin.userId === "string" &&
+    value.origin.userId.length > 0 &&
+    typeof value.origin.schoolSlug === "string" &&
+    value.origin.schoolSlug.length > 0
+  );
+}
+
+/**
+ * Validate persisted queue data as a whole; never drop malformed entries and
+ * continue with a partial queue that could later overwrite recoverable data.
+ */
+export function parseFileItems(value: unknown): FileItem[] | null {
+  if (!Array.isArray(value) || !value.every(isFileItem)) return null;
+  return value;
+}
+
 export type ReplayResult =
   | "confirme"
   | "doublon"
