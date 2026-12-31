@@ -436,6 +436,7 @@ test("the native PostgreSQL lifecycle activates and verifies the bound workflow 
   assert.match(ci, /admissions_workflow_binding_schema\.sql/);
   assert.match(ci, /20270107000000_admission_workflow_versions\.sql/);
   assert.match(ci, /20270108000000_admission_workflow_application_binding\.sql/);
+  assert.match(ci, /20270109000000_admission_workflow_publish_idempotency\.sql/);
   const setup = read("supabase/tests/fixtures/admissions_lifecycle_setup.sql");
   assert.match(setup, /activate_admission_workflow/);
   const assertions = read("supabase/tests/fixtures/admissions_lifecycle_assertions.sql");

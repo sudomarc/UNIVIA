@@ -130,3 +130,31 @@ export function parseAdmissionWorkflowDefinition(
   }
   return checked;
 }
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableJson).join(",")}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record).sort().map((key) =>
+      `${JSON.stringify(key)}:${stableJson(record[key])}`
+    ).join(",")}}`;
+  }
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) throw new Error("Valeur JSON invalide");
+  return serialized;
+}
+
+/**
+ * Canonical content used to bind a publication idempotency key to its exact
+ * workflow meaning. The server-assigned version is not part of that meaning.
+ */
+export function canonicalAdmissionWorkflowDefinition(value: unknown): string | null {
+  const checked = parseAdmissionWorkflowDefinition(value);
+  if (!checked.ok) return null;
+  const semanticDefinition = Object.fromEntries(
+    Object.entries(checked.definition).filter(([key]) => key !== "version"),
+  );
+  return stableJson(semanticDefinition);
+}

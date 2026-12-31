@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import test from "node:test";
 import {
+  canonicalAdmissionWorkflowDefinition,
   parseAdmissionWorkflowDefinition,
   readAdmissionWorkflowBody,
 } from "../src/lib/admission-workflow-definition.ts";
@@ -101,6 +102,36 @@ test("admissions workflow API parser permits only bounded Admissions definitions
   );
 });
 
+test("workflow publication fingerprints ignore version and object-key order, not semantics", () => {
+  const withCondition = {
+    ...definition,
+    transitions: [{
+      ...definition.transitions[0],
+      condition: { path: "documents.complete", operator: "equals", value: true },
+    }],
+  };
+  const reordered = JSON.parse(JSON.stringify(withCondition)) as Record<string, unknown>;
+  reordered.version = 9;
+  const transition = (reordered.transitions as Array<Record<string, unknown>>)[0]!;
+  transition.condition = { value: true, operator: "equals", path: "documents.complete" };
+
+  assert.equal(
+    canonicalAdmissionWorkflowDefinition(withCondition),
+    canonicalAdmissionWorkflowDefinition(reordered),
+  );
+  assert.notEqual(
+    canonicalAdmissionWorkflowDefinition(withCondition),
+    canonicalAdmissionWorkflowDefinition({
+      ...withCondition,
+      transitions: [{
+        ...withCondition.transitions[0],
+        condition: { path: "documents.approved", operator: "equals", value: true },
+      }],
+    }),
+  );
+  assert.equal(canonicalAdmissionWorkflowDefinition({ ...definition, caseType: "finance" }), null);
+});
+
 test("workflow request parser bounds the body before JSON parsing", async () => {
   const valid = await readAdmissionWorkflowBody(new Request("https://example.test", {
     method: "POST",
@@ -137,6 +168,21 @@ test("admissions workflow routes authorize role and entitlement before tenant da
   const helper = readFileSync("src/lib/admission-workflow-route.ts", "utf8");
   assert.match(helper, /authorizeAcademicRequestAny\(request,\s*slug,\s*\["admissions_write"\]\)/);
   assert.match(helper, /requireModuleAccessFromSchoolAccess\(auth\.access,\s*"admissions"\)/);
+
+  const publish = readFileSync(
+    "src/app/api/schools/[slug]/admissions/workflows/[workflowId]/publish/route.ts",
+    "utf8",
+  );
+  assert.match(publish, /idempotency-key/i);
+  assert.match(publish, /publish_idempotency_key/);
+  assert.match(publish, /publish_request_hash/);
+  assert.match(publish, /idempotent:\s*true/);
+  assert.ok(
+    publish.indexOf(".eq(\"publish_idempotency_key\", idempotencyKey)")
+      < publish.indexOf("const version = (latest?.version ?? 0) + 1"),
+    "publication retries must be looked up before allocating another version",
+  );
+  assert.match(publish, /cle_idempotence_reutilisee/);
 });
 
 test("migration enforces tenant RLS, subscription and module entitlement, immutable version ACL", async () => {
@@ -179,6 +225,10 @@ test("migration enforces tenant RLS, subscription and module entitlement, immuta
         ('${betaSchool}', 'active', now() + interval '1 year');
     `);
     await db.exec(readFileSync(migrationPath, "utf8"));
+    await db.exec(readFileSync(
+      "supabase/migrations/20270109000000_admission_workflow_publish_idempotency.sql",
+      "utf8",
+    ));
 
     const asAlpha = async (role = "admissions") => db.exec(`
       reset role;
@@ -228,6 +278,33 @@ test("migration enforces tenant RLS, subscription and module entitlement, immuta
       ),
       /check constraint/,
     );
+    await db.query(
+      `insert into public.admission_workflow_versions
+         (workflow_id, school_id, version, definition, published_by,
+          publish_idempotency_key, publish_request_hash)
+       values ($1, $2, 2, $3::jsonb, $4, 'retry-publication-001', repeat('a', 64))`,
+      [workflowId, alphaSchool, JSON.stringify({ ...definition, version: 2 }), alphaUser],
+    );
+    await assert.rejects(
+      db.query(
+        `insert into public.admission_workflow_versions
+           (workflow_id, school_id, version, definition, published_by,
+            publish_idempotency_key, publish_request_hash)
+         values ($1, $2, 3, $3::jsonb, $4, 'retry-publication-001', repeat('a', 64))`,
+        [workflowId, alphaSchool, JSON.stringify({ ...definition, version: 3 }), alphaUser],
+      ),
+      /duplicate key value violates unique constraint/,
+    );
+    await assert.rejects(
+      db.query(
+        `insert into public.admission_workflow_versions
+           (workflow_id, school_id, version, definition, published_by,
+            publish_idempotency_key, publish_request_hash)
+         values ($1, $2, 3, $3::jsonb, $4, 'missing-hash-001', null)`,
+        [workflowId, alphaSchool, JSON.stringify({ ...definition, version: 3 }), alphaUser],
+      ),
+      /check constraint/,
+    );
     await assert.rejects(
       db.query(
         `insert into public.admission_workflow_versions
@@ -238,8 +315,11 @@ test("migration enforces tenant RLS, subscription and module entitlement, immuta
       /row-level security policy/,
     );
 
-    const alphaRows = await db.query("select school_id, version from public.admission_workflow_versions");
-    assert.deepEqual(alphaRows.rows, [{ school_id: alphaSchool, version: 1 }]);
+    const alphaRows = await db.query("select school_id, version from public.admission_workflow_versions order by version");
+    assert.deepEqual(alphaRows.rows, [
+      { school_id: alphaSchool, version: 1 },
+      { school_id: alphaSchool, version: 2 },
+    ]);
     await assert.rejects(
       db.exec(`update public.admission_workflow_versions set version = 2 where workflow_id = '${workflowId}'`),
       /permission denied/,
