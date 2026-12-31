@@ -487,11 +487,11 @@ await db.exec(`
 `);
 const creditApplyFirst = await asUser(
   accA,
-  `select fee_id, applied_gnf from public.apply_student_credit('${creditApplyStudent}', 'wildXcard')`
+  `select fee_id, applied_gnf, remaining_due_gnf from public.apply_student_credit('${creditApplyStudent}', 'wildXcard')`
 );
 const creditApplyReplay = await asUser(
   accA,
-  `select fee_id, applied_gnf from public.apply_student_credit('${creditApplyStudent}', 'wildXcard')`
+  `select fee_id, applied_gnf, remaining_due_gnf from public.apply_student_credit('${creditApplyStudent}', 'wildXcard')`
 );
 await db.exec(`
   reset role;
@@ -522,13 +522,18 @@ const creditApplyWrites = await db.query(`
 check("crédit: clé identique rejouée une seule fois (#303)",
   creditApplyFirst.error === null &&
     creditApplyReplay.error === null &&
-    creditApplyDifferentKey.error === null &&
+  creditApplyDifferentKey.error === null &&
     creditApplyPercentKey.error === null &&
     Number(creditApplyFirst.rows[0]?.applied_gnf) === 500 &&
+    Number(creditApplyFirst.rows[0]?.remaining_due_gnf) === 4500 &&
     Number(creditApplyReplay.rows[0]?.applied_gnf) === 500 &&
     Number(creditApplyWrites.rows[0]?.count) === 3 &&
     Number(creditApplyWrites.rows[0]?.total) === 700,
   `first=${creditApplyFirst.error ?? JSON.stringify(creditApplyFirst.rows)}, replay=${creditApplyReplay.error ?? JSON.stringify(creditApplyReplay.rows)}, underscore=${creditApplyDifferentKey.error ?? JSON.stringify(creditApplyDifferentKey.rows)}, percent=${creditApplyPercentKey.error ?? JSON.stringify(creditApplyPercentKey.rows)}, writes=${JSON.stringify(creditApplyWrites.rows[0] ?? {})}`);
+check("crédit: le rejeu conserve le reliquat dû (#303)",
+  creditApplyReplay.error === null &&
+    Number(creditApplyReplay.rows[0]?.remaining_due_gnf) === 4500,
+  creditApplyReplay.error ?? JSON.stringify(creditApplyReplay.rows));
 check("crédit: underscore littéral ne rejoue pas une autre clé (#303)",
   creditApplyDifferentKey.error === null &&
     Number(creditApplyDifferentKey.rows[0]?.applied_gnf) === 125,

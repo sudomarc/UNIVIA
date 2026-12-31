@@ -124,6 +124,22 @@ test("latest credit-apply migration treats idempotency keys as exact student-sco
   assert.doesNotMatch(migration, /idempotency_key like/i);
 });
 
+test("credit-apply retries return the current fee remainder instead of a fabricated zero", () => {
+  const migration = readFileSync(
+    "supabase/migrations/20270105000300_student_credit_replay_balance.sql",
+    "utf8"
+  );
+  const replayStart = migration.indexOf("if exists (");
+  const replayEnd = migration.indexOf("return;\n  end if;", replayStart);
+  assert.ok(replayStart >= 0 && replayEnd > replayStart, "idempotent replay branch must exist");
+  const replay = migration.slice(replayStart, replayEnd);
+
+  assert.match(replay, /greatest\([\s\S]*coalesce\(f\.montant_gnf, 0\)/);
+  assert.match(replay, /p\.validation_status in \('validated', 'legacy'\)/);
+  assert.match(replay, /applied\.entry_type = 'credit_applied'/);
+  assert.doesNotMatch(replay, /select l\.fee_id,\s*l\.amount_gnf,\s*0/i);
+});
+
 test("executed credit API returns 403 to non-accountants before touching the ledger", async () => {
   const routePath = "src/app/api/schools/[slug]/accounting/students/[id]/credit/route.ts";
   const routeSource = readFileSync(routePath, "utf8");
