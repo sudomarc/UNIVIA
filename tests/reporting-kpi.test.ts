@@ -26,9 +26,23 @@ test("enrollment headcount counts validated/active and suppresses small cells", 
   ];
   const value = computeEnrollmentHeadcount(rows);
   assert.equal(value.value, 7);
-  const cells = Object.fromEntries((value.cells ?? []).map((c) => [c.key, c]));
-  assert.equal(cells.p1.suppressed, false);
-  assert.equal(cells.p2.suppressed, true);
+  assert.deepEqual(value.cells, [
+    { key: null, count: null, suppressed: true },
+    { key: null, count: null, suppressed: true },
+  ]);
+});
+
+test("enrollment total below the privacy threshold is withheld", () => {
+  const value = computeEnrollmentHeadcount(
+    Array.from({ length: 4 }, () => ({ status: "active", program_id: "small" }))
+  );
+  assert.equal(value.status, "indisponible");
+  assert.equal(value.value, null);
+  assert.equal(value.numerator, null);
+  assert.equal(value.reason, "seuil_confidentialite");
+  assert.deepEqual(value.cells, [
+    { key: null, count: null, suppressed: true },
+  ]);
 });
 
 test("admissions conversion is accepted over submitted, null when empty", () => {

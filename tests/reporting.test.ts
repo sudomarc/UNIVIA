@@ -48,15 +48,16 @@ test("official academic statistics require validated rules", () => {
   assert.equal(refused.ok, false);
 });
 
-test("small cells are suppressed by an explicit policy threshold", () => {
+test("small cells and one complementary cell hide counts to prevent differencing", () => {
   const cells = suppressSmallCells(
     [{ count: 0 }, { count: 2 }, { count: 5 }, { count: 40 }],
     5
   );
   assert.deepEqual(
     cells.map((c) => c.suppressed),
-    [false, true, false, false]
+    [false, true, true, false]
   );
+  assert.deepEqual(cells.map((c) => c.count), [0, null, null, 40]);
 });
 
 test("freshness reports incompleteness instead of inventing values", () => {

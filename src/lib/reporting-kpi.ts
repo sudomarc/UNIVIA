@@ -20,7 +20,7 @@ export type KpiValue = {
   numerator: number | null;
   denominator: number | null;
   reason: string | null;
-  cells?: { key: string; count: number; suppressed: boolean }[];
+  cells?: { key: string | null; count: number | null; suppressed: boolean }[];
   detail?: { student_id: string; total_gnf: number }[];
 };
 
@@ -52,16 +52,20 @@ export function computeEnrollmentHeadcount(
   const cells = suppressSmallCells(
     [...byProgram.entries()].map(([key, count]) => ({ key, count })),
     minCellSize
-  );
+  ).map((cell) => ({
+    ...cell,
+    key: cell.suppressed ? null : cell.key,
+  }));
+  const totalSuppressed = active.length > 0 && active.length < minCellSize;
   return {
     code: "enrollment_headcount",
     label: kpiByCode("enrollment_headcount")?.label ?? "Effectifs inscrits",
-    status: "ok",
-    value: active.length,
+    status: totalSuppressed ? "indisponible" : "ok",
+    value: totalSuppressed ? null : active.length,
     unit: "inscriptions",
-    numerator: active.length,
+    numerator: totalSuppressed ? null : active.length,
     denominator: null,
-    reason: null,
+    reason: totalSuppressed ? "seuil_confidentialite" : null,
     cells,
   };
 }
