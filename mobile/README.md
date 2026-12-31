@@ -12,6 +12,7 @@ Application Android/iOS dédiée au pointage scolaire QR. Le serveur reste l'aut
 - **Retour d'action** : vibration courte lors d'une confirmation ou d'un résultat nécessitant l'attention de l'agent.
 - **État du serveur** : une barre supérieure indique si l'API est joignable. Ce contrôle vérifie l'accès au backend, pas simplement la présence d'un réseau Wi-Fi.
 - **File hors ligne** : les tentatives non validées sont conservées localement en EN ATTENTE. La synchronisation automatique reprend les éléments qui disposent déjà d'un cours attribué ; ils ne deviennent confirmés qu'après réponse du serveur.
+- **Reprise hors ligne après redémarrage** : après un contexte serveur valide, l'identifiant du compte et le slug d'établissement sont conservés dans SecureStore pour attribuer une origine aux prochains scans locaux. Ce cache minimal n'accorde aucun droit et ne confirme aucune présence ; un refus serveur 401/403 ou un contexte d'établissement absent bloque la mise en file. La reconnexion reste soumise au serveur.
 - **Scans hors ligne sans cours** : ils ne sont jamais affectés arbitrairement à une séance. Un scan connecté ultérieur est une nouvelle opération enregistrée séparément ; il ne résout pas automatiquement l'ancien scan.
 - **Accueil agent** : résumé des pointages conservés localement sur l'appareil et raccourci vers le scanner.
 - **Historique** : les 20 dernières entrées locales, filtrables par élève/QR, cours, date et statut. Ce n'est pas un registre global des présences de l'établissement.
@@ -24,6 +25,7 @@ Application Android/iOS dédiée au pointage scolaire QR. Le serveur reste l'aut
 - Les réponses d'accès refusé (403), de session expirée (401) et de requête invalide (400/404 non métier) ne sont pas transformées en pointages hors ligne.
 - Lors d'un rejeu, un refus d'accès serveur (403) isole le pointage local et arrête le lot ; les éléments suivants ne sont pas envoyés pendant ce passage. Une session expirée (401) laisse le pointage en attente pour permettre une nouvelle tentative après reconnexion. La révocation n'annule ni ne valide rétroactivement les données locales.
 - À la déconnexion explicite, l'application avertit l'agent puis révoque la clé locale et supprime l'historique chiffré ainsi que la date de synchronisation. Les pointages en attente non synchronisés sont alors perdus sur cet appareil ; les présences déjà confirmées sur le serveur restent intactes.
+- L'identité minimale mise en cache pour la reprise après redémarrage est supprimée avec la file lors de la déconnexion.
 - Un doublon renvoyé par le serveur est traité comme une présence déjà enregistrée, pas comme une nouvelle présence.
 - Les scans sans cours identifié restent en attente et ne sont jamais rejoués sur une séance ultérieure par supposition. Un nouveau scan en ligne n'est pas assimilé à l'ancien : aucune association implicite ni résolution silencieuse n'est faite.
 

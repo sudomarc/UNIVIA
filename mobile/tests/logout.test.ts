@@ -78,7 +78,7 @@ test("the queue purge is serialized with pending writes and sync operations", ()
   assert.match(implementation, /purgeEncryptedQueueData/);
 });
 
-test("the purge revokes its key and removes sync metadata", () => {
+test("the purge revokes its key and removes sync metadata and cached identity", () => {
   const paths = ["src/services/encryptedQueue.ts", "mobile/src/services/encryptedQueue.ts"];
   let source: string | null = null;
   for (const path of paths) {
@@ -97,4 +97,5 @@ test("the purge revokes its key and removes sync metadata", () => {
 
   assert.match(implementation, /store\.revokeKey\(\)/);
   assert.match(implementation, /EncryptedSyncStore\.remove\(\)/);
+  assert.match(implementation, /clearScannerIdentity\(\)/);
 });

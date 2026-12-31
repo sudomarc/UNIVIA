@@ -6,6 +6,7 @@
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { FileItem, FileStore } from "../lib/queue";
+import { clearScannerIdentity } from "./scannerIdentityStorage";
 
 const ENCRYPTION_KEY_NAME = "vc.mobile.queue.encryption_key.v1";
 const QUEUE_STORAGE_KEY = "vc.mobile.queue.encrypted.v1";
@@ -272,4 +273,5 @@ export async function purgeEncryptedQueueData(): Promise<void> {
   const store = new EncryptedFileStore();
   await store.revokeKey();
   await EncryptedSyncStore.remove();
+  await clearScannerIdentity();
 }

@@ -9,8 +9,10 @@ import { createClient, type SupabaseClient, type Session } from "@supabase/supab
 import "react-native-url-polyfill/auto";
 import { getConfig } from "../lib/configStore";
 import { logoutAndPurge } from "../lib/logout";
+import { parseScannerIdentity } from "../lib/scannerIdentity";
 import { purgeEncryptedQueueData } from "./encryptedQueue";
 import { SecureStorageAdapter } from "./secureStorage";
+import { saveScannerIdentity } from "./scannerIdentityStorage";
 
 let client: SupabaseClient | null = null;
 
@@ -59,11 +61,22 @@ export async function login(email: string, password: string): Promise<LoginResul
       await supabase().auth.signOut().catch(() => {});
       return { ok: false, error: "role" };
     }
-    const account = await accountResponse.json() as { role?: unknown };
+    const account = await accountResponse.json() as {
+      role?: unknown;
+      user?: { id?: unknown };
+      school?: { slug?: unknown } | null;
+    };
     const allowedRoles = new Set(["dev", "admin", "director", "registrar", "teacher", "attendance_agent"]);
     if (typeof account.role !== "string" || !allowedRoles.has(account.role)) {
       await supabase().auth.signOut().catch(() => {});
       return { ok: false, error: "role" };
+    }
+    const identity = parseScannerIdentity({
+      userId: account.user?.id,
+      schoolSlug: account.school?.slug,
+    });
+    if (identity?.userId.toLowerCase() === data.user.id.toLowerCase()) {
+      await saveScannerIdentity(identity).catch(() => undefined);
     }
     return { ok: true, email: data.user.email ?? email.trim() };
   } catch {
