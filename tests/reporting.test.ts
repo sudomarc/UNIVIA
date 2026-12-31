@@ -27,6 +27,21 @@ test("every KPI has definition, source and formula", () => {
   }
 });
 
+test("reports UI contains valid French text, not mojibake", () => {
+  const workspace = readFileSync("src/components/schools/ReportsWorkspace.tsx", "utf8");
+  assert.doesNotMatch(workspace, /[�ǸǷ]/);
+  for (const label of [
+    "Étudiants actifs",
+    "Dépenses",
+    "règlements",
+    "Présences du jour",
+    "Résultats et taux de réussite",
+    "Bientôt",
+  ]) {
+    assert.ok(workspace.includes(label), label);
+  }
+});
+
 test("director sees aggregates only, accountant the nominative detail", () => {
   const director = definitionsForRole("director").map((k) => k.code);
   assert.ok(director.includes("finance_collected_aggregate"));
