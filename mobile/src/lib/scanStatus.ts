@@ -1,3 +1,5 @@
+import type { ReplayResult } from "./queue";
+
 /**
  * Mapping d'une réponse de `POST /api/scan` vers un état métier affichable.
  * Règle absolue : aucun état « confirmé » tant que le serveur n'a pas répondu.
@@ -71,6 +73,18 @@ export function mapScanResponse(
   if (httpStatus === 403) return { kind: "acces_refuse" };
   if (httpStatus === 400 || httpStatus === 404) return { kind: "erreur_requete" };
   return { kind: "erreur_serveur" };
+}
+
+/** Résultat d'un rejeu : un 403 isole la file, un 401 reste réessayable après reconnexion. */
+export function mapReplayScanResponse(
+  httpStatus: ScanApiStatus,
+  body: ScanApiBody | null
+): ReplayResult {
+  if (httpStatus === 201) return "confirme";
+  if (body?.error === "doublon") return "doublon";
+  if (body?.error === "qr_invalide") return "rejete_definitif";
+  if (httpStatus === 403) return "contexte_invalide";
+  return "reessayer";
 }
 
 /** Faut-il mettre le pointage en file d'attente hors ligne après cette réponse ? */

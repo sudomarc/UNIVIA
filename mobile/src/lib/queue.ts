@@ -25,6 +25,13 @@ export type FileStore = {
   save(items: FileItem[]): Promise<void>;
 };
 
+export type ReplayResult =
+  | "confirme"
+  | "doublon"
+  | "rejete_definitif"
+  | "reessayer"
+  | "contexte_invalide";
+
 const REJETS_DEFINITIFS = new Set(["qr_invalide"]);
 
 export function nouvelleEntree(
@@ -123,7 +130,7 @@ export function resumeFile(items: FileItem[]) {
  */
 export async function synchroniser(
   items: FileItem[],
-  replay: (item: FileItem) => Promise<"confirme" | "doublon" | "rejete_definitif" | "reessayer" | "contexte_invalide">,
+  replay: (item: FileItem) => Promise<ReplayResult>,
   currentOrigin: QueueOrigin | null
 ): Promise<{ items: FileItem[]; synchronises: number }> {
   let synchronises = 0;
@@ -165,7 +172,12 @@ export async function synchroniser(
     } else if (result === "rejete_definitif") {
       out.push({ ...item, etat: "rejete" });
     } else if (result === "contexte_invalide") {
-      out.push({ ...item, etat: "quarantaine", note: "Le compte/établissement courant ne correspond pas à l'origine du pointage." });
+      out.push({
+        ...item,
+        etat: "quarantaine",
+        note: "Contexte ou autorisation serveur invalide : pointage isolé, sans nouvelle écriture automatique.",
+      });
+      blocked = true;
     } else {
       out.push({ ...item, essais: item.essais + 1 });
       blocked = true;

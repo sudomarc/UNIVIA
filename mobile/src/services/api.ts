@@ -9,8 +9,8 @@
  */
 
 import { accessToken } from "./auth";
-import { mapScanResponse, type ScanEtat } from "../lib/scanStatus";
-import type { FileItem } from "../lib/queue";
+import { mapReplayScanResponse, mapScanResponse, type ScanEtat } from "../lib/scanStatus";
+import type { FileItem, ReplayResult } from "../lib/queue";
 import { getConfig } from "../lib/configStore";
 import { schoolScopedApiPath } from "../lib/tenantRouting";
 
@@ -214,7 +214,7 @@ export async function pointer(
 }
 
 /** Rejoue un pointage en file (synchronisation). */
-export async function rejouerPointage(item: FileItem): Promise<"confirme" | "doublon" | "rejete_definitif" | "reessayer" | "contexte_invalide"> {
+export async function rejouerPointage(item: FileItem): Promise<ReplayResult> {
   try {
     if (!item.cours) return "reessayer";
     if (!item.origin) return "contexte_invalide";
@@ -233,12 +233,7 @@ export async function rejouerPointage(item: FileItem): Promise<"confirme" | "dou
       method: "POST",
       body: JSON.stringify(payload),
     });
-    if (status === 201) return "confirme";
-    const err = (body as { error?: string } | null)?.error;
-    if (err === "doublon") return "doublon";
-    // Aligné sur le contrat serveur : seul qr_invalide est un rejet définitif.
-    if (err === "qr_invalide") return "rejete_definitif";
-    return "reessayer";
+    return mapReplayScanResponse(status, body);
   } catch {
     return "reessayer";
   }

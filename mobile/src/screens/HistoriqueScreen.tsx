@@ -177,7 +177,7 @@ export function HistoriqueScreen() {
 
       {summary && summary.enQuarantaine > 0 ? (
         <Text style={s.pendingInfo}>
-          {summary.enQuarantaine} pointage(s) isolé(s) : origine absente ou autre compte/établissement. Aucun ne sera synchronisé automatiquement ; les données restent conservées sur cet appareil.
+          {summary.enQuarantaine} pointage(s) isolé(s) : origine absente, autre compte/établissement ou accès refusé par le serveur. Aucun ne sera synchronisé automatiquement ; vérifiez l'accès avant de rescanner.
         </Text>
       ) : null}
       {message ? <Text style={s.message}>{message}</Text> : null}

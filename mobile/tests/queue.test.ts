@@ -100,6 +100,23 @@ test("synchroniser : perte réseau conserve l'entrée et arrête la file", async
   assert.equal(result.items[1].essais, 0);
 });
 
+test("synchroniser : accès refusé isole le scan et arrête les écritures de la session", async () => {
+  const first = nouvelleEntree("id-1", scan, origin);
+  const second = nouvelleEntree("id-2", { ...scan, code_qr: "VC-002" }, origin);
+  let calls = 0;
+  const result = await synchroniser([first, second], async () => {
+    calls++;
+    return "contexte_invalide";
+  }, origin);
+
+  assert.equal(calls, 1);
+  assert.equal(result.synchronises, 0);
+  assert.equal(result.items[0].etat, "quarantaine");
+  assert.match(result.items[0].note ?? "", /autorisation|accès/i);
+  assert.equal(result.items[1].etat, "en_attente");
+  assert.equal(result.items[1].essais, 0);
+});
+
 test("un scan hors ligne sans cours n'est jamais attribué à une séance ultérieure", async () => {
   const unresolved = nouvelleEntree("id-unresolved", {
     code_qr: "VC-UNRESOLVED", cours: "", at: "2026-11-23T08:05:00Z",
