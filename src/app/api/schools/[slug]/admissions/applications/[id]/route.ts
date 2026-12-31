@@ -37,6 +37,21 @@ function transitionFailure(message: string): { error: string; status: 400 | 403 
   if (/admissions permission required/i.test(text)) {
     return { error: "permission_admissions_requise", status: 403 };
   }
+  if (/admissions entitlement required/i.test(text)) {
+    return { error: "module_admissions_requis", status: 403 };
+  }
+  if (/workflow permission required/i.test(text)) {
+    return { error: "permission_workflow_requise", status: 403 };
+  }
+  if (/workflow transition reason required/i.test(text)) {
+    return { error: "motif_transition_requis", status: 400 };
+  }
+  if (/workflow transition condition not satisfied/i.test(text)) {
+    return { error: "condition_workflow_non_satisfaite", status: 409 };
+  }
+  if (/workflow transition missing or ambiguous/i.test(text)) {
+    return { error: "transition_workflow_indisponible", status: 409 };
+  }
   if (/required document not verified/i.test(text)) return { error: "pieces_non_verifiees", status: 409 };
   if (/invalid application transition/i.test(text)) return { error: "transition_invalide", status: 409 };
   if (/outside current school/i.test(text)) return { error: "etablissement_invalide", status: 403 };
@@ -59,6 +74,7 @@ async function authorize(request: NextRequest, slug: string) {
 interface ApplicationRaw {
   id: string;
   status: string;
+  workflow_version_id: string | null;
   form_data: Record<string, unknown> | null;
   documents: unknown;
   admin_notes: string | null;
@@ -103,7 +119,7 @@ export async function GET(request: NextRequest, context: Context) {
 
   const result = await supabase.from("applications")
     .select(`
-      id, reference, status, form_data, documents, admin_notes,
+      id, reference, status, workflow_version_id, form_data, documents, admin_notes,
       submitted_at, reviewed_at, decided_at,
       candidate_id,
       admission_program_id,
@@ -175,6 +191,12 @@ export async function PATCH(request: NextRequest, context: Context) {
   const status = typeof body.status === "string" ? body.status : undefined;
   const adminNotes = body.admin_notes === undefined || body.admin_notes === "" ? null : typeof body.admin_notes === "string" ? body.admin_notes.trim() : null;
   const decisionReason = typeof body.decision_reason === "string" ? body.decision_reason.trim() : "";
+  if (
+    body.transition_reason !== undefined
+    && (typeof body.transition_reason !== "string" || body.transition_reason.trim().length > 1000)
+  ) {
+    return NextResponse.json({ error: "motif_transition_invalide" }, { status: 400 });
+  }
   const deadlineInput = body.additional_docs_deadline;
 
   if (status === undefined && adminNotes === null) {
@@ -194,6 +216,9 @@ export async function PATCH(request: NextRequest, context: Context) {
 
   // Valider les transitions de statut
   const currentStatus = (application as Record<string, unknown>).status as string;
+  const transitionReason = typeof body.transition_reason === "string"
+    ? body.transition_reason.trim()
+    : "";
   if (status !== undefined) {
     if (!isApplicationStatus(currentStatus) || !isApplicationStatus(status)
       || (currentStatus !== status
@@ -232,7 +257,7 @@ export async function PATCH(request: NextRequest, context: Context) {
       {
         p_application_id: id,
         p_target_status: status,
-        p_reason: isDecisionStatus(status) ? decisionReason : "",
+        p_reason: isDecisionStatus(status) ? decisionReason : transitionReason,
         p_correlation_id: correlationId,
       }
     );

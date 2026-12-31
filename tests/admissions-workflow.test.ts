@@ -389,6 +389,13 @@ test("the admissions workspace asks for the decision motive before accepting or 
   assert.match(workspace, /disabled=\{busy \|\| \(isDecisionStatus\(status\) && decisionReasonMissing\)\}/);
 });
 
+test("the admissions workspace can submit a required non-decision workflow reason", () => {
+  const workspace = read("src/components/schools/AdmissionsWorkspace.tsx");
+  assert.match(workspace, /transition_reason:\s*transitionReason\.trim\(\)/);
+  assert.match(workspace, /Motif de transition \(si exigé par le workflow actif\)/);
+  assert.match(workspace, /motif_transition_requis:/);
+});
+
 test("candidate submission is a server-owned transition, not a client timestamp", () => {
   const source = read("src/app/api/admissions/candidates/me/applications/[id]/route.ts");
   assert.match(source, /rpc\(\s*"submit_candidate_application"/);
@@ -422,6 +429,17 @@ test("the coherence migration is applied and asserted by CI", () => {
   assert.match(ci, /20261218000000_fix_admissions_workflow_coherence\.sql/);
   assert.match(ci, /admissions_workflow_coherence_assertions\.sql/);
   assert.ok(ci.includes("postgres-migrations"), "the migration job must exist");
+});
+
+test("the native PostgreSQL lifecycle activates and verifies the bound workflow version", () => {
+  const ci = read(".github/workflows/ci.yml");
+  assert.match(ci, /admissions_workflow_binding_schema\.sql/);
+  assert.match(ci, /20270107000000_admission_workflow_versions\.sql/);
+  assert.match(ci, /20270108000000_admission_workflow_application_binding\.sql/);
+  const setup = read("supabase/tests/fixtures/admissions_lifecycle_setup.sql");
+  assert.match(setup, /activate_admission_workflow/);
+  const assertions = read("supabase/tests/fixtures/admissions_lifecycle_assertions.sql");
+  assert.match(assertions, /application did not retain the active published workflow version/);
 });
 
 test("candidate withdrawal preserves the audit trail instead of deleting the application", () => {

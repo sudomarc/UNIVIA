@@ -40,6 +40,12 @@ declare
   v_notifications int;
   v_error text;
 begin
+  if (select workflow_version_id from public.applications
+      where id = admissions_lifecycle_app_id)
+     is distinct from 'aaaaaaaa-0000-4000-8000-000000000021'::uuid then
+    raise exception 'application did not retain the active published workflow version';
+  end if;
+
   -- =========================================================================
   -- 1. The candidate submits their own draft (PATCH submit=true)
   -- =========================================================================

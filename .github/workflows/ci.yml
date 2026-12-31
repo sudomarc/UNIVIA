@@ -484,6 +484,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261225000002_harden_admissions_conversion_uniqueness.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270106000000_admissions_transition_replay_idempotency.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270106000100_admissions_transition_replay_reason.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/admissions_workflow_binding_schema.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270107000000_admission_workflow_versions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270108000000_admission_workflow_application_binding.sql
 
       - name: Seed two synthetic schools, four staff roles and one candidate
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/admissions_lifecycle_setup.sql

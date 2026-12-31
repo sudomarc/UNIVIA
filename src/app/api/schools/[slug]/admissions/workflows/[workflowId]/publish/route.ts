@@ -77,5 +77,5 @@ export async function POST(request: NextRequest, context: Context) {
     }
     return mapError(access, publishError.code);
   }
-  return tenantJson(access, { version: published }, { status: 201 });
+  return tenantJson(access, { version: published, active: false }, { status: 201 });
 }

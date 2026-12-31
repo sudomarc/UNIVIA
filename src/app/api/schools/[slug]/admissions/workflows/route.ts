@@ -12,7 +12,7 @@ import {
 } from "@/lib/admission-workflow-route";
 
 const WORKFLOW_COLUMNS =
-  "id,school_id,workflow_key,draft_definition,draft_updated_by,created_at,updated_at";
+  "id,school_id,workflow_key,draft_definition,draft_updated_by,active_version_id,created_at,updated_at";
 
 function missingResponse(access: Parameters<typeof tenantJson>[0], code?: string) {
   const missing = isWorkflowTableMissing(code);

@@ -18,11 +18,11 @@ const definition = {
   id: "admission-review",
   caseType: "admissions",
   version: 1,
-  initialState: "submitted",
-  states: ["submitted", "accepted"],
+  initialState: "draft",
+  states: ["draft", "submitted", "under_review", "accepted"],
   transitions: [{
     id: "accept",
-    from: "submitted",
+    from: "under_review",
     to: "accepted",
     requiredPermission: "admissions.decide",
   }],
@@ -35,8 +35,55 @@ test("admissions workflow API parser permits only bounded Admissions definitions
     { ok: false, error: "type_dossier_non_compatible" },
   );
   assert.deepEqual(
+    parseAdmissionWorkflowDefinition({ ...definition, initialState: "submitted" }),
+    { ok: false, error: "etat_initial_admissions_non_compatible" },
+  );
+  assert.deepEqual(
     parseAdmissionWorkflowDefinition({ ...definition, id: "Bad Key" }),
     { ok: false, error: "definition_invalide" },
+  );
+  assert.deepEqual(
+    parseAdmissionWorkflowDefinition({
+      ...definition,
+      transitions: [{
+        ...definition.transitions[0],
+        requiredPermission: "finance.approve",
+      }],
+    }),
+    { ok: false, error: "permission_admissions_non_compatible" },
+  );
+  assert.deepEqual(
+    parseAdmissionWorkflowDefinition({
+      ...definition,
+      transitions: [
+        definition.transitions[0],
+        { ...definition.transitions[0], id: "accept-again" },
+      ],
+    }),
+    { ok: false, error: "transition_admissions_ambigue" },
+  );
+  assert.deepEqual(
+    parseAdmissionWorkflowDefinition({
+      ...definition,
+      transitions: [{
+        id: "submit",
+        from: "draft",
+        to: "submitted",
+        requiredPermission: "candidate.submit",
+        reasonRequired: true,
+      }],
+    }),
+    { ok: false, error: "motif_transition_non_supporte" },
+  );
+  assert.deepEqual(
+    parseAdmissionWorkflowDefinition({
+      ...definition,
+      transitions: [{
+        ...definition.transitions[0],
+        requiredPermission: "admissions.write",
+      }],
+    }),
+    { ok: false, error: "transition_admissions_non_compatible" },
   );
   assert.deepEqual(
     parseAdmissionWorkflowDefinition({
@@ -73,13 +120,18 @@ test("admissions workflow routes authorize role and entitlement before tenant da
     "src/app/api/schools/[slug]/admissions/workflows/route.ts",
     "src/app/api/schools/[slug]/admissions/workflows/[workflowId]/route.ts",
     "src/app/api/schools/[slug]/admissions/workflows/[workflowId]/publish/route.ts",
+    "src/app/api/schools/[slug]/admissions/workflows/[workflowId]/activate/route.ts",
     "src/app/api/schools/[slug]/admissions/workflows/[workflowId]/simulate/route.ts",
   ];
   for (const file of files) {
     const source = readFileSync(file, "utf8");
     assert.match(source, /authorizeAdmissionWorkflowRequest\(request,\s*slug\)/, file);
-    assert.match(source, /school\.id/, file);
-    assert.match(source, /\.eq\("school_id", access\.school\.id\)/, file);
+    if (file.endsWith("/activate/route.ts")) {
+      assert.match(source, /\.rpc\("activate_admission_workflow"/, file);
+    } else {
+      assert.match(source, /school\.id/, file);
+      assert.match(source, /\.eq\("school_id", access\.school\.id\)/, file);
+    }
   }
 
   const helper = readFileSync("src/lib/admission-workflow-route.ts", "utf8");

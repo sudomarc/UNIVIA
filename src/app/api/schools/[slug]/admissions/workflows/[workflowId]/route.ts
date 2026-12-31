@@ -11,7 +11,8 @@ import {
 } from "@/lib/admission-workflow-route";
 
 type Context = { params: Promise<{ slug: string; workflowId: string }> };
-const COLUMNS = "id,school_id,workflow_key,draft_definition,draft_updated_by,created_at,updated_at";
+const COLUMNS =
+  "id,school_id,workflow_key,draft_definition,draft_updated_by,active_version_id,created_at,updated_at";
 
 function mapError(access: Parameters<typeof tenantJson>[0], code?: string) {
   const missing = isWorkflowTableMissing(code);

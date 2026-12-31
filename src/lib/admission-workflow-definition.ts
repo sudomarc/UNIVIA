@@ -3,6 +3,48 @@ import { validateWorkflowDefinition, type WorkflowDefinition } from "./workflow-
 export const MAX_WORKFLOW_DEFINITION_BYTES = 256_000;
 export const MAX_WORKFLOW_REQUEST_BYTES = 512_000;
 
+const ADMISSION_STATES = new Set([
+  "draft",
+  "submitted",
+  "under_review",
+  "additional_docs_requested",
+  "accepted",
+  "rejected",
+  "withdrawn",
+  "cancelled",
+  "converted",
+]);
+const ADMISSION_PERMISSIONS = new Set([
+  "admissions.write",
+  "admissions.decide",
+  "scolarite.convert",
+  "candidate.submit",
+  "candidate.withdraw",
+]);
+const ADMISSION_TRANSITION_EDGES: Readonly<Record<string, ReadonlySet<string>>> = {
+  "candidate.submit": new Set(["draft>submitted"]),
+  "candidate.withdraw": new Set([
+    "draft>withdrawn",
+    "submitted>withdrawn",
+    "under_review>withdrawn",
+    "additional_docs_requested>withdrawn",
+  ]),
+  "admissions.write": new Set([
+    "submitted>under_review",
+    "submitted>additional_docs_requested",
+    "submitted>withdrawn",
+    "under_review>additional_docs_requested",
+    "additional_docs_requested>withdrawn",
+  ]),
+  "admissions.decide": new Set([
+    "under_review>accepted",
+    "under_review>rejected",
+    "additional_docs_requested>accepted",
+    "additional_docs_requested>rejected",
+  ]),
+  "scolarite.convert": new Set(["accepted>converted"]),
+};
+
 export async function readAdmissionWorkflowBody(
   request: Request,
 ): Promise<Record<string, unknown> | null> {
@@ -59,6 +101,32 @@ export function parseAdmissionWorkflowDefinition(
   if (!checked.ok) return { ok: false, error: checked.error };
   if (checked.definition.caseType !== "admissions") {
     return { ok: false, error: "type_dossier_non_compatible" };
+  }
+  if (checked.definition.initialState !== "draft") {
+    return { ok: false, error: "etat_initial_admissions_non_compatible" };
+  }
+  if (!checked.definition.states.every((state) => ADMISSION_STATES.has(state))) {
+    return { ok: false, error: "etat_admissions_non_compatible" };
+  }
+  const edges = new Set<string>();
+  for (const transition of checked.definition.transitions) {
+    const edge = `${transition.from}>${transition.to}`;
+    if (edges.has(edge)) return { ok: false, error: "transition_admissions_ambigue" };
+    if (!ADMISSION_PERMISSIONS.has(transition.requiredPermission)) {
+      return { ok: false, error: "permission_admissions_non_compatible" };
+    }
+    if (!ADMISSION_TRANSITION_EDGES[transition.requiredPermission]?.has(edge)) {
+      return { ok: false, error: "transition_admissions_non_compatible" };
+    }
+    if (
+      transition.reasonRequired
+      && ["candidate.submit", "candidate.withdraw", "scolarite.convert"].includes(
+        transition.requiredPermission,
+      )
+    ) {
+      return { ok: false, error: "motif_transition_non_supporte" };
+    }
+    edges.add(edge);
   }
   return checked;
 }
