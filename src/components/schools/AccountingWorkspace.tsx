@@ -5,6 +5,7 @@ import { ActionMenu } from "@/components/ui/ActionMenu";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
 import { useRouter } from "next/navigation";
+import StudentCreditPanel from "@/components/schools/StudentCreditPanel";
 
 type Fee = {
   id: string;
@@ -84,10 +85,14 @@ export default function AccountingWorkspace({
   slug,
   initialExpenses = [],
   expenseTraceabilityAvailable = true,
+  studentCreditAvailable = false,
+  canManageStudentCredit = false,
 }: {
   slug: string;
   initialExpenses?: ExpenseRecord[];
   expenseTraceabilityAvailable?: boolean;
+  studentCreditAvailable?: boolean;
+  canManageStudentCredit?: boolean;
 }) {
   const router = useRouter();
   const apiBase = `/api/schools/${encodeURIComponent(slug)}/accounting`;
@@ -378,6 +383,15 @@ export default function AccountingWorkspace({
                 <p className={styles.hint}>Une saisie identique existe déjà. Le bouton enregistre maintenant ce second règlement après confirmation explicite.</p>
               ) : null}
             </form>
+          ) : null}
+          {selectedStudent && studentCreditAvailable ? (
+            <StudentCreditPanel
+              key={selectedStudent.id}
+              slug={slug}
+              studentId={selectedStudent.id}
+              studentName={selectedStudent.name}
+              canManage={canManageStudentCredit}
+            />
           ) : null}
           </div>
         </article>
