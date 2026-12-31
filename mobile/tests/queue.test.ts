@@ -100,6 +100,59 @@ test("synchroniser : perte réseau conserve l'entrée et arrête la file", async
   assert.equal(result.items[1].essais, 0);
 });
 
+test("reprise après redémarrage : un accusé perdu est rejoué comme doublon confirmé", async () => {
+  const disk: { items: FileItem[] } = { items: [] };
+  const durableStore = (): FileStore => ({
+    async load() {
+      return disk.items.map((item) => ({
+        ...item,
+        ...(item.origin ? { origin: { ...item.origin } } : {}),
+      }));
+    },
+    async save(items) {
+      disk.items = items.map((item) => ({
+        ...item,
+        ...(item.origin ? { origin: { ...item.origin } } : {}),
+      }));
+    },
+  });
+
+  const original = nouvelleEntree("restart-event-1", scan, origin);
+  const beforeShutdown = durableStore();
+  await ajouterEntree(beforeShutdown, () => original);
+
+  let serverAccepted = false;
+  let replayCalls = 0;
+  const replay = async () => {
+    replayCalls += 1;
+    if (!serverAccepted) {
+      serverAccepted = true;
+      // Le serveur a enregistré le pointage, mais la réponse s'est perdue.
+      return "reessayer" as const;
+    }
+    return "doublon" as const;
+  };
+
+  const firstAttempt = await synchroniser(await beforeShutdown.load(), replay, origin);
+  await beforeShutdown.save(firstAttempt.items);
+  assert.equal(firstAttempt.items[0]?.etat, "en_attente");
+  assert.equal(firstAttempt.items[0]?.essais, 1);
+  assert.equal(disk.items.length, 1);
+
+  // Nouveau FileStore = nouveau processus applicatif ; le backing store survit.
+  const afterRestart = durableStore();
+  const recovered = await synchroniser(await afterRestart.load(), replay, origin);
+  await afterRestart.save(recovered.items);
+  assert.equal(recovered.synchronises, 1);
+  assert.equal(recovered.items[0]?.etat, "confirme");
+  assert.match(recovered.items[0]?.note ?? "", /doublon confirmé/);
+  assert.equal(disk.items.length, 1);
+
+  const finalReplay = await synchroniser(await afterRestart.load(), replay, origin);
+  assert.equal(finalReplay.synchronises, 0);
+  assert.equal(replayCalls, 2);
+});
+
 test("un scan hors ligne sans cours n'est jamais attribué à une séance ultérieure", async () => {
   const unresolved = nouvelleEntree("id-unresolved", {
     code_qr: "VC-UNRESOLVED", cours: "", at: "2026-11-23T08:05:00Z",
