@@ -537,6 +537,45 @@ check("crédit: pourcentage littéral ne rejoue pas une autre clé (#303)",
   creditApplyPercentKey.error === null &&
     Number(creditApplyPercentKey.rows[0]?.applied_gnf) === 75,
   creditApplyPercentKey.error ?? JSON.stringify(creditApplyPercentKey.rows));
+const creditLedgerAccountantRead = await asUser(
+  accA,
+  `select count(*) as count from public.student_credit_ledger
+   where school_id = '${A}' and student_id = '${creditApplyStudent}'`
+);
+const creditLedgerDirectorRead = await asUser(
+  dirA,
+  `select count(*) as count from public.student_credit_ledger
+   where school_id = '${A}' and student_id = '${creditApplyStudent}'`
+);
+const creditLedgerOtherTenantRead = await asUser(
+  dirB,
+  `select count(*) as count from public.student_credit_ledger
+   where school_id = '${A}' and student_id = '${creditApplyStudent}'`
+);
+check("crédit: comptable lit le ledger de son établissement (#303)",
+  creditLedgerAccountantRead.error === null &&
+    Number(creditLedgerAccountantRead.rows[0]?.count) === 6,
+  creditLedgerAccountantRead.error ?? JSON.stringify(creditLedgerAccountantRead.rows));
+check("crédit: direction ne lit pas le ledger détaillé (#303)",
+  creditLedgerDirectorRead.error === null &&
+    Number(creditLedgerDirectorRead.rows[0]?.count) === 0,
+  creditLedgerDirectorRead.error ?? JSON.stringify(creditLedgerDirectorRead.rows));
+check("crédit: autre établissement ne lit pas le ledger (#303)",
+  creditLedgerOtherTenantRead.error === null &&
+    Number(creditLedgerOtherTenantRead.rows[0]?.count) === 0,
+  creditLedgerOtherTenantRead.error ?? JSON.stringify(creditLedgerOtherTenantRead.rows));
+const creditLedgerDirectorInsert = await asUser(
+  dirA,
+  `insert into public.student_credit_ledger(
+     school_id, student_id, entry_type, amount_gnf, fee_id, idempotency_key, created_by
+   ) values (
+     '${A}', '${creditApplyStudent}', 'correction', 1, '${creditApplyFee}',
+     'credit:denied:303', '${dirA}'
+   ) returning id`
+);
+check("crédit: rôle non comptable ne peut pas écrire le ledger (#303)",
+  creditLedgerDirectorInsert.error !== null,
+  creditLedgerDirectorInsert.error ?? "aucune erreur levée");
 
 await db.close();
 
