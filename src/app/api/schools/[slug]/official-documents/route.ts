@@ -7,6 +7,7 @@ import { applyRateLimit } from "@/lib/rate-limit";
 import {
   buildOfficialDocumentPdf,
   isGeneratableDocumentType,
+  OFFICIAL_DOCUMENT_TEMPLATE_VERSION,
   verificationPayload,
   type OfficialDocumentSnapshot,
 } from "@/lib/official-document";
@@ -111,6 +112,7 @@ export async function POST(request: NextRequest, context: Context) {
     classeName: (classe as { nom?: string } | null)?.nom ?? null,
     academicYearLabel: null,
     issuedAt,
+    templateVersion: OFFICIAL_DOCUMENT_TEMPLATE_VERSION,
   };
   const reference = `DOC-${issuedAt.slice(0, 10).replace(/-/g, "")}-${randomUUID().slice(0, 8).toUpperCase()}`;
   const token = randomBytes(24).toString("base64url");

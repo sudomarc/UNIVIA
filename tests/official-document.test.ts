@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   buildOfficialDocumentPdf,
   isGeneratableDocumentType,
+  OFFICIAL_DOCUMENT_TEMPLATE_VERSION,
   publicVerificationView,
   verificationPayload,
 } from "../src/lib/official-document.ts";
@@ -54,13 +55,33 @@ test("official document PDF is deterministic and carries the reference", () => {
       classeName: "L1 Informatique",
       academicYearLabel: "2026-2027",
       issuedAt: "2026-12-17T10:00:00.000Z",
+      templateVersion: OFFICIAL_DOCUMENT_TEMPLATE_VERSION,
     },
   };
   const pdf = buildOfficialDocumentPdf(input);
   const text = new TextDecoder().decode(pdf);
   assert.ok(text.startsWith("%PDF-1.4"));
   assert.ok(text.includes("DOC-20261217-ABCD1234"));
+  assert.ok(text.includes(`Version du modele : ${OFFICIAL_DOCUMENT_TEMPLATE_VERSION}`));
   assert.deepEqual(buildOfficialDocumentPdf(input), pdf);
+});
+
+test("legacy snapshots remain renderable without a template version", () => {
+  const pdf = buildOfficialDocumentPdf({
+    reference: "DOC-20261217-ABCD1234",
+    type: "attestation_scolarite",
+    snapshot: {
+      schoolName: "Institut Exemple",
+      studentName: "Etudiant Test",
+      matricule: null,
+      classeName: null,
+      academicYearLabel: null,
+      issuedAt: "2026-12-17T10:00:00.000Z",
+    },
+  });
+  const text = new TextDecoder().decode(pdf);
+  assert.ok(text.includes("DOC-20261217-ABCD1234"));
+  assert.doesNotMatch(text, /Version du modele/);
 });
 
 test("migration: unique reference/token hash, immutable snapshot, revocation history", () => {
@@ -84,6 +105,7 @@ test("routes: issuance gated, public verify rate-limited and minimal", () => {
   const verify = readFileSync("src/app/api/documents/verify/route.ts", "utf8");
   assert.match(issue, /isGeneratableDocumentType/);
   assert.match(issue, /type_document_decision_metier_requise/);
+  assert.match(issue, /templateVersion:\s*OFFICIAL_DOCUMENT_TEMPLATE_VERSION/);
   assert.match(verify, /public:documents:verify/);
   assert.match(verify, /publicVerificationView/);
   assert.doesNotMatch(verify, /snapshot/);

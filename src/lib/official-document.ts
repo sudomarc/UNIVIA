@@ -21,6 +21,9 @@ export const OFFICIAL_DOCUMENT_TYPES = [
   "proces_verbal",
 ] as const;
 
+/** Version actuelle du seul modèle générable sans décision institutionnelle. */
+export const OFFICIAL_DOCUMENT_TEMPLATE_VERSION = "attestation_scolarite-v1";
+
 export type OfficialDocumentType = (typeof OFFICIAL_DOCUMENT_TYPES)[number];
 export type OfficialDocumentStatus = "valid" | "revoked";
 
@@ -36,6 +39,8 @@ export type OfficialDocumentSnapshot = {
   classeName: string | null;
   academicYearLabel: string | null;
   issuedAt: string;
+  /** Absent uniquement sur les documents historiques créés avant le versionnement. */
+  templateVersion?: string;
 };
 
 /** Charge utile QR : identifiant opaque uniquement. */
@@ -57,6 +62,9 @@ export function officialDocumentLines(input: {
   return [
     `UNIVIA - ${title}`,
     `Reference : ${input.reference}`,
+    ...(input.snapshot.templateVersion
+      ? [`Version du modele : ${input.snapshot.templateVersion}`]
+      : []),
     `Etablissement : ${input.snapshot.schoolName}`,
     `Etudiant : ${input.snapshot.studentName}`,
     ...(input.snapshot.matricule ? [`Matricule : ${input.snapshot.matricule}`] : []),
