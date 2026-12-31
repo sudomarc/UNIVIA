@@ -109,3 +109,20 @@ test("credit routes are accountant-only and validation creates overpayment credi
   assert.match(route, /apply_student_credit/);
   assert.match(validation, /create_student_credit_from_payment/);
 });
+
+test("accounting UI exposes the ledger to selected students and gates mutations by role", () => {
+  const panel = readFileSync("src/components/schools/StudentCreditPanel.tsx", "utf8");
+  const workspace = readFileSync(
+    "src/components/schools/AccountingWorkspace.tsx",
+    "utf8"
+  );
+  const page = readFileSync("src/app/[slug]/accounting/page.tsx", "utf8");
+
+  assert.match(workspace, /selectedStudent && studentCreditAvailable/);
+  assert.match(panel, /cache: "no-store"/);
+  assert.match(panel, /applyKey\.current \?\?= `ui:\$\{studentId\}:\$\{crypto\.randomUUID\(\)\}`/);
+  assert.match(panel, /body: JSON\.stringify\(body\)/);
+  assert.match(panel, /\{canManage \?/);
+  assert.match(panel, /ledger\.expired_pending_gnf > 0/);
+  assert.match(page, /canManageStudentCredit=\{roleCanAccess\(access\.role, "finance_write"\)\}/);
+});
