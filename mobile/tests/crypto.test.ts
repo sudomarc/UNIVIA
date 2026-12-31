@@ -36,3 +36,12 @@ test("AES-GCM rejects tampered data and malformed keys", () => {
   assert.throws(() => validerCleChiffrement("invalid"), /Clé AES-256 invalide/);
   assert.throws(() => dechiffrerAvecCle(key, "AA=="), /Données chiffrées invalides/);
 });
+
+test("AES-256-GCM round-trips accented French text without mojibake", () => {
+  const key = genererCleChiffrement();
+  const message = JSON.stringify([{ eleve: "Élève synthétique — Présences à Conakry", etat: "en_attente" }]);
+  const encrypted = chiffrerAvecCle(key, message);
+  assert.equal(dechiffrerAvecCle(key, encrypted), message);
+  // A second save/load cycle must not progressively corrupt the text.
+  assert.equal(dechiffrerAvecCle(key, chiffrerAvecCle(key, dechiffrerAvecCle(key, encrypted))), message);
+});

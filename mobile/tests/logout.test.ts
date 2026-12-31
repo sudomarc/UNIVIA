@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { logoutAndPurge } from "../src/lib/logout.ts";
+import { expireSessionWithoutPurge, logoutAndPurge } from "../src/lib/logout.ts";
 import { serialiserMutation } from "../src/lib/serialMutation.ts";
 
 function readAuthSource(): string {
@@ -110,4 +110,17 @@ test("the purge revokes its key and removes sync metadata and cached identity", 
   assert.match(implementation, /clearScannerIdentity\(\)/);
   assert.match(implementation, /LEGACY_QUEUE_KEY/);
   assert.match(implementation, /serialiserMutation/);
+});
+
+test("an expired session signs out without purging queued scans", async () => {
+  const calls: string[] = [];
+  await expireSessionWithoutPurge(async () => { calls.push("signout"); });
+  assert.deepEqual(calls, ["signout"]);
+
+  const source = readAuthSource();
+  assert.match(source, /expireSessionWithoutPurge/);
+  const start = source.indexOf("export async function expireSession(): Promise<void> {");
+  const end = source.indexOf("\n}", start);
+  assert.ok(start >= 0 && end > start, "expireSession implementation must exist");
+  assert.doesNotMatch(source.slice(start, end), /purgeEncryptedQueueData/);
 });

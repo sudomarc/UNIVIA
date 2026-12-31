@@ -15,3 +15,18 @@ export async function logoutAndPurge(
 
   await purgeLocalData();
 }
+
+/**
+ * End an expired session without purging local data: queued scans stay
+ * retryable after the agent signs in again. Only an explicit, confirmed
+ * logout (logoutAndPurge) destroys the local queue.
+ */
+export async function expireSessionWithoutPurge(
+  signOut: () => Promise<unknown>
+): Promise<void> {
+  try {
+    await signOut();
+  } catch {
+    // The session is already unusable; local data must survive for retry.
+  }
+}

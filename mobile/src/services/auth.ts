@@ -8,7 +8,7 @@
 import { createClient, type SupabaseClient, type Session } from "@supabase/supabase-js";
 import "react-native-url-polyfill/auto";
 import { getConfig } from "../lib/configStore";
-import { logoutAndPurge } from "../lib/logout";
+import { expireSessionWithoutPurge, logoutAndPurge } from "../lib/logout";
 import { parseScannerIdentity } from "../lib/scannerIdentity";
 import { purgeEncryptedQueueData } from "./encryptedQueue";
 import { SecureStorageAdapter } from "./secureStorage";
@@ -82,6 +82,11 @@ export async function login(email: string, password: string): Promise<LoginResul
   } catch {
     return { ok: false, error: "reseau" };
   }
+}
+
+/** Session expirée : on ferme la session sans purger la file locale. */
+export async function expireSession(): Promise<void> {
+  await expireSessionWithoutPurge(() => supabase().auth.signOut());
 }
 
 export async function logout(): Promise<void> {

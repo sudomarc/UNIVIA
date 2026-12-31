@@ -19,7 +19,7 @@ import { LoginScreen } from "./src/screens/LoginScreen";
 import { AccueilScreen } from "./src/screens/AccueilScreen";
 import { ScannerScreen } from "./src/screens/ScannerScreen";
 import { HistoriqueScreen } from "./src/screens/HistoriqueScreen";
-import { logout, session } from "./src/services/auth";
+import { expireSession, logout, session } from "./src/services/auth";
 import { enAttente, enAttenteAvecCours, onFileChange, synchroniserFile } from "./src/store/scan";
 import { verifierDisponibiliteServeur } from "./src/services/api";
 import { theme } from "./src/theme";
@@ -139,9 +139,14 @@ export default function App() {
   }, [deconnexion]);
 
   const sessionExpiree = useCallback(() => {
-    Alert.alert("Session expirée", "Reconnecte-toi pour continuer les pointages.");
-    void deconnexion();
-  }, [deconnexion]);
+    Alert.alert(
+      "Session expirée",
+      "Reconnecte-toi pour continuer les pointages. Les pointages en attente sont conservés sur cet appareil."
+    );
+    setEmail(null);
+    setOnglet("scanner");
+    void expireSession();
+  }, []);
 
   const ouvrirMenuCompte = useCallback(() => {
     Alert.alert("Compte agent", email ?? "", [

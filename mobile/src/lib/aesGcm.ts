@@ -57,5 +57,5 @@ export function dechiffrerAvecCle(cle: string, valeurChiffree: string): string {
   if (!decipher.finish()) {
     throw new Error("Authentification AES-GCM invalide");
   }
-  return decipher.output.getBytes();
+  return forge.util.decodeUtf8(decipher.output.getBytes());
 }
