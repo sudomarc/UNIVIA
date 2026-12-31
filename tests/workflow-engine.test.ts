@@ -138,4 +138,14 @@ test("simulation rejects executable-looking condition paths and oversized scenar
   });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, "etapes_simulation_invalides");
+
+  const excessivePermissions = simulateWorkflow({
+    definition,
+    steps: [{
+      transitionId: "approve",
+      actorPermissions: Array.from({ length: 65 }, () => "finance.approve"),
+    }],
+  });
+  assert.equal(excessivePermissions.ok, false);
+  if (!excessivePermissions.ok) assert.equal(excessivePermissions.error, "etapes_simulation_invalides");
 });

@@ -81,6 +81,9 @@ const PERMISSION = /^[a-z][a-z0-9_.:-]{0,127}$/;
 const MAX_STATES = 128;
 const MAX_TRANSITIONS = 256;
 const MAX_SIMULATION_STEPS = 100;
+const MAX_ACTOR_PERMISSIONS = 64;
+const MAX_REASON_LENGTH = 500;
+const MAX_CONTEXT_BYTES = 32_768;
 const FORBIDDEN_PATH_SEGMENTS = new Set(["__proto__", "prototype", "constructor"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -206,6 +209,14 @@ function readPath(root: Readonly<Record<string, unknown>>, path: string): { exis
   return { exists: true, value: current };
 }
 
+function contextWithinLimit(context: Readonly<Record<string, unknown>>): boolean {
+  try {
+    return JSON.stringify(context).length <= MAX_CONTEXT_BYTES;
+  } catch {
+    return false;
+  }
+}
+
 function conditionMatches(
   condition: WorkflowCondition,
   context: Readonly<Record<string, unknown>>
@@ -273,9 +284,13 @@ export function simulateWorkflow(input: unknown): WorkflowSimulationResult {
       !isRecord(candidate)
       || typeof candidate.transitionId !== "string"
       || !Array.isArray(candidate.actorPermissions)
+      || candidate.actorPermissions.length > MAX_ACTOR_PERMISSIONS
       || !candidate.actorPermissions.every((permission) => typeof permission === "string")
-      || (candidate.context !== undefined && !isRecord(candidate.context))
-      || (candidate.reason !== undefined && typeof candidate.reason !== "string")
+      || !candidate.actorPermissions.every((permission) => PERMISSION.test(permission as string))
+      || (candidate.context !== undefined
+        && (!isRecord(candidate.context) || !contextWithinLimit(candidate.context)))
+      || (candidate.reason !== undefined
+        && (typeof candidate.reason !== "string" || candidate.reason.length > MAX_REASON_LENGTH))
     ) {
       return {
         ok: false,
