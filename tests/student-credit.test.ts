@@ -113,6 +113,23 @@ test("credit routes are accountant-only and validation creates overpayment credi
   assert.match(validation, /create_student_credit_from_payment/);
 });
 
+test("accounting UI exposes the ledger to selected students and gates mutations by role", () => {
+  const panel = readFileSync("src/components/schools/StudentCreditPanel.tsx", "utf8");
+  const workspace = readFileSync(
+    "src/components/schools/AccountingWorkspace.tsx",
+    "utf8"
+  );
+  const page = readFileSync("src/app/[slug]/accounting/page.tsx", "utf8");
+
+  assert.match(workspace, /selectedStudent && studentCreditAvailable/);
+  assert.match(panel, /cache: "no-store"/);
+  assert.match(panel, /applyKey\.current \?\?= `ui:\$\{studentId\}:\$\{crypto\.randomUUID\(\)\}`/);
+  assert.match(panel, /body: JSON\.stringify\(body\)/);
+  assert.match(panel, /\{canManage \?/);
+  assert.match(panel, /ledger\.expired_pending_gnf > 0/);
+  assert.match(page, /canManageStudentCredit=\{roleCanAccess\(access\.role, "finance_write"\)\}/);
+});
+
 test("latest credit-apply migration treats idempotency keys as exact student-scoped data", () => {
   const migration = readFileSync(
     "supabase/migrations/20270105000200_student_credit_exact_idempotency.sql",

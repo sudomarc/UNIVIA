@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSchoolAccess } from "@/lib/school-access";
+import { resolveSchoolAccess, type SchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 import {
   canAdministerCatalogue,
   cataloguePublicationTransition,
@@ -29,6 +30,15 @@ function isNotDeployed(code: string | undefined): boolean {
   return code === "42703" || code === "PGRST204" || code === "42501";
 }
 
+async function requireAdmissionsEntitlement(access: SchoolAccess) {
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "admissions");
+  if (entitlementCheck.ok) return null;
+  return NextResponse.json(
+    { error: entitlementCheck.error },
+    { status: entitlementCheck.status }
+  );
+}
+
 export async function GET(request: NextRequest, context: Context) {
   const { slug, id } = await context.params;
   if (!UUID.test(id)) return NextResponse.json({ error: "identifiant_invalide" }, { status: 400 });
@@ -43,6 +53,8 @@ export async function GET(request: NextRequest, context: Context) {
   if (!canAdministerCatalogue(access.role)) {
     return NextResponse.json({ error: "permission_catalogue_requise" }, { status: 403 });
   }
+  const entitlementResponse = await requireAdmissionsEntitlement(access);
+  if (entitlementResponse) return entitlementResponse;
 
   const { data, error } = await access.supabase
     .from("admission_programs")
@@ -78,6 +90,8 @@ export async function DELETE(request: NextRequest, context: Context) {
   if (!canAdministerCatalogue(access.role)) {
     return NextResponse.json({ error: "permission_catalogue_requise" }, { status: 403 });
   }
+  const entitlementResponse = await requireAdmissionsEntitlement(access);
+  if (entitlementResponse) return entitlementResponse;
 
   const rateLimit = applyRateLimit(request, {
     max: 10,
@@ -130,6 +144,8 @@ export async function PATCH(request: NextRequest, context: Context) {
   if (!canAdministerCatalogue(access.role)) {
     return NextResponse.json({ error: "permission_catalogue_requise" }, { status: 403 });
   }
+  const entitlementResponse = await requireAdmissionsEntitlement(access);
+  if (entitlementResponse) return entitlementResponse;
 
   const rateLimit = applyRateLimit(request, {
     max: 30,

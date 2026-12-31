@@ -201,7 +201,7 @@ export async function POST(request: NextRequest) {
     reference,
     status: "draft",
     form_data,
-  }).select("id,reference,status,created_at").single();
+  }).select("id,reference,status,workflow_version_id,created_at").single();
 
   if (error) return candidateJson(auth, { error: error.code === "23505" ? "candidature_deja_existante" : "creation_impossible" }, { status: error.code === "23505" ? 409 : 500 });
 

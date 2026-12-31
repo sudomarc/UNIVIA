@@ -19,10 +19,11 @@ import { LoginScreen } from "./src/screens/LoginScreen";
 import { AccueilScreen } from "./src/screens/AccueilScreen";
 import { ScannerScreen } from "./src/screens/ScannerScreen";
 import { HistoriqueScreen } from "./src/screens/HistoriqueScreen";
-import { logout, session } from "./src/services/auth";
+import { expireSession, logout, session } from "./src/services/auth";
 import { enAttente, enAttenteAvecCours, onFileChange, synchroniserFile } from "./src/store/scan";
 import { verifierDisponibiliteServeur } from "./src/services/api";
 import { theme } from "./src/theme";
+import appIcon from "./assets/icon.png";
 
 type Onglet = "accueil" | "scanner" | "historique";
 type EtatServeur = "connecte" | "indisponible" | "verification";
@@ -113,18 +114,39 @@ export default function App() {
   }, [email, verifierServeurEtSynchroniser]);
 
   const deconnexion = useCallback(async () => {
+    setEmail(null);
+    setOnglet("scanner");
     try {
       await logout();
-    } finally {
-      setEmail(null);
-      setOnglet("scanner");
+    } catch {
+      Alert.alert(
+        "Purge locale incomplète",
+        "La suppression de l'historique local n'a pas pu être confirmée. Garde l'application installée et réessaie après vérification."
+      );
     }
   }, []);
 
-  const sessionExpiree = useCallback(() => {
-    Alert.alert("Session expirée", "Reconnecte-toi pour continuer les pointages.");
-    void deconnexion();
+  const confirmerDeconnexion = useCallback(() => {
+    Alert.alert(
+      "Se déconnecter ?",
+      "La déconnexion supprimera de cet appareil l'historique local et les pointages non synchronisés. Les présences déjà confirmées sur le serveur ne seront pas supprimées.",
+      [
+        { text: "Annuler", style: "cancel" },
+        { text: "Se déconnecter", style: "destructive", onPress: () => void deconnexion() },
+      ],
+      { cancelable: false }
+    );
   }, [deconnexion]);
+
+  const sessionExpiree = useCallback(() => {
+    Alert.alert(
+      "Session expirée",
+      "Reconnecte-toi pour continuer les pointages. Les pointages en attente sont conservés sur cet appareil."
+    );
+    setEmail(null);
+    setOnglet("scanner");
+    void expireSession();
+  }, []);
 
   const ouvrirMenuCompte = useCallback(() => {
     Alert.alert("Compte agent", email ?? "", [
@@ -135,10 +157,10 @@ export default function App() {
           "Application de pointage QR. Le cours est déterminé automatiquement par le serveur. Les droits du compte sont contrôlés par le backend."
         ),
       },
-      { text: "Se déconnecter", style: "destructive", onPress: () => void deconnexion() },
+      { text: "Se déconnecter", style: "destructive", onPress: confirmerDeconnexion },
       { text: "Fermer", style: "cancel" },
     ]);
-  }, [deconnexion, email]);
+  }, [confirmerDeconnexion, email]);
 
   const ouvrirScanner = useCallback(() => setOnglet("scanner"), []);
 
@@ -168,7 +190,7 @@ export default function App() {
       <View style={s.header}>
         <View style={s.brand}>
           <Image
-            source={require("./assets/icon.png")}
+            source={appIcon}
             style={s.logoMark}
             accessibilityLabel="Logo UNIVIA"
           />

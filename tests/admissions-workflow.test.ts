@@ -287,11 +287,18 @@ test("admission documents use a private bucket, MIME allow-list and expiring URL
     assert.match(source, /candidate_id|applications\.school_id/);
     assert.doesNotMatch(source, /publicUrl/);
   }
+  assert.match(staffDownload, /requireModuleAccessFromSchoolAccess\(access,\s*"admissions"\)/);
+  assert.ok(
+    staffDownload.indexOf("requireModuleAccessFromSchoolAccess") < staffDownload.indexOf(".from("),
+    "the Admissions entitlement must be checked before reading the document",
+  );
 });
 
 test("staff workflow routes call the audited RPCs and never accept a school from the client", () => {
   const detail = read("src/app/api/schools/[slug]/admissions/applications/[id]/route.ts");
   assert.match(detail, /transition_application/);
+  assert.match(detail, /currentStatus !== status\s*&&\s*!canTransitionApplication/);
+  assert.match(detail, /rejeu_decision_incompatible.*status: 409/);
   assert.match(detail, /crypto\.randomUUID\(\)/);
   assert.match(detail, /\.eq\("school_id", guard\.access\.school\.id\)/);
   assert.doesNotMatch(detail, /status:\s*body\.(accepted|rejected)/);
@@ -304,6 +311,20 @@ test("staff workflow routes call the audited RPCs and never accept a school from
   assert.match(detail, /motif_decision_requis/);
   assert.match(detail, /decision_reason/);
 
+  const detailGet = detail.slice(
+    detail.indexOf("export async function GET"),
+    detail.indexOf("export async function PATCH"),
+  );
+  const detailPatch = detail.slice(detail.indexOf("export async function PATCH"));
+  for (const handler of [detailGet, detailPatch]) {
+    assert.match(handler, /requireModuleAccessFromSchoolAccess\(guard\.access,\s*"admissions"\)/);
+    assert.match(handler, /entitlementCheck\.status/);
+    assert.ok(
+      handler.indexOf("requireModuleAccessFromSchoolAccess") < handler.indexOf(".from("),
+      "the Admissions entitlement must be checked before accessing application data",
+    );
+  }
+
   const conversion = read("src/app/api/schools/[slug]/admissions/applications/[id]/convert/route.ts");
   assert.match(conversion, /roleCanAccess\(access\.role, "academic_write"\)/);
   assert.match(conversion, /convert_application_to_student/);
@@ -314,11 +335,65 @@ test("staff workflow routes call the audited RPCs and never accept a school from
   assert.match(verify, /applications\.school_id/);
 });
 
+test("staff transition RPC supports safe same-outcome retries without changing decisions", () => {
+  const replayMigration = read(
+    "supabase/migrations/20270106000000_admissions_transition_replay_idempotency.sql",
+  );
+  assert.match(replayMigration, /create or replace function public\.transition_application/);
+  assert.match(replayMigration, /for update;/);
+  assert.match(replayMigration, /v_application\.status = p_target_status/);
+  assert.match(replayMigration, /decision replay does not match existing outcome/);
+  assert.match(replayMigration, /'idempotent', true/);
+  assert.match(replayMigration, /v_application\.decision_reason is distinct from v_reason/);
+  assert.doesNotMatch(replayMigration, /private\.is_platform_admin/);
+
+  const ci = read(".github/workflows/ci.yml");
+  assert.equal(
+    ci.split("20270106000000_admissions_transition_replay_idempotency.sql").length - 1,
+    2,
+    "the migration must run in both PostgreSQL admissions test jobs",
+  );
+});
+
+test("instruction retries require the original audited reason", () => {
+  const replayMigration = read(
+    "supabase/migrations/20270106000100_admissions_transition_replay_reason.sql",
+  );
+  assert.match(replayMigration, /select e\.reason into v_existing_reason/);
+  assert.match(replayMigration, /v_existing_reason is distinct from v_reason/);
+  assert.match(replayMigration, /transition replay does not match existing outcome/);
+
+  const fixture = read("supabase/tests/fixtures/admissions_lifecycle_assertions.sql");
+  assert.match(fixture, /Motif différent au rejeu/);
+  assert.match(fixture, /rejected instruction replay changed the review timestamp/);
+  assert.match(fixture, /rejected instruction replay created an audit event/);
+
+  const route = read("src/app/api/schools/[slug]/admissions/applications/[id]/route.ts");
+  assert.match(route, /transition replay does not match existing outcome/);
+  assert.match(route, /rejeu_transition_incompatible.*status: 409/);
+  const workspace = read("src/components/schools/AdmissionsWorkspace.tsx");
+  assert.match(workspace, /rejeu_transition_incompatible:/);
+
+  const ci = read(".github/workflows/ci.yml");
+  assert.equal(
+    ci.split("20270106000100_admissions_transition_replay_reason.sql").length - 1,
+    2,
+    "the reason replay migration must run in both PostgreSQL admissions test jobs",
+  );
+});
+
 test("the admissions workspace asks for the decision motive before accepting or refusing", () => {
   const workspace = read("src/components/schools/AdmissionsWorkspace.tsx");
   assert.match(workspace, /isDecisionStatus\(status\)\s*&&\s*decisionReason\.trim\(\)\.length\s*<\s*DECISION_REASON_MIN_LENGTH/);
   assert.match(workspace, /decision_reason/);
   assert.match(workspace, /disabled=\{busy \|\| \(isDecisionStatus\(status\) && decisionReasonMissing\)\}/);
+});
+
+test("the admissions workspace can submit a required non-decision workflow reason", () => {
+  const workspace = read("src/components/schools/AdmissionsWorkspace.tsx");
+  assert.match(workspace, /transition_reason:\s*transitionReason\.trim\(\)/);
+  assert.match(workspace, /Motif de transition \(si exigé par le workflow actif\)/);
+  assert.match(workspace, /motif_transition_requis:/);
 });
 
 test("candidate submission is a server-owned transition, not a client timestamp", () => {
@@ -354,6 +429,18 @@ test("the coherence migration is applied and asserted by CI", () => {
   assert.match(ci, /20261218000000_fix_admissions_workflow_coherence\.sql/);
   assert.match(ci, /admissions_workflow_coherence_assertions\.sql/);
   assert.ok(ci.includes("postgres-migrations"), "the migration job must exist");
+});
+
+test("the native PostgreSQL lifecycle activates and verifies the bound workflow version", () => {
+  const ci = read(".github/workflows/ci.yml");
+  assert.match(ci, /admissions_workflow_binding_schema\.sql/);
+  assert.match(ci, /20270107000000_admission_workflow_versions\.sql/);
+  assert.match(ci, /20270108000000_admission_workflow_application_binding\.sql/);
+  assert.match(ci, /20270109000000_admission_workflow_publish_idempotency\.sql/);
+  const setup = read("supabase/tests/fixtures/admissions_lifecycle_setup.sql");
+  assert.match(setup, /activate_admission_workflow/);
+  const assertions = read("supabase/tests/fixtures/admissions_lifecycle_assertions.sql");
+  assert.match(assertions, /application did not retain the active published workflow version/);
 });
 
 test("candidate withdrawal preserves the audit trail instead of deleting the application", () => {

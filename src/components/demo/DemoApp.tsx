@@ -1065,7 +1065,7 @@ export default function DemoApp() {
         return (
           <div className={styles.page}>
             <PageHeader eyebrow="ADMISSIONS ET CANDIDATURES" title="Admissions" lead="Examinez les dossiers, vérifiez les pièces et consignez les décisions d'admission." />
-            <AdmissionsWorkspace slug={DEMO_SLUG} role={role as "director" | "admin" | "admissions"} />
+            <AdmissionsWorkspace slug={DEMO_SLUG} role={role as "director" | "admin" | "admissions"} isDemo />
           </div>
         );
       case "academic-structure":

@@ -7,6 +7,7 @@ import {
   canPublishAssetValues,
   canTransitionAsset,
   canTransitionWorkOrder,
+  inventoryModuleOperational,
   inventoryReconciliation,
   overdueMaintenance,
   reservationConflicts,
@@ -38,6 +39,31 @@ test("activation requires a validated need; asset values need accounting scope",
     canPublishAssetValues({ ...settings, accounting_scope_reference: "COMPTA-01" }),
     true
   );
+});
+
+test("les mutations du module dormant sont fermées sauf activation explicite du tenant", () => {
+  assert.equal(inventoryModuleOperational(null), false);
+  assert.equal(inventoryModuleOperational(undefined), false);
+  assert.equal(inventoryModuleOperational({ enabled: false }), false);
+  assert.equal(inventoryModuleOperational({ enabled: true }), true);
+
+  const route = readFileSync(
+    new URL("../src/app/api/schools/[slug]/inventory/route.ts", import.meta.url),
+    "utf8"
+  );
+  const settingsBranch = route.indexOf('if (body.kind === "settings")');
+  const operationGate = route.indexOf("inventoryModuleOperational(operationalSettings)");
+  const firstOperation = route.indexOf('if (body.kind === "asset")');
+  assert.ok(settingsBranch >= 0 && operationGate > settingsBranch);
+  assert.ok(firstOperation > operationGate);
+  assert.match(route, /"asset",\s*"transition",\s*"transfer",\s*"reservation",\s*"work_order"/);
+  assert.match(route, /error: "inventaire_inactif"/);
+
+  const workOrderBlock = route.slice(route.indexOf('if (body.kind === "work_order")'));
+  const assetScopeCheck = workOrderBlock.indexOf('.eq("school_id", access.school.id)');
+  const workOrderInsert = workOrderBlock.indexOf('.from("inventory_work_orders")');
+  assert.ok(assetScopeCheck >= 0 && assetScopeCheck < workOrderInsert);
+  assert.match(workOrderBlock, /if \(!asset\)[\s\S]*equipement_introuvable/);
 });
 
 test("asset transitions are guarded and disposal is terminal", () => {

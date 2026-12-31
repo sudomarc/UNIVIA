@@ -8,18 +8,23 @@
  * s'appliquent pas à React Native).
  */
 
-import { accessToken } from "./auth";
-import { mapScanResponse, type ScanEtat } from "../lib/scanStatus";
-import type { FileItem } from "../lib/queue";
+import { accessToken, session } from "./auth";
+import { mapReplayScanResponse, mapScanResponse, type ScanEtat } from "../lib/scanStatus";
+import type { FileItem, ReplayResult } from "../lib/queue";
+import { probeServerAvailability } from "../lib/connectivity";
+import {
+  parseScannerIdentity,
+  resolveScannerIdentityForQueue,
+  type ScannerIdentity,
+} from "../lib/scannerIdentity";
 import { getConfig } from "../lib/configStore";
 import { schoolScopedApiPath } from "../lib/tenantRouting";
+import { loadScannerIdentity, saveScannerIdentity } from "./scannerIdentityStorage";
 
 let contextToken: string | null = null;
 let contextResolved = false;
 let contextSchoolSlug: string | null = null;
 let contextUserId: string | null = null;
-
-export type ScannerIdentity = { userId: string; schoolSlug: string };
 
 async function schoolScopedPath(path: string, token: string | null): Promise<string | null> {
   const routes = [
@@ -38,29 +43,43 @@ async function schoolScopedPath(path: string, token: string | null): Promise<str
     contextUserId = null;
     try {
       const base = getConfig().apiBaseUrl.replace(/\/+$/, "");
-      const response = await fetch(base + "/api/auth/context", {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-      });
-      if (!response.ok) return null;
-      const account = await response.json() as {
-        user?: { id?: unknown };
-        school?: { slug?: unknown } | null;
-      };
-      const slug = account.school?.slug;
-      const userId = account.user?.id;
-      if (
-        typeof slug === "string" &&
-        /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) &&
-        typeof userId === "string" &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)
-      ) {
-        contextSchoolSlug = slug;
-        contextUserId = userId;
-        contextResolved = true;
+      let response: Response;
+      try {
+        response = await fetch(base + "/api/auth/context", {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        });
+      } catch {
+        throw new Error("school_context_unavailable");
       }
-    } catch {
-      throw new Error("school_context_unavailable");
+
+      if (response.status === 401 || response.status === 403) {
+        throw new Error("school_context_denied");
+      }
+      if (!response.ok) throw new Error("school_context_unavailable");
+
+      let account: unknown;
+      try {
+        account = await response.json();
+      } catch {
+        throw new Error("school_context_denied");
+      }
+      const context = account && typeof account === "object"
+        ? account as { user?: { id?: unknown }; school?: { slug?: unknown } | null }
+        : null;
+      const identity = parseScannerIdentity({
+        userId: context?.user?.id,
+        schoolSlug: context?.school?.slug,
+      });
+      if (!identity) throw new Error("school_context_denied");
+
+      contextSchoolSlug = identity.schoolSlug;
+      contextUserId = identity.userId;
+      contextResolved = true;
+      await saveScannerIdentity(identity).catch(() => undefined);
+    } catch (error) {
+      if (error instanceof Error && error.message === "school_context_denied") throw error;
+      if (!contextResolved) throw new Error("school_context_unavailable");
     }
   }
 
@@ -68,16 +87,28 @@ async function schoolScopedPath(path: string, token: string | null): Promise<str
 }
 
 export async function identiteScannerCourante(): Promise<ScannerIdentity | null> {
-  try {
-    const token = await accessToken();
-    if (!token) return null;
-    const path = await schoolScopedPath("/api/scan/context", token);
-    if (!path || !contextResolved || !contextUserId || !contextSchoolSlug) return null;
-    return { userId: contextUserId, schoolSlug: contextSchoolSlug };
-  } catch {
-    // Offline queue writes and reads fail closed when identity cannot be proven.
-    return null;
-  }
+  const currentSession = await session();
+  const token = currentSession?.access_token ?? null;
+  const userId = currentSession?.user.id;
+  if (!token || typeof userId !== "string") return null;
+
+  return resolveScannerIdentityForQueue(
+    userId,
+    async () => {
+      const path = await schoolScopedPath("/api/scan/context", token);
+      if (
+        !path ||
+        !contextResolved ||
+        !contextUserId ||
+        !contextSchoolSlug ||
+        contextUserId.toLowerCase() !== userId.toLowerCase()
+      ) return null;
+      const identity = { userId: contextUserId, schoolSlug: contextSchoolSlug };
+      await saveScannerIdentity(identity).catch(() => undefined);
+      return identity;
+    },
+    loadScannerIdentity
+  );
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<{ status: number; body: T | null }> {
@@ -214,7 +245,7 @@ export async function pointer(
 }
 
 /** Rejoue un pointage en file (synchronisation). */
-export async function rejouerPointage(item: FileItem): Promise<"confirme" | "doublon" | "rejete_definitif" | "reessayer" | "contexte_invalide"> {
+export async function rejouerPointage(item: FileItem): Promise<ReplayResult> {
   try {
     if (!item.cours) return "reessayer";
     if (!item.origin) return "contexte_invalide";
@@ -233,12 +264,7 @@ export async function rejouerPointage(item: FileItem): Promise<"confirme" | "dou
       method: "POST",
       body: JSON.stringify(payload),
     });
-    if (status === 201) return "confirme";
-    const err = (body as { error?: string } | null)?.error;
-    if (err === "doublon") return "doublon";
-    // Aligné sur le contrat serveur : seul qr_invalide est un rejet définitif.
-    if (err === "qr_invalide") return "rejete_definitif";
-    return "reessayer";
+    return mapReplayScanResponse(status, body);
   } catch {
     return "reessayer";
   }
@@ -249,17 +275,5 @@ export async function rejouerPointage(item: FileItem): Promise<"confirme" | "dou
  * Ce contrôle ne dépend pas des permissions d'un agent et ne lit aucune donnée.
  */
 export async function verifierDisponibiliteServeur(): Promise<boolean> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 7000);
-  try {
-    const response = await fetch(getConfig().apiBaseUrl, {
-      method: "HEAD",
-      signal: controller.signal,
-    });
-    return response.ok;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timeout);
-  }
+  return probeServerAvailability(getConfig().apiBaseUrl, (url, init) => fetch(url, init));
 }

@@ -8,6 +8,7 @@ import {
 } from "@/lib/student-portal";
 import {
   buildOfficialDocumentPdf,
+  matchesOfficialDocumentContentHash,
   type OfficialDocumentSnapshot,
   type OfficialDocumentType,
 } from "@/lib/official-document";
@@ -51,7 +52,7 @@ export async function GET(request: NextRequest, context: Context) {
   }
   const { data: document, error } = await admin
     .from("official_documents")
-    .select("id,school_id,student_id,document_type,reference,status,snapshot")
+    .select("id,school_id,student_id,document_type,reference,status,snapshot,content_hash")
     .eq("id", id)
     .eq("school_id", school.id)
     .eq("student_id", studentId)
@@ -73,6 +74,10 @@ export async function GET(request: NextRequest, context: Context) {
     type: document.document_type as OfficialDocumentType,
     snapshot: document.snapshot as OfficialDocumentSnapshot,
   });
+  if (!matchesOfficialDocumentContentHash(pdf, document.content_hash)) {
+    return NextResponse.json({ error: "telechargement_indisponible" }, { status: 503 });
+  }
+
   const storagePath = portalDocumentStoragePath({
     schoolId: school.id,
     studentId,

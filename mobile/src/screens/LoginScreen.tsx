@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { login } from "../services/auth";
 import { theme } from "../theme";
+import appIcon from "../../assets/icon.png";
 
 const ERREURS: Record<string, string> = {
   identifiants: "Identifiants invalides.",
@@ -45,7 +46,7 @@ export function LoginScreen({ onConnecte }: { onConnecte: (email: string) => voi
     <KeyboardAvoidingView style={s.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={s.card}>
         <Image
-          source={require("../../assets/icon.png")}
+          source={appIcon}
           style={s.brandLogo}
           accessibilityLabel="Logo UNIVIA"
         />

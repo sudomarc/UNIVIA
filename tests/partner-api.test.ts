@@ -52,8 +52,18 @@ test("webhook urls are public https only", () => {
   assert.equal(isSafeWebhookUrl("https://partenaire.exemple.invalid/hook"), true);
   assert.equal(isSafeWebhookUrl("http://partenaire.exemple.invalid/hook"), false);
   assert.equal(isSafeWebhookUrl("https://localhost/hook"), false);
+  assert.equal(isSafeWebhookUrl("https://service.localhost/hook"), false);
+  assert.equal(isSafeWebhookUrl("https://metadata.google.internal/hook"), false);
+  assert.equal(isSafeWebhookUrl("https://printer.local/hook"), false);
+  assert.equal(isSafeWebhookUrl("https://service.localhost./hook"), false);
   assert.equal(isSafeWebhookUrl("https://127.0.0.1/hook"), false);
   assert.equal(isSafeWebhookUrl("https://192.168.1.10/hook"), false);
+  assert.equal(isSafeWebhookUrl("https://100.64.0.1/hook"), false);
+  assert.equal(isSafeWebhookUrl("https://100.127.255.254/hook"), false);
+  assert.equal(isSafeWebhookUrl("https://100.63.255.254/hook"), true);
+  assert.equal(isSafeWebhookUrl("https://100.128.0.1/hook"), true);
+  // WHATWG URL canonicalizes legacy numeric IPv4 forms before validation.
+  assert.equal(isSafeWebhookUrl("https://0x64400001/hook"), false);
   assert.equal(isSafeWebhookUrl("https://user:pass@exemple.invalid/hook"), false);
 });
 

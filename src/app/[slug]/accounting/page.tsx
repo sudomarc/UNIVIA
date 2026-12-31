@@ -489,6 +489,8 @@ export default async function SchoolAccountingPage({
               montant_gnf: Number(expense.montant_gnf ?? 0),
             }))}
             expenseTraceabilityAvailable={expenseTraceabilityAvailable}
+            studentCreditAvailable
+            canManageStudentCredit={roleCanAccess(access.role, "finance_write")}
           />
         </section>
 

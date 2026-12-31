@@ -177,7 +177,7 @@ export function HistoriqueScreen() {
 
       {summary && summary.enQuarantaine > 0 ? (
         <Text style={s.pendingInfo}>
-          {summary.enQuarantaine} pointage(s) isolé(s) : origine absente ou autre compte/établissement. Aucun ne sera synchronisé automatiquement ; les données restent conservées sur cet appareil.
+          {summary.enQuarantaine} pointage(s) isolé(s) : origine absente, autre compte/établissement ou accès refusé par le serveur. Aucun ne sera synchronisé automatiquement ; vérifiez l'accès avant de rescanner.
         </Text>
       ) : null}
       {message ? <Text style={s.message}>{message}</Text> : null}
@@ -197,7 +197,7 @@ export function HistoriqueScreen() {
         </TouchableOpacity>
       ) : summary && summary.enAttente > 0 ? (
         <Text style={s.pendingInfo}>
-          {summary.enAttente} scan(s) en attente sans cours attribué. Un nouveau scan connecté est nécessaire pour que le serveur détermine le cours.
+          {summary.enAttente} scan(s) en attente sans cours attribué. Un nouveau scan connecté sera enregistré séparément ; cet ancien scan ne sera pas associé automatiquement à une séance.
         </Text>
       ) : null}
 
