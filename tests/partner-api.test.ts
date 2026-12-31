@@ -52,6 +52,10 @@ test("webhook urls are public https only", () => {
   assert.equal(isSafeWebhookUrl("https://partenaire.exemple.invalid/hook"), true);
   assert.equal(isSafeWebhookUrl("http://partenaire.exemple.invalid/hook"), false);
   assert.equal(isSafeWebhookUrl("https://localhost/hook"), false);
+  assert.equal(isSafeWebhookUrl("https://service.localhost/hook"), false);
+  assert.equal(isSafeWebhookUrl("https://metadata.google.internal/hook"), false);
+  assert.equal(isSafeWebhookUrl("https://printer.local/hook"), false);
+  assert.equal(isSafeWebhookUrl("https://service.localhost./hook"), false);
   assert.equal(isSafeWebhookUrl("https://127.0.0.1/hook"), false);
   assert.equal(isSafeWebhookUrl("https://192.168.1.10/hook"), false);
   assert.equal(isSafeWebhookUrl("https://user:pass@exemple.invalid/hook"), false);
