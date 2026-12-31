@@ -197,7 +197,7 @@ export function HistoriqueScreen() {
         </TouchableOpacity>
       ) : summary && summary.enAttente > 0 ? (
         <Text style={s.pendingInfo}>
-          {summary.enAttente} scan(s) en attente sans cours attribué. Un nouveau scan connecté est nécessaire pour que le serveur détermine le cours.
+          {summary.enAttente} scan(s) en attente sans cours attribué. Un nouveau scan connecté sera enregistré séparément ; cet ancien scan ne sera pas associé automatiquement à une séance.
         </Text>
       ) : null}
 

@@ -61,6 +61,26 @@ export function dejaEnAttente(items: FileItem[], codeQr: string, cours?: string)
   );
 }
 
+/**
+ * Add a server-confirmed scan without rewriting unresolved offline entries.
+ * The local history is idempotent within the creating account and tenant.
+ */
+export function ajouterConfirmationLocale(
+  items: FileItem[],
+  confirmation: FileItem & { origin: QueueOrigin; etat: "confirme" }
+): FileItem[] {
+  const alreadyRecorded = items.some(
+    (item) =>
+      item.origin?.userId === confirmation.origin.userId &&
+      item.origin.schoolSlug === confirmation.origin.schoolSlug &&
+      item.etat === "confirme" &&
+      item.code_qr === confirmation.code_qr &&
+      item.cours === confirmation.cours
+  );
+
+  return alreadyRecorded ? items : [...items, confirmation];
+}
+
 export async function mettreAJour(
   store: FileStore,
   transform: (items: FileItem[]) => FileItem[]

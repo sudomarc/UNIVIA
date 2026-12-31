@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   nouvelleEntree,
   dejaEnAttente,
+  ajouterConfirmationLocale,
   ajouterEntree,
   verifierSanteStockage,
   nombreEnAttente,
@@ -53,6 +54,62 @@ test("dejaEnAttente empêche les doublons locaux par code et cours", () => {
   assert.ok(!dejaEnAttente([entry], "vc-002", "co-1"));
   assert.ok(!dejaEnAttente([entry], "vc-001", "co-2"));
   assert.ok(!dejaEnAttente([{ ...entry, etat: "confirme" }], "vc-001", "co-1"));
+});
+
+test("a confirmed rescan does not silently resolve an older scan without a course", () => {
+  const unresolved = nouvelleEntree("offline-1", {
+    code_qr: "VC-001",
+    cours: "",
+    at: "2026-11-14T08:05:00Z",
+  }, origin);
+  const confirmed = {
+    ...nouvelleEntree("online-2", {
+      code_qr: "VC-001",
+      cours: "course-2",
+      at: "2026-11-14T09:10:00Z",
+    }, origin),
+    origin,
+    etat: "confirme" as const,
+  };
+
+  const next = ajouterConfirmationLocale([unresolved], confirmed);
+
+  assert.deepEqual(next[0], unresolved);
+  assert.equal(next[0].cours, "");
+  assert.equal(next[0].at, "2026-11-14T08:05:00Z");
+  assert.deepEqual(next[1], confirmed);
+});
+
+test("a confirmed entry from another account cannot suppress this account's history", () => {
+  const otherAccountConfirmation = {
+    ...nouvelleEntree("other-account", scan, otherOrigin),
+    origin: otherOrigin,
+    etat: "confirme" as const,
+  };
+  const currentAccountConfirmation = {
+    ...nouvelleEntree("current-account", scan, origin),
+    origin,
+    etat: "confirme" as const,
+  };
+
+  const next = ajouterConfirmationLocale([otherAccountConfirmation], currentAccountConfirmation);
+
+  assert.equal(next.length, 2);
+  assert.equal(next[1].origin?.userId, origin.userId);
+});
+
+test("the scan store records fresh confirmations without rewriting older pending scans", () => {
+  const source = readScanStoreSource();
+  const start = source.indexOf("export async function enregistrerScan(");
+  const end = source.indexOf("\nexport async function synchroniserFile", start);
+  assert.ok(start >= 0 && end > start, "scan recording implementation must exist");
+  const implementation = source.slice(start, end);
+
+  assert.match(implementation, /ajouterConfirmationLocale\(items, confirmation\)/);
+  assert.ok(
+    !implementation.includes('item.etat === "en_attente" && !item.cours'),
+    "a successful rescan must not assign its course/result to an older unresolved item"
+  );
 });
 
 test("résumé distingue les entrées synchronisables des scans sans cours", () => {
