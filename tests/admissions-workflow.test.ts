@@ -306,6 +306,20 @@ test("staff workflow routes call the audited RPCs and never accept a school from
   assert.match(detail, /motif_decision_requis/);
   assert.match(detail, /decision_reason/);
 
+  const detailGet = detail.slice(
+    detail.indexOf("export async function GET"),
+    detail.indexOf("export async function PATCH"),
+  );
+  const detailPatch = detail.slice(detail.indexOf("export async function PATCH"));
+  for (const handler of [detailGet, detailPatch]) {
+    assert.match(handler, /requireModuleAccessFromSchoolAccess\(guard\.access,\s*"admissions"\)/);
+    assert.match(handler, /entitlementCheck\.status/);
+    assert.ok(
+      handler.indexOf("requireModuleAccessFromSchoolAccess") < handler.indexOf(".from("),
+      "the Admissions entitlement must be checked before accessing application data",
+    );
+  }
+
   const conversion = read("src/app/api/schools/[slug]/admissions/applications/[id]/convert/route.ts");
   assert.match(conversion, /roleCanAccess\(access\.role, "academic_write"\)/);
   assert.match(conversion, /convert_application_to_student/);

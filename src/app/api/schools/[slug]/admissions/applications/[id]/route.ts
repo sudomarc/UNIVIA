@@ -11,6 +11,7 @@ import { applyRateLimit } from "@/lib/rate-limit";
 import { candidateTransitionEvent } from "@/lib/notification-emit";
 import { emitNotificationFromServer } from "@/lib/notification-outbox-server";
 import { validateAdditionalDocsDeadline } from "@/lib/admissions-deadline";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -90,6 +91,11 @@ export async function GET(request: NextRequest, context: Context) {
   const guard = await authorize(request, slug);
   if ("response" in guard) return guard.response;
 
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(guard.access, "admissions");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
+  }
+
   const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "tenant:admissions:application:read" });
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
@@ -149,6 +155,11 @@ export async function PATCH(request: NextRequest, context: Context) {
 
   const guard = await authorize(request, slug);
   if ("response" in guard) return guard.response;
+
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(guard.access, "admissions");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
+  }
 
   const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "tenant:admissions:application:update" });
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
