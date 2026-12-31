@@ -109,3 +109,14 @@ test("credit routes are accountant-only and validation creates overpayment credi
   assert.match(route, /apply_student_credit/);
   assert.match(validation, /create_student_credit_from_payment/);
 });
+
+test("latest credit-apply migration treats idempotency keys as exact student-scoped data", () => {
+  const migration = readFileSync(
+    "supabase/migrations/20270105000200_student_credit_exact_idempotency.sql",
+    "utf8"
+  );
+  assert.match(migration, /v_idempotency_prefix := 'apply:' \|\| p_idempotency_key \|\| ':'/);
+  assert.match(migration, /l\.student_id = p_student_id/);
+  assert.match(migration, /left\(l\.idempotency_key, char_length\(v_idempotency_prefix\)\) = v_idempotency_prefix/);
+  assert.doesNotMatch(migration, /idempotency_key like/i);
+});
