@@ -35,6 +35,8 @@ declare
   v_events int;
   v_decision_events int;
   v_decided_at timestamptz;
+  v_review_events int;
+  v_reviewed_at timestamptz;
   v_notifications int;
   v_error text;
 begin
@@ -146,6 +148,29 @@ begin
   select status into v_status from public.applications where id = admissions_lifecycle_app_id;
   if v_status is distinct from 'under_review' then
     raise exception 'instruction did not persist (status=%)', v_status;
+  end if;
+
+  select reviewed_at into v_reviewed_at
+  from public.applications
+  where id = admissions_lifecycle_app_id;
+  select count(*) into v_review_events
+  from public.application_events
+  where application_id = admissions_lifecycle_app_id and event_type = 'review_started';
+
+  v_result := public.transition_application(
+    admissions_lifecycle_app_id, 'under_review', 'Dossier complet', gen_random_uuid()
+  );
+  if (v_result ->> 'idempotent')::boolean is not true then
+    raise exception 'same-instruction retry was not marked idempotent: %', v_result;
+  end if;
+  if (select reviewed_at from public.applications where id = admissions_lifecycle_app_id)
+     is distinct from v_reviewed_at then
+    raise exception 'same-instruction retry changed the review timestamp';
+  end if;
+  if (select count(*) from public.application_events
+      where application_id = admissions_lifecycle_app_id and event_type = 'review_started')
+     is distinct from v_review_events then
+    raise exception 'same-instruction retry created a duplicate review event';
   end if;
 
   reset role;
