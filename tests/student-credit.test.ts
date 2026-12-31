@@ -6,6 +6,7 @@ import {
   creditBalance,
   detectOverpayment,
 } from "../src/lib/student-credit.ts";
+import { roleCanAccess, type SchoolRole } from "../src/lib/school-permissions.ts";
 
 /**
  * #303 — crédit étudiant : ledger immuable, affectation automatique
@@ -119,4 +120,38 @@ test("latest credit-apply migration treats idempotency keys as exact student-sco
   assert.match(migration, /l\.student_id = p_student_id/);
   assert.match(migration, /left\(l\.idempotency_key, char_length\(v_idempotency_prefix\)\) = v_idempotency_prefix/);
   assert.doesNotMatch(migration, /idempotency_key like/i);
+});
+
+test("credit API denies ledger reads and writes to every non-accountant role", () => {
+  const route = readFileSync(
+    "src/app/api/schools/[slug]/accounting/students/[id]/credit/route.ts",
+    "utf8"
+  );
+  const roles: SchoolRole[] = [
+    "director",
+    "admin",
+    "registrar",
+    "teacher",
+    "admissions",
+    "attendance_agent",
+  ];
+
+  for (const role of roles) {
+    assert.equal(roleCanAccess(role, "student_finance_read"), false, `${role} must not read credit details`);
+    assert.equal(roleCanAccess(role, "finance_write"), false, `${role} must not mutate credits`);
+  }
+  assert.equal(roleCanAccess("accountant", "student_finance_read"), true);
+  assert.equal(roleCanAccess("accountant", "finance_write"), true);
+
+  const authorize = route.slice(route.indexOf("async function authorize"), route.indexOf("export async function GET"));
+  assert.match(authorize, /roleCanAccess\(auth\.access\.role, capability\)/);
+  assert.match(authorize, /permission_finance_requise[\s\S]*status: 403/);
+
+  const getHandler = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
+  assert.match(getHandler, /authorize\(request, context, "student_finance_read"\)/);
+  assert.ok(getHandler.indexOf("authorize(request") < getHandler.indexOf('.from("student_credit_ledger")'));
+
+  const postHandler = route.slice(route.indexOf("export async function POST"));
+  assert.match(postHandler, /authorize\(request, context, "finance_write"\)/);
+  assert.ok(postHandler.indexOf("authorize(request") < postHandler.indexOf("request.json()"));
 });
