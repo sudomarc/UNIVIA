@@ -19,7 +19,12 @@ import {
 } from "../lib/queue";
 import type { ScanEtat } from "../lib/scanStatus";
 import { identiteScannerCourante, pointer, rejouerPointage } from "../services/api";
-import { EncryptedFileStore, EncryptedSyncStore, migrateFromLegacyStore } from "../services/encryptedQueue";
+import {
+  EncryptedFileStore,
+  EncryptedSyncStore,
+  migrateFromLegacyStore,
+  purgeEncryptedQueueData,
+} from "../services/encryptedQueue";
 
 export type LocalItem = FileItem;
 export type ResumeLocal = ReturnType<typeof resumeFile> & { derniereSynchronisation: string | null };
@@ -225,10 +230,10 @@ export function onFileChange(listener: () => void): () => void {
  * À utiliser lors de la déconnexion complète ou réinitialisation de l'appareil.
  */
 export async function clearAllLocalData(): Promise<void> {
-  const store = new EncryptedFileStore();
-  await store.revokeKey();
-  await EncryptedSyncStore.remove();
-  emitChange();
+  await serialiserMutation(async () => {
+    await purgeEncryptedQueueData();
+    emitChange();
+  });
 }
 
 /**

@@ -266,3 +266,10 @@ export class EncryptedSyncStore {
     await AsyncStorage.removeItem(this.KEY);
   }
 }
+
+/** Revoke the local queue key and remove queue and sync metadata on logout. */
+export async function purgeEncryptedQueueData(): Promise<void> {
+  const store = new EncryptedFileStore();
+  await store.revokeKey();
+  await EncryptedSyncStore.remove();
+}

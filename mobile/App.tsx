@@ -113,13 +113,29 @@ export default function App() {
   }, [email, verifierServeurEtSynchroniser]);
 
   const deconnexion = useCallback(async () => {
+    setEmail(null);
+    setOnglet("scanner");
     try {
       await logout();
-    } finally {
-      setEmail(null);
-      setOnglet("scanner");
+    } catch {
+      Alert.alert(
+        "Purge locale incomplète",
+        "La suppression de l'historique local n'a pas pu être confirmée. Garde l'application installée et réessaie après vérification."
+      );
     }
   }, []);
+
+  const confirmerDeconnexion = useCallback(() => {
+    Alert.alert(
+      "Se déconnecter ?",
+      "La déconnexion supprimera de cet appareil l'historique local et les pointages non synchronisés. Les présences déjà confirmées sur le serveur ne seront pas supprimées.",
+      [
+        { text: "Annuler", style: "cancel" },
+        { text: "Se déconnecter", style: "destructive", onPress: () => void deconnexion() },
+      ],
+      { cancelable: false }
+    );
+  }, [deconnexion]);
 
   const sessionExpiree = useCallback(() => {
     Alert.alert("Session expirée", "Reconnecte-toi pour continuer les pointages.");
@@ -135,10 +151,10 @@ export default function App() {
           "Application de pointage QR. Le cours est déterminé automatiquement par le serveur. Les droits du compte sont contrôlés par le backend."
         ),
       },
-      { text: "Se déconnecter", style: "destructive", onPress: () => void deconnexion() },
+      { text: "Se déconnecter", style: "destructive", onPress: confirmerDeconnexion },
       { text: "Fermer", style: "cancel" },
     ]);
-  }, [deconnexion, email]);
+  }, [confirmerDeconnexion, email]);
 
   const ouvrirScanner = useCallback(() => setOnglet("scanner"), []);
 

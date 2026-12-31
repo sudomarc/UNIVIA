@@ -8,6 +8,8 @@
 import { createClient, type SupabaseClient, type Session } from "@supabase/supabase-js";
 import "react-native-url-polyfill/auto";
 import { getConfig } from "../lib/configStore";
+import { logoutAndPurge } from "../lib/logout";
+import { purgeEncryptedQueueData } from "./encryptedQueue";
 import { SecureStorageAdapter } from "./secureStorage";
 
 let client: SupabaseClient | null = null;
@@ -70,7 +72,10 @@ export async function login(email: string, password: string): Promise<LoginResul
 }
 
 export async function logout(): Promise<void> {
-  await supabase().auth.signOut().catch(() => {});
+  await logoutAndPurge(
+    () => supabase().auth.signOut(),
+    purgeEncryptedQueueData
+  );
 }
 
 export async function session(): Promise<Session | null> {
