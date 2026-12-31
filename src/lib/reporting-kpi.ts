@@ -20,7 +20,7 @@ export type KpiValue = {
   numerator: number | null;
   denominator: number | null;
   reason: string | null;
-  cells?: { key: string; count: number; suppressed: boolean }[];
+  cells?: { key: string | null; count: number | null; suppressed: boolean }[];
   detail?: { student_id: string; total_gnf: number }[];
 };
 
@@ -39,6 +39,13 @@ function unavailable(code: string, reason: string): KpiValue {
 
 export type EnrollmentRow = { status: string; program_id: string };
 
+/** Fetch one extra row so callers can distinguish a complete result from a truncated source. */
+export const MAX_KPI_SOURCE_ROWS = 10_000;
+
+export function isKpiSourceLimitExceeded(rowCount: number): boolean {
+  return rowCount > MAX_KPI_SOURCE_ROWS;
+}
+
 /** Effectifs : inscriptions validées/actives, cellules par formation. */
 export function computeEnrollmentHeadcount(
   rows: readonly EnrollmentRow[],
@@ -52,16 +59,20 @@ export function computeEnrollmentHeadcount(
   const cells = suppressSmallCells(
     [...byProgram.entries()].map(([key, count]) => ({ key, count })),
     minCellSize
-  );
+  ).map((cell) => ({
+    ...cell,
+    key: cell.suppressed ? null : cell.key,
+  }));
+  const totalSuppressed = active.length > 0 && active.length < minCellSize;
   return {
     code: "enrollment_headcount",
     label: kpiByCode("enrollment_headcount")?.label ?? "Effectifs inscrits",
-    status: "ok",
-    value: active.length,
+    status: totalSuppressed ? "indisponible" : "ok",
+    value: totalSuppressed ? null : active.length,
     unit: "inscriptions",
-    numerator: active.length,
+    numerator: totalSuppressed ? null : active.length,
     denominator: null,
-    reason: null,
+    reason: totalSuppressed ? "seuil_confidentialite" : null,
     cells,
   };
 }
@@ -153,7 +164,12 @@ export function computeFinanceStudentDetail(
  * Présences : pas de référentiel de séances terminées/attendues.
  * Progression : statistiques officielles bloquées sans règles validées.
  */
-export function unavailableKpi(code: string, rulesValidated: boolean): KpiValue {
+export function unavailableKpi(
+  code: string,
+  rulesValidated: boolean,
+  reason?: string
+): KpiValue {
+  if (reason) return unavailable(code, reason);
   if (code === "progression_rate" && !rulesValidated) {
     return unavailable(code, "regles_non_validees");
   }

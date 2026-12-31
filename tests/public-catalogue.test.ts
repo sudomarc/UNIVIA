@@ -244,10 +244,13 @@ test("admin routes enforce role, tenant and not-deployed fallback", () => {
     "utf8"
   );
   assert.match(route, /canAdministerCatalogue\(auth\.access\.role\)/);
+  assert.match(route, /requireModuleAccessFromSchoolAccess\(auth\.access,\s*"admissions"\)/);
   assert.match(route, /\.eq\("school_id", access\.school\.id\)/);
   assert.match(route, /is_published: false/);
   assert.match(route, /fonctionnalite_non_deployee/);
   assert.match(patch, /canAdministerCatalogue\(access\.role\)/);
+  assert.match(patch, /requireAdmissionsEntitlement\(access\)/);
+  assert.equal(patch.split("requireAdmissionsEntitlement(access)").length - 1, 3);
   assert.match(patch, /cataloguePublicationTransition/);
   assert.match(patch, /\.eq\("publication_version", current\.publication_version\)/);
   assert.doesNotMatch(route + patch, /service_role|SUPABASE_SERVICE/);

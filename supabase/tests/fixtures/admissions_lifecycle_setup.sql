@@ -100,6 +100,65 @@ insert into public.school_memberships (school_id, user_id, role, status) values
  ('22222222-2222-4222-8222-222222222222', 'aaaaaaaa-0000-4000-8000-000000000006', 'admissions', 'active')
 on conflict do nothing;
 
+insert into public.school_entitlements (school_id, active_modules) values
+ ('11111111-1111-4111-8111-111111111111', array['admissions']),
+ ('22222222-2222-4222-8222-222222222222', array['admissions'])
+on conflict (school_id) do update set active_modules = excluded.active_modules;
+
+insert into public.school_subscriptions (school_id, status, current_period_end) values
+ ('11111111-1111-4111-8111-111111111111', 'active', now() + interval '1 year'),
+ ('22222222-2222-4222-8222-222222222222', 'active', now() + interval '1 year')
+on conflict (school_id) do update
+set status = excluded.status, current_period_end = excluded.current_period_end;
+
+-- Activate a versioned Admissions workflow before fixture applications are
+-- inserted, so the lifecycle exercises binding and the actual status trigger.
+insert into public.admission_workflows
+  (id, school_id, workflow_key, draft_definition, draft_updated_by)
+values (
+  'aaaaaaaa-0000-4000-8000-000000000020',
+  '11111111-1111-4111-8111-111111111111',
+  'admissions-lifecycle',
+  '{
+    "id":"admissions-lifecycle",
+    "caseType":"admissions",
+    "version":1,
+    "initialState":"draft",
+    "states":["draft","submitted","under_review","accepted","rejected","converted"],
+    "transitions":[
+      {"id":"submit","from":"draft","to":"submitted","requiredPermission":"candidate.submit"},
+      {"id":"review","from":"submitted","to":"under_review","requiredPermission":"admissions.write"},
+      {"id":"accept","from":"under_review","to":"accepted","requiredPermission":"admissions.decide","reasonRequired":true},
+      {"id":"reject","from":"under_review","to":"rejected","requiredPermission":"admissions.decide","reasonRequired":true},
+      {"id":"convert","from":"accepted","to":"converted","requiredPermission":"scolarite.convert"}
+    ]
+  }'::jsonb,
+  'aaaaaaaa-0000-4000-8000-000000000003'
+)
+on conflict (id) do nothing;
+
+insert into public.admission_workflow_versions
+  (id, workflow_id, school_id, version, definition, published_by)
+values (
+  'aaaaaaaa-0000-4000-8000-000000000021',
+  'aaaaaaaa-0000-4000-8000-000000000020',
+  '11111111-1111-4111-8111-111111111111',
+  1,
+  (select draft_definition from public.admission_workflows
+   where id = 'aaaaaaaa-0000-4000-8000-000000000020'),
+  'aaaaaaaa-0000-4000-8000-000000000003'
+)
+on conflict (id) do nothing;
+
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-4000-8000-000000000003', false);
+set role authenticated;
+select public.activate_admission_workflow(
+  'aaaaaaaa-0000-4000-8000-000000000020',
+  'aaaaaaaa-0000-4000-8000-000000000021'
+);
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
 -- ---------------------------------------------------------------------------
 -- 4. Academic references for school A (and one for school B)
 -- ---------------------------------------------------------------------------

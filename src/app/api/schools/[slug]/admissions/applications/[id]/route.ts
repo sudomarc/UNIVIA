@@ -11,6 +11,7 @@ import { applyRateLimit } from "@/lib/rate-limit";
 import { candidateTransitionEvent } from "@/lib/notification-emit";
 import { emitNotificationFromServer } from "@/lib/notification-outbox-server";
 import { validateAdditionalDocsDeadline } from "@/lib/admissions-deadline";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -27,8 +28,29 @@ function transitionFailure(message: string): { error: string; status: 400 | 403 
   if (/only the institutional authority may decide/i.test(text)) {
     return { error: "decision_reservee_direction", status: 403 };
   }
+  if (/decision replay does not match existing outcome/i.test(text)) {
+    return { error: "rejeu_decision_incompatible", status: 409 };
+  }
+  if (/transition replay does not match existing outcome/i.test(text)) {
+    return { error: "rejeu_transition_incompatible", status: 409 };
+  }
   if (/admissions permission required/i.test(text)) {
     return { error: "permission_admissions_requise", status: 403 };
+  }
+  if (/admissions entitlement required/i.test(text)) {
+    return { error: "module_admissions_requis", status: 403 };
+  }
+  if (/workflow permission required/i.test(text)) {
+    return { error: "permission_workflow_requise", status: 403 };
+  }
+  if (/workflow transition reason required/i.test(text)) {
+    return { error: "motif_transition_requis", status: 400 };
+  }
+  if (/workflow transition condition not satisfied/i.test(text)) {
+    return { error: "condition_workflow_non_satisfaite", status: 409 };
+  }
+  if (/workflow transition missing or ambiguous/i.test(text)) {
+    return { error: "transition_workflow_indisponible", status: 409 };
   }
   if (/required document not verified/i.test(text)) return { error: "pieces_non_verifiees", status: 409 };
   if (/invalid application transition/i.test(text)) return { error: "transition_invalide", status: 409 };
@@ -52,6 +74,7 @@ async function authorize(request: NextRequest, slug: string) {
 interface ApplicationRaw {
   id: string;
   status: string;
+  workflow_version_id: string | null;
   form_data: Record<string, unknown> | null;
   documents: unknown;
   admin_notes: string | null;
@@ -84,6 +107,11 @@ export async function GET(request: NextRequest, context: Context) {
   const guard = await authorize(request, slug);
   if ("response" in guard) return guard.response;
 
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(guard.access, "admissions");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
+  }
+
   const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "tenant:admissions:application:read" });
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
@@ -91,7 +119,7 @@ export async function GET(request: NextRequest, context: Context) {
 
   const result = await supabase.from("applications")
     .select(`
-      id, reference, status, form_data, documents, admin_notes,
+      id, reference, status, workflow_version_id, form_data, documents, admin_notes,
       submitted_at, reviewed_at, decided_at,
       candidate_id,
       admission_program_id,
@@ -144,6 +172,11 @@ export async function PATCH(request: NextRequest, context: Context) {
   const guard = await authorize(request, slug);
   if ("response" in guard) return guard.response;
 
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(guard.access, "admissions");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
+  }
+
   const rl = applyRateLimit(request, { max: 20, windowMs: 60_000, keyPrefix: "tenant:admissions:application:update" });
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
@@ -158,6 +191,12 @@ export async function PATCH(request: NextRequest, context: Context) {
   const status = typeof body.status === "string" ? body.status : undefined;
   const adminNotes = body.admin_notes === undefined || body.admin_notes === "" ? null : typeof body.admin_notes === "string" ? body.admin_notes.trim() : null;
   const decisionReason = typeof body.decision_reason === "string" ? body.decision_reason.trim() : "";
+  if (
+    body.transition_reason !== undefined
+    && (typeof body.transition_reason !== "string" || body.transition_reason.trim().length > 1000)
+  ) {
+    return NextResponse.json({ error: "motif_transition_invalide" }, { status: 400 });
+  }
   const deadlineInput = body.additional_docs_deadline;
 
   if (status === undefined && adminNotes === null) {
@@ -177,9 +216,13 @@ export async function PATCH(request: NextRequest, context: Context) {
 
   // Valider les transitions de statut
   const currentStatus = (application as Record<string, unknown>).status as string;
+  const transitionReason = typeof body.transition_reason === "string"
+    ? body.transition_reason.trim()
+    : "";
   if (status !== undefined) {
     if (!isApplicationStatus(currentStatus) || !isApplicationStatus(status)
-      || !canTransitionApplication(guard.access.role, currentStatus, status)) {
+      || (currentStatus !== status
+        && !canTransitionApplication(guard.access.role, currentStatus, status))) {
       return NextResponse.json({ error: "transition_invalide" }, { status: 400 });
     }
 
@@ -214,7 +257,7 @@ export async function PATCH(request: NextRequest, context: Context) {
       {
         p_application_id: id,
         p_target_status: status,
-        p_reason: isDecisionStatus(status) ? decisionReason : "",
+        p_reason: isDecisionStatus(status) ? decisionReason : transitionReason,
         p_correlation_id: correlationId,
       }
     );

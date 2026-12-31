@@ -28,7 +28,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
 
   const { data: application, error } = await supabaseAdmin.from("applications")
     .select(`
-      id, reference, status, form_data, documents,
+      id, reference, status, workflow_version_id, form_data, documents,
       submitted_at, reviewed_at, decided_at, decision_reason,
       admission_program_id,
       admission_programs!inner(
@@ -115,7 +115,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     // la candidature existante ; un dossier incomplet est refusé avant
     // la transition, avec la liste des pièces manquantes.
     const { data: current, error: currentError } = await supabaseAdmin.from("applications")
-      .select("id, reference, status, submitted_at, school_id, admission_programs!inner(required_documents, schools!inner(slug)), application_documents(document_type)")
+      .select("id, reference, status, workflow_version_id, submitted_at, school_id, admission_programs!inner(required_documents, schools!inner(slug)), application_documents(document_type)")
       .eq("id", id)
       .eq("candidate_id", user.id)
       .maybeSingle();
@@ -127,6 +127,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           application_id: current.id,
           reference: current.reference,
           status: current.status,
+          workflow_version_id: current.workflow_version_id,
           submitted_at: current.submitted_at,
         },
         idempotent: true,
@@ -197,7 +198,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         })
       : { ok: false as const, error: "evenement_non_catalogue" };
     return candidateJson(auth, {
-      application: submitted,
+      application: {
+        ...(submitted as Record<string, unknown>),
+        workflow_version_id: current.workflow_version_id,
+      },
       notification: notification.ok ? "en_file" : "indisponible",
     });
   }

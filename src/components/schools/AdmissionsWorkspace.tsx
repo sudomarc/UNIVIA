@@ -5,9 +5,10 @@ import {
   allowedTransitions,
   isDecisionStatus,
   DECISION_REASON_MIN_LENGTH,
-  type AdmissionsActorRole,
 } from "@/lib/admissions";
+import { roleCanAccess, type SchoolRole } from "@/lib/school-permissions";
 import CataloguePublicationAdmin from "@/components/schools/CataloguePublicationAdmin";
+import AdmissionWorkflowAdmin from "@/components/schools/AdmissionWorkflowAdmin";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
@@ -106,7 +107,11 @@ async function readJson<T>(response: Response): Promise<T> {
       candidature_introuvable: "Cette candidature n'existe plus.",
       transition_invalide: "Cette transition de statut n'est pas autorisée.",
       motif_decision_requis: "Une décision officielle exige un motif d'au moins 5 caractères.",
+      motif_transition_requis: "Le workflow actif exige un motif pour cette transition.",
+      condition_workflow_non_satisfaite: "Les conditions du workflow actif ne sont pas satisfaites.",
+      transition_workflow_indisponible: "Cette transition n'existe pas dans la version du workflow de ce dossier.",
       decision_reservee_direction: "Seule la direction peut prendre la décision d'admission.",
+      rejeu_transition_incompatible: "Cette reprise ne correspond pas au motif de l'instruction déjà enregistrée.",
       pieces_non_verifiees: "Des pièces requises ne sont pas encore vérifiées.",
       mise_a_jour_impossible: "La mise à jour n'a pas pu être enregistrée.",
       trop_de_requetes: "Trop de demandes. Réessayez dans une minute.",
@@ -141,7 +146,15 @@ function displayValue(value: unknown): string {
   return "Valeur structurée";
 }
 
-export default function AdmissionsWorkspace({ slug, role }: { slug: string; role: AdmissionsActorRole }) {
+export default function AdmissionsWorkspace({
+  slug,
+  role,
+  isDemo = false,
+}: {
+  slug: string;
+  role: SchoolRole;
+  isDemo?: boolean;
+}) {
   const base = `/api/schools/${encodeURIComponent(slug)}/admissions/applications`;
   const [applications, setApplications] = useState<ApplicationListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -152,6 +165,7 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
   const [detail, setDetail] = useState<ApplicationDetail | null>(null);
   const [notes, setNotes] = useState("");
   const [decisionReason, setDecisionReason] = useState("");
+  const [transitionReason, setTransitionReason] = useState("");
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -228,6 +242,7 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
       setDetail(result.application);
       setNotes(result.application.admin_notes ?? "");
       setDecisionReason(result.application.decision_reason ?? "");
+      setTransitionReason("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible de charger le dossier.");
     } finally {
@@ -252,7 +267,9 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
         method: "PATCH",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(isDecisionStatus(status) ? { status, decision_reason: decisionReason.trim() } : { status }),
+        body: JSON.stringify(isDecisionStatus(status)
+          ? { status, decision_reason: decisionReason.trim() }
+          : { status, transition_reason: transitionReason.trim() }),
       }));
       setNotice("Statut de candidature mis à jour.");
       await openApplication(detail.id);
@@ -313,6 +330,9 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
       </div>
 
       <CataloguePublicationAdmin slug={slug} role={role} />
+      {!isDemo && roleCanAccess(role, "admissions_write")
+        ? <AdmissionWorkflowAdmin slug={slug} />
+        : null}
 
       <div className={styles.toolbar}>
         <label className={styles.searchBar}>
@@ -450,6 +470,17 @@ export default function AdmissionsWorkspace({ slug, role }: { slug: string; role
             ) : null}
             {decisionTarget && decisionReasonMissing ? (
               <p className={styles.hint}>Le motif de décision est obligatoire pour accepter ou refuser un dossier.</p>
+            ) : null}
+            {transitions.some((status) => !isDecisionStatus(status)) ? (
+              <label className={styles.field}>Motif de transition (si exigé par le workflow actif)
+                <textarea
+                  className={styles.textarea}
+                  maxLength={1000}
+                  value={transitionReason}
+                  onChange={(event) => setTransitionReason(event.target.value)}
+                  placeholder="Motif de l'instruction ou de la transition"
+                />
+              </label>
             ) : null}
             <form onSubmit={saveNotes} className={styles.manager}>
               <label className={styles.field}>Note administrative

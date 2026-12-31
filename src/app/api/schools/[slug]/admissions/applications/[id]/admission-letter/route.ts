@@ -3,6 +3,7 @@ import { REFRESH_COOKIE, requestAccessToken } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { buildAdmissionLetterPdf, isAdmissionLetterEligible } from "@/lib/admission-letter";
+import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
 
 /**
  * GET .../admissions/applications/[id]/admission-letter (#320)
@@ -32,6 +33,10 @@ export async function GET(request: NextRequest, context: Context) {
   const { access } = auth;
   if (!["director", "admin", "admissions", "registrar"].includes(access.role)) {
     return NextResponse.json({ error: "permission_admissions_requise" }, { status: 403 });
+  }
+  const entitlementCheck = await requireModuleAccessFromSchoolAccess(access, "admissions");
+  if (!entitlementCheck.ok) {
+    return NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status });
   }
 
   const rateLimit = applyRateLimit(request, {

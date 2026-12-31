@@ -10,6 +10,7 @@
  */
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 
 export const PARTNER_SCOPES = [
   "students:read",
@@ -66,7 +67,26 @@ export function partnerKeyAuthorized(
 const PRIVATE_HOST =
   /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[::1\]|0\.)/i;
 
-/** Endpoint webhook : HTTPS public uniquement, anti-SSRF basique. */
+function isSharedIpv4Host(hostname: string): boolean {
+  if (isIP(hostname) !== 4) return false;
+  const [firstOctet, secondOctet] = hostname.split(".").map(Number);
+  // RFC 6598 shared address space is not globally reachable.
+  return firstOctet === 100 && secondOctet >= 64 && secondOctet <= 127;
+}
+
+const LOCAL_ONLY_HOST_SUFFIXES = [
+  ".localhost",
+  ".local",
+  ".internal",
+  ".lan",
+  ".home.arpa",
+] as const;
+
+/**
+ * Endpoint webhook HTTPS uniquement : refuse les adresses privées reconnues
+ * et les noms réservés aux réseaux locaux. Cela ne remplace pas une validation
+ * DNS au moment d'une future livraison.
+ */
 export function isSafeWebhookUrl(raw: string): boolean {
   let url: URL;
   try {
@@ -76,8 +96,13 @@ export function isSafeWebhookUrl(raw: string): boolean {
   }
   if (url.protocol !== "https:") return false;
   if (url.username || url.password) return false;
-  if (PRIVATE_HOST.test(url.hostname)) return false;
-  if (!url.hostname.includes(".")) return false;
+  const hostname = url.hostname.toLowerCase().replace(/\.+$/, "");
+  if (PRIVATE_HOST.test(hostname)) return false;
+  if (isSharedIpv4Host(hostname)) return false;
+  if (LOCAL_ONLY_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix))) {
+    return false;
+  }
+  if (!hostname.includes(".")) return false;
   return true;
 }
 
