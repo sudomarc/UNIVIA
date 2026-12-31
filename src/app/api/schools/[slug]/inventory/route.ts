@@ -12,6 +12,7 @@ import {
   canManageInventory,
   canTransitionAsset,
   inventoryReconciliation,
+  inventoryModuleOperational,
   reservationConflicts,
   validateInventoryActivation,
   type AssetStatus,
@@ -30,6 +31,13 @@ const ASSET_STATUSES: readonly AssetStatus[] = [
   "out_of_service",
   "disposed",
 ];
+const OPERATION_KINDS = new Set([
+  "asset",
+  "transition",
+  "transfer",
+  "reservation",
+  "work_order",
+]);
 
 /**
  * GET /api/schools/[slug]/inventory — réglage (désactivé par défaut),
@@ -166,6 +174,25 @@ export async function POST(request: NextRequest, context: Context) {
         );
       }
       return tenantJson(access, { settings: data });
+    }
+
+    if (typeof body.kind === "string" && OPERATION_KINDS.has(body.kind)) {
+      const { data: operationalSettings, error: settingsError } = await admin
+        .from("inventory_settings")
+        .select("enabled")
+        .eq("school_id", access.school.id)
+        .maybeSingle();
+      if (settingsError) {
+        const missing = isMissingTable(settingsError.code);
+        return tenantJson(
+          access,
+          { error: missing ? "fonctionnalite_non_deployee" : "inventaire_indisponible" },
+          { status: missing ? 503 : 500 }
+        );
+      }
+      if (!inventoryModuleOperational(operationalSettings)) {
+        return tenantJson(access, { error: "inventaire_inactif" }, { status: 409 });
+      }
     }
 
     if (body.kind === "asset") {
@@ -418,6 +445,23 @@ export async function POST(request: NextRequest, context: Context) {
       const summary = typeof body.summary === "string" ? body.summary.trim() : "";
       if (!UUID_PATTERN.test(assetId) || summary.length < 3 || summary.length > 500) {
         return tenantJson(access, { error: "ordre_travail_invalide" }, { status: 400 });
+      }
+      const { data: asset, error: assetError } = await admin
+        .from("inventory_assets")
+        .select("id")
+        .eq("id", assetId)
+        .eq("school_id", access.school.id)
+        .maybeSingle();
+      if (assetError) {
+        const missing = isMissingTable(assetError.code);
+        return tenantJson(
+          access,
+          { error: missing ? "fonctionnalite_non_deployee" : "inventaire_indisponible" },
+          { status: missing ? 503 : 500 }
+        );
+      }
+      if (!asset) {
+        return tenantJson(access, { error: "equipement_introuvable" }, { status: 404 });
       }
       const { data, error } = await admin
         .from("inventory_work_orders")
