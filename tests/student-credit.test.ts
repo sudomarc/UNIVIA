@@ -140,6 +140,15 @@ test("credit-apply retries return the current fee remainder instead of a fabrica
   assert.doesNotMatch(replay, /select l\.fee_id,\s*l\.amount_gnf,\s*0/i);
 });
 
+test("the latest credit-apply migration keeps mandatory fees ahead of optional ones", () => {
+  const migration = readFileSync(
+    "supabase/migrations/20270105000400_student_credit_mandatory_priority.sql",
+    "utf8"
+  );
+  assert.match(migration, /case when f\.category = 'mandatory' then 0 else 1 end/i);
+  assert.match(migration, /order by\s+case when f\.category = 'mandatory' then 0 else 1 end,\s*f\.echeance nulls last/i);
+});
+
 test("executed credit API returns 403 to non-accountants before touching the ledger", async () => {
   const routePath = "src/app/api/schools/[slug]/accounting/students/[id]/credit/route.ts";
   const routeSource = readFileSync(routePath, "utf8");

@@ -582,6 +582,40 @@ check("crédit: rôle non comptable ne peut pas écrire le ledger (#303)",
   creditLedgerDirectorInsert.error !== null,
   creditLedgerDirectorInsert.error ?? "aucune erreur levée");
 
+// Une échéance facultative plus proche ne doit jamais passer devant un frais
+// obligatoire lors de l'affectation automatique du crédit.
+const creditPriorityStudent = "a4444444-4444-4444-4444-444444444445";
+const creditPriorityClass = "c4444444-4444-4444-4444-444444444445";
+const creditMandatoryFee = "f4444444-4444-4444-4444-444444444445";
+const creditOptionalFee = "f4444444-4444-4444-4444-444444444446";
+await db.exec(`
+  reset role;
+  insert into public.classes(id, nom, school_id)
+    values ('${creditPriorityClass}', 'Classe priorité fictive', '${A}');
+  insert into public.students(id, nom, prenom, school_id, classe_id)
+    values ('${creditPriorityStudent}', 'PrioritéFictive', 'Test', '${A}', '${creditPriorityClass}');
+  insert into public.fees(id, classe_id, libelle, annee_scolaire, montant_gnf, school_id, echeance, category)
+    values
+      ('${creditMandatoryFee}', '${creditPriorityClass}', 'Frais obligatoire fictif', '2026-2027', 5000, '${A}', '2027-02-01', 'mandatory'),
+      ('${creditOptionalFee}', '${creditPriorityClass}', 'Frais facultatif fictif', '2026-2027', 5000, '${A}', '2027-01-01', 'optional');
+  insert into public.student_credit_ledger(
+    school_id, student_id, entry_type, amount_gnf, fee_id, idempotency_key, created_by
+  ) values
+    ('${A}', '${creditPriorityStudent}', 'credit_created', 6000, '${creditMandatoryFee}', 'credit:fixture:303-priority', '${accA}');
+`);
+const creditPriorityAllocations = await asUser(
+  accA,
+  `select fee_id, applied_gnf, remaining_due_gnf
+   from public.apply_student_credit('${creditPriorityStudent}', 'priority-key')`
+);
+check("crédit: les frais obligatoires précèdent les facultatifs (#303)",
+  creditPriorityAllocations.error === null &&
+    creditPriorityAllocations.rows[0]?.fee_id === creditMandatoryFee &&
+    Number(creditPriorityAllocations.rows[0]?.applied_gnf) === 5000 &&
+    creditPriorityAllocations.rows[1]?.fee_id === creditOptionalFee &&
+    Number(creditPriorityAllocations.rows[1]?.applied_gnf) === 1000,
+  creditPriorityAllocations.error ?? JSON.stringify(creditPriorityAllocations.rows));
+
 await db.close();
 
 if (failures > 0) {
