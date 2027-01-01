@@ -62,7 +62,7 @@
    publique uniquement) ; sans liste de révocation fraîche, l'activation
    est refusée explicitement. */
 var LICENSE_PUBLIC_KEY = "0XhpG0ALUIJcHlpfoJ7UzcalNEZsGLeOJIJyBFJLW0A";
-var STEP_LABELS = ["Activation","Mode","Connexion","Administrateur","Vérification","Prise en main"];
+var STEP_LABELS = ["Activation","Mode","Connexion","Administrateur","Vérification","Scanner","Prise en main"];
 var state = { step:0, license:null, licenseToken:"", revocationToken:"", mode:null, profile:null,
   serverUrl:"", admin:null, sessionToken:"" };
 var invoke = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
@@ -257,13 +257,34 @@ function stepReadiness(){
         headers:{authorization:"Bearer "+state.sessionToken}
       });
       if (!res.ok) throw new Error("session");
-      stepTour();
-    } catch(e){ alertBox("La session administrateur n’est plus valide. Reconnectez-vous puis réessayez."); stepAdmin(); }
+      stepScanner();
+    } catch(e){ alertBox("La session administrateur n'est plus valide. Reconnectez-vous puis réessayez."); stepAdmin(); }
+  });
+}
+function stepScanner(){
+  state.step = 5;
+  var scannerUrl = state.serverUrl.replace(/\/+$/,"")+"/scanner/";
+  card('<p class="eyebrow">ÉTAPE 6 · SCANNER MOBILE</p><h1>Installez le scanner de présence</h1>'
+    + '<p class="lead">Ouvrez le scanner sur le téléphone de l\'agent. Le téléphone doit rejoindre le réseau Wi‑Fi de l\'établissement. L\'installation est une PWA : aucun compte App Store ou Play Store n\'est requis.</p>'
+    + '<div class="check"><b>Adresse du scanner :</b><br><a href="'+esc(scannerUrl)+'" target="_blank" rel="noreferrer">'+esc(scannerUrl)+'</a></div>'
+    + '<p class="hint">Cette adresse locale est réservée au réseau de l\'établissement. Ouvrez le lien une fois connecté au réseau interne.</p>'
+    + '<p class="hint">Utilisez l\'adresse HTTPS. Sur Android, ouvrez le menu du navigateur puis "Installer l\'application" ou "Ajouter à l\'écran d\'accueil".</p>'
+    + '<p class="hint">Le scanner se connecte directement au serveur local. Connectez-vous avec le compte de pointage sur le téléphone.</p>'
+    + '<div class="actions">'
+    + '<button class="secondary" id="skipScanner" type="button">Passer cette étape</button>'
+    + '<button class="primary" id="openScanner" type="button">Ouvrir le scanner local →</button>'
+    + '</div>');
+  document.getElementById("skipScanner").addEventListener("click", function(){
+    state.scannerSkipped = true;
+    stepTour();
+  });
+  document.getElementById("openScanner").addEventListener("click", function(){
+    window.open(scannerUrl, "_blank", "noopener,noreferrer");
   });
 }
 function stepTour(){
-  state.step = 5;
-  card('<p class="eyebrow">ÉTAPE 6 · PRISE EN MAIN</p><h1>Découvrez les premières actions utiles</h1>'
+  state.step = 6;
+  card('<p class="eyebrow">ÉTAPE 7 · PRISE EN MAIN</p><h1>Découvrez les premières actions utiles</h1>'
     + '<p class="lead">Cette visite est facultative. Vous pourrez la reprendre depuis l’aide de votre espace.</p>'
     + '<button class="secondary" id="skip" type="button">Passer la visite</button>'
     + '<button class="primary" id="done" type="button">Commencer →</button>');
@@ -271,17 +292,20 @@ function stepTour(){
   document.getElementById("done").addEventListener("click", stepReady);
 }
 function stepReady(){
-  state.step = 5;
+  state.step = 6;
   try {
+    var scannerStatus = state.scannerSkipped ? "skipped" : "paired";
     localStorage.setItem("univia.desktop.onboarding.v1", JSON.stringify({
       version:1, step:"ready", mode:"local", localProfile:state.profile,
-      schoolId:state.license.schoolId, schoolName:state.license.schoolName, tour:"skipped"
+      schoolId:state.license.schoolId, schoolName:state.license.schoolName, tour:"skipped",
+      scanner: { status: scannerStatus, verifiedAt: new Date().toISOString(), baseUrl: state.serverUrl.replace(/\/+$/,"") }
     }));
   } catch(e){}
   card('<p class="eyebrow">CONFIGURATION TERMINÉE</p><h1>Votre établissement est prêt.</h1>'
     + '<p class="lead">Le mode choisi reste explicite : aucune bascule silencieuse vers une autre source de données.</p>'
     + '<div class="check"><span>Établissement</span><strong>'+esc(state.license.schoolName)+"</strong></div>"
     + '<div class="check"><span>Mode</span><strong>Serveur local</strong></div>'
+    + '<div class="check"><span>Scanner</span><strong>'+(state.scannerSkipped ? "Non appairé (étape passée)" : "Appairé")+'</strong></div>'
     + '<p><a href="'+esc(state.serverUrl)+'">Ouvrir le serveur de l’établissement →</a></p>');
 }
 loadBootstrap().then(stepLicense);

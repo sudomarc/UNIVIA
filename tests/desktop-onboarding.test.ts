@@ -170,7 +170,7 @@ test("les sondes cloud et compte distinguent indisponibilité et session absente
   assert.deepEqual(auth, { ok: false, error: "unauthenticated" });
 });
 
-test("complete_tour et skip_tour mènent à ready (pas d'état terminal incohérent)", () => {
+test("l’étape scanner reste facultative et complete_tour/skip_tour mènent à ready", () => {
   const license = {
     claims: {
       issuer: "univia" as const, version: 1 as const, licenseId: "lic-synthetic-001",
@@ -190,9 +190,37 @@ test("complete_tour et skip_tour mènent à ready (pas d'état terminal incohér
       admin: { userId: "u1", role: "director", schoolId: "school-alpha" },
     });
     state = apply(state, { type: "readiness_checked" });
+    const skippedScanner = apply(state, {
+      type: "scanner_setup",
+      scanner: {
+        status: "skipped",
+        verifiedAt: "2026-06-01T00:00:00.000Z",
+        baseUrl: "https://univiaschool.vercel.app",
+      },
+    });
+    assert.equal(skippedScanner.scanner?.status, "skipped");
+    state = skippedScanner;
     state = apply(state, tourEvent);
     assert.equal(state.step, "ready");
   }
+  const legacyState = {
+    version: 1,
+    step: "readiness_checked",
+    mode: "cloud",
+    schoolId: "school-alpha",
+    schoolName: "Institut Alpha",
+    license: {
+      fingerprint: "a".repeat(64), expiresAt: "2027-01-01T00:00:00.000Z",
+      status: "active", lastVerifiedAt: "2026-06-01T00:00:00.000Z",
+    },
+    cloud: { lastVerifiedAt: "2026-06-01T00:00:00.000Z" },
+    admin: { userId: "u1", role: "director", schoolId: "school-alpha" },
+    readinessCheckedAt: "2026-06-01T00:00:00.000Z",
+  };
+  assert.equal(validateOnboardingState(legacyState)?.step, "readiness_checked");
+  assert.equal(validateOnboardingState({ ...legacyState, step: "ready", tour: "skipped" })?.step, "ready");
+  const legacyReady = advanceOnboarding(legacyState as OnboardingState, { type: "skip_tour" });
+  assert.equal(legacyReady.ok, true, "un setup historique doit pouvoir continuer sans étape scanner");
   // Licence révoquée : activation refusée par la machine.
   let state = apply(initialOnboardingState(), { type: "begin_license" });
   const revoked = advanceOnboarding(state, {
