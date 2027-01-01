@@ -1,23 +1,11 @@
 
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSignedInAccount } from "@/lib/account-access";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import { requirePlatformAccess, withActorSession } from "@/lib/platform-service-auth";
 
-async function requireDeveloper(request: NextRequest) {
-  const account = await resolveSignedInAccount(
-    requestAccessToken(request) ?? "",
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
-  if (!account) return { response: NextResponse.json({ error: "session_invalide" }, { status: 401 }) };
-  if (account.role !== "dev") {
-    return { response: NextResponse.json({ error: "role_dev_requis" }, { status: 403 }) };
-  }
-  return { account };
-}
 
 export async function GET(request: NextRequest) {
-  const guard = await requireDeveloper(request);
+  const guard = await requirePlatformAccess(request);
   if ("response" in guard) return guard.response;
 
   try {
@@ -103,11 +91,12 @@ export async function GET(request: NextRequest) {
       a.email.localeCompare(b.email, "fr")
     );
 
-    const response = NextResponse.json({ accounts }, {
-      headers: { "Cache-Control": "private, no-store, max-age=0" },
-    });
-    if (guard.account.session) setSessionCookies(response, guard.account.session);
-    return response;
+    return withActorSession(
+      NextResponse.json({ accounts }, {
+        headers: { "Cache-Control": "private, no-store, max-age=0" },
+      }),
+      guard.actor,
+    );
   } catch {
     return NextResponse.json({ error: "configuration_admin_indisponible" }, { status: 503 });
   }
