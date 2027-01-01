@@ -219,6 +219,37 @@
 .readySummary span { display: block; margin-bottom: 5px; color: var(--univia-ink-muted); font-size: 12px; }
 .readySummary strong { display: block; overflow-wrap: anywhere; font-size: 14px; }
 
+.scannerInstall {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  margin: 0 0 28px;
+  padding: 18px;
+  border: 1px solid var(--univia-border);
+  border-radius: 16px;
+  background: var(--univia-fill);
+}
+.scannerInstall img {
+  display: block;
+  width: min(220px, 100%);
+  height: auto;
+  border-radius: 12px;
+  background: #fff;
+}
+.scannerInstall p { margin: 8px 0; color: var(--univia-ink-soft); line-height: 1.5; }
+.scannerInstall a { overflow-wrap: anywhere; font-weight: 700; }
+.scannerActions { display: flex; flex-direction: column; align-items: flex-start; }
+.scannerReminder {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid #e8cf99;
+  border-radius: 14px;
+  color: var(--univia-warning);
+  background: var(--univia-warning-bg);
+}
+.scannerReminder p { margin: 6px 0 0; line-height: 1.5; }
+
 @media (max-width: 760px) {
   .shell { display: block; }
   .sidebar { min-height: 0; padding: 24px; }
@@ -228,7 +259,9 @@
   .sidebarNote { display: none; }
   .content { width: min(100% - 28px, 620px); padding: 28px 0; }
   .modeGrid,
-  .readySummary { grid-template-columns: 1fr; }
+  .readySummary,
+  .scannerInstall { grid-template-columns: 1fr; }
+  .scannerInstall img { width: min(220px, 100%); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import ScannerSetupReminder from "@/components/schools/ScannerSetupReminder";
 import { notFound, redirect } from "next/navigation";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/auth";
 import { resolveSchoolAccess } from "@/lib/school-access";
@@ -141,6 +142,7 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
           <div className={home.demoNotice}>Environnement de démonstration : les données de cet établissement sont identifiées comme données de test.</div>
         ) : null}
 
+        <ScannerSetupReminder schoolId={access.school.id} />
         <NowFocus focus={focus} hero />
         <ActionInbox slug={slug} actorRole={role} />
       </div>

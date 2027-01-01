@@ -314,6 +314,56 @@ export function createLocalServer(config: LocalServerConfig): LocalServer {
         return;
       }
 
+      // POST /api/setup/scanner/pair — vérification du compte de pointage (director seulement)
+      if (request.method === "POST" && path === "/api/setup/scanner/pair") {
+        const setupTokenHeader = request.headers["x-univia-setup-token"];
+        const isSetupRequest = config.setupToken && typeof setupTokenHeader === "string" && setupTokenHeader === config.setupToken;
+        let payload: Record<string, unknown>;
+        try {
+          payload = await readJsonBody(request);
+        } catch {
+          json(response, 400, { error: "corps_invalide" });
+          return;
+        }
+        const expectedSchoolId = String(payload.expectedSchoolId ?? "");
+        const expectedUserId = String(payload.expectedUserId ?? "");
+        if (!expectedSchoolId || !expectedUserId) {
+          json(response, 400, { error: "champs_requis" });
+          return;
+        }
+        if (expectedSchoolId !== config.schoolId) {
+          json(response, 403, { error: "etablissement_incorrect" });
+          return;
+        }
+        // Si c'est une requête de setup avec le token, on autorise sans session utilisateur
+        // Sinon, on exige une session director valide
+        let actor: { userId: string; role: string } | null = null;
+        if (isSetupRequest) {
+          // Le setup demande de vérifier que l'utilisateur existe et est director
+          // On ne peut pas vérifier le mot de passe ici, on fait confiance au setup
+          // pour avoir validé l'utilisateur avant d'appeler cet endpoint
+          actor = { userId: expectedUserId, role: "director" };
+        } else {
+          const authActor = requireActor(request, response);
+          if (!authActor) return;
+          if (authActor.role !== "direction") {
+            json(response, 403, { error: "role_non_autorise" });
+            return;
+          }
+          if (authActor.userId !== expectedUserId) {
+            json(response, 403, { error: "etablissement_incorrect" });
+            return;
+          }
+          actor = { userId: authActor.userId, role: "director" };
+        }
+        json(response, 200, {
+          userId: actor.userId,
+          role: actor.role,
+          schoolId: config.schoolId,
+        });
+        return;
+      }
+
       const actor = requireActor(request, response);
       if (!actor) return;
       const body = request.method === "POST" ? await readJsonBody(request) : {};

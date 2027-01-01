@@ -426,6 +426,22 @@
 .success { background: var(--univia-success-bg); color: var(--univia-success); }
 .error { background: var(--univia-danger-bg); color: var(--univia-danger); }
 .demoNotice { background: var(--univia-warning-bg); color: var(--univia-warning); }
+.scannerSetupReminder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 20px;
+  border: 1px solid #e8cf99;
+  border-radius: 16px;
+  color: var(--univia-warning);
+  background: var(--univia-warning-bg);
+}
+.scannerSetupReminder .eyebrow { color: inherit; }
+.scannerSetupReminder h2 { margin: 5px 0; color: var(--univia-ink); font-size: 17px; }
+.scannerSetupReminder p:not(.eyebrow) { margin: 0; color: var(--univia-ink-soft); font-size: 13.5px; line-height: 1.5; }
+.scannerSetupReminder a { flex: 0 0 auto; color: var(--univia-navy); font-weight: 700; text-decoration: none; }
+.scannerSetupReminder a:hover { text-decoration: underline; }
 .empty {
   padding: 44px 24px;
   color: var(--univia-ink-muted);
@@ -729,6 +745,8 @@
   .planCatalogGrid { grid-template-columns: 1fr; }
 }
 @media (max-width: 680px) {
+  .scannerSetupReminder { align-items: flex-start; flex-direction: column; }
+  .scannerSetupReminder a { white-space: normal; }
   .page { gap: 18px; }
   .title { font-size: 29px; }
   .formGrid, .editorGrid, .twoColumns { grid-template-columns: 1fr; }

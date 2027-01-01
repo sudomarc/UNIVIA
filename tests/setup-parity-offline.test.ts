@@ -121,6 +121,7 @@ test("#639 shell hors ligne : parité des étapes/libellés, Cloud jamais simul�
     "Connexion",
     "Administrateur",
     "Vérification",
+    "Scanner",
     "Prise en main",
     "Activez la licence de votre établissement",
     "Comment votre établissement va-t-il travailler ?",

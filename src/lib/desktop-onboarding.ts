@@ -39,6 +39,7 @@ export type OnboardingStep =
   | "cloud_verified"
   | "admin_activated"
   | "readiness_checked"
+  | "scanner_setup"
   | "tour_completed"
   | "ready";
 
@@ -91,6 +92,12 @@ export type OnboardingState = {
     schoolId?: string;
   };
   readinessCheckedAt?: string;
+  scanner?: {
+    status: "paired" | "skipped";
+    verifiedAt: string;
+    baseUrl: string;
+    userId?: string;
+  };
   tour?: "completed" | "skipped";
   lastError?: string;
 };
@@ -115,6 +122,10 @@ export type OnboardingEvent =
       admin: NonNullable<OnboardingState["admin"]>;
     }
   | { type: "readiness_checked" }
+  | {
+      type: "scanner_setup";
+      scanner: NonNullable<OnboardingState["scanner"]>;
+    }
   | { type: "local_session_lost" }
   | { type: "complete_tour" }
   | { type: "skip_tour" }
@@ -258,8 +269,51 @@ export function advanceOnboarding(
     };
   }
 
+  if (event.type === "scanner_setup") {
+    if (current.step !== "readiness_checked" || !current.mode || !current.schoolId) {
+      return transitionError("environment_required");
+    }
+    if (
+      !event.scanner ||
+      (event.scanner.status !== "paired" && event.scanner.status !== "skipped") ||
+      typeof event.scanner.baseUrl !== "string" ||
+      !isIsoDate(event.scanner.verifiedAt) ||
+      (event.scanner.userId !== undefined && typeof event.scanner.userId !== "string")
+    ) {
+      return transitionError("invalid_transition");
+    }
+    if (event.scanner.status === "paired" && !event.scanner.userId) {
+      return transitionError("invalid_transition");
+    }
+    let base: URL;
+    try {
+      base = new URL(event.scanner.baseUrl);
+    } catch {
+      return transitionError("invalid_transition");
+    }
+    if (base.username || base.password || base.protocol !== "https:") {
+      return transitionError("invalid_transition");
+    }
+    if (current.mode === "local") {
+      if (!current.localServer || base.origin !== new URL(current.localServer.baseUrl).origin) {
+        return transitionError("wrong_mode");
+      }
+    } else if (base.origin !== "https://univiaschool.vercel.app") {
+      return transitionError("wrong_mode");
+    }
+    return {
+      ok: true,
+      state: { ...current, step: "scanner_setup", scanner: event.scanner, lastError: undefined },
+    };
+  }
+
   if (event.type === "complete_tour" || event.type === "skip_tour") {
-    if (current.step !== "readiness_checked") return transitionError("invalid_transition");
+    // Older setup states (and the offline Windows shell) can reach the tour
+    // directly after readiness. Keep that path compatible; the web UI uses
+    // scanner_setup as the intermediate step.
+    if (current.step !== "scanner_setup" && current.step !== "readiness_checked") {
+      return transitionError("invalid_transition");
+    }
     return {
       ok: true,
       state: {
@@ -993,6 +1047,7 @@ function isStep(value: unknown): value is OnboardingStep {
       "cloud_verified",
       "admin_activated",
       "readiness_checked",
+      "scanner_setup",
       "tour_completed",
       "ready",
     ].includes(value)
@@ -1008,6 +1063,7 @@ const STEP_ORDER: OnboardingStep[] = [
   "cloud_verified",
   "admin_activated",
   "readiness_checked",
+  "scanner_setup",
   "tour_completed",
   "ready",
 ];
@@ -1090,6 +1146,31 @@ export function validateOnboardingState(value: unknown): OnboardingState | null 
     if (admin.schoolId !== undefined && admin.schoolId !== value.schoolId) return null;
   }
   if (atLeast("readiness_checked") && !isIsoDate(value.readinessCheckedAt)) return null;
+  if (step === "scanner_setup" || (step === "ready" && value.scanner !== undefined)) {
+    if (!isRecord(value.scanner)) return null;
+    const scanner = value.scanner;
+    if (
+      (scanner.status !== "paired" && scanner.status !== "skipped") ||
+      !isIsoDate(scanner.verifiedAt) ||
+      typeof scanner.baseUrl !== "string" ||
+      (scanner.status === "paired" && (typeof scanner.userId !== "string" || scanner.userId.length === 0)) ||
+      (scanner.userId !== undefined && typeof scanner.userId !== "string")
+    ) {
+      return null;
+    }
+    try {
+      const base = new URL(scanner.baseUrl);
+      if (base.username || base.password || base.protocol !== "https:") return null;
+      if (value.mode === "local") {
+        const server = value.localServer as { baseUrl?: string } | undefined;
+        if (!server?.baseUrl || base.origin !== new URL(server.baseUrl).origin) return null;
+      } else if (base.origin !== "https://univiaschool.vercel.app") {
+        return null;
+      }
+    } catch {
+      return null;
+    }
+  }
   if (step === "ready" && !value.tour) return null;
   return value as unknown as OnboardingState;
 }

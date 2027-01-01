@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import UniviaLogo from "@/components/brand/UniviaLogo";
+import QRCode from "qrcode";
 import {
   advanceOnboarding,
   authenticateLocalAdmin,
@@ -56,6 +57,7 @@ const STEP_LABELS = [
   ["environment", "Connexion"],
   ["admin", "Administrateur"],
   ["readiness_checked", "Vérification"],
+  ["scanner_setup", "Scanner"],
   ["tour", "Prise en main"],
 ] as const;
 
@@ -106,7 +108,7 @@ export default function SetupClient() {
     const needsLocalReauthentication =
       persistedState.mode === "local" &&
       !hasLocalSession &&
-      ["admin_activated", "readiness_checked", "tour_completed", "ready"].includes(persistedState.step);
+      ["admin_activated", "readiness_checked", "scanner_setup", "tour_completed", "ready"].includes(persistedState.step);
     if (!needsLocalReauthentication) return persistedState;
     const recovered = advanceOnboarding(persistedState, { type: "local_session_lost" });
     return recovered.ok ? recovered.state : persistedState;
@@ -131,10 +133,33 @@ export default function SetupClient() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [scannerPairingError, setScannerPairingError] = useState<string | null>(null);
+  const scannerBaseUrl = state.mode === "local"
+    ? state.localServer?.baseUrl ?? ""
+    : "https://univiaschool.vercel.app";
+  const scannerUrl = `${scannerBaseUrl.replace(/\/+$/, "")}/scanner/`;
+  const [scannerInstallQr, setScannerInstallQr] = useState<string | null>(null);
 
   useEffect(() => {
     createBrowserOnboardingStorage().save(state);
   }, [state]);
+
+  useEffect(() => {
+    let active = true;
+    void QRCode.toDataURL(scannerUrl, {
+      errorCorrectionLevel: "M",
+      margin: 2,
+      width: 220,
+      color: { dark: "#102b49", light: "#ffffff" },
+    }).then((dataUrl) => {
+      if (active) setScannerInstallQr(dataUrl);
+    }).catch(() => {
+      if (active) setScannerInstallQr(null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [scannerUrl]);
 
   const activeSection = useMemo(() => {
     if (state.step === "welcome" || state.step === "license_pending" || state.step === "license_activated") return "license_pending";
@@ -142,6 +167,7 @@ export default function SetupClient() {
     if (isEnvironmentStep(state)) return "environment";
     if (state.step === "admin_activated") return "admin";
     if (state.step === "readiness_checked") return "readiness_checked";
+    if (state.step === "scanner_setup") return "scanner_setup";
     return "tour";
   }, [state]);
 
@@ -629,6 +655,97 @@ export default function SetupClient() {
     }
   }
 
+  async function pairScanner() {
+    if (!scannerBaseUrl || !state.schoolId) return;
+    setPending(true);
+    setScannerPairingError(null);
+    setError(null);
+    setNotice(null);
+    try {
+      const local = state.mode === "local";
+      const loginResponse = await fetch(local
+        ? `${scannerBaseUrl.replace(/\/+$/, "")}/api/setup/scanner/pair`
+        : "/api/setup/scanner/pair", {
+        method: "POST",
+        credentials: local ? "omit" : "include",
+        cache: "no-store",
+        redirect: "error",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          ...(local ? { Authorization: `Bearer ${localSession.current?.token ?? ""}` } : {}),
+        },
+        body: JSON.stringify({
+          expectedSchoolId: state.schoolId,
+          expectedUserId: state.admin?.userId,
+        }),
+      });
+      if (loginResponse.status === 401) {
+        setScannerPairingError("Connectez-vous d’abord à UNIVIA Cloud avec le compte de l’établissement.");
+        return;
+      }
+      if (!loginResponse.ok) {
+        setScannerPairingError("Le compte connecté n’est pas autorisé pour le pointage de cet établissement.");
+        return;
+      }
+      const login = await loginResponse.json() as { userId?: unknown; role?: unknown; schoolId?: unknown };
+      if (
+        typeof login.userId !== "string" ||
+        login.userId !== state.admin?.userId ||
+        login.schoolId !== state.schoolId ||
+        (login.role !== "admin" && login.role !== "director")
+      ) {
+        setScannerPairingError("Ce compte n’est pas autorisé pour le pointage de cet établissement.");
+        return;
+      }
+
+      // Vérification sans écriture métier : la route de contexte confirme rôle et tenant.
+      // Un scan réel reste nécessaire pour prouver caméra, carte et flux de présence.
+      const pairedBaseUrl = scannerBaseUrl;
+      const result = advanceOnboarding(state, {
+        type: "scanner_setup",
+        scanner: {
+          status: "paired",
+          verifiedAt: new Date().toISOString(),
+          baseUrl: pairedBaseUrl,
+          userId: login.userId,
+        },
+      });
+      if (!result.ok) {
+        setScannerPairingError("L’appairage n’a pas pu être enregistré dans cette configuration.");
+        return;
+      }
+      setStateOverride(result.state);
+      setNotice("Compte de pointage authentifié et établissement confirmé. Aucun scan de présence n’a été créé ; testez le scan réel dans l’application scanner.");
+    } catch {
+      setScannerPairingError(
+        state.mode === "local"
+          ? "Le serveur local est inaccessible. En mode local, le scanner doit être connecté au Wi‑Fi du même établissement."
+          : "UNIVIA Cloud est momentanément inaccessible. Vérifiez la connexion puis réessayez."
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function skipScannerSetup() {
+    const result = advanceOnboarding(state, {
+      type: "scanner_setup",
+      scanner: {
+        status: "skipped",
+        verifiedAt: new Date().toISOString(),
+        baseUrl: scannerBaseUrl || "https://univiaschool.vercel.app",
+      },
+    });
+    if (!result.ok) {
+      setError("Cette étape ne peut pas être passée dans l’état actuel de la configuration.");
+      return;
+    }
+    setStateOverride(result.state);
+    setScannerPairingError(null);
+    setNotice("Vous pourrez appairer le scanner plus tard. Un rappel restera visible dans l’accueil jusqu’à la confirmation du compte de pointage.");
+  }
+
   if (state.step === "welcome") {
     return (
       <main className={styles.welcome}>
@@ -898,13 +1015,65 @@ export default function SetupClient() {
               <div><span className={styles.checkIcon} aria-hidden="true">✓</span><span>Mode {state.mode === "local" ? "serveur local" : "UNIVIA Cloud"} sélectionné</span></div>
               <div><span className={styles.checkIcon} aria-hidden="true">✓</span><span>Compte {state.admin?.role === "director" ? "directeur" : "administrateur"} authentifié</span></div>
             </div>
-            <button className={styles.primaryButton} type="button" onClick={() => void checkReadiness()} disabled={pending}>{pending ? "Vérification…" : "Terminer la vérification →"}</button>
+            <button className={styles.primaryButton} type="button" onClick={() => void checkReadiness()} disabled={pending}>{pending ? "Vérification…" : "Continuer vers le scanner →"}</button>
           </section>
         ) : null}
 
         {state.step === "readiness_checked" ? (
           <section className={styles.card}>
-            <p className={styles.eyebrow}>ÉTAPE 6 · PRISE EN MAIN</p>
+            <p className={styles.eyebrow}>ÉTAPE 6 · SCANNER MOBILE</p>
+            <h1>Installez le scanner de présence</h1>
+            <p className={styles.lead}>
+              Ouvrez le scanner sur le téléphone de l’agent. En mode {state.mode === "local" ? "local, le téléphone doit rejoindre le réseau Wi‑Fi de l’établissement" : "Cloud, le téléphone doit avoir accès à Internet"}. L’installation est une PWA : aucun compte App Store ou Play Store n’est requis.
+            </p>
+            <div className={styles.scannerInstall}>
+              {scannerInstallQr ? (
+                <a href={scannerUrl} target="_blank" rel="noreferrer" aria-label={`Ouvrir l’installation du scanner pour ${state.schoolName ?? "cet établissement"}`}>
+                  {/* The QR is an in-memory data URL with no tenant or credential. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={scannerInstallQr} width={220} height={220} alt={`QR code pour ouvrir le scanner de ${state.schoolName ?? "cet établissement"}`} />
+                </a>
+              ) : <p role="status">Préparation du QR code…</p>}
+              <div>
+                <strong>Scanner UNIVIA · application web installable</strong>
+                <p>{state.schoolName}</p>
+                <p>Scannez ce code ou ouvrez le lien direct sur le téléphone :</p>
+                <a href={scannerUrl} target="_blank" rel="noreferrer">{scannerUrl}</a>
+                {state.mode === "local" ? <p className={styles.hint}>Cette adresse locale est réservée au réseau de l’établissement. Si le QR ne s’ouvre pas hors du Wi‑Fi de l’école, ouvrez le lien une fois connecté au réseau interne.</p> : null}
+                <p className={styles.hint}>Utilisez l’adresse HTTPS. Sur Android, ouvrez le menu du navigateur puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».</p>
+                <p className={styles.hint}>Le QR ne contient aucune donnée d’établissement ni aucun identifiant.</p>
+              </div>
+            </div>
+            <p className={styles.hint}>{state.mode === "local" ? "L’appairage est facultatif et s’effectue directement sur le serveur de l’établissement. La confirmation du compte ne remplace pas un test de scan réel." : "La confirmation du compte ne remplace pas un test de scan réel avec la caméra et une carte QR."}</p>
+            {state.mode === "local" && state.localServer ? (
+              <a className={styles.secondaryButton} href={scannerUrl} target="_blank" rel="noreferrer">Ouvrir le scanner local →</a>
+            ) : null}
+            {scannerPairingError ? <div className={styles.alertError} role="alert">{scannerPairingError}</div> : null}
+            {state.mode === "cloud" || (state.mode === "local" && state.admin?.role === "admin") ? <div className={`${styles.form} ${styles.scannerActions}`}>
+              {state.admin?.role === "admin" || state.admin?.role === "director" ? (
+                <>
+                  <p className={styles.hint}>{state.mode === "local" ? "La vérification du compte local s’effectue sur le serveur de l’établissement. Connectez-vous dans le scanner depuis le téléphone." : "Votre session d’établissement est déjà vérifiée. Le serveur confirmera à nouveau le compte, son rôle et son appartenance à l’établissement avant l’appairage."}</p>
+                  <button className={styles.primaryButton} type="button" disabled={pending} onClick={() => void pairScanner()}>
+                    {pending ? "Vérification du compte…" : "Vérifier le compte connecté →"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className={styles.hint}>{state.admin ? "L’appairage requiert une session directeur ou administrateur de cet établissement. Le compte d’agent reste utilisé dans l’application scanner." : "Connectez-vous avec un compte directeur ou administrateur de cet établissement pour vérifier l’appairage."}</p>
+                  <Link className={styles.secondaryButton} href="/login?next=%2Fsetup">{state.admin ? "Changer de compte" : "Ouvrir la connexion"}</Link>
+                </>
+              )}
+            </div> : null}
+            <div className={styles.actions}>
+              <button className={styles.secondaryButton} type="button" disabled={pending} onClick={skipScannerSetup}>Passer cette étape</button>
+              <button className={styles.primaryButton} type="button" disabled={pending} onClick={() => apply({ type: "complete_tour" })}>Continuer vers la visite →</button>
+            </div>
+          </section>
+        ) : null}
+
+        {state.step === "scanner_setup" ? (
+          <section className={styles.card}>
+            <p className={styles.eyebrow}>ÉTAPE 7 · PRISE EN MAIN</p>
             <h1>Découvrez les premières actions utiles</h1>
             <p className={styles.lead}>Cette visite est facultative. Vous pourrez la reprendre depuis l’aide de votre espace.</p>
             <div className={styles.tourGrid}>
@@ -929,6 +1098,22 @@ export default function SetupClient() {
               <div><span>Mode</span><strong>{state.mode === "local" ? "Serveur local" : "UNIVIA Cloud"}</strong></div>
               <div><span>Accès</span><strong>{state.admin?.email ?? state.admin?.role}</strong></div>
             </div>
+            {state.scanner?.status === "paired" ? (
+              <div className={styles.checkRow} role="status">
+                <span className={styles.checkIcon} aria-hidden="true">✓</span>
+                <div>
+                  <strong>Compte scanner confirmé</strong>
+                  <p>Le serveur a confirmé le compte de pointage pour cet établissement. Effectuez un vrai scan de carte depuis l’application mobile pour vérifier la caméra et l’enregistrement d’une présence.</p>
+                  <a href={`${state.scanner.baseUrl.replace(/\/+$/, "")}/scanner/`} target="_blank" rel="noreferrer">Ouvrir le scanner de cet établissement</a>
+                </div>
+              </div>
+            ) : (
+              <div className={styles.scannerReminder} role="status">
+                <strong>Scanner non appairé</strong>
+                <p>Le suivi des présences par QR n’est pas encore prêt sur un téléphone. L’installation peut être reprise depuis le lien « Installer le scanner » sur l’accueil.</p>
+                <Link href="/setup">Reprendre l’appairage</Link>
+              </div>
+            )}
             {state.mode === "local" && state.localProfile === "this_computer" ? (
               <button className={styles.secondaryButton} type="button" disabled={pending} onClick={() => void registerAutonomousStartup()}>
                 Démarrer automatiquement avec Windows

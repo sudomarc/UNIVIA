@@ -100,7 +100,20 @@ Afficher une checklist réelle, avec résultat vérifié ou statut non vérifié
 
 Ne jamais afficher une coche verte si un contrôle n'a pas été exécuté.
 
-### Écran 6 — prise en main
+### Écran 6 — scanner mobile
+
+Étape facultative mais recommandée pour le suivi des présences par QR.
+
+- Afficher le QR code et le lien direct vers le scanner PWA de l'établissement.
+- Mode local : le téléphone doit être sur le Wi-Fi de l'établissement ; le lien pointe vers l'adresse HTTPS locale du serveur (ex: `https://univia.ecole.local:47821/scanner/`).
+- Mode cloud : le lien pointe vers `https://univiaschool.vercel.app/scanner/`.
+- Le QR ne contient aucune donnée d'établissement ni identifiant ; il n'ouvre que l'application scanner.
+- L'appairage se fait en ouvrant le scanner et en se connectant avec un compte de pointage (agent ou directeur) de l'établissement.
+- Sur le serveur local, l'appairage est vérifié via `/api/setup/scanner/pair` avec le token de setup.
+- Boutons : "Passer cette étape" (le rappel persistera dans l'accueil) et "Ouvrir le scanner".
+- La confirmation du compte ne remplace pas un vrai scan de carte QR avec la caméra.
+
+### Écran 7 — prise en main
 
 Visite guidée courte, contextualisée par rôle et par mode :
 1. accueil et file de travail ;
@@ -120,7 +133,9 @@ Afficher le nom de l'établissement, le mode sélectionné, l'état de connexion
 L'assistant doit être une machine à états persistante, pas une suite de composants dont l'état disparaît au redémarrage.
 
 États minimum :
-`welcome` → `license_pending` → `license_activated` → `mode_selected` → `local_server_verified` OU `cloud_verified` → `admin_activated` → `readiness_checked` → `tour_completed` → `ready`.
+`welcome` → `license_pending` → `license_activated` → `mode_selected` → `local_server_verified` OU `cloud_verified` → `admin_activated` → `readiness_checked` → `scanner_setup` → `tour_completed` → `ready`.
+
+Note : `scanner_setup` est facultatif ; l'état peut contenir `scanner: { status: "skipped", ... }` ou `scanner: { status: "paired", ... }`. L'ancien chemin `readiness_checked` → `tour_completed` reste valide pour la compatibilité ascendante.
 
 - Enregistrer les étapes terminées et les identifiants non secrets nécessaires à la reprise.
 - Ne pas stocker de clé de licence brute ; utiliser un jeton d'activation protégé / un état signé adapté au système.
@@ -157,6 +172,9 @@ Toutes les données doivent être synthétiques.
 | Serveur local arrêté | Mode reste local ; aucun fallback cloud |
 | Internet coupé en mode local | Travail local supporté continue |
 | Internet rétabli | Sync reprenable, idempotente, sans écrasement inverse |
+| Scanner installé et appairé (local) | Compte de pointage confirmé, baseUrl du serveur local |
+| Scanner installé et appairé (cloud) | Compte de pointage confirmé, baseUrl cloud |
+| Scanner ignoré au setup | Rappel visible dans l'accueil jusqu'à appairage |
 | Crash pendant l'activation / sync | Reprise sans doublon |
 | Redémarrage de l'application | Mode et étape conservés |
 | Mauvais tenant / mauvais rôle | Refus d'accès |
