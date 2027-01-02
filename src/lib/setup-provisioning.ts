@@ -32,7 +32,62 @@ export type SetupAuditEvent = {
   new_data: Record<string, unknown>;
 };
 
+export type LicenceSubscriptionActivation = {
+  schoolId: string;
+  licenseId: string;
+  packageName: string;
+  planCode: "starter" | "professional" | "enterprise";
+  modules: string[];
+  status: "active" | "past_due" | "expired";
+  periodStart: string;
+  periodEnd: string;
+  graceDays: 30;
+  billingEmail: string;
+};
+
+/** Formule du payload licence -> plan UNIVIA existant (jamais un 2e système). */
+export function licenceSubscriptionActivation(
+  claims: LicenseClaims,
+  schoolId: string,
+  billingEmail: string,
+  now: Date,
+): LicenceSubscriptionActivation {
+  const modules = [...new Set((claims.modules ?? []).filter(Boolean))];
+  const pack = (claims.package ?? "").trim().toLowerCase();
+  const planCode =
+    pack === "premium" || pack === "enterprise" || modules.includes("admissions")
+      ? "enterprise"
+      : pack === "essentiel" || pack === "starter" ||
+          (modules.length > 0 && modules.every((m) => ["core", "academic"].includes(m)))
+        ? "starter"
+        : "professional";
+  const packageName = claims.package?.trim() ||
+    (planCode === "enterprise" ? "Premium" : planCode === "starter" ? "Essentiel" : "Pro");
+  const expiresMs = Date.parse(claims.expiresAt);
+  const status = now.getTime() <= expiresMs
+    ? "active"
+    : now.getTime() <= expiresMs + 30 * 86_400_000
+      ? "past_due"
+      : "expired";
+  return {
+    schoolId,
+    licenseId: claims.licenseId,
+    packageName,
+    planCode,
+    modules: modules.length ? modules : planCode === "enterprise"
+      ? ["core", "academic", "academic_advanced", "finance", "admin", "communication", "admissions"]
+      : planCode === "starter" ? ["core", "academic"]
+      : ["core", "academic", "finance", "communication"],
+    status,
+    periodStart: claims.issuedAt,
+    periodEnd: claims.expiresAt,
+    graceDays: 30,
+    billingEmail,
+  };
+}
+
 export interface SetupProvisioningRepository<Session> {
+  activateLicenceSubscription(activation: LicenceSubscriptionActivation): Promise<void>;
   findSchoolCandidates(input: { slug: string; id: string | null }): Promise<SetupSchool[]>;
   createSchool(school: SetupSchool): Promise<SetupSchool>;
   listLeadershipMemberships(schoolId: string): Promise<SetupMembership[]>;
@@ -59,6 +114,7 @@ export type SetupProvisioningResult<Session> =
       createdSchool: boolean;
       createdAccount: boolean;
       alreadyReady: boolean;
+      subscription: LicenceSubscriptionActivation;
       session: Session | null;
     }
   | { ok: false; error: string; status: number };
@@ -221,6 +277,15 @@ export async function provisionSetupSchoolAndDirector<Session>(
     if (targetMembership) {
       const session = await repo.verifyPassword(input.email, input.password);
       if (session) {
+        // Rattrapage : une école créée par un setup antérieur sans
+        // abonnement récupère sa licence active ici, sans tout refaire.
+        const subscription = licenceSubscriptionActivation(
+          input.claims, school.id, input.email, input.now ?? new Date());
+        try {
+          await repo.activateLicenceSubscription(subscription);
+        } catch {
+          return failure("activation_licence_impossible", 500);
+        }
         return {
           ok: true,
           school,
@@ -228,6 +293,7 @@ export async function provisionSetupSchoolAndDirector<Session>(
           createdSchool,
           createdAccount: false,
           alreadyReady: true,
+          subscription,
           session,
         };
       }
@@ -295,6 +361,30 @@ export async function provisionSetupSchoolAndDirector<Session>(
     },
   });
 
+  const subscription = licenceSubscriptionActivation(
+    input.claims, school.id, input.email, input.now ?? new Date());
+  try {
+    await repo.activateLicenceSubscription(subscription);
+  } catch {
+    return failure("activation_licence_impossible", 500);
+  }
+  await auditBestEffort(repo, {
+    school_id: school.id,
+    actor_id: target.id,
+    actor_role: "setup:licence",
+    action: "UPDATE",
+    entity_table: "school_subscriptions",
+    entity_id: school.id,
+    new_data: {
+      license_id: subscription.licenseId,
+      package: subscription.packageName,
+      plan_code: subscription.planCode,
+      modules: subscription.modules,
+      status: subscription.status,
+      current_period_end: subscription.periodEnd,
+      grace_period_days: subscription.graceDays,
+    },
+  });
   const session = await repo.verifyPassword(input.email, input.password);
   return {
     ok: true,
@@ -303,6 +393,7 @@ export async function provisionSetupSchoolAndDirector<Session>(
     createdSchool,
     createdAccount,
     alreadyReady: false,
+    subscription,
     session,
   };
 }
