@@ -1,6 +1,8 @@
 ﻿"use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { CountUp } from "@/components/ui/motion";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 type Overview = {
@@ -145,7 +147,12 @@ export default function ReportsWorkspace({
   return (
     <section className={styles.manager} aria-label="Rapports et analyses">
       <div className={styles.pageHeader}><div className={styles.pageIntro}><h2 className={styles.title}>Rapports</h2></div></div>
-      {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+      {error ? (
+        <div className={styles.noticeRow}>
+          <p role="alert" className={styles.error}>{error}</p>
+          <button type="button" className={styles.buttonSecondary} disabled={loading} onClick={() => { void load(); void loadFinanceReports(); }}>Réessayer</button>
+        </div>
+      ) : null}
       {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
       {loading ? (
         <div className={styles.metrics} aria-hidden="true">
@@ -159,9 +166,9 @@ export default function ReportsWorkspace({
         <div className={styles.manager}>
           {canAcademic && overview.metrics ? (
             <div className={styles.metrics}>
-              <article className={styles.metric}><span className={styles.metricLabel}>Étudiants actifs</span><strong className={styles.metricValue}>{new Intl.NumberFormat("fr-FR").format(overview.metrics.students)}</strong></article>
-              <article className={styles.metric}><span className={styles.metricLabel}>Classes actives</span><strong className={styles.metricValue}>{new Intl.NumberFormat("fr-FR").format(overview.metrics.classes)}</strong></article>
-              <article className={styles.metric}><span className={styles.metricLabel}>Enseignants actifs</span><strong className={styles.metricValue}>{new Intl.NumberFormat("fr-FR").format(overview.metrics.teachers)}</strong></article>
+              <article className={styles.metric}><span className={styles.metricLabel}>Étudiants actifs</span><strong className={styles.metricValue}><CountUp value={overview.metrics.students} /></strong></article>
+              <article className={styles.metric}><span className={styles.metricLabel}>Classes actives</span><strong className={styles.metricValue}><CountUp value={overview.metrics.classes} /></strong></article>
+              <article className={styles.metric}><span className={styles.metricLabel}>Enseignants actifs</span><strong className={styles.metricValue}><CountUp value={overview.metrics.teachers} /></strong></article>
             </div>
           ) : null}
 
@@ -200,13 +207,13 @@ export default function ReportsWorkspace({
           </div>
           <div className={styles.panelBody}>
             {financeReportsError ? <p role="alert" className={styles.error}>{financeReportsError}</p> : null}
-            {financeReports.length === 0 ? <p className={styles.empty}>Aucun rapport financier mensuel généré pour le moment.</p> : (
+            {financeReports.length === 0 ? <EmptyState title="Aucun rapport mensuel" description="Le premier rapport financier mensuel apparaîtra après la clôture du mois." /> : (
               <div className={styles.tableWrap}>
                 <table className={styles.table}>
                   <thead><tr><th>Mois</th><th>Transactions</th><th>Encaissés</th><th>Numériques reçus</th><th>En attente</th><th>Arriérés</th></tr></thead>
                   <tbody>
-                    {financeReports.map((report) => (
-                      <tr key={report.id}>
+                    {financeReports.map((report, index) => (
+                      <tr key={report.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                         <td>{report.month}</td>
                         <td>{report.transaction_count}</td>
                         <td>{money(report.collected_amount_gnf)} ({report.collected_count})</td>
@@ -237,8 +244,8 @@ export default function ReportsWorkspace({
             ["Admissions par programme", false, ""],
             ["Paie des enseignants", false, ""],
             ["Exports PDF", false, ""],
-          ].map(([title, available]) => (
-            <div className={styles.moduleRow} key={String(title)}>
+          ].map(([title, available], index) => (
+            <div className={`${styles.moduleRow} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties} key={String(title)}>
               <strong>{title}</strong>
               <span className={available ? styles.statusSuccess : styles.status}>{available ? "Disponible" : "Bientôt"}</span>
             </div>

@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { CountUp } from "@/components/ui/motion";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type Plan = {
@@ -163,7 +164,12 @@ export default function SubscriptionWorkspace({ slug, embedded = false }: { slug
           <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
         </div>
       </div>
-      {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+      {error ? (
+        <div className={styles.noticeRow}>
+          <p role="alert" className={styles.error}>{error}</p>
+          <button type="button" className={styles.buttonSecondary} disabled={loading} onClick={() => void load()}>Réessayer</button>
+        </div>
+      ) : null}
       {loading ? (
         <div className={styles.metrics} aria-hidden="true">
           {[0, 1, 2].map((row) => (
@@ -208,10 +214,10 @@ export default function SubscriptionWorkspace({ slug, embedded = false }: { slug
             </div>
             <div className={styles.panelBody}>
               <div className={styles.editorGrid}>
-                {quotaRows.map((item) => (
-                  <div key={item.label}>
+                {quotaRows.map((item, index) => (
+                  <div key={item.label} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                     <span className={styles.muted}>{item.label}</span>
-                    <strong className={styles.planQuotaValue}>{item.actual == null ? "—" : new Intl.NumberFormat("fr-FR").format(item.actual)}</strong>
+                    <strong className={styles.planQuotaValue}>{item.actual == null ? "—" : <CountUp value={item.actual} />}</strong>
                     <span className={styles.panelHint}>Limite : {item.max == null ? "—" : new Intl.NumberFormat("fr-FR").format(item.max)} {item.label === "Stockage" ? "Go" : ""}</span>
                   </div>
                 ))}
@@ -227,7 +233,7 @@ export default function SubscriptionWorkspace({ slug, embedded = false }: { slug
             <div className={styles.panelBody}>
               {activeModules.length ? (
                 <div className={styles.moduleList}>
-                  {activeModules.map((module) => <div className={styles.moduleRow} key={module}><strong className={styles.primaryText}>{MODULE_LABELS[module] ?? module}</strong><span className={styles.statusActive}>Actif</span></div>)}
+                  {activeModules.map((module, index) => <div className={`${styles.moduleRow} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties} key={module}><strong className={styles.primaryText}>{MODULE_LABELS[module] ?? module}</strong><span className={styles.statusActive}>Actif</span></div>)}
                 </div>
               ) : <EmptyState title="Aucun module" />}
             </div>
@@ -241,8 +247,8 @@ export default function SubscriptionWorkspace({ slug, embedded = false }: { slug
               <table className={styles.table}>
                 <thead><tr><th>Référence</th><th>Émise le</th><th>Échéance</th><th>Montant</th><th>Statut</th></tr></thead>
                 <tbody>
-                  {(data?.invoices ?? []).map((invoice) => (
-                    <tr key={invoice.id}>
+                  {(data?.invoices ?? []).map((invoice, index) => (
+                    <tr key={invoice.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                       <td><strong className={styles.primaryText}>{invoice.invoice_number}</strong></td>
                       <td>{dateLabel(invoice.issue_date)}</td>
                       <td>{dateLabel(invoice.due_date)}</td>

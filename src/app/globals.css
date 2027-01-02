@@ -126,6 +126,19 @@
   --univia-accent-ink: #8a6420;
   --univia-font-display: var(--vc-font);
 
+  /* Teintes catégorielles (tuiles Paramètres) : une par rubrique,
+     texte clair dessus dans les 3 thèmes. */
+  --univia-tone-navy: #173b68;
+  --univia-tone-blue: #2f6fb4;
+  --univia-tone-teal: #1f8a7a;
+  --univia-tone-gold: #d9a441;
+  --univia-tone-slate: #5b6b7c;
+  --univia-tone-red: #d64541;
+  --univia-tone-gray: #8a95a1;
+  --univia-tone-indigo: #4a5fc1;
+  --univia-tone-green: #30a46c;
+  --univia-on-tone: #ffffff;
+
   /* Panneau de marque (connexion, setup, héros Aujourd'hui) : bleu
      nuit identité, texte clair dessus dans les 3 thèmes. */
   --univia-brand-panel: #102b49;
@@ -201,6 +214,16 @@ html[data-theme="sombre"] {
   --univia-brand-panel: #101014;
   --univia-brand-panel-soft: #1c1c22;
   --univia-brand-eyebrow: #d9a441;
+
+  --univia-tone-navy: #2f6fb4;
+  --univia-tone-blue: #4a8fd4;
+  --univia-tone-teal: #2aa892;
+  --univia-tone-gold: #d9a441;
+  --univia-tone-slate: #7d8fa3;
+  --univia-tone-red: #e0655f;
+  --univia-tone-gray: #a3adb8;
+  --univia-tone-indigo: #6d82d9;
+  --univia-tone-green: #3fbc7f;
 }
 
 /* --- Thème Éditorial : papier chaud, serif, filets or, rayons courts --- */

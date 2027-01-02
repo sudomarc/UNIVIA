@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import styles from "./ParentSpace.module.css";
 
 type Student = { id: string; nom: string; prenom: string | null; matricule: string | null; allowed_scopes: string[] };
@@ -63,12 +63,24 @@ export default function ParentSpace({ slug }: { slug: string }) {
   }, [overview, slug, studentId]);
 
 
-  if (loading) return <main className={styles.wrap}><p className={styles.notice}>Chargement…</p></main>;
-  if (error || !overview) return <main className={styles.wrap}><p className={styles.error}>{error ?? "Données indisponibles."}</p></main>;
+  if (loading) return (
+    <main className={styles.wrap}>
+      <div role="status" aria-label="Chargement de l'espace parents">
+        <span className={styles.skeletonLine} />
+        <span className={styles.skeletonLineShort} />
+      </div>
+    </main>
+  );
+  if (error || !overview) return (
+    <main className={styles.wrap}>
+      <p className={styles.error} role="alert">{error ?? "Données indisponibles."}</p>
+      <button type="button" className={styles.retryButton} onClick={() => window.location.reload()}>Réessayer</button>
+    </main>
+  );
 
   return (
-    <main className={styles.wrap}>
-      <header className={styles.header}>
+    <main className={`${styles.wrap} u-cascade`}>
+      <header className={styles.header} style={{ "--u-cascade-index": 0 } as CSSProperties}>
         <p className={styles.eyebrow}>Espace parents</p>
         <h1>{overview.school.name}</h1>
         <p className={styles.subtitle}>Consultez les notes, absences, paiements et annonces pour vos enfants autorisés. Consultation uniquement.</p>
@@ -79,7 +91,7 @@ export default function ParentSpace({ slug }: { slug: string }) {
         </select>
       </label>
 
-      <section className={styles.card}><h2>Absences / présences</h2>
+      <section className={styles.card} style={{ "--u-cascade-index": 1 } as CSSProperties}><h2>Absences / présences</h2>
         {sectionError.attendance ? <p className={styles.notice}>{sectionError.attendance}</p> : attendance.length === 0 ? <p className={styles.notice}>Aucune présence enregistrée.</p> : (
           <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Date</th><th>Statut</th><th>Source</th></tr></thead><tbody>
             {attendance.slice(0, 30).map((row) => <tr key={row.id}><td>{new Date(row.scanned_at).toLocaleString("fr-FR")}</td><td>{row.statut}</td><td>{row.source}</td></tr>)}
@@ -87,7 +99,7 @@ export default function ParentSpace({ slug }: { slug: string }) {
         )}
       </section>
 
-      <section className={styles.card}><h2>Notes / résultats publiés</h2>
+      <section className={styles.card} style={{ "--u-cascade-index": 2 } as CSSProperties}><h2>Notes / résultats publiés</h2>
         {sectionError.results ? <p className={styles.notice}>{sectionError.results}</p> : results.length === 0 ? <p className={styles.notice}>Aucun résultat publié.</p> : (
           <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Moyenne</th><th>Crédits</th><th>Décision</th><th>Publié le</th></tr></thead><tbody>
             {results.map((row) => <tr key={row.id}><td>{row.average === null ? "—" : Number(row.average).toFixed(2)}</td><td>{row.credits_earned ?? 0}</td><td>{row.decision ?? "—"}</td><td>{row.published_at ? new Date(row.published_at).toLocaleDateString("fr-FR") : "—"}</td></tr>)}
@@ -95,7 +107,7 @@ export default function ParentSpace({ slug }: { slug: string }) {
         )}
       </section>
 
-      <section className={styles.card}><h2>Paiements</h2>
+      <section className={styles.card} style={{ "--u-cascade-index": 3 } as CSSProperties}><h2>Paiements</h2>
         {sectionError.payments ? <p className={styles.notice}>{sectionError.payments}</p> : payments.length === 0 ? <p className={styles.notice}>Aucun paiement trouvé.</p> : (
           <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Date</th><th>Montant</th><th>Statut</th><th>Motif</th><th>Moyen</th></tr></thead><tbody>
             {payments.map((row) => { const method = one(row.payment_methods); const fee = one(row.fees); return <tr key={row.id}><td>{row.recu_le}</td><td>{money(row.montant_gnf)}</td><td>{row.validation_status ?? "—"}</td><td>{fee?.label ?? "—"}</td><td>{method?.name ?? method?.type ?? "—"}</td></tr>; })}
@@ -103,13 +115,13 @@ export default function ParentSpace({ slug }: { slug: string }) {
         )}
       </section>
 
-      <section className={styles.card}><h2>Annonces</h2>
+      <section className={styles.card} style={{ "--u-cascade-index": 4 } as CSSProperties}><h2>Annonces</h2>
         {sectionError.announcements ? <p className={styles.notice}>{sectionError.announcements}</p> : announcements.length === 0 ? <p className={styles.notice}>Aucune annonce.</p> : (
           <div className={styles.list}>{announcements.map((a) => <article key={a.id} className={styles.item}><strong>{a.title}</strong><p>{a.body}</p></article>)}</div>
         )}
       </section>
 
-      <section className={styles.card}><h2>Communication</h2>
+      <section className={styles.card} style={{ "--u-cascade-index": 5 } as CSSProperties}><h2>Communication</h2>
         <p className={styles.notice}>Espace en consultation uniquement : les annonces de l&apos;administration sont affichées ci-dessus. Pour une demande, adressez-vous au guichet de l&apos;établissement.</p>
       </section>
     </main>

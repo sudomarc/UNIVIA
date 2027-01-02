@@ -38,6 +38,8 @@
   border-radius: 6px;
   border: 1px solid var(--univia-border-strong);
 }
+/* Pastilles d'aperçu : couleurs physiques de chaque thème (exception
+   justifiée — un aperçu tokenisé changerait avec le thème actif). */
 .swatch_clair { background: linear-gradient(135deg, #ffffff 55%, #173b68 55%); }
 .swatch_sombre { background: linear-gradient(135deg, #161619 55%, #d9a441 55%); }
 .swatch_editorial { background: linear-gradient(135deg, #faf7f0 55%, #d9a441 55%); }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ActionMenu } from "@/components/ui/ActionMenu";
@@ -691,7 +691,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
       </div>
       {error ? <p className={styles.error} role="alert">{error}</p> : null}
       {notice ? <p className={styles.success} role="status">{notice}</p> : null}
-      {loading ? <div className={styles.panel}><div className={styles.skeletonList} aria-hidden="true">{[0,1,2].map((row) => (<div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>))}</div></div> : null}
+      {loading ? <div className={styles.panel}><div className={styles.skeletonList} role="status" aria-label="Chargement de la structure">{[0,1,2].map((row) => (<div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>))}</div></div> : null}
 
       {!loading && tab === "structure" ? (
         <div className={styles.manager}>
@@ -713,7 +713,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
               </form>
               ) : null}
               <div className={styles.manager} style={{ marginTop: 14 }}>
-                {faculties.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}</span></div>)}
+                {faculties.map((item, index) => <div className={`${styles.listRow} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}</span></div>)}
                 {!faculties.length ? <EmptyState title="Aucune faculté." /> : null}
               </div>
             </article>
@@ -738,7 +738,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
               </form>
               ) : null}
               <div className={styles.manager} style={{ marginTop: 14 }}>
-                {departmentsForFaculty.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}</span></div>)}
+                {departmentsForFaculty.map((item, index) => <div className={`${styles.listRow} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}</span></div>)}
                 {!departmentsForFaculty.length ? <EmptyState title="Aucun département pour cette faculté." /> : null}
               </div>
             </article>
@@ -759,7 +759,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
               </form>
               ) : null}
               <div className={styles.manager} style={{ marginTop: 14 }}>
-                {levels.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.standard_duration_years} ans</span></div>)}
+                {levels.map((item, index) => <div className={`${styles.listRow} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.standard_duration_years} ans</span></div>)}
                 {!levels.length ? <EmptyState title="Aucun niveau LMD." /> : null}
               </div>
             </article>
@@ -809,7 +809,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
               </form>
               ) : null}
               <div className={styles.manager} style={{ marginTop: 14 }}>
-                {programs.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code} · {STRUCTURE_MODELS.find((model) => model.id === item.structure_model)?.label ?? item.structure_model}{item.total_credits !== null ? ` · ${item.total_credits} crédits` : ""}</span></div>)}
+                {programs.map((item, index) => <div className={`${styles.listRow} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code} · {STRUCTURE_MODELS.find((model) => model.id === item.structure_model)?.label ?? item.structure_model}{item.total_credits !== null ? ` · ${item.total_credits} crédits` : ""}</span></div>)}
                 {!programs.length ? <EmptyState title="Aucun programme." /> : null}
               </div>
             </article>
@@ -833,7 +833,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
             </form>
               ) : null}
             <div className={styles.manager} style={{ marginTop: 14 }}>
-              {cycles.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}</span></div>)}
+              {cycles.map((item, index) => <div className={`${styles.listRow} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}</span></div>)}
               {!cycles.length ? <EmptyState title="Aucun cycle personnalisé." /> : null}
             </div>
           </article>
@@ -867,7 +867,7 @@ export default function AcademicStructureWorkspace({ slug }: { slug: string }) {
             </form>
               ) : null}
             <div className={styles.manager} style={{ marginTop: 14 }}>
-              {academicLevels.map((item) => <div className={styles.listRow} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}{item.program_id ? " · formation" : item.cycle_id ? " · cycle" : " · global"}</span></div>)}
+              {academicLevels.map((item, index) => <div className={`${styles.listRow} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties} key={item.id}><strong>{item.name}</strong><span className={styles.status}>{item.code}{item.program_id ? " · formation" : item.cycle_id ? " · cycle" : " · global"}</span></div>)}
               {!academicLevels.length ? <EmptyState title="Aucun niveau configuré." /> : null}
             </div>
           </article>

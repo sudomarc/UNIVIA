@@ -38,7 +38,7 @@ export default function GuardianResults({ slug }: { slug: string }) {
         <h1>Résultats publiés</h1>
         <p className={styles.subtitle}>Seuls les résultats publiés des étudiants autorisés sont visibles.</p>
       </header>
-      {loading ? <p className={styles.notice}>Chargement…</p> : null}
+      {loading ? <div role="status" aria-label="Chargement"><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div> : null}
       {error ? <p className={styles.error}>{error === "module_dormant_desactive" ? "Le portail parent n'est pas activé." : error === "acces_refuse" ? "Aucun lien parent validé avec le périmètre résultats." : "Résultats indisponibles."}</p> : null}
       {!loading && !error ? (
         <section className={styles.card}>

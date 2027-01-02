@@ -41,7 +41,7 @@ export default function AccountWorkspace({
     role === "director" || role === "admin" || role === "accountant" || role === "registrar";
 
   return (
-    <div className={`${styles.hub} ${styles.accountHub}`}>
+    <div className={`${styles.hub} ${styles.accountHub} u-motion-screen`}>
       <div className={styles.identityCard}>
         <span className={styles.identityMark} aria-hidden="true">
           {(email ?? schoolName).trim().charAt(0).toUpperCase() || "U"}

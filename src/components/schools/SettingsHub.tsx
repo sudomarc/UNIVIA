@@ -10,7 +10,7 @@
  * registrar année scolaire (modifiable, academic_write) ; les autres
  * rôles staff sont redirigés vers Mon compte par la page.
  */
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { Modal } from "@/components/ui/Modal";
 import workspaceStyles from "@/components/schools/SchoolWorkspace.module.css";
 import styles from "./SettingsHub.module.css";
@@ -416,8 +416,8 @@ export default function SettingsHub({
     <div className={styles.hub}>
       {showLicence || canManage ? (
       <div className={styles.summaryCard} aria-label="État de l’établissement">
-        {bannerCards.map((card) => (
-          <article key={card.label} className={styles.summaryCell}>
+        {bannerCards.map((card, index) => (
+          <article key={card.label} className={`${styles.summaryCell} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
             <span className={styles.bannerLabel}>
               <span className={`${styles.bannerDot} ${dotClass(card.tone)}`} aria-hidden="true" />
               {card.label}
@@ -466,10 +466,11 @@ export default function SettingsHub({
             ) : null}
           </label>
 
-          <nav className={styles.navList}>
-            {matchingSections.map((section) => (
+          <nav className={`${styles.navList} u-cascade`}>
+            {matchingSections.map((section, index) => (
               <button
                 key={section.id}
+                style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}
                 type="button"
                 aria-current={effectiveSection === section.id ? "page" : undefined}
                 className={`${styles.navItem} ${effectiveSection === section.id ? styles.navItemActive : ""}`}
@@ -502,7 +503,7 @@ export default function SettingsHub({
           </nav>
         </aside>
 
-        <div className={styles.detail} key={effectiveSection}>
+        <div className={`${styles.detail} u-motion-screen`} key={effectiveSection}>
           <button type="button" className={styles.backButton} onClick={() => setMobileDetail(false)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
             Paramètres

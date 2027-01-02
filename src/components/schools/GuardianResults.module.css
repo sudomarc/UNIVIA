@@ -1,10 +1,25 @@
 .wrap { display:grid; gap:1.5rem; max-width:980px; margin:0 auto; padding:2rem 1.25rem 4rem; }
 .header { display:grid; gap:.35rem; }
-.eyebrow { margin:0; color:var(--muted,#64748b); font-size:.75rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
-.subtitle,.notice { color:var(--muted,#64748b); }
-.card { overflow:hidden; border:1px solid var(--border,#e2e8f0); border-radius:.9rem; background:var(--surface,#fff); padding:1.25rem; }
+.eyebrow { margin:0; color:var(--univia-ink-muted); font-size:.75rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+.subtitle,.notice { color:var(--univia-ink-muted); }
+.card { overflow:hidden; border:1px solid var(--univia-separator); border-radius:22px; box-shadow:var(--univia-shadow-sm); background:var(--univia-surface); padding:1.25rem; }
 .tableWrap { overflow-x:auto; }
 .table { width:100%; border-collapse:collapse; font-size:.9rem; }
-.table th,.table td { padding:.7rem .6rem; border-bottom:1px solid var(--border,#e2e8f0); text-align:left; white-space:nowrap; }
-.table th { color:var(--muted,#64748b); font-size:.75rem; letter-spacing:.04em; text-transform:uppercase; }
-.error { padding:.9rem 1rem; border-radius:.6rem; background:#fef2f2; color:#991b1b; }
+.table th,.table td { padding:.7rem .6rem; border-bottom:1px solid var(--univia-separator); text-align:left; white-space:nowrap; }
+.table th { color:var(--univia-ink-muted); font-size:.75rem; letter-spacing:.04em; text-transform:uppercase; }
+.error { padding:.9rem 1rem; border-radius:.6rem; background:var(--univia-danger-bg); color:var(--univia-danger); }
+
+/* Titres serif en Éditorial, encre du thème partout. */
+.wrap { color: var(--univia-ink); }
+.wrap h1, .wrap h2 { font-family: var(--univia-font-display); letter-spacing: -.02em; }
+
+/* Squelette de chargement : opacité uniquement. */
+.skeletonLine, .skeletonLineShort {
+  display: block; height: 14px; margin-top: 12px; border-radius: 999px;
+  background: var(--univia-fill-strong);
+  animation: portalSkeleton 1.2s ease-in-out infinite;
+}
+.skeletonLine { width: 72%; }
+.skeletonLineShort { width: 48%; }
+@keyframes portalSkeleton { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .skeletonLine, .skeletonLineShort { animation: none; } }

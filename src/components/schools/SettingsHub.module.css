@@ -49,8 +49,8 @@
   border-radius: 50%;
   flex: none;
 }
-.dotOk { background: #30a46c; }
-.dotWarn { background: #d9a441; }
+.dotOk { background: var(--univia-tone-green); }
+.dotWarn { background: var(--univia-accent); }
 .dotDanger { background: var(--univia-danger); }
 .dotNeutral { background: var(--univia-ink-muted); }
 .bannerValue {
@@ -108,8 +108,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(145deg, var(--univia-navy), #2f6fb4);
-  color: #fff;
+  background: linear-gradient(145deg, var(--univia-brand-panel-soft), var(--univia-tone-navy));
+  color: var(--univia-on-brand);
   font-size: 20px;
   font-weight: 700;
 }
@@ -141,14 +141,14 @@
   align-items: center;
   gap: 8px;
   padding: 0 12px;
-  min-height: 40px;
+  min-height: 44px;
   border-radius: 12px;
   background: var(--settings-grouped-bg);
   color: var(--univia-ink-muted);
   transition: box-shadow 0.15s ease;
 }
 .searchField:focus-within {
-  box-shadow: 0 0 0 3px rgba(47, 111, 180, 0.25);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--univia-blue) 25%, transparent);
 }
 .searchIcon {
   width: 17px;
@@ -214,14 +214,14 @@
 .navItemActive,
 .navItemActive:hover {
   background: var(--univia-navy);
-  color: #fff;
+  color: var(--univia-on-primary);
 }
 .navIcon,
 .detailIcon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--univia-on-tone);
   flex: none;
 }
 .navIcon {
@@ -250,17 +250,17 @@
   display: none;
 }
 .navItemActive .navChevron {
-  color: rgba(255, 255, 255, 0.65);
+  color: color-mix(in srgb, var(--univia-on-primary) 65%, transparent);
 }
-.tone_navy { background: #173b68; }
-.tone_blue { background: #2f6fb4; }
-.tone_teal { background: #1f8a7a; }
-.tone_gold { background: #d9a441; }
-.tone_slate { background: #5b6b7c; }
-.tone_red { background: #d64541; }
-.tone_gray { background: #8a95a1; }
-.tone_indigo { background: #4a5fc1; }
-.tone_green { background: #30a46c; }
+.tone_navy { background: var(--univia-tone-navy); }
+.tone_blue { background: var(--univia-tone-blue); }
+.tone_teal { background: var(--univia-tone-teal); }
+.tone_gold { background: var(--univia-tone-gold); }
+.tone_slate { background: var(--univia-tone-slate); }
+.tone_red { background: var(--univia-tone-red); }
+.tone_gray { background: var(--univia-tone-gray); }
+.tone_indigo { background: var(--univia-tone-indigo); }
+.tone_green { background: var(--univia-tone-green); }
 
 .searchResults {
   display: grid;
@@ -360,6 +360,7 @@
 }
 .detailTitle {
   margin: 0;
+  font-family: var(--univia-font-display);
   font-size: 28px;
   font-weight: 720;
   letter-spacing: -0.025em;
@@ -456,10 +457,10 @@
   transition: background 0.13s ease;
 }
 .rowButton:hover {
-  background: rgba(23, 59, 104, 0.045);
+  background: var(--univia-fill);
 }
 .rowButton:active {
-  background: rgba(23, 59, 104, 0.09);
+  background: var(--univia-fill-strong);
 }
 .rowButton:focus-visible {
   outline: 2px solid var(--univia-blue);
@@ -563,8 +564,8 @@
   margin: 0;
   padding: 11px 18px;
   border-radius: 999px;
-  background: rgba(22, 34, 46, 0.92);
-  color: #fff;
+  background: var(--univia-brand-panel);
+  color: var(--univia-on-brand);
   font-size: 14px;
   font-weight: 560;
   box-shadow: var(--univia-shadow-lg);
@@ -577,7 +578,7 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #30a46c;
+  background: var(--univia-tone-green);
   font-size: 12px;
 }
 @keyframes toastIn {
@@ -594,16 +595,16 @@
   display: block;
   height: 18px;
   border-radius: 9px;
-  background: linear-gradient(90deg, var(--univia-fill) 25%, var(--univia-fill-strong) 50%, var(--univia-fill) 75%);
-  background-size: 200% 100%;
-  animation: skeleton 1.3s ease infinite;
+  background: var(--univia-fill-strong);
+  animation: skeleton 1.3s ease-in-out infinite;
 }
 .skeletonRows span:nth-child(2) { width: 78%; }
 .skeletonRows span:nth-child(3) { width: 62%; }
 .skeletonRows span:nth-child(4) { width: 84%; }
+/* Opacité uniquement (transform/opacity). */
 @keyframes skeleton {
-  from { background-position: 120% 0; }
-  to { background-position: -80% 0; }
+  0%, 100% { opacity: .45; }
+  50% { opacity: 1; }
 }
 
 /* ---------- Interrupteurs iOS ---------- */
@@ -624,7 +625,7 @@
   cursor: default;
 }
 .toggleOn {
-  background: #30a46c;
+  background: var(--univia-tone-green);
 }
 .toggleKnob {
   position: absolute;
@@ -633,8 +634,8 @@
   width: 27px;
   height: 27px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  background: var(--univia-on-brand);
+  box-shadow: var(--univia-shadow-sm);
   transition: transform 0.18s cubic-bezier(0.32, 0.72, 0.24, 1);
 }
 .toggleOn .toggleKnob {

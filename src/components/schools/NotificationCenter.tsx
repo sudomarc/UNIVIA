@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ActionMenu } from "@/components/ui/ActionMenu";
@@ -279,7 +279,12 @@ export default function NotificationCenter() {
         </button>
       </div>
 
-      {error ? <p className={styles.error} role="alert">{error}</p> : null}
+      {error ? (
+        <div className={styles.noticeRow}>
+          <p className={styles.error} role="alert">{error}</p>
+          <button type="button" className={styles.buttonSecondary} disabled={loading} onClick={() => void loadNotifications()}>Réessayer</button>
+        </div>
+      ) : null}
       {notice ? <p className={styles.success} role="status">{notice}</p> : null}
 
       {tab === "inbox" ? (
@@ -297,8 +302,8 @@ export default function NotificationCenter() {
           </div>
 
           <div className={styles.panel}><div className={styles.notificationList}>
-            {filteredNotifications.map((notification) => (
-              <article className={notification.status === "read" || notification.status === "archived" ? styles.notificationItem : `${styles.notificationItem} ${styles.notificationUnread}`} key={notification.id}>
+            {filteredNotifications.map((notification, index) => (
+              <article className={`${notification.status === "read" || notification.status === "archived" ? styles.notificationItem : `${styles.notificationItem} ${styles.notificationUnread}`} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties} key={notification.id}>
                 <div className={styles.notificationContent}>
                   <div className={styles.notificationHeading}>
                     <strong>{notification.title}</strong>
@@ -329,7 +334,7 @@ export default function NotificationCenter() {
               <EmptyState title="Rien ici" description="Aucune notification dans cette catégorie." />
             ) : null}
             {loading && !notifications.length ? (
-              <div className={styles.skeletonList} aria-hidden="true">
+              <div className={styles.skeletonList} role="status" aria-label="Chargement des notifications">
                 {[0, 1, 2].map((row) => (
                   <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
                 ))}
@@ -351,7 +356,7 @@ export default function NotificationCenter() {
             <h2 className={styles.panelTitle}>Préférences</h2>
           </div>
           {preferencesLoading || !preferences ? (
-            <div className={styles.skeletonList} aria-hidden="true"><div className={styles.skeletonRow}><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div></div>
+            <div className={styles.skeletonList} role="status" aria-label="Chargement des notifications"><div className={styles.skeletonRow}><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div></div>
           ) : (
             <form onSubmit={savePreferences} className={styles.manager} style={{ marginTop: 16 }}>
               <div className={styles.preferenceGroup}>

@@ -16,7 +16,7 @@
 
 .eyebrow {
   margin: 0 0 0.35rem;
-  color: var(--muted, #64748b);
+  color: var(--univia-ink-muted);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -25,7 +25,7 @@
 
 .subtitle,
 .notice {
-  color: var(--muted, #64748b);
+  color: var(--univia-ink-muted);
 }
 
 .field {
@@ -36,19 +36,20 @@
 }
 
 .field input {
-  min-height: 2.5rem;
+  min-height: 44px;
   padding: 0 0.75rem;
-  border: 1px solid var(--border, #cbd5e1);
+  border: 1px solid var(--univia-border-strong);
   border-radius: 0.5rem;
-  background: var(--surface, #fff);
+  background: var(--univia-surface);
   color: inherit;
 }
 
 .card {
   overflow: hidden;
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: 0.9rem;
-  background: var(--surface, #fff);
+  border: 1px solid var(--univia-separator);
+  border-radius: 22px;
+  box-shadow: var(--univia-shadow-sm);
+  background: var(--univia-surface);
   padding: 1.25rem;
 }
 
@@ -65,13 +66,13 @@
 .table th,
 .table td {
   padding: 0.7rem 0.6rem;
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  border-bottom: 1px solid var(--univia-separator);
   text-align: left;
   white-space: nowrap;
 }
 
 .table th {
-  color: var(--muted, #64748b);
+  color: var(--univia-ink-muted);
   font-size: 0.75rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -80,6 +81,21 @@
 .error {
   padding: 0.9rem 1rem;
   border-radius: 0.6rem;
-  background: #fef2f2;
-  color: #991b1b;
+  background: var(--univia-danger-bg);
+  color: var(--univia-danger);
 }
+
+/* Titres serif en Éditorial, encre du thème partout. */
+.wrap { color: var(--univia-ink); }
+.wrap h1, .wrap h2 { font-family: var(--univia-font-display); letter-spacing: -.02em; }
+
+/* Squelette de chargement : opacité uniquement. */
+.skeletonLine, .skeletonLineShort {
+  display: block; height: 14px; margin-top: 12px; border-radius: 999px;
+  background: var(--univia-fill-strong);
+  animation: portalSkeleton 1.2s ease-in-out infinite;
+}
+.skeletonLine { width: 72%; }
+.skeletonLineShort { width: 48%; }
+@keyframes portalSkeleton { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .skeletonLine, .skeletonLineShort { animation: none; } }
