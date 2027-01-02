@@ -1,27 +1,22 @@
 
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_COOKIE, requestAccessToken, setSessionCookies } from "@/lib/auth";
-import { resolveSignedInAccount } from "@/lib/account-access";
+import { setSessionCookies } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { applyRateLimit } from "@/lib/rate-limit";
+import { requirePlatformApiActor, type PlatformApiActor } from "@/lib/platform-service-auth";
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-async function requireDeveloper(request: NextRequest) {
-  const account = await resolveSignedInAccount(
-    requestAccessToken(request) ?? "",
-    request.cookies.get(REFRESH_COOKIE)?.value
-  );
-  if (!account) return { response: NextResponse.json({ error: "session_invalide" }, { status: 401 }) };
-  if (account.role !== "dev") {
-    return { response: NextResponse.json({ error: "role_dev_requis" }, { status: 403 }) };
+function applySession(response: NextResponse, actor: PlatformApiActor) {
+  if (actor.kind === "developer" && actor.session) {
+    setSessionCookies(response, actor.session);
   }
-  return { account };
+  return response;
 }
 
 export async function GET(request: NextRequest) {
-  const guard = await requireDeveloper(request);
+  const guard = await requirePlatformApiActor(request);
   if ("response" in guard) return guard.response;
 
   try {
@@ -46,18 +41,30 @@ export async function GET(request: NextRequest) {
       if (batch.length < 1000) break;
     }
 
-    const response = NextResponse.json({ schools }, {
+    if (guard.actor.kind === "service") {
+      const { error: auditError } = await admin.from("audit_logs").insert({
+        actor_id: null,
+        actor_role: guard.actor.role,
+        action: "PII_ACCESSED",
+        entity_table: "schools",
+        entity_id: null,
+        new_data: { operation: "platform_schools_list" },
+      });
+      if (auditError) {
+        return NextResponse.json({ error: "journalisation_indisponible" }, { status: 503 });
+      }
+    }
+
+    return applySession(NextResponse.json({ schools }, {
       headers: { "Cache-Control": "private, no-store, max-age=0" },
-    });
-    if (guard.account.session) setSessionCookies(response, guard.account.session);
-    return response;
+    }), guard.actor);
   } catch {
     return NextResponse.json({ error: "configuration_admin_indisponible" }, { status: 503 });
   }
 }
 
 export async function POST(request: NextRequest) {
-  const guard = await requireDeveloper(request);
+  const guard = await requirePlatformApiActor(request);
   if ("response" in guard) return guard.response;
 
   const rateLimit = applyRateLimit(request, { max: 10, windowMs: 60_000, keyPrefix: "platform:schools:create" });
@@ -101,17 +108,18 @@ export async function POST(request: NextRequest) {
 
     const { error: auditError } = await admin.from("audit_logs").insert({
       school_id: id,
-      actor_id: guard.account.user.id,
-      actor_role: "dev",
+      actor_id: guard.actor.id,
+      actor_role: guard.actor.role,
       action: "INSERT",
       entity_table: "schools",
       entity_id: id,
       new_data: { name, slug, is_demo: false },
     });
 
-    const response = NextResponse.json({ school, audit_warning: Boolean(auditError) }, { status: 201 });
-    if (guard.account.session) setSessionCookies(response, guard.account.session);
-    return response;
+    return applySession(
+      NextResponse.json({ school, audit_warning: Boolean(auditError) }, { status: 201 }),
+      guard.actor,
+    );
   } catch {
     return NextResponse.json({ error: "configuration_admin_indisponible" }, { status: 503 });
   }
