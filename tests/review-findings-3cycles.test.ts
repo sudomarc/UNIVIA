@@ -110,10 +110,11 @@ test("commande : dédup par pathname, Paramètres unique", () => {
     );
     assert.equal(settingsPages.length, 0, `${role} : page Paramètres doublée`);
     const parametres = searchCommandItems(items, "parametres");
+    const hasSettings = ["director", "admin", "accountant", "registrar"].includes(role);
     assert.equal(
       parametres.filter((item) => item.label === "Paramètres").length,
-      1,
-      `${role} : Paramètres en double dans les résultats`
+      hasSettings ? 1 : 0,
+      `${role} : Paramètres en double ou promis sans section`
     );
   }
 });
@@ -154,10 +155,10 @@ test("commande : impayés finance seulement, compte/mot de passe, hint par rôle
   assert.doesNotMatch(hint("attendance_agent") ?? "", /Établissement|licence/i);
 });
 
-test("démo : lien Équipe vers settings accès, écran autorisé", () => {
+test("démo : Équipe écran propre, domicile unique", () => {
   const demo = read("src/components/demo/DemoApp.tsx");
-  assert.match(demo, /if \(segment === "team"\) return "settings";/);
-  assert.match(demo, /hrefSegment === "team"[\s\S]*?"acces"/);
+  assert.match(demo, /case "team":/);
+  assert.doesNotMatch(demo, /"acces"/);
 });
 
 test("démo emploi du temps : PATCH édition/archivage et DELETE cours", () => {

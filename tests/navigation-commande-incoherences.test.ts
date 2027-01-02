@@ -48,12 +48,12 @@ function reachablePages(role: SchoolRole, pilotMode: boolean): string[] {
     director: [
       "dashboard", ...postPilot, "admissions", "qr", "classes",
       "attendance", "timetable", "school-life", "academic-structure",
-      "teachers/payroll", "settings", "reports", "support",
+      "teachers/payroll", "team", "reports", "support",
     ],
     admin: [
       "dashboard", ...postPilot, "admissions", "qr", "classes",
       "attendance", "timetable", "school-life", "academic-structure",
-      "teachers/payroll", "settings", "reports", "support",
+      "teachers/payroll", "team", "reports", "support",
     ],
     registrar: [
       "dashboard", ...postPilot, "qr", "classes", "attendance",
@@ -132,7 +132,7 @@ test("état courant et espace corrects : admissions, paie, équipe", () => {
     workspaceForPathname(directorWorkspaces, `/${SLUG}/settings`)?.id,
     "administration"
   );
-  assert.ok(isSchoolNavigationItemActive(`/${SLUG}/settings`, `/${SLUG}/settings?section=acces`));
+  assert.ok(isSchoolNavigationItemActive(`/${SLUG}/settings`, `/${SLUG}/settings?section=licence`));
   assert.ok(isSchoolNavigationItemActive(`/${SLUG}/teachers/payroll`, `/${SLUG}/teachers/payroll`));
 });
 
@@ -204,15 +204,16 @@ test("commande : dédup intention/page, liens profonds, sections par rôle", () 
     admin: "etablissement",
     accountant: "licence",
     registrar: "annee",
-    teacher: "compte",
-    admissions: "compte",
-    attendance_agent: "compte",
+    teacher: "etablissement",
+    admissions: "etablissement",
+    attendance_agent: "etablissement",
   };
   for (const role of ROLES) {
     assert.equal(settingsSectionForRole(role), expectedSection[role], role);
+    const hasSettings = ["director", "admin", "accountant", "registrar"].includes(role);
     assert.equal(
       searchCommandItems(commandFor(role), "paramètres")[0]?.href,
-      `/${SLUG}/settings?section=${expectedSection[role]}`,
+      hasSettings ? `/${SLUG}/settings?section=${expectedSection[role]}` : undefined,
       role
     );
   }

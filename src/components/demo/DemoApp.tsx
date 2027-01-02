@@ -47,6 +47,7 @@ import StudentPortal from "@/components/schools/StudentPortal";
 import GuardianMonthlyReports from "@/components/schools/GuardianMonthlyReports";
 import ParentSpace from "@/components/schools/ParentSpace";
 import SettingsHub from "@/components/schools/SettingsHub";
+import TeamManager from "@/components/schools/TeamManager";
 import AccountWorkspace from "@/components/schools/AccountWorkspace";
 import SupportWorkspace from "@/components/schools/SupportWorkspace";
 import TeacherWorkspace from "@/components/schools/TeacherWorkspace";
@@ -95,7 +96,7 @@ import {
   summarizeQueueTiming,
 } from "@/lib/scolarite-workspace";
 import { roleCanAccess, type SchoolRole } from "@/lib/school-permissions";
-import { getSchoolNavigation } from "@/lib/school-navigation";
+import { getSchoolNavigation, getSchoolUtilityNavigation } from "@/lib/school-navigation";
 import { buildNowFocus } from "@/lib/work-queue";
 import {
   isAccountingViewId,
@@ -152,10 +153,8 @@ function screenForHref(href: string): Screen | null {
   const path = href.split("?")[0];
   if (path === `/${DEMO_SLUG}/teachers/payroll`) return "teachers-payroll";
   const segment = path.split("/").filter(Boolean).pop() ?? "";
-  // Équipe vit dans le hub Paramètres (section accès), comme la
-  // navigation réelle (settings?section=acces) : un lien /team
-  // (action rapide) ouvre cet écran autorisé, pas le repli dashboard.
-  if (segment === "team") return "settings";
+  // Équipe : domicile unique en barre latérale (/team), comme
+  // l'app réelle. Pas de section Équipe dans Paramètres.
   return SCREENS.includes(segment as Screen) ? (segment as Screen) : null;
 }
 
@@ -173,9 +172,11 @@ function allowedScreens(actor: DemoActor): Screen[] {
     const screen = screenForHref(item.href);
     if (screen && !screens.includes(screen)) screens.push(screen);
   }
-  for (const screen of ["notifications", "account", "settings"] as Screen[]) {
-    if (!screens.includes(screen)) screens.push(screen);
+  for (const item of getSchoolUtilityNavigation(DEMO_SLUG, actor)) {
+    const screen = screenForHref(item.href);
+    if (screen && !screens.includes(screen)) screens.push(screen);
   }
+  if (!screens.includes("notifications")) screens.push("notifications");
   return screens;
 }
 
@@ -345,15 +346,12 @@ export default function DemoApp() {
             }
           : null
       );
-      const hrefSegment = href.split("?")[0].split("/").filter(Boolean).pop() ?? "";
       setSettingsSection(
-        hrefSegment === "team"
-          ? "acces"
-          : target === "subscription"
-            ? "licence"
-            : target === "settings"
-              ? section
-              : null
+        target === "subscription"
+          ? "licence"
+          : target === "settings"
+            ? section
+            : null
       );
       navigate(actor, allowedScreens(actor).includes(target) ? target : (allowedScreens(actor)[0] ?? "dashboard"));
     },
@@ -1137,8 +1135,14 @@ export default function DemoApp() {
             <NotificationCenter />
           </div>
         );
-      case "settings":
       case "team":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="ESPACE ADMINISTRATION" title="Équipe" lead="Comptes, rôles et invitations (données fictives)." />
+            <TeamManager slug={DEMO_SLUG} actorRole={role === "admin" ? "admin" : "director"} embedded />
+          </div>
+        );
+      case "settings":
       case "subscription":
         return (
           <div className={styles.page}>
@@ -1150,7 +1154,7 @@ export default function DemoApp() {
               initialData={buildDemoSettingsHubData(state)}
               demoMode
               initialSection={
-                screen === "team" ? "acces" : screen === "subscription" ? "licence" : settingsSection
+                screen === "subscription" ? "licence" : settingsSection
               }
             />
           </div>

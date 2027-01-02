@@ -30,13 +30,13 @@ type Task =
 const TASKS: Record<SchoolRole, readonly Task[]> = {
   director: [
     { kind: "nav", query: "Présences", href: `/${SLUG}/attendance`, label: "Présences" },
-    { kind: "nav", query: "Équipe", href: `/${SLUG}/settings?section=acces`, label: "Équipe" },
+    { kind: "nav", query: "Équipe", href: `/${SLUG}/team`, label: "Équipe" },
     { kind: "nav", query: "Rapports", href: `/${SLUG}/reports`, label: "Rapports" },
     { kind: "nav", query: "Classes", href: `/${SLUG}/classes`, label: "Classes & cours" },
     { kind: "nav", query: "Aujourd", href: `/${SLUG}/dashboard`, label: "Aujourd’hui" },
   ],
   admin: [
-    { kind: "nav", query: "Équipe", href: `/${SLUG}/settings?section=acces`, label: "Équipe" },
+    { kind: "nav", query: "Équipe", href: `/${SLUG}/team`, label: "Équipe" },
     { kind: "nav", query: "Présences", href: `/${SLUG}/attendance`, label: "Présences" },
     { kind: "nav", query: "Rapports", href: `/${SLUG}/reports`, label: "Rapports" },
     { kind: "nav", query: "QR", href: `/${SLUG}/qr`, label: "QR" },
@@ -114,7 +114,7 @@ test("recherche commande insensible aux accents et à la casse", () => {
     [...getSchoolNavigation(SLUG, "director"), ...getSchoolUtilityNavigation(SLUG, "director")],
     "director"
   );
-  assert.ok(searchCommandItems(items, "equipe").some((item) => item.href.includes("section=acces")));
+  assert.ok(searchCommandItems(items, "equipe").some((item) => item.href.endsWith("/team")));
   assert.ok(searchCommandItems(items, "PRESENCE").some((item) => item.href.endsWith("/attendance")));
   assert.ok(searchCommandItems(items, "").length > 0);
   // Intention et page au même href : la page ne double pas

@@ -183,7 +183,7 @@ test("commande : intentions réelles vers les routes du rôle", () => {
   // direction (Rapports n'est qu'un agrégat), intention absente.
   assert.equal(searchCommandItems(director, "impayés").length, 0);
   assert.equal(find(director, "thème")?.href, `/${SLUG}/account`);
-  assert.equal(find(director, "equipe")?.href, `/${SLUG}/settings?section=acces`);
+  assert.equal(find(director, "equipe")?.href, `/${SLUG}/team`);
 
   const accountant = commandFor("accountant");
   assert.equal(find(accountant, "impayes")?.href, `/${SLUG}/accounting?vue=a-traiter`);
@@ -259,5 +259,5 @@ test("shell : menu unique, commande permanente, clavier, thème du compte", () =
   assert.match(shell, /buildCommandItems\(\[\.\.\.navigation, \.\.\.extras\], role\)/);
   // Sélecteur présent dans Mon compte et Paramètres.
   assert.match(readFileSync("src/components/schools/AccountWorkspace.tsx", "utf8"), /ThemeSelector/);
-  assert.match(readFileSync("src/components/schools/SettingsHub.tsx", "utf8"), /ThemeSelector/);
+  assert.doesNotMatch(readFileSync("src/components/schools/SettingsHub.tsx", "utf8"), /ThemeSelector/);
 });

@@ -19,10 +19,8 @@ test("hub : sections ancrées, bandeau d'état et feuilles de modification", () 
   for (const id of [
     "etablissement",
     "annee",
-    "acces",
     "licence",
     "donnees",
-    "notifications",
     "securite",
     "localisation",
     "serveur-local",
@@ -34,11 +32,10 @@ test("hub : sections ancrées, bandeau d'état et feuilles de modification", () 
   }
   assert.match(hub, /jours restants/);
   assert.match(hub, /Période de grâce/);
-  // Tap = feuille (Modal) pour profil, année, localisation, mot de passe.
+  // Tap = feuille (Modal) pour profil, année, localisation.
   assert.match(hub, /<ProfileSheet/);
   assert.match(hub, /<YearSheet/);
   assert.match(hub, /<LocalizationSheet/);
-  assert.match(hub, /<PasswordSheet/);
   assert.match(shared, /<Modal/);
   // État modifié/non enregistré clair dans les feuilles.
   assert.match(hub, /Modifications non enregistrées/);
@@ -61,11 +58,11 @@ test("hub : sections ancrées, bandeau d'état et feuilles de modification", () 
   assert.match(css, /prefers-reduced-motion/);
 });
 
-test("hub : rôles, embeds Comptes/Abonnement fusionnés, licence lecture seule", () => {
+test("hub : rôles, abonnement intégré, licence lecture seule, aucune Équipe", () => {
   assert.match(hub, /const canManage = role === "director" \|\| role === "admin"/);
   assert.match(hub, /showLicence = canManage \|\| role === "accountant"/);
   assert.match(hub, /canEditYear = canManage \|\| role === "registrar"/);
-  assert.match(hub, /<TeamManager slug=\{slug\} actorRole=\{role\} embedded \/>/);
+  assert.doesNotMatch(hub, /TeamManager|Personnes et accès/);
   assert.match(hub, /<SubscriptionWorkspace slug=\{slug\} embedded \/>/);
   assert.match(hub, /Lecture seule : l’activation et le renouvellement se font côté Carbone/);
   // Aucune mutation de licence depuis le hub.
@@ -100,15 +97,18 @@ test("hub : serveur local seulement en contexte desktop/local ou démo", () => {
   assert.match(hub, /Serveur de l’établissement \(démo\)/);
 });
 
-test("pages : garde de rôle settings, Mon compte staff, anciennes routes redirigées", () => {
+test("pages : garde de rôle settings, Mon compte staff, Équipe page réelle", () => {
   const settingsPage = read("src/app/[slug]/settings/page.tsx");
-  // Tous les rôles staff entrent ; le hub filtre les sections par rôle.
-  assert.doesNotMatch(settingsPage, /redirect\(`\/\$\{slug\}\/account`\)/);
+  // Le hub ne contient que les réglages établissement du rôle ;
+  // les rôles sans section sont renvoyés vers Mon compte.
+  assert.match(settingsPage, /redirect\(`\/\$\{slug\}\/account`\)/);
   assert.match(settingsPage, /<SettingsHub/);
   const accountPage = read("src/app/[slug]/account/page.tsx");
   assert.match(accountPage, /resolveSchoolAccess/);
   assert.match(accountPage, /<AccountWorkspace/);
-  assert.match(read("src/app/[slug]/team/page.tsx"), /settings\?section=acces/);
+  const teamPage = read("src/app/[slug]/team/page.tsx");
+  assert.match(teamPage, /<TeamManager/);
+  assert.doesNotMatch(teamPage, /settings\?section=acces/);
   assert.match(read("src/app/[slug]/subscription/page.tsx"), /settings\?section=licence/);
   // Mon compte : profil, mot de passe, notifications, langue lisible.
   assert.match(account, /Mot de passe/);
@@ -126,7 +126,7 @@ test("shell : menu compte fusionné, fil d'Ariane, recherche Paramètres/Mon com
 
   assert.deepEqual(
     getSchoolUtilityNavigation("ucao", "teacher").map((item) => item.label),
-    ["Mon compte", "Paramètres"]
+    ["Mon compte"]
   );
   assert.deepEqual(
     getSchoolUtilityNavigation("ucao", "accountant").map((item) => item.label),
@@ -134,11 +134,11 @@ test("shell : menu compte fusionné, fil d'Ariane, recherche Paramètres/Mon com
   );
   assert.deepEqual(
     getSchoolUtilityNavigation("ucao", "attendance_agent").map((item) => item.label),
-    ["Mon compte", "Paramètres"]
+    ["Mon compte"]
   );
   assert.equal(schoolBreadcrumbLabel("/ucao/settings"), "Paramètres");
   assert.equal(schoolBreadcrumbLabel("/ucao/account"), "Mon compte");
-  assert.equal(schoolBreadcrumbLabel("/ucao/team"), "Paramètres");
+  assert.equal(schoolBreadcrumbLabel("/ucao/team"), "Équipe");
   assert.equal(schoolBreadcrumbLabel("/ucao/subscription"), "Paramètres");
   assert.equal(schoolBreadcrumbLabel("/ucao/notifications"), "Notifications");
   assert.equal(schoolBreadcrumbLabel("/ucao/dashboard"), null);
@@ -155,12 +155,13 @@ test("démo : hub et Mon compte rendus, écrans autorisés par rôle", () => {
   assert.match(demoApp, /<SettingsHub/);
   assert.match(demoApp, /buildDemoSettingsHubData\(state\)/);
   assert.match(demoApp, /<AccountWorkspace/);
-  assert.match(demoApp, /"notifications", "account", "settings"/);
+  assert.match(demoApp, /getSchoolUtilityNavigation\(DEMO_SLUG, actor\)/);
   // Écrans autorisés dérivés de la navigation réelle du rôle, plus
   // les utilitaires du shell (hub filtré par rôle, comme l'app).
   assert.match(demoApp, /getSchoolNavigation\(DEMO_SLUG, actor, false\)/);
-  // Alias team/subscription = hub sur la bonne section (parité redirections).
-  assert.match(demoApp, /screen === "team" \? "acces"/);
+  // Équipe = écran propre en démo comme dans l'app ; subscription = hub licence.
+  assert.match(demoApp, /case "team":/);
+  assert.doesNotMatch(demoApp, /"acces"/);
   assert.match(demoApp, /screen === "subscription" \? "licence"/);
 });
 

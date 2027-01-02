@@ -30,23 +30,12 @@ type Props = {
 };
 
 export default function AccountWorkspace({
-  slug,
   role,
   email,
   schoolName,
   locale = null,
 }: Props) {
   const [passwordOpen, setPasswordOpen] = useState(false);
-  // Paramètres est ouvert à tous les rôles staff ; le hub n'affiche que
-  // les sections du rôle. Le texte dit exactement ce que chacun y voit.
-  const settingsHint =
-    role === "director" || role === "admin"
-      ? "École, accès, licence, données"
-      : role === "accountant"
-        ? "Licence et données"
-        : role === "registrar"
-          ? "Année scolaire"
-          : "Mon compte et notifications";
 
   return (
     <div className={`${styles.hub} ${styles.accountHub} u-motion-screen`}>
@@ -67,11 +56,6 @@ export default function AccountWorkspace({
           label="Langue" icon="globe"
           hint="Définie par l’établissement"
           value={localeLabel(locale)}
-          href={
-            role === "director" || role === "admin"
-              ? `/${slug}/settings?section=localisation`
-              : undefined
-          }
         />
       </SettingsSection>
 
@@ -101,13 +85,6 @@ export default function AccountWorkspace({
         <NotificationPrefs />
       </SettingsSection>
 
-      <SettingsSection id="parametres-etablissement" title="Établissement">
-        <SettingRow
-          label="Paramètres de l’établissement" icon="building"
-          hint={settingsHint}
-          href={`/${slug}/settings`}
-        />
-      </SettingsSection>
 
       <PasswordSheet isOpen={passwordOpen} onClose={() => setPasswordOpen(false)} />
     </div>

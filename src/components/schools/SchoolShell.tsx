@@ -584,8 +584,9 @@ export default function SchoolShell({
     searchResults.length === 0
       ? -1
       : Math.min(Math.max(commandIndex, 0), searchResults.length - 1);
-  // Paramètres pour tous les rôles staff ; le contenu dépend du rôle.
-  const canOpenSettings = true;
+  // Paramètres = réglages établissement : seulement les rôles avec
+  // une section du hub (même source que la navigation utilitaire).
+  const canOpenSettings = utilityNavigation.some((item) => item.href.endsWith("/settings"));
   const unreadPreviewCount = notificationRows?.filter((item) => item.status !== "read" && item.status !== "archived").length ?? 0;
 
   async function loadNotificationPreview() {

@@ -1,26 +1,26 @@
 "use client";
 
 /**
- * Hub Paramètres (design validé par Patrick le 2026-12-30) : sections
+ * Hub Paramètres : réglages de l'établissement seulement, sections
  * courtes, chaque ligne montre la valeur actuelle, un tap ouvre une
- * feuille de modification. Fusionne les anciens écrans Comptes et
- * Abonnement. Licence et formule en lecture seule.
+ * feuille de modification. Licence et formule en lecture seule.
+ *
+ * Domicile unique (décision Patrick 2027-01-02) : Équipe vit dans la
+ * barre latérale (/team), le personnel (profil, mot de passe, thème,
+ * préférences de notifications) dans Mon compte. Aucun doublon ici,
+ * aucun raccourci vers un espace de travail.
  *
  * Rôles : director/admin tout ; accountant licence + données (lecture) ;
- * registrar année scolaire (modifiable, academic_write) ; Mon compte et
- * Notifications pour tous les rôles staff.
+ * registrar année scolaire (modifiable, academic_write).
  */
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { Modal, useConfirmDialog } from "@/components/ui/Modal";
 import workspaceStyles from "@/components/schools/SchoolWorkspace.module.css";
 import styles from "./SettingsHub.module.css";
-import TeamManager from "./TeamManager";
 import SubscriptionWorkspace from "./SubscriptionWorkspace";
 import {
   CURRENCY_LABEL,
   LOCALE_LABEL,
-  NotificationPrefs,
-  PasswordSheet,
   ROLE_LABEL,
   SettingRow,
   SettingsIcon,
@@ -44,7 +44,6 @@ import type {
   SettingsHubData,
 } from "@/lib/settings-hub";
 import type { SchoolRole } from "@/lib/school-permissions";
-import { ThemeSelector } from "@/components/ui/ThemeSelector";
 import { normalizeSearchText } from "@/lib/display-labels";
 
 type Props = {
@@ -56,16 +55,13 @@ type Props = {
   initialSection?: string | null;
 };
 
-type Sheet = "profile" | "year" | "localization" | "password" | null;
+type Sheet = "profile" | "year" | "localization" | null;
 
 const SECTION_IDS = [
-  "compte",
   "etablissement",
   "annee",
-  "acces",
   "licence",
   "donnees",
-  "notifications",
   "securite",
   "localisation",
   "serveur-local",
@@ -366,14 +362,11 @@ export default function SettingsHub({
 
   type SectionMeta = { id: string; title: string; icon: SettingsIconName; tone: string; keywords: string; visible: boolean };
   const sections: SectionMeta[] = [
-    { id: "compte", title: "Mon compte", icon: "people", tone: "navy", keywords: "compte profil mot de passe session rôle e-mail thème apparence sombre clair éditorial", visible: true },
     { id: "etablissement", title: "Établissement", icon: "building", tone: "navy", keywords: "nom logo e-mail téléphone adresse site web école", visible: canManage },
     { id: "annee", title: "Année scolaire", icon: "calendar", tone: "blue", keywords: "année période semestre trimestre dates", visible: canEditYear },
-    { id: "acces", title: "Personnes et accès", icon: "people", tone: "teal", keywords: "comptes rôles invitations équipe utilisateurs permissions", visible: canManage },
     { id: "licence", title: "Licence et formule", icon: "licence", tone: "gold", keywords: "licence formule abonnement échéance quotas factures renouvellement", visible: showLicence },
-    { id: "donnees", title: "Données et synchronisation", icon: "data", tone: "slate", keywords: "synchronisation sauvegarde export import données csv", visible: showData },
-    { id: "notifications", title: "Notifications", icon: "bell", tone: "red", keywords: "notifications e-mail sms whatsapp alertes", visible: true },
-    { id: "securite", title: "Sécurité", icon: "lock", tone: "gray", keywords: "mot de passe session journal audit sécurité", visible: canManage },
+    { id: "donnees", title: "Données et synchronisation", icon: "data", tone: "slate", keywords: "synchronisation sauvegarde données", visible: showData },
+    { id: "securite", title: "Sécurité", icon: "lock", tone: "gray", keywords: "journal audit sécurité", visible: canManage },
     { id: "serveur-local", title: "Serveur local", icon: "server", tone: "indigo", keywords: "serveur local windows postes réseau synchronisation sauvegarde", visible: Boolean(localServer && canManage) },
     { id: "localisation", title: "Localisation", icon: "globe", tone: "green", keywords: "langue devise fuseau horaire format date heure semaine", visible: canManage },
   ];
@@ -386,14 +379,10 @@ export default function SettingsHub({
     { label: "Nom de l’établissement", section: "etablissement" },
     { label: "Logo", section: "etablissement" },
     { label: "Année en cours", section: "annee" },
-    { label: "Comptes et rôles", section: "acces" },
     { label: "Échéance de la licence", section: "licence" },
     { label: "Synchronisation", section: "donnees" },
     { label: "Sauvegarde", section: "donnees" },
     { label: "Exporter", section: "donnees" },
-    { label: "WhatsApp", section: "notifications" },
-    { label: "Mot de passe", section: "compte" },
-    { label: "Thème et apparence", section: "compte" },
     { label: "Journal d’audit", section: "securite" },
     { label: "Langue", section: "localisation" },
     { label: "Devise", section: "localisation" },
@@ -519,39 +508,6 @@ export default function SettingsHub({
             </header>
           ) : null}
 
-      {effectiveSection === "compte" ? (
-        <>
-        <SettingsSection id="compte" title="Mon compte" highlighted={highlight === "compte"}>
-          <SettingRow
-            label="Mot de passe"
-            icon="lock"
-            hint={email ?? undefined}
-            value="••••••••"
-            onClick={() => setSheet("password")}
-          />
-          <SettingRow
-            label="Session actuelle"
-            icon="shield"
-            hint="Connecté sur cet appareil"
-            value={ROLE_LABEL[role]}
-          />
-          <SettingRow
-            label="Notifications"
-            icon="bell"
-            hint="Mes préférences personnelles"
-            onClick={() => openSection("notifications")}
-          />
-        </SettingsSection>
-        <SettingsSection
-          id="apparence"
-          title="Apparence"
-          hint="Le thème change les couleurs, pas la disposition. Ton choix est gardé sur cet appareil pour ton compte ; à la déconnexion, l’écran de connexion revient au thème clair."
-        >
-          <ThemeSelector userKey={email} />
-        </SettingsSection>
-        </>
-      ) : null}
-
       {canManage && effectiveSection === "etablissement" ? (
         <SettingsSection id="etablissement" title="Établissement" highlighted={highlight === "etablissement"}>
           <SettingRow
@@ -639,19 +595,6 @@ export default function SettingsHub({
         </SettingsSection>
       ) : null}
 
-      {canManage && effectiveSection === "acces" ? (
-        <SettingsSection
-          id="acces"
-          title="Personnes et accès"
-          hint="Comptes, rôles et invitations de l’équipe."
-          highlighted={highlight === "acces"}
-        >
-          <div className={styles.embed}>
-            <TeamManager slug={slug} actorRole={role} embedded />
-          </div>
-        </SettingsSection>
-      ) : null}
-
       {showLicence && effectiveSection === "licence" ? (
         <SettingsSection
           id="licence"
@@ -698,49 +641,11 @@ export default function SettingsHub({
                 : "Jamais"
             }
           />
-          <SettingRow
-            label="Exporter"
-            icon="export"
-            hint="Rapports et présences en CSV"
-            href={`/${slug}/reports`}
-          />
-          {canManage ? (
-            <SettingRow
-              label="Importer des élèves"
-            icon="import"
-              hint="Depuis un fichier, page QR"
-              href={`/${slug}/qr`}
-            />
-          ) : null}
-        </SettingsSection>
-      ) : null}
-
-      {effectiveSection === "notifications" ? (
-        <SettingsSection
-          id="notifications"
-          title="Notifications"
-          hint="Vos préférences personnelles."
-          highlighted={highlight === "notifications"}
-        >
-          <NotificationPrefs />
         </SettingsSection>
       ) : null}
 
       {canManage && effectiveSection === "securite" ? (
         <SettingsSection id="securite" title="Sécurité" highlighted={highlight === "securite"}>
-          <SettingRow
-            label="Mot de passe"
-            icon="lock"
-            hint={email ?? undefined}
-            value="••••••••"
-            onClick={() => setSheet("password")}
-          />
-          <SettingRow
-            label="Session actuelle"
-            icon="shield"
-            hint="Connecté sur cet appareil"
-            value={ROLE_LABEL[role]}
-          />
           <AuditBlock key={`${data.audit.length}-${data.audit[0]?.id ?? "vide"}`} slug={slug} initialAudit={data.audit} canClear={role === "director"} />
         </SettingsSection>
       ) : null}
@@ -857,7 +762,6 @@ export default function SettingsHub({
           setNotice("Localisation enregistrée.");
         }}
       />
-      <PasswordSheet isOpen={sheet === "password"} onClose={() => setSheet(null)} />
     </div>
   );
 }
