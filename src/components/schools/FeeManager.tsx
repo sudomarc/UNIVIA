@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -95,7 +95,7 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
           <h2 className={styles.title}>Frais</h2>
           <p className={styles.lead}>{fees.length} grille{fees.length > 1 ? "s" : ""}</p>
         </div>
-        <div className={styles.headerActions}><ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", onSelect: () => void load() }]} /><button type="button" className={styles.button} onClick={() => setShowForm(true)}>Nouvelle grille</button></div>
+        <div className={styles.headerActions}><ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", onSelect: () => void load() }]} /><button type="button" className={styles.button} onClick={() => setShowForm(true)}>+ Nouvelle grille</button></div>
       </div>
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
@@ -132,8 +132,8 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
           <table className={styles.table}>
             <thead><tr>{["Classe", "Libellé", "Année", "Montant", "Échéance"].map((heading) => <th key={heading}>{heading}</th>)}</tr></thead>
             <tbody>
-              {fees.map((fee) => (
-                <tr key={fee.id}>
+              {fees.map((fee, index) => (
+                <tr key={fee.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                   <td>{className.get(fee.classe_id) ?? "—"}</td>
                   <td><strong className={styles.name}>{fee.libelle}</strong></td>
                   <td>{fee.annee_scolaire}</td>
@@ -145,7 +145,7 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
           </table>
         </div>
         {!fees.length ? (
-          <EmptyState title="Aucune grille" description="Créez la première grille de frais." action={<button type="button" className={styles.button} onClick={() => setShowForm(true)}>Nouvelle grille</button>} />
+          <EmptyState title="Aucune grille" description="Créez la première grille de frais." action={<button type="button" className={styles.button} onClick={() => setShowForm(true)}>+ Nouvelle grille</button>} />
         ) : null}
       </article>
     </section>

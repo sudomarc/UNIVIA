@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type CSSProperties } from "react";
 import {
   allowedTransitions,
   isDecisionStatus,
@@ -12,6 +12,7 @@ import AdmissionWorkflowAdmin from "@/components/schools/AdmissionWorkflowAdmin"
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
+import { CountUp } from "@/components/ui/motion";
 import { readListCache, writeListCache } from "@/components/schools/listCache";
 
 const PAGE_SIZE = 25;
@@ -161,6 +162,9 @@ export default function AdmissionsWorkspace({
   const [filter, setFilter] = useState<Filter>("all");
   const [page, setPage] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
+  // Disposition 2 : catalogue et workflows derrière le menu …, en
+  // feuille — l'écran Admissions reste la file des candidatures.
+  const [adminSheet, setAdminSheet] = useState<"catalogue" | "workflows" | null>(null);
   const [query, setQuery] = useState("");
   const [detail, setDetail] = useState<ApplicationDetail | null>(null);
   const [notes, setNotes] = useState("");
@@ -320,19 +324,32 @@ export default function AdmissionsWorkspace({
           <p className={styles.lead}>{total.toLocaleString("fr-FR")} candidature{total > 1 ? "s" : ""}</p>
         </div>
         <div className={styles.headerActions}>
-          <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void loadApplications() }]} />
+          <ActionMenu
+            label="Plus d'actions"
+            items={[
+              { label: "Actualiser", disabled: loading, onSelect: () => void loadApplications() },
+              { label: "Catalogue public…", onSelect: () => setAdminSheet("catalogue") },
+              ...(!isDemo && roleCanAccess(role, "admissions_write")
+                ? [{ label: "Workflows d'admission…", onSelect: () => setAdminSheet("workflows") }]
+                : []),
+            ]}
+          />
         </div>
       </div>
       <div className={styles.metrics}>
-        <article className={styles.metric}><span className={styles.metricLabel}>À examiner</span><strong className={styles.metricValue}>{counts.submitted}</strong></article>
-        <article className={styles.metric}><span className={styles.metricLabel}>En examen</span><strong className={styles.metricValue}>{counts.review}</strong></article>
-        <article className={styles.metric}><span className={styles.metricLabel}>Admis</span><strong className={styles.metricValue}>{counts.accepted}</strong></article>
+        <article className={styles.metric}><span className={styles.metricLabel}>À examiner</span><strong className={styles.metricValue}><CountUp value={counts.submitted} /></strong></article>
+        <article className={styles.metric}><span className={styles.metricLabel}>En examen</span><strong className={styles.metricValue}><CountUp value={counts.review} /></strong></article>
+        <article className={styles.metric}><span className={styles.metricLabel}>Admis</span><strong className={styles.metricValue}><CountUp value={counts.accepted} /></strong></article>
       </div>
 
-      <CataloguePublicationAdmin slug={slug} role={role} />
-      {!isDemo && roleCanAccess(role, "admissions_write")
-        ? <AdmissionWorkflowAdmin slug={slug} />
-        : null}
+      <Modal isOpen={adminSheet === "catalogue"} onClose={() => setAdminSheet(null)} title="Catalogue public" size="lg">
+        {adminSheet === "catalogue" ? <CataloguePublicationAdmin slug={slug} role={role} /> : null}
+      </Modal>
+      <Modal isOpen={adminSheet === "workflows"} onClose={() => setAdminSheet(null)} title="Workflows d'admission" size="lg">
+        {adminSheet === "workflows" && !isDemo && roleCanAccess(role, "admissions_write")
+          ? <AdmissionWorkflowAdmin slug={slug} />
+          : null}
+      </Modal>
 
       <div className={styles.toolbar}>
         <label className={styles.searchBar}>
@@ -349,14 +366,19 @@ export default function AdmissionsWorkspace({
         ) : null}
       </div>
       <div className={styles.panel}>
-        {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+        {error ? (
+          <div className={styles.noticeRow}>
+            <p role="alert" className={styles.error}>{error}</p>
+            <button type="button" className={styles.buttonSecondary} disabled={loading} onClick={() => void loadApplications()}>Réessayer</button>
+          </div>
+        ) : null}
         {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead><tr>{["Référence", "Candidat", "Programme", "Année", "Dépôt", "Statut", "Dossier"].map((heading) => <th key={heading}>{heading}</th>)}</tr></thead>
             <tbody>
-              {filteredApplications.map((application) => (
-                <tr key={application.id}>
+              {filteredApplications.map((application, index) => (
+                <tr key={application.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                   <td><strong className={styles.name}>{application.reference}</strong></td>
                   <td>
                     <strong>{application.candidate?.full_name ?? "Candidat inconnu"}</strong>
@@ -392,7 +414,13 @@ export default function AdmissionsWorkspace({
       </div>
 
       <Modal isOpen={detailLoading || detail !== null} onClose={() => setDetail(null)} title={detail ? `Dossier ${detail.reference}` : "Dossier"} size="lg">
-      {detailLoading ? <p className={styles.empty}>Chargement du dossier…</p> : null}
+      {detailLoading ? (
+        <div className={styles.skeletonList} role="status" aria-label="Chargement du dossier">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+          ))}
+        </div>
+      ) : null}
       {detail ? (
         <div className={styles.manager}>
           <div className={styles.formGrid} style={{ marginTop: 16 }}>

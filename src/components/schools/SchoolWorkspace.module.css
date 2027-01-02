@@ -110,6 +110,7 @@
 }
 .panelTitle {
   margin: 0;
+  font-family: var(--univia-font-display);
   color: var(--univia-ink);
   font-size: 19px;
   font-weight: 700;
@@ -787,21 +788,21 @@
   gap: 12px;
   min-height: 56px;
   padding: 10px 20px;
-  border-bottom: 1px solid #EEF1F5;
+  border-bottom: 1px solid var(--univia-separator);
 }
 .skeletonRow:last-child { border-bottom: 0; }
 .skeletonAvatar, .skeletonLine, .skeletonLineShort {
   border-radius: 999px;
-  background: linear-gradient(90deg, #EDF1F6 25%, #F7F9FC 50%, #EDF1F6 75%);
-  background-size: 200% 100%;
-  animation: skeletonShimmer 1.2s ease-in-out infinite;
+  background: var(--univia-fill-strong);
+  animation: skeletonPulse 1.2s ease-in-out infinite;
 }
 .skeletonAvatar { width: 38px; height: 38px; flex: 0 0 38px; }
 .skeletonLine { height: 13px; width: min(280px, 55%); }
 .skeletonLineShort { height: 13px; width: 72px; margin-left: auto; }
-@keyframes skeletonShimmer {
-  from { background-position: 120% 0; }
-  to { background-position: -80% 0; }
+/* Opacité uniquement (transform/opacity, téléphone bas de gamme). */
+@keyframes skeletonPulse {
+  0%, 100% { opacity: .45; }
+  50% { opacity: 1; }
 }
 .button:active:not(:disabled), .buttonSecondary:active:not(:disabled),
 .buttonDanger:active:not(:disabled), .tab:active, .tabActive:active {
@@ -826,7 +827,7 @@
 /* File de travail : sélection et actions de masse (#589) */
 .bulkBar {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  padding: 10px 20px; border-bottom: 1px solid #EEF1F5;
+  padding: 10px 20px; border-bottom: 1px solid var(--univia-separator);
   background: var(--univia-blue-soft); font-size: 14px;
 }
 .bulkBar .bulkCount { font-weight: 650; margin-right: auto; }
@@ -877,6 +878,7 @@
 }
 .studentPanelSegments { padding: 4px 20px 12px; }
 .studentPanelBody { padding: 4px 20px 28px; display: grid; gap: 14px; align-content: start; }
+/* Zone calme QR : blanc obligatoire dans les 3 thèmes (lisibilité scan). */
 .studentPanelBody .qrImage img { background: #fff; border-radius: 12px; }
 .segmentEnter { animation: u-screen-in var(--univia-motion-base) var(--univia-ease-out); }
 @media (max-width: 680px) {
@@ -903,3 +905,25 @@
 @media (prefers-reduced-motion: reduce) {
   .studentPanel, .segmentEnter, .successRing, .studentPanelBackdrop { animation: none; }
 }
+
+/* ---------- Confirmation avant / après (encaissement, tranche 3) ----------
+   Récapitulatif lisible avant d'enregistrer, reçu simple après. */
+.summaryList { display: grid; border: 1px solid var(--univia-border); border-radius: 16px; overflow: hidden; }
+.summaryRow {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 14px;
+  min-height: 48px; padding: 10px 16px;
+  border-bottom: 1px solid var(--univia-separator);
+  background: var(--univia-surface); font-size: 14px;
+}
+.summaryRow:last-child { border-bottom: 0; }
+.summaryRow dt { color: var(--univia-ink-muted); font-weight: 600; }
+.summaryRow dd { margin: 0; color: var(--univia-ink); font-weight: 650; text-align: right; overflow-wrap: anywhere; }
+.summaryRowTotal dd { font-size: 19px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.receipt { display: grid; justify-items: center; gap: 10px; padding: 12px 0 4px; text-align: center; }
+.receiptAmount { margin: 0; font-family: var(--univia-font-display); font-size: 34px; font-weight: 750; letter-spacing: -.02em; color: var(--univia-ink); font-variant-numeric: tabular-nums; }
+.receiptMeta { margin: 0; color: var(--univia-ink-soft); font-size: 14px; }
+.stepHint { margin: 0; color: var(--univia-ink-muted); font-size: 12.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+
+/* En colonne (feuilles), le flex-basis des champs ne doit pas devenir
+   une hauteur : champs à leur taille naturelle, gap du manager seul. */
+.manager > .field { flex: none; }

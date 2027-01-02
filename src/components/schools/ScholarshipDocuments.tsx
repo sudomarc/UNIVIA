@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -342,8 +342,8 @@ export default function ScholarshipDocuments({
                   </tr>
                 </thead>
                 <tbody>
-                  {documents.map((document) => (
-                    <tr key={document.id}>
+                  {documents.map((document, index) => (
+                    <tr key={document.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                       <td>
                         <strong>{document.file_name}</strong>
                       </td>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import {
@@ -52,6 +52,9 @@ export default function PaymentValidationQueue({
   const [notice, setNotice] = useState("");
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [rejecting, setRejecting] = useState<PaymentQueueItem | null>(null);
+  // Confirmation avant validation unitaire (disposition 2, tranche 3) :
+  // récapitulatif, puis seulement l'appel serveur. La masse confirmait déjà.
+  const [validating, setValidating] = useState<PaymentQueueItem | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkConfirming, setBulkConfirming] = useState(false);
@@ -72,6 +75,7 @@ export default function PaymentValidationQueue({
       return;
     }
     setBusyId(item.id);
+    setValidating(null);
     setError("");
     setNotice("");
     // Optimiste : la ligne disparaît au clic, rollback si le serveur refuse.
@@ -291,8 +295,8 @@ export default function PaymentValidationQueue({
               </tr>
             </thead>
             <tbody>
-              {visible.slice(0, visibleCount).map((item) => (
-                <tr key={item.id}>
+              {visible.slice(0, visibleCount).map((item, index) => (
+                <tr key={item.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                   {decidable ? (
                     <td>
                       <input
@@ -314,7 +318,7 @@ export default function PaymentValidationQueue({
                   <td>{item.studentName}</td>
                   <td>{item.feeLabel}</td>
                   <td>{item.receivedOn}</td>
-                  <td>{MONEY(item.amountGnf)}</td>
+                  <td className={styles.money}>{MONEY(item.amountGnf)}</td>
                   <td>
                     {decidable ? (
                       <div className={styles.actions}>
@@ -322,7 +326,7 @@ export default function PaymentValidationQueue({
                           type="button"
                           className={styles.button}
                           disabled={busyId !== null}
-                          onClick={() => void decide(item, "validate")}
+                          onClick={() => setValidating(item)}
                         >
                           {busyId === item.id ? "Traitement…" : "Valider"}
                         </button>
@@ -366,6 +370,25 @@ export default function PaymentValidationQueue({
             {bulkBusy ? "Validation…" : `Confirmer (${selectedItems.length})`}
           </button>
         </div>
+      </Modal>
+      <Modal isOpen={validating !== null} onClose={() => setValidating(null)} title="Valider ce paiement ?" size="sm">
+        {validating ? (
+          <div className={styles.manager}>
+            <p className={styles.hint}>Vérifie avant de valider. Après validation, le reçu peut être émis.</p>
+            <dl className={styles.summaryList}>
+              <div className={styles.summaryRow}><dt>Étudiant</dt><dd>{validating.studentName}</dd></div>
+              <div className={styles.summaryRow}><dt>Frais</dt><dd>{validating.feeLabel}</dd></div>
+              <div className={styles.summaryRow}><dt>Reçu le</dt><dd>{validating.receivedOn}</dd></div>
+              <div className={`${styles.summaryRow} ${styles.summaryRowTotal}`}><dt>Montant</dt><dd>{MONEY(validating.amountGnf)}</dd></div>
+            </dl>
+            <div className={styles.actions}>
+              <button type="button" className={styles.buttonSecondary} onClick={() => setValidating(null)}>Annuler</button>
+              <button type="button" className={styles.button} disabled={busyId !== null} onClick={() => void decide(validating, "validate")}>
+                {busyId === validating.id ? "Traitement…" : "Confirmer la validation"}
+              </button>
+            </div>
+          </div>
+        ) : null}
       </Modal>
       <Modal isOpen={rejecting !== null} onClose={() => setRejecting(null)} title="Rejeter le paiement" size="sm">
         {rejecting ? (

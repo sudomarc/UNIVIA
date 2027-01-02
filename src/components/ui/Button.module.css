@@ -24,8 +24,8 @@
 .secondary, .tinted { background: var(--univia-blue-soft); color: var(--univia-navy); }
 .secondary:hover:not(:disabled), .tinted:hover:not(:disabled) { background: var(--univia-fill-strong); }
 
-.danger { background: var(--univia-danger); color: #fff; }
-.danger:hover:not(:disabled) { background: #a82e25; }
+.danger { background: var(--univia-danger); color: var(--univia-on-danger); }
+.danger:hover:not(:disabled) { background: var(--univia-danger-hover); }
 
 .ghost { background: transparent; color: var(--univia-blue); }
 .ghost:hover:not(:disabled) { background: var(--univia-fill); }

@@ -65,8 +65,8 @@
 .button:active:not(:disabled), .buttonSecondary:active:not(:disabled) { transform: scale(.98); }
 .button { background: var(--univia-navy); color: var(--univia-on-primary); }
 .button:hover:not(:disabled) { background: var(--univia-navy-hover); }
-.buttonDanger { background: var(--univia-danger); color: #fff; }
-.buttonDanger:hover:not(:disabled) { background: #a82e25; }
+.buttonDanger { background: var(--univia-danger); color: var(--univia-on-danger); }
+.buttonDanger:hover:not(:disabled) { background: var(--univia-danger-hover); }
 .buttonSecondary { background: var(--univia-fill); color: var(--univia-ink); }
 .buttonSecondary:hover:not(:disabled) { background: var(--univia-fill-strong); }
 .button:disabled, .buttonSecondary:disabled, .buttonDanger:disabled { opacity: .45; cursor: default; }

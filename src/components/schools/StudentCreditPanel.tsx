@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 type CreditEntry = {
@@ -167,7 +167,11 @@ export default function StudentCreditPanel({
           </p>
         </div>
       </div>
-      {loading ? <p className={styles.panelHint} role="status">Chargement du registre…</p> : null}
+      {loading ? (
+        <div className={styles.skeletonList} role="status" aria-label="Chargement du registre de crédit">
+          <div className={styles.skeletonRow}><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+        </div>
+      ) : null}
       {error ? <p className={styles.error} role="alert">{error}</p> : null}
       {ledger ? (
         <>
@@ -239,8 +243,8 @@ export default function StudentCreditPanel({
                   <tr><th>Date</th><th>Écriture</th><th>Montant</th><th>Échéance</th><th>Motif</th></tr>
                 </thead>
                 <tbody>
-                  {[...ledger.entries].reverse().map((entry) => (
-                    <tr key={entry.id}>
+                  {[...ledger.entries].reverse().map((entry, index) => (
+                    <tr key={entry.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                       <td>{new Date(entry.created_at).toLocaleDateString("fr-FR")}</td>
                       <td>{ENTRY_LABELS[entry.entry_type]}</td>
                       <td className={styles.money}>

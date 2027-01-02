@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -73,6 +73,7 @@ export default function TeamManager({ slug, actorRole, embedded = false }: { slu
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "suspended">("all");
+  const [loading, setLoading] = useState(true);
 
   const filteredMembers = useMemo(() => {
     const term = query.trim().toLocaleLowerCase("fr");
@@ -95,6 +96,7 @@ export default function TeamManager({ slug, actorRole, embedded = false }: { slu
 
   const load = useCallback(async () => {
     setError("");
+    setLoading(true);
     try {
       const result = await readJson<{ members: Member[]; teachers: Teacher[]; current_user_id: string }>(
         await fetch(`/api/schools/${encodeURIComponent(slug)}/members`, {
@@ -107,6 +109,8 @@ export default function TeamManager({ slug, actorRole, embedded = false }: { slu
       setCurrentUserId(result.current_user_id);
     } catch (cause) {
       setError(labelError(cause instanceof Error ? cause.message : "equipe_indisponible"));
+    } finally {
+      setLoading(false);
     }
   }, [slug]);
 
@@ -172,10 +176,11 @@ export default function TeamManager({ slug, actorRole, embedded = false }: { slu
           {embedded ? null : <h2 className={styles.title}>Équipe</h2>}
           <p className={styles.lead}>{members.length} membre{members.length > 1 ? "s" : ""}</p>
         </div>
-        <div className={styles.headerActions}><ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", onSelect: () => void load() }]} /><button className={styles.button} type="button" onClick={() => setShowInvite(true)}>Inviter</button></div>
+        <div className={styles.headerActions}><ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", onSelect: () => void load() }]} /><button className={styles.button} type="button" onClick={() => setShowInvite(true)}>+ Inviter</button></div>
       </div>
       <Modal isOpen={showInvite} onClose={() => setShowInvite(false)} title="Inviter un membre" size="md">
         <form onSubmit={invite} className={styles.manager}>
+          {error ? <p className={styles.error} role="alert">{error}</p> : null}
           <div className={styles.formGrid}>
             <label className={styles.field}>Nom complet *
               <input className={styles.input} required minLength={2} maxLength={100} value={fullName} onChange={(event) => setFullName(event.target.value)} />
@@ -221,19 +226,24 @@ export default function TeamManager({ slug, actorRole, embedded = false }: { slu
           </label>
         ) : null}
       </div>
-      {error ? <p className={styles.error} role="alert">{error}</p> : null}
+      {error && !showInvite ? (
+        <div className={styles.noticeRow}>
+          <p className={styles.error} role="alert">{error}</p>
+          <button type="button" className={styles.buttonSecondary} onClick={() => void load()}>Réessayer</button>
+        </div>
+      ) : null}
       {notice ? <p className={styles.success} role="status">{notice}</p> : null}
 
       <div className={styles.panel}><div className={styles.tableWrap}>
         <table className={styles.table}>
           <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Enseignant associé</th><th>État</th><th>Dernière connexion</th><th>Action</th></tr></thead>
           <tbody>
-            {filteredMembers.map((member) => {
+            {filteredMembers.map((member, index) => {
               const isProtected = member.user_id === currentUserId || (actorRole !== "dev" && (
                 member.role === "director" || (actorRole === "admin" && member.role === "admin")
               ));
               return (
-              <tr key={member.id}>
+              <tr key={member.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                 <td><span className={styles.name}>{member.full_name || member.email}</span><br /><span className={styles.muted}>{member.email}</span></td>
                 <td>
                   <select className={styles.select} value={member.role} onChange={(event) => void update(member, { role: event.target.value as Role })} disabled={isProtected}>
@@ -272,11 +282,18 @@ export default function TeamManager({ slug, actorRole, embedded = false }: { slu
           </tbody>
         </table>
       </div>
-      {!filteredMembers.length ? (
+      {loading && !members.length ? (
+        <div className={styles.skeletonList} role="status" aria-label="Chargement de l'équipe">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+          ))}
+        </div>
+      ) : null}
+      {!loading && !filteredMembers.length ? (
         <EmptyState
           title={members.length ? "Aucun résultat" : "Aucun membre"}
           description={members.length ? "Essayez un autre nom ou retirez les filtres." : "Invitez le premier membre de l'équipe."}
-          action={members.length ? undefined : <button className={styles.button} type="button" onClick={() => setShowInvite(true)}>Inviter</button>}
+          action={members.length ? undefined : <button className={styles.button} type="button" onClick={() => setShowInvite(true)}>+ Inviter</button>}
         />
       ) : null}
       </div>
