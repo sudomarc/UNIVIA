@@ -30,7 +30,7 @@
   min-height: 44px;
   padding: 10px 14px;
   border: 1px solid var(--univia-border-strong);
-  border-radius: 12px;
+  border-radius: var(--vc-radius);
   background: var(--univia-surface);
   color: var(--univia-ink);
   font: inherit;
@@ -51,8 +51,8 @@
 }
 .printButton:hover:not(:disabled) { background: var(--univia-navy-hover); }
 .printButton:disabled { opacity: .5; cursor: not-allowed; }
-.printError { margin: 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--univia-danger) 35%, transparent); border-radius: 9px; background: var(--univia-danger-bg); color: var(--univia-danger); font-size: 12px; }
-.notice { margin: 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--univia-warning) 35%, transparent); border-radius: 9px; background: var(--univia-warning-bg); color: var(--univia-warning); font-size: 12px; }
+.printError { margin: 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--univia-danger) 35%, transparent); border-radius: var(--vc-radius-sm); background: var(--univia-danger-bg); color: var(--univia-danger); font-size: 12px; }
+.notice { margin: 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--univia-warning) 35%, transparent); border-radius: var(--vc-radius-sm); background: var(--univia-warning-bg); color: var(--univia-warning); font-size: 12px; }
 .printTitle { margin: 0; color: var(--univia-ink); font-size: 16px; font-weight: 750; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 15px; align-items: stretch; }
 /* Carte QR imprimée : couleurs physiques constantes (exception
@@ -64,7 +64,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--univia-border-strong);
-  border-radius: 8px;
+  border-radius: var(--vc-radius-sm);
   background: #fff;
   box-shadow: var(--univia-shadow-sm);
   break-inside: avoid;

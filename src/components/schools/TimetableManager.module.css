@@ -8,7 +8,7 @@
 .field { display: grid; gap: .3rem; font-size: .82rem; font-weight: 600; color: var(--univia-ink-soft); }
 .field input, .field select {
   min-height: 44px; padding: .45rem .65rem;
-  border: 1.5px solid transparent; border-radius: 13px;
+  border: 1.5px solid transparent; border-radius: var(--vc-radius);
   background: var(--univia-surface-muted); color: var(--univia-ink);
   font: inherit; min-width: 160px;
 }
@@ -24,7 +24,7 @@
 .tabActive { background: var(--univia-navy); color: var(--univia-on-primary); border-color: var(--univia-navy); }
 .grid { display: grid; gap: 1rem; }
 .day {
-  border: 1px solid var(--univia-border); border-radius: 22px;
+  border: 1px solid var(--univia-border); border-radius: var(--vc-radius-lg);
   background: var(--univia-surface); overflow: hidden;
   box-shadow: var(--univia-shadow-sm);
 }
@@ -57,14 +57,14 @@
 .btnPrimary:hover { background: var(--univia-navy-hover); }
 .btnDanger { background: var(--univia-danger-bg); color: var(--univia-danger); }
 .card {
-  border: 1px solid var(--univia-border); border-radius: 22px;
+  border: 1px solid var(--univia-border); border-radius: var(--vc-radius-lg);
   background: var(--univia-surface); padding: 1.1rem;
   display: grid; gap: .75rem; box-shadow: var(--univia-shadow-sm);
 }
 .form { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; }
 .notice { margin: 0; color: var(--univia-ink-muted); font-size: .88rem; }
-.error { margin: 0; padding: .7rem .9rem; border-radius: 13px; background: var(--univia-danger-bg); color: var(--univia-danger); font-size: .88rem; font-weight: 600; }
-.success { margin: 0; padding: .7rem .9rem; border-radius: 13px; background: var(--univia-success-bg); color: var(--univia-success); font-size: .88rem; font-weight: 600; }
+.error { margin: 0; padding: .7rem .9rem; border-radius: var(--vc-radius); background: var(--univia-danger-bg); color: var(--univia-danger); font-size: .88rem; font-weight: 600; }
+.success { margin: 0; padding: .7rem .9rem; border-radius: var(--vc-radius); background: var(--univia-success-bg); color: var(--univia-success); font-size: .88rem; font-weight: 600; }
 .tableWrap { overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .table th, .table td { padding: .6rem .5rem; border-bottom: 1px solid var(--univia-separator); text-align: left; }

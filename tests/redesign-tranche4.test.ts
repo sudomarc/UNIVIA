@@ -61,6 +61,45 @@ test("audit tokens : zéro couleur en dur dans schools + portails, hors exceptio
   assert.equal(swatches.length, 8);
 });
 
+test("audit tokens étendu : plateforme, candidat, dashboard legacy, marque, tarifs, setup", () => {
+  // Exceptions justifiées, physiques ou identité de marque :
+  // - zone calme QR blanche (lisibilité du code dans tous les thèmes) ;
+  // - couleurs du QR généré au setup (modules sombres sur fond clair) ;
+  // - tuile/coche du logo (identité, le texte suit currentColor).
+  const allowed: Record<string, string[]> = {
+    "src/components/dashboard/Management.module.css": ["#fff"],
+    "src/app/setup/setup.module.css": ["#fff"],
+    "src/app/setup/SetupClient.tsx": ["#102b49", "#ffffff"],
+    "src/components/brand/UniviaLogo.tsx": [
+      "#ffffff", "#173b68", "#173b68", "#ffffff", "#d9a441", "#ffffff",
+    ],
+  };
+  const dirs = [
+    "src/components/platform",
+    "src/components/admissions",
+    "src/components/dashboard",
+    "src/components/brand",
+    "src/app/tarifs",
+    "src/app/setup",
+  ];
+  for (const dir of dirs) {
+    for (const file of readdirSync(new URL(`../${dir}/`, import.meta.url))) {
+      if (!/\.(css|tsx)$/.test(file)) continue;
+      const path = `${dir}/${file}`;
+      const colors = hardcodedColors(read(path));
+      assert.deepEqual(
+        [...colors].sort(),
+        [...(allowed[path] ?? [])].sort(),
+        `${path} : couleurs en dur inattendues ${colors.join(", ")}`
+      );
+    }
+  }
+  // Le texte du logo horizontal suit le thème, le setup est en light.
+  assert.match(read("src/components/brand/UniviaLogo.tsx"), /"currentColor"/);
+  const setup = read("src/app/setup/SetupClient.tsx");
+  assert.equal(setup.match(/UniviaLogo variant="light"/g)?.length, 2);
+});
+
 test("paramètres : sections par rôle, cascade, transition, tons tokenisés", () => {
   const hub = read("src/components/schools/SettingsHub.tsx");
   assert.match(hub, /u-cascade/);

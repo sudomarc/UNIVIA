@@ -485,7 +485,7 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
                   <span>{row.row}. {row.data.nom} {row.data.prenom}</span>
                   <span>{row.data.code_qr}</span>
                   <span>{classes.find((c) => c.id === row.data.classe_id)?.nom ?? "Classe inconnue"}</span>
-                  <span style={{ color: row.error ? "#9a2929" : "#176344" }}>{row.error || "Prêt"}</span>
+                  <span style={{ color: row.error ? "var(--univia-danger)" : "var(--univia-success)" }}>{row.error || "Prêt"}</span>
                 </div>
               ))}
             </div>

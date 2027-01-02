@@ -43,7 +43,7 @@
 .offline {
   margin: 6px 0 0;
   padding: 8px 10px;
-  border-radius: 12px;
+  border-radius: var(--vc-radius);
   background: var(--univia-warning-bg);
   color: var(--univia-warning);
   font-size: 12px;
