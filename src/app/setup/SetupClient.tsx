@@ -290,16 +290,18 @@ export default function SetupClient() {
         if (data.error === "compte_deja_active") {
           setPasswordAlreadyActive(true);
           setError("Ce compte est déjà activé : son mot de passe existe déjà. Continuez et connectez-vous avec votre mot de passe actuel.");
-        } else if (data.error === "compte_introuvable") {
-          setError("Aucun compte directeur avec cet email pour cette école. Vérifiez l’email reçu de UNIVIA, ou contactez le support.");
+        } else if (data.error === "compte_autre_etablissement") {
+          setError("Cet email appartient déjà à une autre école. Utilisez un autre email pour le directeur de cette école. Aucun mot de passe n’a été créé.");
+        } else if (data.error === "compte_suspendu" || data.error === "compte_non_directeur") {
+          setError("Ce compte ne peut pas devenir le compte directeur de cette école. Utilisez un autre email ou contactez le support. Aucun mot de passe n’a été créé.");
         } else if (data.error === "licence_invalide") {
           setError("La licence ne peut plus être vérifiée. Recommencez la configuration avec une licence valide.");
         } else if (data.error === "revocation_list_unavailable") {
           setError("La liste de révocation des licences ne peut pas être vérifiée pour le moment. Vérifiez la connexion puis réessayez.");
         } else if (data.error === "trop_de_requetes") {
           setError("Trop d’essais. Attendez une minute puis réessayez.");
-        } else if (data.error === "etablissement_introuvable") {
-          setError("L’école de cette licence n’existe pas encore dans UNIVIA. La licence seule ne crée pas l’école : crée d’abord l’école et son compte directeur, ou contacte le support. Aucun mot de passe n’a été créé, tu restes à cette étape.");
+        } else if (data.error === "etablissement_conflit" || data.error === "slug_etablissement_reserve" || data.error === "slug_etablissement_invalide") {
+          setError("L’identifiant de cette école entre en conflit avec une école existante ou réservée. Contactez le support UNIVIA. Aucun mot de passe n’a été créé.");
         } else if (data.error === "etablissement_suspendu") {
           setError("Cette école est suspendue dans UNIVIA. Contacte le support avant de continuer. Aucun mot de passe n’a été créé.");
         } else if (data.error === "licence_revoquee") {

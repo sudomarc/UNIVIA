@@ -1,9 +1,17 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { setSessionCookies, supabaseAnonKey, supabaseUrl } from "@/lib/auth";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { configuredRevocationList, verifyLicenceOnline } from "@/lib/revocation-distribution";
+import { findAuthUserByEmail } from "@/lib/auth-user-lookup";
+import {
+  provisionSetupSchoolAndDirector,
+  type SetupAuthUser,
+  type SetupProvisioningRepository,
+  type SetupSchool,
+} from "@/lib/setup-provisioning";
 import {
   UNIVIA_LICENSE_PUBLIC_KEYS_B64URL,
   validatePasswordChoice,
@@ -15,11 +23,11 @@ import {
  * le directeur choisit son mot de passe (décision Patrick 2027-01-02).
  *
  * Preuve exigée : la licence signée de l'école, revérifiée côté serveur
- * avec la liste de révocation fraîche. Le mot de passe n'est posé que sur
- * le compte directeur/administrateur de CETTE école, et seulement à la
- * première activation (jamais connecté, ou mot de passe temporaire en
- * attente de changement). Un compte déjà activé n'est jamais réinitialisé
- * par cette route : connexion normale ou secours admin.
+ * avec la liste de révocation fraîche et le registre Carbone en ligne.
+ * Si l'école ou le compte directeur manquent encore dans UNIVIA, cette
+ * licence valide les crée au lieu de renvoyer l'utilisateur ailleurs.
+ * Un compte déjà activé n'est jamais réinitialisé par cette route :
+ * connexion normale ou secours admin.
  * Le mot de passe n'est ni stocké ni journalisé ici ; il est transmis à
  * Supabase Auth, puis la session est ouverte.
  */
@@ -77,85 +85,129 @@ export async function POST(request: NextRequest) {
 
   try {
     const admin = createSupabaseAdmin();
-    const schoolKey = license.license.claims.schoolId;
-    const { data: schools, error: schoolError } = await admin
-      .from("schools")
-      .select("id,name,slug,status")
-      .or(`slug.eq.${schoolKey},id.eq.${/^[0-9a-f-]{36}$/i.test(schoolKey) ? schoolKey : "00000000-0000-0000-0000-000000000000"}`)
-      .limit(2);
-    if (schoolError || !schools || schools.length !== 1) {
-      return NextResponse.json({ error: "etablissement_introuvable" }, { status: 404 });
-    }
-    const school = schools[0];
-    if (school.status === "suspended" || school.status === "archived") {
-      return NextResponse.json({ error: "etablissement_suspendu" }, { status: 409 });
-    }
-
-    const { data: memberships, error: membershipError } = await admin
-      .from("school_memberships")
-      .select("user_id,role,status")
-      .eq("school_id", school.id)
-      .in("role", ["director", "admin"])
-      .eq("status", "active");
-    if (membershipError || !memberships?.length) {
-      return NextResponse.json({ error: "compte_introuvable" }, { status: 404 });
-    }
-
-    let target: { id: string; email?: string; last_sign_in_at?: string | null; app_metadata?: Record<string, unknown> } | null = null;
-    for (const membership of memberships) {
-      const { data, error } = await admin.auth.admin.getUserById(membership.user_id);
-      if (!error && data.user && (data.user.email ?? "").toLowerCase() === email) {
-        target = data.user;
-        break;
-      }
-    }
-    if (!target) {
-      return NextResponse.json({ error: "compte_introuvable" }, { status: 404 });
-    }
-
-    const mustChange = target.app_metadata?.must_change_password === true;
-    const neverSignedIn = !target.last_sign_in_at;
-    if (!mustChange && !neverSignedIn) {
-      return NextResponse.json({ error: "compte_deja_active" }, { status: 409 });
-    }
-
-    const { error: updateError } = await admin.auth.admin.updateUserById(target.id, {
-      password: body.password,
-      email_confirm: true,
-      app_metadata: {
-        ...(target.app_metadata ?? {}),
-        must_change_password: false,
-        password_chosen_at: new Date().toISOString(),
-      },
-    });
-    if (updateError) {
-      return NextResponse.json({ error: "mot_de_passe_refuse" }, { status: 400 });
-    }
-
-    await admin.from("audit_logs").insert({
-      school_id: school.id,
-      actor_id: target.id,
-      actor_role: "director",
-      action: "UPDATE",
-      entity_table: "auth.users",
-      entity_id: target.id,
-      new_data: { setup_password_chosen: true },
-    });
-
+    type Session = { access_token: string; refresh_token: string };
     const verifier = createClient(supabaseUrl(), supabaseAnonKey(), {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: signedIn, error: signInError } = await verifier.auth.signInWithPassword({
+    const repo: SetupProvisioningRepository<Session> = {
+      async findSchoolCandidates({ slug, id }) {
+        const queries = [
+          admin.from("schools").select("id,name,slug,status,is_demo").eq("slug", slug).limit(2),
+        ];
+        if (id) {
+          queries.push(
+            admin.from("schools").select("id,name,slug,status,is_demo").eq("id", id).limit(2),
+          );
+        }
+        const results = await Promise.all(queries);
+        const schools: SetupSchool[] = [];
+        for (const result of results) {
+          if (result.error) throw new Error("lecture_etablissement_impossible");
+          schools.push(...((result.data ?? []) as SetupSchool[]));
+        }
+        return schools;
+      },
+      async createSchool(school) {
+        const { data, error } = await admin.from("schools").insert(school)
+          .select("id,name,slug,status,is_demo").single();
+        if (error || !data) throw new Error("creation_etablissement_impossible");
+        return data as SetupSchool;
+      },
+      async listLeadershipMemberships(schoolId) {
+        const { data, error } = await admin.from("school_memberships")
+          .select("user_id,school_id,role,status")
+          .eq("school_id", schoolId)
+          .in("role", ["director", "admin"]);
+        if (error) throw new Error("lecture_comptes_impossible");
+        return data ?? [];
+      },
+      async findMembershipByUser(userId) {
+        const { data, error } = await admin.from("school_memberships")
+          .select("user_id,school_id,role,status")
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (error) throw new Error("lecture_compte_impossible");
+        return data;
+      },
+      async getUserById(userId) {
+        const { data, error } = await admin.auth.admin.getUserById(userId);
+        return error || !data.user ? null : (data.user as SetupAuthUser);
+      },
+      async findUserByEmail(emailToFind) {
+        const found = await findAuthUserByEmail(emailToFind, async (page, perPage) => {
+          const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
+          if (error) throw new Error("lecture_comptes_impossible");
+          return { users: data.users ?? [], nextPage: data.nextPage ?? null };
+        });
+        return found ? this.getUserById(found.id) : null;
+      },
+      async createUser({ email: userEmail, password: userPassword, school, now }) {
+        const { data, error } = await admin.auth.admin.createUser({
+          email: userEmail,
+          password: userPassword,
+          email_confirm: true,
+          app_metadata: {
+            must_change_password: false,
+            password_chosen_at: now,
+            setup_school_id: school.id,
+          },
+          user_metadata: { school_slug: school.slug },
+        });
+        if (error || !data.user) throw new Error("creation_compte_impossible");
+        return data.user as SetupAuthUser;
+      },
+      async setUserPassword(user, userPassword, now) {
+        const { error } = await admin.auth.admin.updateUserById(user.id, {
+          password: userPassword,
+          email_confirm: true,
+          app_metadata: {
+            ...(user.app_metadata ?? {}),
+            must_change_password: false,
+            password_chosen_at: now,
+          },
+        });
+        if (error) throw new Error("mot_de_passe_refuse");
+      },
+      async createMembership(membership) {
+        const { error } = await admin.from("school_memberships").insert(membership);
+        if (error) throw new Error("affectation_compte_impossible");
+      },
+      async verifyPassword(userEmail, userPassword) {
+        const { data, error } = await verifier.auth.signInWithPassword({
+          email: userEmail,
+          password: userPassword,
+        });
+        return error || !data.session ? null : data.session;
+      },
+      async audit(event) {
+        const { error } = await admin.from("audit_logs").insert(event);
+        if (error) throw new Error("audit_impossible");
+      },
+    };
+
+    const provisioned = await provisionSetupSchoolAndDirector(repo, {
+      claims: license.license.claims,
       email,
       password: body.password,
+      newSchoolId: randomUUID,
     });
+    if (!provisioned.ok) {
+      return NextResponse.json({ error: provisioned.error }, { status: provisioned.status });
+    }
     const response = NextResponse.json({
       ok: true,
       email,
-      school: { id: school.id, name: school.name, slug: school.slug },
-      session_opened: !signInError && Boolean(signedIn.session),
+      school: {
+        id: provisioned.school.id,
+        name: provisioned.school.name,
+        slug: provisioned.school.slug,
+      },
+      created_school: provisioned.createdSchool,
+      created_account: provisioned.createdAccount,
+      already_ready: provisioned.alreadyReady,
+      session_opened: Boolean(provisioned.session),
     });
-    if (!signInError && signedIn.session) setSessionCookies(response, signedIn.session);
+    if (provisioned.session) setSessionCookies(response, provisioned.session);
     return response;
   } catch {
     return NextResponse.json({ error: "configuration_indisponible" }, { status: 503 });
