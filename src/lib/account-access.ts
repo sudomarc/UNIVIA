@@ -3,6 +3,7 @@ import "server-only";
 import { createServerSupabase } from "@/lib/auth";
 import { accountHomePath } from "@/lib/redirect";
 import { resolveSchoolMembership } from "@/lib/school-membership-policy";
+import { mustChangePassword } from "@/lib/platform-school-accounts";
 
 export type SignedInRole = "admin" | "dev" | "director" | "accountant" | "registrar" | "teacher" | "admissions" | "attendance_agent" | "student";
 export type SignedInAccount = {
@@ -11,6 +12,8 @@ export type SignedInAccount = {
   school: { id: string; name: string; slug: string; status: string; is_demo: boolean } | null;
   teacherId: string | null;
   studentId?: string | null;
+  /** Mot de passe temporaire à changer avant tout accès école (phase 3). */
+  mustChangePassword?: boolean;
   session?: { access_token: string; refresh_token: string };
 };
 
@@ -161,6 +164,7 @@ export async function resolveSignedInAccountWithStatus(
     account: {
       user: { id: user.id, email: user.email ?? null },
       role: membership.role as SignedInRole,
+      mustChangePassword: mustChangePassword(user),
       school,
       // school_memberships has no teacher_id column in the deployed schema.
       // Teacher-to-account linkage must be modeled separately before populating this.
