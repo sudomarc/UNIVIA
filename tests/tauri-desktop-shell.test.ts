@@ -38,8 +38,8 @@ test("Windows opens the official shared setup route", () => {
   assert.ok(config.app.security.csp.includes("https://univiaschool.vercel.app"));
 });
 
-test("the remote setup receives only the two scoped provisioning commands", () => {
-  assert.deepEqual(config.app.security.capabilities, ["default", "development", "offline"]);
+test("the remote setup receives only scoped provisioning commands", () => {
+  assert.deepEqual(config.app.security.capabilities, ["default", "development", "offline", "updater"]);
   const capability = JSON.parse(readFileSync("src-tauri/capabilities/default.json", "utf8")) as {
     permissions: string[];
     local?: boolean;
@@ -55,7 +55,31 @@ test("the remote setup receives only the two scoped provisioning commands", () =
   assert.equal(capability.local, false);
   assert.deepEqual(capability.remote?.urls, ["https://univiaschool.vercel.app/setup*"]);
   assert.ok(!capability.remote?.urls?.some((url) => url.startsWith("http://localhost")));
-  assert.doesNotMatch(JSON.stringify(capability), /core:|shell:|fs:|http:|opener|updater:/);
+  assert.doesNotMatch(
+    JSON.stringify(capability.permissions.filter((permission) => !permission.startsWith("updater:"))),
+    /core:|shell:|fs:|http:|opener|updater:/,
+  );
+
+  const offlineCapability = JSON.parse(readFileSync("src-tauri/capabilities/offline.json", "utf8")) as {
+    permissions: string[];
+  };
+  assert.ok(!offlineCapability.permissions.some((permission) => permission.startsWith("updater:")));
+
+  const updaterCapability = JSON.parse(readFileSync("src-tauri/capabilities/updater.json", "utf8")) as {
+    identifier: string;
+    permissions: string[];
+    local?: boolean;
+    remote?: { urls?: string[] };
+  };
+  assert.equal(updaterCapability.identifier, "updater");
+  assert.equal(updaterCapability.local, false);
+  assert.deepEqual(updaterCapability.remote?.urls, ["https://univiaschool.vercel.app/*"]);
+  assert.deepEqual(updaterCapability.permissions, [
+    "updater:allow-check",
+    "updater:allow-download",
+    "updater:allow-install",
+  ]);
+  assert.ok(!updaterCapability.permissions.includes("updater:allow-download-and-install"));
 
   const permissions = readFileSync("src-tauri/permissions/local-provision.toml", "utf8");
   assert.ok(permissions.includes('commands.allow = ["provision_local_server"]'));
