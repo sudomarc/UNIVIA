@@ -14,7 +14,9 @@ export type ImportDomain =
   | "programs"
   | "groups"
   | "courses"
-  | "enrollments";
+  | "enrollments"
+  | "guardians"
+  | "grades";
 
 export type ImportTemplate = {
   domain: ImportDomain;
@@ -28,7 +30,7 @@ export const IMPORT_TEMPLATES: Record<ImportDomain, ImportTemplate> = {
     domain: "students",
     version: 1,
     requiredColumns: ["external_id", "nom"],
-    optionalColumns: ["prenom", "email", "telephone", "classe_external_id"],
+    optionalColumns: ["prenom", "email", "telephone", "classe_external_id", "classe", "date_naissance", "parent_nom", "parent_telephone"],
   },
   staff: {
     domain: "staff",
@@ -46,21 +48,50 @@ export const IMPORT_TEMPLATES: Record<ImportDomain, ImportTemplate> = {
     domain: "groups",
     version: 1,
     requiredColumns: ["external_id", "nom"],
-    optionalColumns: ["programme_external_id", "capacite"],
+    optionalColumns: ["programme_external_id", "capacite", "niveau"],
   },
   courses: {
     domain: "courses",
     version: 1,
     requiredColumns: ["external_id", "nom"],
-    optionalColumns: ["code", "credits", "programme_external_id"],
+    optionalColumns: ["code", "credits", "programme_external_id", "classe", "enseignant"],
   },
   enrollments: {
     domain: "enrollments",
     version: 1,
     requiredColumns: ["external_id", "etudiant_external_id", "annee"],
-    optionalColumns: ["groupe_external_id", "statut"],
+    optionalColumns: ["groupe_external_id", "statut", "classe"],
+  },
+  guardians: {
+    domain: "guardians",
+    version: 1,
+    requiredColumns: ["external_id", "nom", "etudiant_external_id"],
+    optionalColumns: ["prenom", "email", "telephone", "lien"],
+  },
+  grades: {
+    domain: "grades",
+    version: 1,
+    requiredColumns: ["external_id", "etudiant_external_id", "matiere", "note"],
+    optionalColumns: ["coefficient", "periode", "appreciation"],
   },
 };
+
+export const IMPORT_ERROR_MESSAGES: Record<string, string> = {
+  doublon_dans_fichier: "Doublon dans le fichier : ligne ignorée, rien écrasé.",
+  external_id_invalide: "Identifiant de ligne invalide.",
+  classe_introuvable: "Classe introuvable et non créable depuis cette ligne.",
+  programme_prerequis_manquants: "Programme non créé : département et niveau LMD requis dans UNIVIA.",
+  parent_compte_requis: "Parent non créé : un compte parent validé est requis, aucun faux lien créé.",
+  note_rapprochement_requis: "Note non importée : évaluation et inscription pédagogique à rapprocher d'abord.",
+  inscription_prerequis_manquants: "Inscription non créée : programme, année et maquette requis.",
+  ecriture_refusee: "Écriture refusée par la base, ligne ignorée.",
+};
+export function importErrorMessage(code: string | null): string | null {
+  if (!code) return null;
+  if (code.startsWith("colonne_requise_manquante:")) return "Colonne requise manquante : " + code.split(":")[1];
+  if (code.startsWith("colonne_inconnue:")) return "Colonne inconnue : " + code.split(":")[1];
+  return IMPORT_ERROR_MESSAGES[code] ?? code;
+}
 
 export type ImportRowAction = "create" | "skip_existing" | "conflict" | "error";
 
