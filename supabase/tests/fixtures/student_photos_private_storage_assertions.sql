@@ -43,6 +43,20 @@ BEGIN
     RAISE EXCEPTION 'private_photo_delete_policy_missing';
   END IF;
 
+  IF EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'storage'
+      AND tablename = 'objects'
+      AND policyname IN (
+        'admin upload student photos',
+        'admin update student photos',
+        'admin delete student photos',
+        'admin list student photos'
+      )
+  ) THEN
+    RAISE EXCEPTION 'legacy_public_bucket_write_policy_must_be_removed';
+  END IF;
+
   INSERT INTO storage.objects (bucket_id, name) VALUES
     ('student-photos', '10000000-0000-0000-0000-000000000001/photo-a.png'),
     ('student-photos', '10000000-0000-0000-0000-000000000002/photo-b.png');
@@ -59,6 +73,14 @@ BEGIN
 
   INSERT INTO storage.objects (bucket_id, name)
   VALUES ('student-photos', '10000000-0000-0000-0000-000000000001/director-upload.png');
+
+  BEGIN
+    INSERT INTO storage.objects (bucket_id, name)
+    VALUES ('students', '10000000-0000-0000-0000-000000000001/must-be-blocked.png');
+    RAISE EXCEPTION 'legacy_public_bucket_upload_was_allowed';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 
   BEGIN
     INSERT INTO storage.objects (bucket_id, name)

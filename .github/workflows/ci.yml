@@ -878,7 +878,7 @@ jobs:
           psql -h localhost -U postgres -d univia_student_photos_test -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261203000000_student_photos_private_storage.sql
           psql -h localhost -U postgres -d univia_student_photos_test -v ON_ERROR_STOP=1 \
-            -f supabase/migrations/20261203160000_provision_private_student_photo_bucket.sql
+            -f supabase/migrations/20270104000200_student_photos_privatisation.sql
 
       - name: Verify private bucket, tenant isolation and upload restrictions
         env:
@@ -886,6 +886,41 @@ jobs:
         run: |
           psql -h localhost -U postgres -d univia_student_photos_test -v ON_ERROR_STOP=1 \
             -f supabase/tests/fixtures/student_photos_private_storage_assertions.sql
+
+      - name: Prepare non-empty legacy bucket failure fixture
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE DATABASE univia_student_photos_nonempty_test"
+          psql -h localhost -U postgres -d univia_student_photos_nonempty_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/student_photos_private_storage_setup.sql
+          psql -h localhost -U postgres -d univia_student_photos_nonempty_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261130011800_block_platform_dev_tenant_rls_bypass.sql
+          psql -h localhost -U postgres -d univia_student_photos_nonempty_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261203000000_student_photos_private_storage.sql
+          psql -h localhost -U postgres -d univia_student_photos_nonempty_test -v ON_ERROR_STOP=1 \
+            -c "INSERT INTO storage.objects (bucket_id, name) VALUES ('students', 'legacy/synthetic-photo.png')"
+
+      - name: Verify non-empty legacy bucket aborts and rolls back
+        env:
+          PGPASSWORD: postgres
+        run: |
+          migration_log="$RUNNER_TEMP/student-photo-migration.log"
+          if psql -h localhost -U postgres -d univia_student_photos_nonempty_test -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20270104000200_student_photos_privatisation.sql \
+            >"$migration_log" 2>&1; then
+            cat "$migration_log"
+            echo "Expected the migration to reject a non-empty legacy bucket."
+            exit 1
+          fi
+          cat "$migration_log"
+          grep -Fq "legacy_students_bucket_not_empty_inventory_copy_verify_before_privatising" "$migration_log" || {
+            echo "The migration failed for a reason other than the expected legacy-object guard."
+            exit 1
+          }
+          psql -h localhost -U postgres -d univia_student_photos_nonempty_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/student_photos_private_storage_nonempty_assertions.sql
 
   postgres-migration-guard:
     name: PostgreSQL migration guard (static analysis)
