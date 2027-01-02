@@ -128,6 +128,12 @@ GRANT EXECUTE ON FUNCTION private.current_teacher_id() TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON storage.objects TO authenticated;
 GRANT SELECT ON storage.buckets TO authenticated;
 
+-- Model the legacy public upload policy so the corrective migration must
+-- remove it before the old bucket can be considered safe.
+CREATE POLICY "admin upload student photos" ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (bucket_id = 'students');
+
 INSERT INTO public.schools (id, slug) VALUES
   ('10000000-0000-0000-0000-000000000001', 'school-a'),
   ('10000000-0000-0000-0000-000000000002', 'school-b');
