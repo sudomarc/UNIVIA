@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
+import DesktopUpdateNotice from "@/components/desktop/DesktopUpdateNotice";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -55,6 +56,7 @@ export default function RootLayout({
       </head>
       <body>
         {children}
+        <DesktopUpdateNotice />
         <Analytics />
       </body>
     </html>

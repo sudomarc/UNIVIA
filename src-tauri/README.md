@@ -4,7 +4,7 @@ L'application Windows ouvre le même assistant de première configuration que le
 
 `https://univiaschool.vercel.app/setup`
 
-Le premier chargement exige Internet. Le site hébergé ne reçoit que deux commandes natives strictement limitées : choix du mode et création du serveur local sur cet ordinateur après validation d'une licence signée. Il ne reçoit ni accès fichiers, ni shell, ni exécution de commande arbitraire.
+Le premier chargement exige Internet. Sur `/setup`, le site hébergé ne reçoit que les commandes natives strictement limitées de choix du mode et de provisionnement après validation d'une licence signée. Une capability distincte n'accorde, sur les pages UNIVIA officielles, que la vérification, le téléchargement et l'installation des mises à jour signées. Aucun shell, accès fichiers ou exécution de commande arbitraire n'est exposé.
 
 ## Modes actuellement implémentés
 
@@ -15,7 +15,8 @@ Le premier chargement exige Internet. Le site hébergé ne reçoit que deux comm
 
 ## Sécurité et limites réelles
 
-- La page hébergée n'a aucune capacité native générale ; seules les commandes nommées `provision_local_server` et `set_deployment_mode` lui sont accordées.
+- La page hébergée n'a aucune capacité native générale : les commandes de provisioning restent limitées à `/setup`, et l'updater est isolé dans une capability distincte sans `download-and-install`.
+- L'application affiche les nouveautés, la progression et demande confirmation avant installation. `requireSignedVersion` lie la version annoncée à la signature de l'artefact ; chaque version installée doit donc être signée avec son numéro de version. L'essai de mise à jour entre deux versions sur Windows reste une preuve à obtenir dans #708.
 - Le mot de passe Direction est transmis une seule fois au processus de provisioning, puis haché par LocalAuth. Le jeton de session LocalAuth reste en mémoire du navigateur et n'est pas persisté.
 - Le serveur revérifie la licence Ed25519 à chaque démarrage. La liste signée de révocation n'est appliquée que si un jeton valide lui est fourni ; sa distribution officielle reste à livrer dans #646.
 - Le setup est hébergé : le client Windows charge la page `/setup` sur Internet à chaque lancement, même après appairage. Seule l’interface du serveur local, servie par le serveur de l’établissement, peut fonctionner sans Internet sur le LAN.
@@ -25,7 +26,7 @@ Le premier chargement exige Internet. Le site hébergé ne reçoit que deux comm
 
 ## Développement Tauri
 
-La page hébergée n’est jamais utilisée comme `devUrl` : elle reçoit uniquement les deux commandes de provisioning limitées via sa règle `remote.urls`. Pour développer localement, lancer Next.js sur `http://localhost:3000/setup`, puis démarrer Tauri dans un second terminal :
+La page hébergée n’est jamais utilisée comme `devUrl` : la règle `remote.urls` de la capability `default` limite les commandes de provisioning à `/setup`. La capability `updater` ne porte que les trois commandes updater sur l'origine officielle ; le mode hors ligne et le développement local ne reçoivent pas ces permissions. Pour développer localement, lancer Next.js sur `http://localhost:3000/setup`, puis démarrer Tauri dans un second terminal :
 
 ```powershell
 npm run dev
