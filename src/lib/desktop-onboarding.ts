@@ -1147,8 +1147,19 @@ export function validateOnboardingState(value: unknown): OnboardingState | null 
   }
   if (value.adminEmail !== undefined && (typeof value.adminEmail !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.adminEmail))) return null;
   if (value.passwordChosenAt !== undefined && !isIsoDate(value.passwordChosenAt)) return null;
-  // États persistés avant l'étape mot de passe : tolérés, l'étape sera
-  // présentée à license_activated et les preuves suivantes restent exigées.
+  // Étape mot de passe jamais sautée sans confirmation serveur : un état
+  // au-delà de license_activated sans adminEmail + passwordChosenAt
+  // (ancien état, erreur de création, reprise) est ramené à
+  // license_activated, l'étape est re-proposée. Bug 2027-01-02.
+  const passwordConfirmed = Boolean(value.adminEmail && value.passwordChosenAt);
+  if (atLeast("password_chosen") && !passwordConfirmed) {
+    return validateOnboardingState({
+      ...value, step: "license_activated",
+      mode: undefined, localProfile: undefined, localServer: undefined,
+      admin: undefined, readinessCheckedAt: undefined, scanner: undefined,
+      tour: undefined,
+    });
+  }
   if (atLeast("mode_selected") && !value.mode) return null;
   if (step === "mode_selected" && value.mode === "local" && value.localProfile !== undefined) {
     if (value.localProfile !== "this_computer" && value.localProfile !== "dedicated_server") return null;

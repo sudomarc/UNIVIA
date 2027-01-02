@@ -88,3 +88,65 @@ export async function configuredRevocationList(
   }
   return { ok: true, list: verified.list };
 }
+
+/**
+ * Double vérification en ligne auprès du registre Carbone (bug 2027-01-02 :
+ * une licence révoquée puis supprimée avec son école avait perdu son
+ * identifiant et passait au setup, absente de la liste signée).
+ * Le registre admin connaît chaque licence émise et chaque révocation
+ * permanente : licence inconnue ou révoquée = refusée. Le setup exige
+ * déjà une liste de révocation fraîche en ligne, donc l'indisponibilité
+ * du registre refuse aussi, explicitement, jamais en silence.
+ */
+export const DEFAULT_LICENCE_VERIFY_URL =
+  "https://admin.carbone-tech.online/api/licence/verify";
+
+export type LicenceOnlineCheck =
+  | { ok: true; state: string }
+  | { ok: false; error: "revoked" | "unknown" | "refused" | "unreachable" };
+
+export async function verifyLicenceOnline(
+  licenseToken: string,
+  env: Record<string, string | undefined> = process.env,
+  options: RevocationDistributionOptions = {}
+): Promise<LicenceOnlineCheck> {
+  const url = env.UNIVIA_LICENCE_VERIFY_URL?.trim() || DEFAULT_LICENCE_VERIFY_URL;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { ok: false, error: "unreachable" };
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    return { ok: false, error: "unreachable" };
+  }
+  const fetcher = options.fetcher ?? fetch;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 5000);
+  try {
+    const response = await fetcher(parsed.toString(), {
+      method: "POST",
+      headers: { "content-type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ code: licenseToken }),
+      cache: "no-store",
+      redirect: "error",
+      signal: controller.signal,
+    });
+    const body = (await response.json().catch(() => null)) as
+      | { ok?: unknown; state?: unknown }
+      | null;
+    if (response.ok && body?.ok === true) {
+      return { ok: true, state: typeof body.state === "string" ? body.state : "active" };
+    }
+    if (body?.state === "revoquee") return { ok: false, error: "revoked" };
+    if (body?.state === "inconnue") return { ok: false, error: "unknown" };
+    if (response.status === 403 || response.status === 400) {
+      return { ok: false, error: "refused" };
+    }
+    return { ok: false, error: "unreachable" };
+  } catch {
+    return { ok: false, error: "unreachable" };
+  } finally {
+    clearTimeout(timer);
+  }
+}

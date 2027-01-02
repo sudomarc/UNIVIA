@@ -220,10 +220,14 @@ test("l’étape scanner reste facultative et complete_tour/skip_tour mènent à
     admin: { userId: "u1", role: "director", schoolId: "school-alpha" },
     readinessCheckedAt: "2026-06-01T00:00:00.000Z",
   };
-  assert.equal(validateOnboardingState(legacyState)?.step, "readiness_checked");
-  assert.equal(validateOnboardingState({ ...legacyState, step: "ready", tour: "skipped" })?.step, "ready");
-  const legacyReady = advanceOnboarding(legacyState as OnboardingState, { type: "skip_tour" });
-  assert.equal(legacyReady.ok, true, "un setup historique doit pouvoir continuer sans étape scanner");
+  // Sans mot de passe confirmé côté serveur, jamais de saut d'étape :
+  // reprise forcée à l'étape mot de passe (bug 2027-01-02).
+  assert.equal(validateOnboardingState(legacyState)?.step, "license_activated");
+  assert.equal(validateOnboardingState({ ...legacyState, step: "ready", tour: "skipped" })?.step, "license_activated");
+  const confirmed = { ...legacyState, adminEmail: "directeur@alpha.example",
+    passwordChosenAt: "2026-06-01T00:00:00.000Z" };
+  assert.equal(validateOnboardingState(confirmed)?.step, "readiness_checked");
+  assert.equal(validateOnboardingState({ ...confirmed, step: "ready", tour: "skipped" })?.step, "ready");
   // Licence révoquée : activation refusée par la machine.
   let state = apply(initialOnboardingState(), { type: "begin_license" });
   const revoked = advanceOnboarding(state, {
@@ -367,6 +371,7 @@ test("état persisté falsifié en ready rejeté ; état complet accepté", () =
     },
     cloud: { lastVerifiedAt: "2026-06-01T00:00:00.000Z" },
     admin: { userId: "u1", role: "director", schoolId: "school-alpha" },
+    adminEmail: "directeur@alpha.example", passwordChosenAt: "2026-06-01T00:00:00.000Z",
     readinessCheckedAt: "2026-06-01T00:00:00.000Z", tour: "skipped",
   };
   assert.equal(validateOnboardingState(valid)?.step, "ready");
@@ -581,6 +586,7 @@ test("état Local prêt exige un profil local valide et une session métier atte
       lastVerifiedAt: "2026-06-01T00:00:00.000Z",
     },
     admin: { userId: "director-1", role: "director", schoolId: "school-alpha" },
+    adminEmail: "directeur@alpha.example", passwordChosenAt: "2026-06-01T00:00:00.000Z",
     readinessCheckedAt: "2026-06-01T00:00:00.000Z",
     tour: "skipped",
   };

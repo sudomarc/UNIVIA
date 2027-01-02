@@ -10,7 +10,7 @@ import {
   revocationListFreshness,
   verifyRevocationListToken,
 } from "../src/lib/desktop-onboarding.ts";
-import { configuredRevocationList } from "../src/lib/revocation-distribution.ts";
+import { configuredRevocationList, verifyLicenceOnline } from "../src/lib/revocation-distribution.ts";
 import { RevocationCache } from "../desktop/revocation-cache.ts";
 
 const NOW = new Date("2026-06-15T12:00:00.000Z");
@@ -285,4 +285,22 @@ test("révocation: repli admin Carbone signé quand la variable Vercel est absen
       { fetcher, publicKeys: publicKeyB64 }),
     { ok: false, error: "not_configured" }
   );
+});
+
+test("double vérification en ligne : valide acceptée, révoquée/inconnue/injoignable refusées", async () => {
+  const fake = (status: number, body: unknown) => (async () =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })) as typeof fetch;
+  const ok = await verifyLicenceOnline("UNIVIA1.x.y", {}, { fetcher: fake(200, { ok: true, state: "active" }) });
+  assert.deepEqual(ok, { ok: true, state: "active" });
+  const revoked = await verifyLicenceOnline("UNIVIA1.x.y", {}, { fetcher: fake(403, { ok: false, state: "revoquee" }) });
+  assert.deepEqual(revoked, { ok: false, error: "revoked" });
+  const unknown = await verifyLicenceOnline("UNIVIA1.x.y", {}, { fetcher: fake(403, { ok: false, state: "inconnue" }) });
+  assert.deepEqual(unknown, { ok: false, error: "unknown" });
+  const down = await verifyLicenceOnline("UNIVIA1.x.y", {},
+    { fetcher: (async () => { throw new Error("offline"); }) as typeof fetch });
+  assert.deepEqual(down, { ok: false, error: "unreachable" });
+  const http = await verifyLicenceOnline("UNIVIA1.x.y",
+    { UNIVIA_LICENCE_VERIFY_URL: "http://admin.example/api/licence/verify" },
+    { fetcher: fake(200, { ok: true, state: "active" }) });
+  assert.deepEqual(http, { ok: false, error: "unreachable" });
 });
