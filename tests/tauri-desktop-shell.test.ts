@@ -46,11 +46,11 @@ test("the remote setup receives only the two scoped provisioning commands", () =
     remote?: { urls?: string[] };
   };
   assert.deepEqual(capability.permissions, [
-    "local-provision:allow-provision-local-server",
-    "local-provision:allow-set-deployment-mode",
-    "local-provision:allow-get-offline-bootstrap",
-    "local-provision:allow-record-source-migration",
-    "local-provision:allow-register-autonomous-startup",
+    "$APP/allow-provision-local-server",
+    "$APP/allow-set-deployment-mode",
+    "$APP/allow-get-offline-bootstrap",
+    "$APP/allow-record-source-migration",
+    "$APP/allow-register-autonomous-startup",
   ]);
   assert.equal(capability.local, false);
   assert.deepEqual(capability.remote?.urls, ["https://univiaschool.vercel.app/setup*"]);
@@ -176,10 +176,10 @@ test("Tauri development uses a separate local-only capability with the same narr
   assert.equal(capability.local, true);
   assert.equal(capability.remote, undefined);
   assert.deepEqual(capability.permissions, [
-    "local-provision:allow-provision-local-server",
-    "local-provision:allow-set-deployment-mode",
-    "local-provision:allow-get-offline-bootstrap",
-    "local-provision:allow-record-source-migration",
-    "local-provision:allow-register-autonomous-startup",
+    "$APP/allow-provision-local-server",
+    "$APP/allow-set-deployment-mode",
+    "$APP/allow-get-offline-bootstrap",
+    "$APP/allow-record-source-migration",
+    "$APP/allow-register-autonomous-startup",
   ]);
 });

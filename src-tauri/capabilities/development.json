@@ -7,10 +7,10 @@
   ],
   "local": true,
   "permissions": [
-    "local-provision:allow-provision-local-server",
-    "local-provision:allow-set-deployment-mode",
-    "local-provision:allow-get-offline-bootstrap",
-    "local-provision:allow-record-source-migration",
-    "local-provision:allow-register-autonomous-startup"
+    "$APP/allow-provision-local-server",
+    "$APP/allow-set-deployment-mode",
+    "$APP/allow-get-offline-bootstrap",
+    "$APP/allow-record-source-migration",
+    "$APP/allow-register-autonomous-startup"
   ]
 }
