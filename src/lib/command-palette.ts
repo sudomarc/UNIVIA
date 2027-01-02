@@ -78,8 +78,13 @@ const INTENTIONS: readonly Intention[] = [
     label: "Impayés",
     hint: "Échéances et relances",
     keywords: "impayes retards paiement echeances relances dus soldes",
-    targets: ["accounting", "reports"],
+    // Finance seulement : la comptabilité (vue à traiter) est
+    // réservée au comptable. Direction/Administration n'ont pas de
+    // cible honnête (Rapports ne montre qu'un agrégat, ni liste ni
+    // relances) : l'intention ne leur est pas proposée.
+    targets: ["accounting"],
     query: "vue=a-traiter",
+    roles: ["accountant"],
   },
   {
     id: "encaissement",
@@ -166,13 +171,16 @@ const INTENTIONS: readonly Intention[] = [
     id: "theme",
     label: "Thème et apparence",
     hint: "Clair, Sombre, Éditorial, Système",
-    keywords: "theme apparence sombre clair editorial systeme couleurs",
+    keywords:
+      "theme apparence sombre clair editorial systeme couleurs mon compte mot de passe profil session",
     targets: ["account", "settings"],
   },
   {
     id: "parametres",
     label: "Paramètres",
-    hint: "Établissement, licence, données",
+    // Hint remplacé par rôle dans buildCommandItems (sections
+    // réellement visibles du hub pour ce rôle).
+    hint: "Mon compte et apparence",
     keywords: "parametres reglages licence abonnement ecole",
     targets: ["settings", "account"],
   },
@@ -209,6 +217,26 @@ export function normalizeCommandText(value: string): string {
 }
 
 /**
+ * Hint Paramètres honnête par rôle : seules les sections du hub
+ * réellement visibles pour ce rôle (même visibilité que
+ * SettingsHub : établissement/accès/licence/données selon le poste,
+ * compte + notifications pour tous).
+ */
+function settingsHintForRole(role: SchoolRole): string {
+  switch (role) {
+    case "director":
+    case "admin":
+      return "Établissement, accès, licence et données";
+    case "accountant":
+      return "Licence, données et mon compte";
+    case "registrar":
+      return "Année scolaire et mon compte";
+    default:
+      return "Mon compte, thème et notifications";
+  }
+}
+
+/**
  * Construit les résultats possibles pour un rôle : intentions dont la
  * cible existe dans sa navigation + toutes ses pages. `navigation`
  * doit déjà être filtrée par rôle (getSchoolNavigation + extras +
@@ -216,10 +244,11 @@ export function normalizeCommandText(value: string): string {
  * les cibles ambiguës (frais vs espace pédagogique sur /school-life,
  * section Paramètres du poste, notes gelées en pilote).
  *
- * Déduplication : une page déjà visée par une intention (même href)
- * n'apparaît pas une seconde fois comme « Page » ; les intentions à
- * lien profond (impayés → ?vue=a-traiter, encaisser → ?vue=operations)
- * gardent un href distinct de la page Comptabilité.
+ * Déduplication : une page déjà visée par une intention (même
+ * pathname, query ignorée) n'apparaît pas une seconde fois comme
+ * « Page » ; les intentions à lien profond (impayés →
+ * ?vue=a-traiter, encaisser → ?vue=operations) restent distinctes
+ * entre elles.
  */
 export function buildCommandItems(
   navigation: readonly SchoolNavigationItem[],
@@ -259,16 +288,25 @@ export function buildCommandItems(
     intentions.push({
       id: `intention:${intention.id}`,
       label: intention.label,
-      hint: intention.hint,
+      hint:
+        intention.id === "parametres" && role
+          ? settingsHintForRole(role)
+          : intention.hint,
       href,
       kind: "intention",
       keywords: intention.keywords,
     });
   }
 
-  const intentionHrefs = new Set(intentions.map((item) => item.href));
+  // Déduplication par pathname, query ignorée : « Paramètres »
+  // (settings?section=…) ne double pas la page Paramètres
+  // (settings), « Impayés » (accounting?vue=a-traiter) ne double
+  // pas la page Comptabilité.
+  const intentionPathnames = new Set(
+    intentions.map((item) => item.href.split("?")[0])
+  );
   const pages: CommandItem[] = available
-    .filter((item) => !intentionHrefs.has(item.href))
+    .filter((item) => !intentionPathnames.has(item.href.split("?")[0]))
     .map((item) => ({
       id: `page:${item.href}`,
       label: item.label,

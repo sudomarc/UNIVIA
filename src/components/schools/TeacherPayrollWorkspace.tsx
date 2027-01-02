@@ -133,6 +133,7 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible de finaliser la paie.");
+      throw cause;
     } finally {
       setBusy(false);
     }
@@ -181,7 +182,7 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
 
       {/* Scan de carte enseignant */}
       {canScan ? (
-      <Modal isOpen={scanOpen} onClose={() => setScanOpen(false)} title="Scan carte enseignant — présence / absence" size="md">
+      <Modal isOpen={scanOpen} onClose={() => { if (!busy) setScanOpen(false); }} title="Scan carte enseignant — présence / absence" size="md">
         <form onSubmit={submitScan} className={styles.manager}><div className={styles.formGrid}>
           <label className={styles.field}>
             Code carte enseignant
@@ -203,7 +204,7 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
             </select>
           </label>
           <div className={styles.actions}>
-            <button type="button" className={styles.buttonSecondary} onClick={() => { setScanCode(""); setScanOpen(false); }}>Annuler</button>
+            <button type="button" className={styles.buttonSecondary} disabled={busy} onClick={() => { setScanCode(""); setScanOpen(false); }}>Annuler</button>
             <button type="submit" disabled={busy || !scanCode} className={styles.button}>
               {busy ? "Enregistrement…" : "Enregistrer la présence"}
             </button>

@@ -7,6 +7,13 @@ import { isValidEmailAddress } from "@/lib/validation";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 import { resolveStudentPhotoUrlServer } from "@/lib/student-photo-url";
 import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
+import { activeAssignedCourseIds } from "@/lib/attendance-agent";
+import {
+  STUDENT_LIST_ROLES,
+  classIdsFromCourses,
+  isScopedStudentListRole,
+  studentListColumns,
+} from "@/lib/roster-scope";
 
 type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -24,11 +31,17 @@ export async function GET(request: NextRequest, context: Context) {
   );
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { access } = auth;
-  if (!["director", "admin", "registrar", "teacher"].includes(access.role)) {
+  // Agent de pointage inclus : l'écran Présences charge le roster de
+  // la classe du cours choisi. Son périmètre est scopé plus bas aux
+  // classes de ses affectations actives, sans code_qr.
+  if (!STUDENT_LIST_ROLES.includes(access.role)) {
     return NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 });
   }
-  if (access.role === "teacher" && request.nextUrl.searchParams.get("archived") === "1") {
+  if (isScopedStudentListRole(access.role) && request.nextUrl.searchParams.get("archived") === "1") {
     return NextResponse.json({ error: "permission_scolarite_requise" }, { status: 403 });
+  }
+  if (access.role === "teacher" && !access.teacherId) {
+    return NextResponse.json({ error: "profil_enseignant_non_associe" }, { status: 409 });
   }
 
   // Vérifier l'entitlement pour le module academic
@@ -54,15 +67,63 @@ export async function GET(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "parametre_invalide" }, { status: 400 });
   }
 
-  const columns = access.role === "teacher"
-    ? "id,nom,prenom,matricule,code_qr,classe_id,created_at"
-    : "id,nom,prenom,matricule,code_qr,classe_id,email,telephone,photo_url,archived_at,created_at";
+  // Périmètre scopé : enseignant = classes de ses cours ; agent de
+  // pointage = classes des cours de ses affectations actives.
+  // Fail-closed : aucune classe dans le périmètre, liste vide.
+  let scopedClassIds: string[] | null = null;
+  if (access.role === "teacher") {
+    const { data: courses, error: coursesError } = await access.supabase
+      .from("courses")
+      .select("classe_id")
+      .eq("school_id", access.school.id)
+      .eq("is_demo", access.school.is_demo)
+      .eq("teacher_id", access.teacherId!)
+      .is("archived_at", null);
+    if (coursesError) {
+      return NextResponse.json({ error: "perimetre_indisponible" }, { status: 503 });
+    }
+    scopedClassIds = classIdsFromCourses(courses ?? []);
+  } else if (access.role === "attendance_agent") {
+    const { data: assignments, error: assignmentsError } = await access.supabase
+      .from("attendance_agent_assignments")
+      .select("course_id,valid_from,valid_until,revoked_at")
+      .eq("school_id", access.school.id)
+      .eq("agent_user_id", access.userId)
+      .is("revoked_at", null);
+    if (assignmentsError) {
+      return NextResponse.json({ error: "affectations_indisponibles" }, { status: 503 });
+    }
+    const assignedCourseIds = activeAssignedCourseIds(assignments ?? [], new Date());
+    if (assignedCourseIds.length === 0) {
+      scopedClassIds = [];
+    } else {
+      const { data: courses, error: coursesError } = await access.supabase
+        .from("courses")
+        .select("classe_id")
+        .eq("school_id", access.school.id)
+        .eq("is_demo", access.school.is_demo)
+        .in("id", assignedCourseIds)
+        .is("archived_at", null);
+      if (coursesError) {
+        return NextResponse.json({ error: "perimetre_indisponible" }, { status: 503 });
+      }
+      scopedClassIds = classIdsFromCourses(courses ?? []);
+    }
+  }
+
+  const columns = studentListColumns(access.role);
   let query = access.supabase.from("students")
     .select(columns, { count: "exact" })
     .eq("school_id", access.school.id)
     .eq("is_demo", access.school.is_demo)
     .order("nom")
     .range((page - 1) * perPage, page * perPage - 1);
+  if (scopedClassIds !== null) {
+    query = query.in(
+      "classe_id",
+      scopedClassIds.length ? scopedClassIds : ["00000000-0000-0000-0000-000000000000"]
+    );
+  }
   query = params.get("archived") === "1" ? query.not("archived_at", "is", null) : query.is("archived_at", null);
   if (params.get("classe") && UUID.test(params.get("classe")!)) query = query.eq("classe_id", params.get("classe")!);
   if (q) query = query.or(`nom.ilike.%${q}%,prenom.ilike.%${q}%,matricule.ilike.%${q}%`);

@@ -211,7 +211,7 @@
 .searchDialog {
   position: fixed; z-index: 61; left: 50%; top: 10svh; transform: translateX(-50%);
   width: min(600px, calc(100vw - 32px)); padding: 8px;
-  background: var(--univia-menu-bg); border-radius: 20px;
+  background: var(--univia-menu-bg); border-radius: var(--vc-radius-lg);
   border: 1px solid var(--univia-border);
   backdrop-filter: blur(24px) saturate(1.6);
   -webkit-backdrop-filter: blur(24px) saturate(1.6);
@@ -259,7 +259,7 @@
 }
 .notificationPopover, .accountPopover {
   position: absolute; right: 0; top: calc(100% + 10px); z-index: 47;
-  width: min(360px, calc(100vw - 32px)); padding: 6px; border-radius: 18px;
+  width: min(360px, calc(100vw - 32px)); padding: 6px; border-radius: var(--vc-radius-lg);
   background: var(--univia-menu-bg);
   border: 1px solid var(--univia-border);
   backdrop-filter: blur(24px) saturate(1.6);
@@ -387,7 +387,7 @@
     left: 72px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
     display: flex; align-items: center; gap: 11px;
     min-height: 56px; padding: 10px 16px;
-    border: 1px solid var(--univia-border); border-radius: 18px;
+    border: 1px solid var(--univia-border); border-radius: var(--vc-radius-lg);
     background: var(--univia-menu-bg); color: var(--univia-ink-muted);
     backdrop-filter: blur(20px) saturate(1.6);
     -webkit-backdrop-filter: blur(20px) saturate(1.6);

@@ -112,6 +112,18 @@ export function formatFrDate(value: string | null | undefined): string {
   }).format(date);
 }
 
+/** Mois ISO « 2027-01 » → « janvier 2027 », « — » si illisible. */
+export function formatFrMonth(value: string | null | undefined): string {
+  if (!value || !/^\d{4}-\d{2}$/.test(value)) return "—";
+  const date = new Date(`${value}-15T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("fr-FR", {
+    month: "long",
+    year: "numeric",
+    timeZone: "Africa/Conakry",
+  }).format(date);
+}
+
 /** Recherche insensible aux accents et à la casse (réglages, listes). */
 export function normalizeSearchText(value: string): string {
   return value

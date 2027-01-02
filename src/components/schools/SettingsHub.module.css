@@ -18,7 +18,7 @@
 .summaryCard {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-radius: 18px;
+  border-radius: var(--vc-radius-lg);
   background: var(--univia-surface);
   box-shadow: var(--univia-shadow-sm);
   overflow: hidden;
@@ -76,7 +76,7 @@
   display: grid;
   gap: 12px;
   padding: 16px 12px;
-  border-radius: 20px;
+  border-radius: var(--vc-radius-lg);
   background: var(--univia-surface);
   box-shadow: var(--univia-shadow-sm);
   position: sticky;
@@ -92,7 +92,7 @@
 }
 .accountHub .identityCard {
   padding: 18px 20px;
-  border-radius: 18px;
+  border-radius: var(--vc-radius-lg);
   background: var(--univia-surface);
   box-shadow: var(--univia-shadow-sm);
 }
@@ -414,7 +414,7 @@
   padding: 0 6px;
 }
 .card {
-  border-radius: 16px;
+  border-radius: var(--vc-radius);
   background: var(--univia-surface);
   box-shadow: var(--univia-shadow-sm);
   overflow: hidden;

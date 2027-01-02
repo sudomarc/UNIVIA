@@ -197,7 +197,7 @@ function statutFraisClass(statut: StatutFrais): string {
   return `${styles.pastille} ${key}`;
 }
 
-export default function DashboardClient() {
+export default function DashboardClient({ email = null }: { email?: string | null }) {
   const router = useRouter();
   const [vue, setVue] = useState<Vue>("general");
   const [date, setDate] = useState(todayConakry());
@@ -520,7 +520,7 @@ export default function DashboardClient() {
   }, []);
 
   return (
-    <Shell vue={vue} role={role} onViewChange={changementVue}>
+    <Shell vue={vue} role={role} email={email} onViewChange={changementVue}>
       <header className={styles.pageHeader}>
         <div>
           <h1 className={styles.pageTitle}>{PAGE_META[vue].title}</h1>

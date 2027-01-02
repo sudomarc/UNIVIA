@@ -315,6 +315,7 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
       onChanged?.();
     } catch (err) {
       setError(errorLabel(err instanceof Error ? err.message : "modification_impossible"));
+      throw err;
     }
       },
     });
@@ -338,6 +339,7 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
       onChanged?.();
     } catch (err) {
       setError(errorLabel(err instanceof Error ? err.message : "suppression_impossible"));
+      throw err;
     }
       },
     });
@@ -648,7 +650,7 @@ export function CoursesManager({ demoMode, classes, onChanged }: SharedProps) {
       }));
       setNotice("Cours et pointages liés supprimés.");
       await load(); onChanged?.();
-    } catch (err) { setError(errorLabel(err instanceof Error ? err.message : "suppression_impossible")); }
+    } catch (err) { setError(errorLabel(err instanceof Error ? err.message : "suppression_impossible")); throw err; }
       },
     });
   };
@@ -1164,7 +1166,7 @@ export function UsersManager() {
     try {
       await responseJson(await fetch(`/api/admin/users/${user.id}/reset`, { method: "POST", credentials: "same-origin" }));
       setNotice(`Demande de réinitialisation envoyée à ${user.email}.`);
-    } catch (err) { setError(errorLabel(err instanceof Error ? err.message : "reinitialisation_impossible")); }
+    } catch (err) { setError(errorLabel(err instanceof Error ? err.message : "reinitialisation_impossible")); throw err; }
       },
     });
   };

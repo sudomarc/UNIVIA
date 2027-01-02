@@ -21,7 +21,7 @@
   gap: 16px;
   padding: 14px 16px;
   border: 1px solid var(--univia-border);
-  border-radius: 18px;
+  border-radius: var(--vc-radius-lg);
   background: var(--univia-surface);
   box-shadow: none;
 }

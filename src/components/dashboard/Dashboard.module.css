@@ -19,7 +19,7 @@
   box-shadow: var(--univia-shadow-sm); font-size: 13px; font-weight: 600; color: var(--univia-ink-soft);
 }
 .filters input, .filters select, .inlineFilter select, .inlineFilter input {
-  min-height: 34px; padding: 5px 10px; border: 0; border-radius: 999px;
+  min-height: 44px; padding: 5px 10px; border: 0; border-radius: 999px;
   background: var(--univia-fill); color: var(--univia-ink); font: inherit; font-size: 14px;
 }
 .filters input:focus, .filters select:focus, .inlineFilter select:focus {
@@ -34,9 +34,9 @@
 }
 .button { min-height: 44px; padding: 10px 22px; background: var(--univia-navy); color: var(--univia-on-primary); font-size: 15px; }
 .button:hover { background: var(--univia-navy-hover); text-decoration: none; }
-.buttonOutline { min-height: 40px; padding: 8px 18px; background: var(--univia-blue-soft); color: var(--univia-navy); font-size: 14px; }
+.buttonOutline { min-height: 44px; padding: 8px 18px; background: var(--univia-blue-soft); color: var(--univia-navy); font-size: 14px; }
 .buttonOutline:hover { background: var(--univia-blue-soft); text-decoration: none; }
-.buttonSmall { min-height: 34px; padding: 6px 14px; background: var(--univia-fill); color: var(--univia-ink); font-size: 13px; }
+.buttonSmall { min-height: 44px; padding: 6px 14px; background: var(--univia-fill); color: var(--univia-ink); font-size: 13px; }
 .button:active, .buttonOutline:active, .buttonSmall:active { transform: scale(.98); }
 .button:disabled, .buttonOutline:disabled { opacity: .5; cursor: default; }
 .actionsRow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -157,7 +157,7 @@ td.empty { text-align: center; }
 .summaryLine strong { color: var(--univia-ink); font-variant-numeric: tabular-nums; }
 .error {
   display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-  margin: 0; padding: 14px 18px; border-radius: 16px;
+  margin: 0; padding: 14px 18px; border-radius: var(--vc-radius);
   background: var(--univia-danger-bg); color: var(--univia-danger); font-size: 14px;
 }
 .loading { margin: 0; padding: 20px; font-size: 14px; color: var(--univia-ink-soft); }

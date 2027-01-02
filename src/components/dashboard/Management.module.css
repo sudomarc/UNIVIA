@@ -173,13 +173,13 @@
 
 /* Modales locales (feuille) */
 .modalBackdrop {
-  position: fixed; inset: 0; z-index: 100; border: 0;
+  position: fixed; inset: 0; z-index: 130; border: 0;
   background: var(--univia-overlay); backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px); animation: fadeIn .18s ease;
 }
 @keyframes fadeIn { from { opacity: 0; } }
 .modal {
-  position: fixed; z-index: 101; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  position: fixed; z-index: 131; left: 50%; top: 50%; transform: translate(-50%, -50%);
   display: flex; flex-direction: column; width: min(640px, calc(100vw - 32px));
   max-height: calc(100svh - 48px); background: var(--univia-surface);
   border-radius: var(--univia-radius-xl); box-shadow: var(--univia-shadow-lg);
@@ -228,7 +228,7 @@
 /* QR */
 .qr, .qrSection { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 24px; text-align: center; }
 .qrTitle { margin: 0; font-size: 19px; font-weight: 700; color: var(--univia-ink); }
-.qrCodeDisplay, .qrImage { border-radius: 16px; background: #fff; padding: 12px; box-shadow: var(--univia-shadow-sm); }
+.qrCodeDisplay, .qrImage { border-radius: var(--vc-radius); background: #fff; padding: 12px; box-shadow: var(--univia-shadow-sm); }
 .qrHint { margin: 0; font-size: 13px; color: var(--univia-ink-muted); }
 .qrWarning { margin: 0; padding: 12px 16px; border-radius: var(--vc-radius); background: var(--univia-warning-bg); color: var(--univia-warning); font-size: 14px; }
 .qrActions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }

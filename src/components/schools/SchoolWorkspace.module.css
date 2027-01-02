@@ -435,7 +435,7 @@
   gap: 20px;
   padding: 18px 20px;
   border: 1px solid var(--univia-warning-bg);
-  border-radius: 16px;
+  border-radius: var(--vc-radius);
   color: var(--univia-warning);
   background: var(--univia-warning-bg);
 }
@@ -559,13 +559,13 @@
   inset: 0;
   background: var(--univia-overlay);
   backdrop-filter: blur(2px);
-  z-index: 100;
+  z-index: 130;
   animation: fadeIn 140ms ease;
 }
 .modal {
   position: fixed;
   inset: 0;
-  z-index: 101;
+  z-index: 131;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -669,7 +669,7 @@
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 .card {
   border: 1px solid var(--univia-border);
-  border-radius: 16px;
+  border-radius: var(--vc-radius);
   background: var(--univia-surface);
   overflow: hidden;
 }
@@ -909,7 +909,7 @@
 
 /* ---------- Confirmation avant / après (encaissement, tranche 3) ----------
    Récapitulatif lisible avant d'enregistrer, reçu simple après. */
-.summaryList { display: grid; border: 1px solid var(--univia-border); border-radius: 16px; overflow: hidden; }
+.summaryList { display: grid; border: 1px solid var(--univia-border); border-radius: var(--vc-radius); overflow: hidden; }
 .summaryRow {
   display: flex; align-items: baseline; justify-content: space-between; gap: 14px;
   min-height: 48px; padding: 10px 16px;

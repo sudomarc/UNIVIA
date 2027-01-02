@@ -179,7 +179,9 @@ test("commande : intentions réelles vers les routes du rôle", () => {
 
   assert.equal(find(director, "présence")?.href, `/${SLUG}/attendance`);
   assert.equal(find(director, "scanner")?.href, `/${SLUG}/attendance`);
-  assert.equal(find(director, "impayés")?.href, `/${SLUG}/reports`);
+  // Impayés = finance seulement : pas de cible honnête pour la
+  // direction (Rapports n'est qu'un agrégat), intention absente.
+  assert.equal(searchCommandItems(director, "impayés").length, 0);
   assert.equal(find(director, "thème")?.href, `/${SLUG}/account`);
   assert.equal(find(director, "equipe")?.href, `/${SLUG}/settings?section=acces`);
 
@@ -231,7 +233,7 @@ test("commande : aucune cible hors navigation du rôle, aucun module gelé", () 
 test("commande : recherche accents/casse, multi-mots, requête vide, clavier", () => {
   const items = commandFor("director");
   assert.ok(searchCommandItems(items, "PRESENCE").length > 0);
-  assert.ok(searchCommandItems(items, "impayes").length > 0);
+  assert.equal(searchCommandItems(items, "impayes").length, 0);
   assert.equal(searchCommandItems(items, "notes introuvable").length, 0);
   const empty = searchCommandItems(items, "");
   assert.ok(empty.length > 0 && empty[0].kind === "intention");

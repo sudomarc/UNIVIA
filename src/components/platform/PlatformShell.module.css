@@ -92,7 +92,7 @@
 .searchDialog {
   position: fixed; z-index: 61; left: 50%; top: 12svh; transform: translateX(-50%);
   width: min(560px, calc(100vw - 32px)); padding: 8px;
-  background: var(--univia-menu-bg); border-radius: 20px;
+  background: var(--univia-menu-bg); border-radius: var(--vc-radius-lg);
   backdrop-filter: blur(24px) saturate(1.6);
   -webkit-backdrop-filter: blur(24px) saturate(1.6);
   box-shadow: var(--univia-shadow-lg);

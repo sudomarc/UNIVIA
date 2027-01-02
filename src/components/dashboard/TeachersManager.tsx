@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { formatGnf } from "@/lib/scolarite";
+import { formatFrDate, formatFrMonth } from "@/lib/display-labels";
 import styles from "./Management.module.css";
 import { Modal, useConfirmDialog } from "@/components/ui/Modal";
 import { ActionMenu } from "@/components/ui/ActionMenu";
@@ -300,6 +301,9 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
       setNotice(nextArchived ? "Enseignant archivé." : "Enseignant réactivé.");
     } catch (err) {
       setError(errorText(err));
+      // Archivage confirmé en modale : propager pour qu'elle reste
+      // ouverte. Réactivation directe : l'erreur affichée suffit.
+      if (nextArchived) throw err;
     }
   };
 
@@ -357,7 +361,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
         : `Valider ${Number(activity.hours)} h`;
     requestConfirm({
       title: "Valider l'activité",
-      message: `${description} de ${activity.subject} le ${activity.activity_date} ?`,
+      message: `${description} de ${activity.subject} le ${formatFrDate(activity.activity_date)} ?`,
       confirmLabel: "Valider",
       onConfirm: async () => {
     setError("");
@@ -376,6 +380,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
       await Promise.all([loadActivities(), loadPayroll()]);
     } catch (err) {
       setError(errorText(err));
+      throw err;
     }
       },
     });
@@ -385,7 +390,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
     if (month >= CURRENT_MONTH || payroll?.finalized) return;
     requestConfirm({
       title: "Finaliser la paie",
-      message: `Finaliser définitivement les salaires de ${month} à partir des activités validées ?`,
+      message: `Finaliser définitivement les salaires de ${formatFrMonth(month)} à partir des activités validées ?`,
       confirmLabel: "Finaliser",
       onConfirm: async () => {
     setBusy(true);
@@ -402,6 +407,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
       setNotice("Paie mensuelle finalisée et enregistrée. Les activités de ce mois sont maintenant verrouillées.");
     } catch (err) {
       setError(errorText(err));
+      throw err;
     } finally {
       setBusy(false);
     }
@@ -615,7 +621,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
                 <tbody>
                   {activities.map((activity) => (
                     <tr key={activity.id}>
-                      <td>{activity.activity_date}</td>
+                      <td>{formatFrDate(activity.activity_date)}</td>
                       <td className={styles.name}>{activity.subject}</td>
                       <td>{activity.classes?.nom ?? "—"}</td>
                       <td>{activity.course_id
@@ -660,7 +666,7 @@ export function TeachersManager({ demoMode, classes, onChanged }: Props) {
       )}
 
       <div className={styles.panel}>
-        <h2 className={styles.panelTitle}>Salaires du mois</h2>
+        <h2 className={styles.panelTitle}>Salaires de {formatFrMonth(month)}</h2>
         <div className={styles.toolbar}>
           <label className={styles.field} style={{ maxWidth: 220 }}>Mois de paie
             <input className={styles.input} type="month" max={CURRENT_MONTH} value={month} onChange={(event) => setMonth(event.target.value)} />

@@ -45,7 +45,7 @@
   min-width: 0;
   padding: clamp(18px, 3vw, 24px);
   border: 1px solid var(--univia-border);
-  border-radius: 18px;
+  border-radius: var(--vc-radius-lg);
   background: var(--univia-surface);
   box-shadow: var(--univia-shadow-sm);
   animation: panelIn 180ms ease-out;
@@ -400,7 +400,7 @@
   gap: 8px;
   padding: 18px;
   border: 1px solid var(--univia-border);
-  border-radius: 16px;
+  border-radius: var(--vc-radius);
   background: var(--univia-surface);
   transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
@@ -562,7 +562,7 @@
 
   .panel {
     padding: 16px;
-    border-radius: 16px;
+    border-radius: var(--vc-radius);
   }
 
   .row {

@@ -152,6 +152,10 @@ function screenForHref(href: string): Screen | null {
   const path = href.split("?")[0];
   if (path === `/${DEMO_SLUG}/teachers/payroll`) return "teachers-payroll";
   const segment = path.split("/").filter(Boolean).pop() ?? "";
+  // Équipe vit dans le hub Paramètres (section accès), comme la
+  // navigation réelle (settings?section=acces) : un lien /team
+  // (action rapide) ouvre cet écran autorisé, pas le repli dashboard.
+  if (segment === "team") return "settings";
   return SCREENS.includes(segment as Screen) ? (segment as Screen) : null;
 }
 
@@ -341,8 +345,9 @@ export default function DemoApp() {
             }
           : null
       );
+      const hrefSegment = href.split("?")[0].split("/").filter(Boolean).pop() ?? "";
       setSettingsSection(
-        target === "team"
+        hrefSegment === "team"
           ? "acces"
           : target === "subscription"
             ? "licence"

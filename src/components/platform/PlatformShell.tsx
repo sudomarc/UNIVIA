@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { getCurrentPlatformNavigationItem, getPlatformNavigation } from "@/lib/platform-navigation";
 import { clearThemeDeviceState } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
+import { useThemePreference } from "@/components/ui/ThemeSelector";
 import styles from "./PlatformShell.module.css";
 import UniviaLogo from "@/components/brand/UniviaLogo";
 
@@ -54,6 +55,9 @@ function PlatformIcon({ href }: { href: string }) {
 }
 
 export default function PlatformShell({ children, fullName, email }: Props) {
+  // Thème du compte réappliqué dans ce shell aussi (pas seulement
+  // l'espace établissement) : l'email identifie la préférence.
+  useThemePreference(email);
   const pathname = usePathname();
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);

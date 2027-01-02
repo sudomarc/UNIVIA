@@ -116,7 +116,8 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
       </div>
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
-      <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Nouvelle grille de frais" size="md">
+      {/* Fermeture gardée pendant la création : Échap/voile/Annuler ne ferment pas en plein envoi. */}
+      <Modal isOpen={showForm} onClose={() => { if (!busy) setShowForm(false); }} title="Nouvelle grille de frais" size="md">
         <form onSubmit={createFee} className={styles.manager}><div className={styles.formGrid}>
           <label className={styles.field}>Classe
             <select required value={classId} onChange={(event) => setClassId(event.target.value)} className={styles.select}>
@@ -138,7 +139,7 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
           </label>
           </div>
           <div className={styles.actions}>
-            <button type="button" className={styles.buttonSecondary} onClick={() => setShowForm(false)}>Annuler</button>
+            <button type="button" className={styles.buttonSecondary} disabled={busy} onClick={() => setShowForm(false)}>Annuler</button>
             <button type="submit" disabled={busy || !classId} className={styles.button}>{busy ? "Création…" : "Créer"}</button>
           </div>
         </form>

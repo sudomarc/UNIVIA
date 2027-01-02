@@ -981,8 +981,9 @@ function AuditBlock({
         })
       );
       await refresh();
-    } catch {
+    } catch (err) {
       setError("Effacement impossible.");
+      throw err;
     } finally {
       setBusy(false);
     }

@@ -30,6 +30,15 @@ type ModalProps = {
  */
 const openModalStack: string[] = [];
 
+/**
+ * Vrai si une modale est ouverte : les panneaux sous-jacents (fiche
+ * élève) laissent Échap et le piège de focus à la modale du dessus,
+ * au lieu de se fermer en même temps qu'elle.
+ */
+export function hasOpenModal(): boolean {
+  return openModalStack.length > 0;
+}
+
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -175,6 +184,8 @@ type ConfirmModalProps = {
   cancelLabel?: string;
   variant?: "danger" | "primary";
   confirmLoading?: boolean;
+  /** Échec de la dernière confirmation : la modale reste ouverte. */
+  error?: string;
 };
 
 export function ConfirmModal({
@@ -187,6 +198,7 @@ export function ConfirmModal({
   cancelLabel = "Annuler",
   variant = "primary",
   confirmLoading = false,
+  error = "",
 }: ConfirmModalProps) {
   return (
     <Modal
@@ -199,6 +211,9 @@ export function ConfirmModal({
       closeOnEscape={!confirmLoading}
     >
       <p className={styles.confirmMessage}>{message}</p>
+      {error ? (
+        <p className={styles.confirmError} role="alert">{error}</p>
+      ) : null}
       <footer className={styles.confirmFooter}>
         <button type="button" className={styles.buttonSecondary} onClick={onClose} disabled={confirmLoading}>
           {cancelLabel}
@@ -228,13 +243,18 @@ export type ConfirmRequest = {
  * Remplace window.confirm : `requestConfirm({...})` ouvre la modale de
  * confirmation de l'app, `confirmDialog` est à rendre une fois dans le
  * composant. L'action peut être asynchrone ; la modale reste en état
- * « Traitement… » puis se ferme.
+ * « Traitement… » puis se ferme. Si `onConfirm` échoue (rejette), la
+ * modale NE se ferme pas : l'erreur est affichée dedans et
+ * l'utilisateur peut réessayer ou annuler. Les appelants doivent donc
+ * propager l'échec (throw après leur propre setError), pas l'avaler.
  */
 export function useConfirmDialog() {
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   const requestConfirm = useCallback((next: ConfirmRequest) => {
+    setError("");
     setRequest(next);
   }, []);
 
@@ -242,19 +262,28 @@ export function useConfirmDialog() {
     <ConfirmModal
       isOpen
       onClose={() => {
-        if (!busy) setRequest(null);
+        if (!busy) {
+          setError("");
+          setRequest(null);
+        }
       }}
       onConfirm={() => {
         void (async () => {
           setBusy(true);
+          setError("");
           try {
             await request.onConfirm();
+            setRequest(null);
+          } catch {
+            // Échec propagé par l'appelant : on reste ouvert, le
+            // détail est déjà posé par son setError derrière.
+            setError("L'action a échoué. Réessayez ou annulez.");
           } finally {
             setBusy(false);
-            setRequest(null);
           }
         })();
       }}
+      error={error}
       title={request.title}
       message={request.message}
       confirmLabel={request.confirmLabel}

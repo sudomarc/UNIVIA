@@ -1,6 +1,8 @@
-/* Feuille modale : grand rayon, titre net, actions pilule, poignée sur mobile. */
+/* Feuille modale : grand rayon, titre net, actions pilule, poignée sur mobile.
+   Couche 130/131 : au-dessus de la fiche élève (panneau 120/121), pour
+   qu'une édition/confirmation ouverte depuis la fiche reste visible. */
 .backdrop {
-  position: fixed; inset: 0; z-index: 100;
+  position: fixed; inset: 0; z-index: 130;
   background: var(--univia-overlay);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
@@ -8,7 +10,7 @@
 }
 @keyframes fadeIn { from { opacity: 0; } }
 .modal {
-  position: fixed; z-index: 101; left: 50%; top: 50%;
+  position: fixed; z-index: 131; left: 50%; top: 50%;
   transform: translate(-50%, -50%);
   display: flex; flex-direction: column;
   width: calc(100vw - 32px); max-height: calc(100svh - 48px);
@@ -54,6 +56,7 @@
 }
 
 .confirmMessage { margin: 0; font-size: 15px; line-height: 1.5; color: var(--univia-ink-soft); }
+.confirmError { margin: 14px 0 0; padding: 12px 14px; border-radius: var(--vc-radius); background: var(--univia-danger-bg); color: var(--univia-danger); font-size: 14px; font-weight: 600; line-height: 1.45; }
 .confirmFooter { display: flex; gap: 10px; margin-top: 24px; }
 .confirmFooter > button { flex: 1; }
 .button, .buttonSecondary, .buttonDanger {

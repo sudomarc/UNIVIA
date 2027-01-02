@@ -8,6 +8,7 @@ import styles from "./Shell.module.css";
 import UniviaLogo from "@/components/brand/UniviaLogo";
 import { isDashboardViewEnabled, isDashboardViewVisible, isDeveloperView, type DashboardView } from "@/lib/dashboard-navigation";
 import { clearThemeDeviceState } from "@/lib/theme";
+import { useThemePreference } from "@/components/ui/ThemeSelector";
 
 type Vue = DashboardView;
 
@@ -177,11 +178,14 @@ function Icon({ id }: { id: Vue }) {
 interface ShellProps {
   vue: Vue;
   role: "admin" | "dev";
+  /** Email du compte connecté, pour réappliquer son thème. */
+  email?: string | null;
   onViewChange: (id: Vue) => void;
   children: React.ReactNode;
 }
 
-export default function Shell({ vue, role, onViewChange, children }: ShellProps) {
+export default function Shell({ vue, role, email, onViewChange, children }: ShellProps) {
+  useThemePreference(email);
   const router = useRouter();
   // The desktop sidebar is always visible; this state only controls the
   // off-canvas navigation on narrow viewports.
@@ -247,18 +251,29 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
     }
   }, [fermerMenuCompte]);
 
+  const [logoutError, setLogoutError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
   const deconnexion = useCallback(async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setLogoutError("");
     try {
-      await fetch("/api/auth/logout", {
+      const response = await fetch("/api/auth/logout", {
         method: "POST",
         credentials: "same-origin",
+        cache: "no-store",
       });
+      // Session encore valide si le serveur refuse : on reste, on
+      // le dit, on ne simule pas une déconnexion.
+      if (!response.ok) throw new Error("logout_failed");
+      clearThemeDeviceState();
+      router.replace("/login");
+      router.refresh();
     } catch {
-      // Redirection vers la connexion même si le réseau est momentanément indisponible.
+      setLogoutError("Déconnexion impossible. Vérifiez votre connexion puis réessayez.");
+      setLoggingOut(false);
     }
-    clearThemeDeviceState();
-    router.replace("/login");
-  }, [router]);
+  }, [loggingOut, router]);
 
   const choisirVue = useCallback((id: Vue) => {
     if (!isDashboardViewEnabled(id) || (isDeveloperView(id) && role !== "dev")) return;
@@ -412,10 +427,11 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
                         type="button"
                         role="menuitem"
                         className={styles.accountMenuItem}
+                        disabled={loggingOut}
                         onClick={() => { fermerMenuCompte(false); void deconnexion(); }}
                       >
                         <span className={styles.menuItemIcon} aria-hidden="true">↪</span>
-                        <span>Se déconnecter</span>
+                        <span>{loggingOut ? "Déconnexion…" : "Se déconnecter"}</span>
                       </button>
                     </div>
                   </>
@@ -425,7 +441,10 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
           </div>
         </header>
 
-        <main className={styles.main}><div key={vue} className={styles.view}>{children}</div></main>
+        <main className={styles.main}>
+          {logoutError ? <p className={styles.logoutError} role="alert">{logoutError}</p> : null}
+          <div key={vue} className={styles.view}>{children}</div>
+        </main>
       </div>
     </div>
   );

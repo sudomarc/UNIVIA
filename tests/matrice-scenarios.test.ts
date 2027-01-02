@@ -78,7 +78,10 @@ test("scénario 2 présence : scan QR, rejeu sans doublon, enseignant/Direction/
   // Enseignant et Direction lisent la présence du jour sans appel oral.
   const today = json(api(state, "teacher", "GET", `${S}/attendance?date=${state.today}`));
   assert.ok(today.attendances.some((a: any) => a.student_id === student.id && a.statut === "present"));
-  assert.equal(json(api(state, "director", "GET", `${S}/attendance?date=${state.today}`)).total, today.total);
+  // Direction : tout l'établissement ; enseignant scopé à ses cours
+  // (total inférieur ou égal, jamais les cours des collègues).
+  const directorTotal = json(api(state, "director", "GET", `${S}/attendance?date=${state.today}`)).total;
+  assert.ok(directorTotal >= today.total);
   // Parent : présence de son enfant en consultation.
   const guardian = json(api(state, "guardian", "GET", `${S}/guardian/attendance`)).attendance;
   assert.ok(guardian.length > 0 && guardian.every((a: any) => a.student_id === DEMO_STUDENT_ID));

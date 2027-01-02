@@ -17,6 +17,7 @@ import Link from "next/link";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { ActionMenu, type ActionMenuItem } from "@/components/ui/ActionMenu";
 import { Panel } from "@/components/ui/motion";
+import { hasOpenModal } from "@/components/ui/Modal";
 import type { StudentCommandSegment } from "@/lib/command-palette";
 
 export type StudentPanelStudent = {
@@ -87,6 +88,10 @@ export default function StudentPanel({
     previouslyFocused.current = document.activeElement;
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
+      // Pile : une modale ouverte depuis la fiche (édition,
+      // confirmation) capte Échap et le focus ; la fiche ne se
+      // ferme qu'ensuite, au prochain Échap.
+      if (hasOpenModal()) return;
       if (event.key === "Escape") onClose();
       if (event.key === "Tab" && panelRef.current) {
         // Modale : le focus reste dans la fiche.

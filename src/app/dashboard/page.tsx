@@ -23,5 +23,5 @@ export default async function DashboardPage() {
   }
 
   // Only the legacy platform ADMIN view remains at /dashboard.
-  return <DashboardClient />;
+  return <DashboardClient email={account?.user.email ?? null} />;
 }

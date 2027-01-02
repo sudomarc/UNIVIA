@@ -39,8 +39,23 @@ async function authorize(request: NextRequest, slug: string) {
   }
 
   // Agent de pointage : périmètre = ses affectations actives, comme
-  // les routes scan. Fail-closed : aucune affectation, aucun cours.
+  // les routes scan. Enseignant : périmètre = ses propres cours (la
+  // liste ne montre pas les pointages des cours des collègues).
+  // Fail-closed : aucun cours dans le périmètre, aucune ligne.
   let assignedCourseIds: string[] | null = null;
+  if (result.access.role === "teacher") {
+    const { data: courses, error: coursesError } = await result.access.supabase
+      .from("courses")
+      .select("id")
+      .eq("school_id", result.access.school.id)
+      .eq("is_demo", result.access.school.is_demo)
+      .eq("teacher_id", result.access.teacherId!)
+      .is("archived_at", null);
+    if (coursesError) {
+      return { response: NextResponse.json({ error: "perimetre_indisponible" }, { status: 503 }) };
+    }
+    assignedCourseIds = (courses ?? []).map((course) => course.id);
+  }
   if (isAttendanceAgent) {
     const { data: assignments, error: assignmentsError } = await result.access.supabase
       .from("attendance_agent_assignments")

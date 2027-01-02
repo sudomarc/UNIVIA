@@ -91,7 +91,7 @@
 .menuDismiss { position: fixed; inset: 0; z-index: 44; border: 0; background: transparent; cursor: default; }
 .accountDropdown {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 45;
-  width: 248px; padding: 6px; border-radius: 16px;
+  width: 248px; padding: 6px; border-radius: var(--vc-radius);
   background: var(--univia-menu-bg);
   backdrop-filter: blur(20px) saturate(1.6);
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
@@ -110,6 +110,7 @@
 .menuItemIcon { display: inline-flex; color: var(--univia-ink-soft); }
 .accountMenuDivider { height: .5px; margin: 6px 14px; background: var(--univia-separator); }
 
+.logoutError { margin: 0 0 16px; padding: 12px 16px; border-radius: var(--vc-radius); background: var(--univia-danger-bg); color: var(--univia-danger); font-size: 14px; font-weight: 600; }
 .main { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 28px 32px 64px; }
 .view { animation: viewIn .24s cubic-bezier(.32, .72, .24, 1); }
 @keyframes viewIn { from { opacity: 0; transform: translateY(8px); } }
