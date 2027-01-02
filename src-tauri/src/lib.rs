@@ -469,7 +469,7 @@ fn register_autonomous_startup(app: AppHandle) -> Result<(), String> {
         "-Command",
         &format!(
             "Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList '{}'",
-            arguments.replace(''', "''")
+            arguments.replace('\'', "''")
         ),
     ]);
     #[cfg(windows)]

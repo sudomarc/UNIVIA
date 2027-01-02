@@ -152,7 +152,7 @@ test("#639 shell hors ligne : parité des étapes/libellés, Cloud jamais simul�
     permissions: string[];
   };
   assert.equal(capability.local, true);
-  assert.ok(capability.permissions.includes("local-provision:allow-get-offline-bootstrap"));
+  assert.ok(capability.permissions.includes("$APP/allow-get-offline-bootstrap"));
 });
 
 test("#639 service autonome Windows : tâche système au démarrage, retrait sans perte", () => {
