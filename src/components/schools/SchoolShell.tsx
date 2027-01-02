@@ -21,6 +21,7 @@ import {
   type ReactNode,
 } from "react";
 import { isFrozenModuleNavigationHref } from "@/lib/frozen-modules";
+import { clearThemeDeviceState } from "@/lib/theme";
 import {
   getSchoolNavigation,
   getSchoolUtilityNavigation,
@@ -685,6 +686,7 @@ export default function SchoolShell({
         cache: "no-store",
       });
       if (!response.ok) throw new Error("logout_failed");
+      clearThemeDeviceState();
       router.replace("/login");
       router.refresh();
     } catch {

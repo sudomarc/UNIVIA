@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { buildAbsences, statutEleve } from "@/lib/absences";
 import { formatGnf } from "@/lib/scolarite";
 import { libelleSolde } from "@/lib/comptabilite";
+import { formatFrDate } from "@/lib/display-labels";
 import { ComptabiliteWorkspace, ScolariteWorkspace } from "./FinancialWorkspaces";
 import { getDashboardFilters, isDashboardViewEnabled, isDeveloperView, type DashboardView } from "@/lib/dashboard-navigation";
 import { StudentsManager, CoursesManager, AttendanceManager, UsersManager, AuditManager, PasswordManager, DeveloperWorkspace, DemoDataManager, DeveloperSettings } from "./ManagementViews";
@@ -1213,7 +1214,7 @@ export default function DashboardClient() {
                     <tbody>
                       {comptabilite.ecritures.map((e) => (
                         <tr key={e.id}>
-                          <td className={styles.num}>{e.date}</td>
+                          <td className={styles.num}>{formatFrDate(e.date)}</td>
                           <td>{e.type === "recette" ? "Recette" : "Dépense"}</td>
                           <td>{e.libelle}</td>
                           <td>{e.categorie ? (CATEGORIE_LABEL[e.categorie] ?? e.categorie) : "—"}</td>

@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import styles from "./Modal.module.css";
 
 type ModalProps = {
@@ -16,6 +23,16 @@ type ModalProps = {
   footer?: ReactNode;
 };
 
+/**
+ * Pile des modales ouvertes : Échap et le piège de focus ne concernent
+ * que la modale du dessus (une confirmation par-dessus un formulaire ne
+ * ferme pas les deux d'un coup).
+ */
+const openModalStack: string[] = [];
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function Modal({
   isOpen,
   onClose,
@@ -30,17 +47,55 @@ export function Modal({
 }: ModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
   const previousActiveElement = useRef<HTMLElement | null>(null);
+  const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const titleId = `modal-title-${reactId}`;
+  const descriptionId = `modal-description-${reactId}`;
+
+  // onClose / closeOnEscape passent souvent en inline : les lire via des
+  // refs évite de relancer l'effet (et donc de voler le focus) à chaque
+  // frappe dans un champ de la modale.
+  const onCloseRef = useRef(onClose);
+  const closeOnEscapeRef = useRef(closeOnEscape);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    closeOnEscapeRef.current = closeOnEscape;
+  });
 
   useEffect(() => {
     if (!isOpen) return;
 
+    openModalStack.push(reactId);
     previousActiveElement.current = document.activeElement as HTMLElement;
     document.body.style.overflow = "hidden";
 
+    const isTop = () => openModalStack[openModalStack.length - 1] === reactId;
+
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && closeOnEscape) {
+      if (!isTop()) return;
+      if (event.key === "Escape" && closeOnEscapeRef.current) {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key === "Tab" && modalRef.current) {
+        const focusable = Array.from(
+          modalRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((element) => element.offsetParent !== null || element === document.activeElement);
+        if (focusable.length === 0) {
+          event.preventDefault();
+          modalRef.current.focus();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (event.shiftKey && (active === first || active === modalRef.current)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && active === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -48,11 +103,13 @@ export function Modal({
     modalRef.current?.focus();
 
     return () => {
-      document.body.style.overflow = "";
+      const index = openModalStack.lastIndexOf(reactId);
+      if (index >= 0) openModalStack.splice(index, 1);
+      if (openModalStack.length === 0) document.body.style.overflow = "";
       document.removeEventListener("keydown", handleKeyDown);
       previousActiveElement.current?.focus();
     };
-  }, [isOpen, onClose, closeOnEscape]);
+  }, [isOpen, reactId]);
 
   if (!isOpen) return null;
 
@@ -72,18 +129,18 @@ export function Modal({
         className={`${styles.modal} ${sizeClasses[size]}`}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-title"
-        aria-describedby={description ? "modal-description" : undefined}
+        aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <header className={styles.header}>
           <div className={styles.titleWrapper}>
-            <h2 id="modal-title" className={styles.title}>
+            <h2 id={titleId} className={styles.title}>
               {title}
             </h2>
             {description && (
-              <p id="modal-description" className={styles.description}>
+              <p id={descriptionId} className={styles.description}>
                 {description}
               </p>
             )}
@@ -157,4 +214,54 @@ export function ConfirmModal({
       </footer>
     </Modal>
   );
+}
+
+export type ConfirmRequest = {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  variant?: "danger" | "primary";
+  onConfirm: () => void | Promise<void>;
+};
+
+/**
+ * Remplace window.confirm : `requestConfirm({...})` ouvre la modale de
+ * confirmation de l'app, `confirmDialog` est à rendre une fois dans le
+ * composant. L'action peut être asynchrone ; la modale reste en état
+ * « Traitement… » puis se ferme.
+ */
+export function useConfirmDialog() {
+  const [request, setRequest] = useState<ConfirmRequest | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const requestConfirm = useCallback((next: ConfirmRequest) => {
+    setRequest(next);
+  }, []);
+
+  const confirmDialog = request ? (
+    <ConfirmModal
+      isOpen
+      onClose={() => {
+        if (!busy) setRequest(null);
+      }}
+      onConfirm={() => {
+        void (async () => {
+          setBusy(true);
+          try {
+            await request.onConfirm();
+          } finally {
+            setBusy(false);
+            setRequest(null);
+          }
+        })();
+      }}
+      title={request.title}
+      message={request.message}
+      confirmLabel={request.confirmLabel}
+      variant={request.variant}
+      confirmLoading={busy}
+    />
+  ) : null;
+
+  return { requestConfirm, confirmDialog };
 }

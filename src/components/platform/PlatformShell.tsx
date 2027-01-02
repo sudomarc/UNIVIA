@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { getCurrentPlatformNavigationItem, getPlatformNavigation } from "@/lib/platform-navigation";
+import { clearThemeDeviceState } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import styles from "./PlatformShell.module.css";
 import UniviaLogo from "@/components/brand/UniviaLogo";
@@ -95,6 +96,7 @@ export default function PlatformShell({ children, fullName, email }: Props) {
         cache: "no-store",
       });
       if (!response.ok) throw new Error("logout_failed");
+      clearThemeDeviceState();
       router.replace("/login");
       router.refresh();
     } catch {

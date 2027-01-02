@@ -56,7 +56,11 @@ function persistPreference(
 ) {
   try {
     window.localStorage.setItem(themeStorageKey(userKey), preference);
-    window.localStorage.setItem(themeStorageKey(null), preference);
+    // Pas de copie globale pour un compte connu : sur un appareil
+    // partagé, elle ferait fuiter ce thème vers l'écran de connexion
+    // et le compte suivant. Le cookie anti-flash est effacé à la
+    // déconnexion (clearThemeDeviceState).
+    if (!userKey) window.localStorage.setItem(themeStorageKey(null), preference);
   } catch {
     // Le cookie ci-dessous porte quand même le choix anti-flash.
   }

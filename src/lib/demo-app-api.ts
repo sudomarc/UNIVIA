@@ -1762,7 +1762,10 @@ export function handleDemoApi(
       reports: [
         {
           id: "demo1-guardian-report-001",
-          student_id: studentName(state, DEMO_STUDENT_ID),
+          student_id: DEMO_STUDENT_ID,
+          student_name: studentName(state, DEMO_STUDENT_ID),
+          student_matricule:
+            state.students.find((item) => item.id === DEMO_STUDENT_ID)?.matricule ?? null,
           month,
           present_count: count("present"),
           absent_count: count("absent"),

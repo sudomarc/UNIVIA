@@ -260,9 +260,8 @@ export function splitDailyNavigation(
 /**
  * Utilitaires de compte (hub Paramètres, 2026-12-30) : hors navigation
  * quotidienne, mais retrouvables dans la recherche Ctrl-K et le menu
- * compte. Mon compte pour tous les rôles staff ; Paramètres pour
- * director/admin/accountant/registrar (les autres y sont redirigés
- * vers Mon compte). Comptes et Abonnement vivent dans le hub.
+ * compte. Mon compte et Paramètres pour tous les rôles staff ; le hub
+ * filtre ses sections par rôle. Comptes et Abonnement vivent dans le hub.
  */
 export function getSchoolUtilityNavigation(
   slug: string,

@@ -103,16 +103,32 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
     .order("heure_debut");
   if (access.role === "teacher") coursesQuery = coursesQuery.eq("teacher_id", access.teacherId!);
 
-  const [classes, students, courses] = await Promise.all([
-    access.supabase.from("classes").select("id,nom,niveau")
-      .eq("school_id", access.school.id).eq("is_demo", access.school.is_demo)
-      .is("archived_at", null).order("nom"),
-    access.supabase.from("students").select("id,nom,prenom,code_qr,classe_id")
-      .eq("school_id", access.school.id).eq("is_demo", access.school.is_demo)
-      .is("archived_at", null).order("nom").limit(100),
-    coursesQuery,
-  ]);
-  if (classes.error || students.error || courses.error) {
+  // Périmètre enseignant : d'abord ses cours, puis uniquement les
+  // classes de ces cours et les élèves de ces classes. Jamais la liste
+  // de tout l'établissement, et jamais le jeton QR complet à l'écran.
+  const courses = await coursesQuery;
+  if (courses.error) {
+    throw new Error("Impossible de charger les données de vie scolaire.");
+  }
+  const assignedClassIds = [
+    ...new Set((courses.data ?? []).map((course) => course.classe_id).filter(Boolean)),
+  ] as string[];
+  const [classes, students] = assignedClassIds.length
+    ? await Promise.all([
+        access.supabase.from("classes").select("id,nom,niveau")
+          .eq("school_id", access.school.id).eq("is_demo", access.school.is_demo)
+          .in("id", assignedClassIds)
+          .is("archived_at", null).order("nom"),
+        access.supabase.from("students").select("id,nom,prenom,matricule,classe_id")
+          .eq("school_id", access.school.id).eq("is_demo", access.school.is_demo)
+          .in("classe_id", assignedClassIds)
+          .is("archived_at", null).order("nom").limit(500),
+      ])
+    : [
+        { data: [] as { id: string; nom: string; niveau: string | null }[], error: null },
+        { data: [] as { id: string; nom: string; prenom: string | null; matricule: string | null; classe_id: string }[], error: null },
+      ];
+  if (classes.error || students.error) {
     throw new Error("Impossible de charger les données de vie scolaire.");
   }
 
@@ -314,7 +330,6 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
               nom: student.nom,
               prenom: student.prenom,
               classe_id: student.classe_id,
-              code_qr: student.code_qr,
             }))}
             courses={(courses.data ?? []).map((course) => ({
               id: course.id,
@@ -357,13 +372,13 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
             ) : (
               <div className={workspace.tableWrap}>
                 <table className={workspace.table}>
-                  <thead><tr><th>Élève</th><th>Classe</th><th>Identifiant scolaire</th></tr></thead>
+                  <thead><tr><th>Élève</th><th>Classe</th><th>Matricule</th></tr></thead>
                   <tbody>
                     {students.data.map((student) => (
                       <tr key={student.id}>
                         <td>{student.prenom ? `${student.prenom} ${student.nom}` : student.nom}</td>
                         <td>{classNames.get(student.classe_id) ?? "—"}</td>
-                        <td>{student.code_qr || "—"}</td>
+                        <td>{student.matricule || "À attribuer"}</td>
                       </tr>
                     ))}
                   </tbody>

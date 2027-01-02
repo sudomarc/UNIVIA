@@ -5,6 +5,7 @@ import { formatGnf } from "@/lib/scolarite";
 import { CATEGORIES_DEPENSE, CATEGORIE_DEPENSE_LABEL } from "@/lib/comptabilite";
 import styles from "./Dashboard.module.css";
 import { Modal } from "@/components/ui/Modal";
+import { formatFrDate } from "@/lib/display-labels";
 
 type ClassOption = { id: string; nom: string };
 type StudentOption = { id: string; nom: string; classe_id: string };
@@ -284,7 +285,7 @@ export function ScolariteWorkspace({
           <tbody>
             {payments.map((payment) => (
               <tr key={payment.id}>
-                <td>{payment.recu_le}</td>
+                <td>{formatFrDate(payment.recu_le)}</td>
                 <td>{(() => { const fee = fees.find((item) => item.id === payment.fee_id); return fee ? `${fee.libelle} — ${fee.annee_scolaire}` : "Frais archivé"; })()}</td>
                 <td className={styles.num}>{formatGnf(payment.montant_gnf)}</td>
                 <td>{payment.note || "—"}</td>

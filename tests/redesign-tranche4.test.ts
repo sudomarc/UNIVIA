@@ -113,8 +113,9 @@ test("notifications et compte : cascade, réessai, thème gardé", () => {
   const account = read("src/components/schools/AccountWorkspace.tsx");
   assert.match(account, /ThemeSelector/);
   assert.match(account, /u-motion-screen/);
-  // Lecture seule élève/parent rappelée, paramètres selon le rôle.
-  assert.match(account, /canOpenSettings/);
+  // Paramètres ouvert à tous les rôles staff, texte exact par rôle.
+  assert.match(account, /settingsHint/);
+  assert.doesNotMatch(account, /canOpenSettings/);
 });
 
 test("portails élève/parent : consultation uniquement, squelettes, cascade", () => {
