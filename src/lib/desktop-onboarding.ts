@@ -51,7 +51,9 @@ export type LicenseClaims = {
   version: 1;
   licenseId: string;
   schoolId: string;
+  schoolSlug?: string;
   schoolName: string;
+  isDemo?: boolean;
   issuedAt: string;
   expiresAt: string;
   graceDays?: 30;
@@ -393,6 +395,10 @@ function isLicenseClaims(value: unknown): value is LicenseClaims {
     claims.licenseId.length <= 128 &&
     typeof claims.schoolId === "string" &&
     /^[A-Za-z0-9._:-]{2,128}$/.test(claims.schoolId) &&
+    (claims.schoolSlug === undefined ||
+      (typeof claims.schoolSlug === "string" &&
+        /^[A-Za-z0-9._:-]{2,128}$/.test(claims.schoolSlug))) &&
+    (claims.isDemo === undefined || typeof claims.isDemo === "boolean") &&
     typeof claims.schoolName === "string" &&
     claims.schoolName.trim().length >= 2 &&
     claims.schoolName.length <= 200 &&
