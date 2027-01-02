@@ -29,9 +29,15 @@ test("#693 pont admin : périmètre limité aux routes plateforme écoles/compte
     true,
   );
   assert.equal(isServiceScopeAllowed("GET", "/api/platform/accounts"), true);
+  assert.equal(isServiceScopeAllowed("POST", "/api/platform/accounts"), true);
+  assert.equal(
+    isServiceScopeAllowed("PATCH", "/api/platform/accounts/123e4567-e89b-12d3-a456-426614174000"),
+    true,
+  );
   // Hors périmètre : aucune autre route ne s'ouvre au jeton.
   assert.equal(isServiceScopeAllowed("DELETE", "/api/platform/schools"), false);
-  assert.equal(isServiceScopeAllowed("POST", "/api/platform/accounts"), false);
+  assert.equal(isServiceScopeAllowed("DELETE", "/api/platform/accounts"), false);
+  assert.equal(isServiceScopeAllowed("DELETE", "/api/platform/accounts/123e4567-e89b-12d3-a456-426614174000"), false);
   assert.equal(isServiceScopeAllowed("GET", "/api/platform/plans"), false);
   assert.equal(isServiceScopeAllowed("GET", "/api/platform/subscriptions/transition"), false);
   assert.equal(isServiceScopeAllowed("GET", "/api/students"), false);

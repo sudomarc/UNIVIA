@@ -12,6 +12,8 @@ import { resolveSignedInAccount } from "@/lib/account-access";
 import { isSchoolRole } from "@/lib/school-permissions";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { classifyAuthError, leakedPasswordUserMessage } from "@/lib/auth-error";
+import { createSupabaseAdmin } from "@/lib/supabase-admin";
+import { MUST_CHANGE_PASSWORD_KEY } from "@/lib/platform-school-accounts";
 
 /**
  * POST /api/auth/password — « Mon compte » : changer son mot de passe.
@@ -47,7 +49,7 @@ export async function POST(request: NextRequest) {
   const body = payload as { current_password?: unknown; new_password?: unknown; confirm_password?: unknown };
   if (typeof body.current_password !== "string" || !body.current_password ||
       typeof body.new_password !== "string" || body.new_password.length < 12 || body.new_password.length > 128 ||
-      body.new_password !== body.confirm_password) {
+      body.new_password !== body.confirm_password || body.new_password === body.current_password) {
     return NextResponse.json({ error: "champs_invalides" }, { status: 400 });
   }
   if (!auth.user.email) return NextResponse.json({ error: "email_compte_indisponible" }, { status: 400 });
@@ -82,6 +84,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "mot_de_passe_compromis", message: leakedPasswordUserMessage() }, { status: 400 });
     }
     return NextResponse.json({ error: "modification_mot_de_passe_impossible" }, { status: 400 });
+  }
+
+  // Lever le drapeau de changement obligatoire (app_metadata, service_role).
+  try {
+    const admin = createSupabaseAdmin();
+    const { data: fresh } = await admin.auth.admin.getUserById(auth.user.id);
+    const appMetadata = { ...(fresh?.user?.app_metadata ?? {}) };
+    delete appMetadata[MUST_CHANGE_PASSWORD_KEY];
+    await admin.auth.admin.updateUserById(auth.user.id, { app_metadata: appMetadata });
+  } catch {
+    return NextResponse.json({ error: "modification_mot_de_passe_impossible" }, { status: 500 });
   }
 
   const response = NextResponse.json({ ok: true, message: "mot_de_passe_modifie" });

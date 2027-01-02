@@ -13,6 +13,8 @@ const SERVICE_SCOPE: ReadonlyArray<{ method: string; pattern: RegExp }> = [
   { method: "POST", pattern: /^\/api\/platform\/schools$/ },
   { method: "PATCH", pattern: /^\/api\/platform\/schools\/[^/]+$/ },
   { method: "GET", pattern: /^\/api\/platform\/accounts$/ },
+  { method: "POST", pattern: /^\/api\/platform\/accounts$/ },
+  { method: "PATCH", pattern: /^\/api\/platform\/accounts\/[^/]+$/ },
 ];
 
 export function isServiceScopeAllowed(method: string, pathname: string): boolean {

@@ -45,7 +45,8 @@ export async function POST(request: NextRequest) {
     ok: true,
     role: account.role,
     school: account.school,
-    redirectTo: accountHome(account),
+    must_change_password: account.mustChangePassword === true,
+    redirectTo: account.mustChangePassword ? "/changer-mot-de-passe" : accountHome(account),
   });
   setSessionCookies(response, data.session);
   return response;

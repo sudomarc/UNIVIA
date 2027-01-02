@@ -28,6 +28,9 @@ export async function resolveSchoolAccess(
 
   const account = await resolveSignedInAccount(accessToken, refreshToken);
   if (!account) return { ok: false, status: 401, error: "session_invalide" };
+  if (account.mustChangePassword) {
+    return { ok: false, status: 403, error: "mot_de_passe_temporaire_a_changer" };
+  }
 
   const role = resolveTenantRole(account.role, account.school?.slug ?? null, slug);
   if (!role) return { ok: false, status: 403, error: "acces_etablissement_refuse" };
