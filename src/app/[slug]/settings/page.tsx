@@ -9,10 +9,11 @@ import styles from "@/components/schools/SchoolWorkspace.module.css";
 export const metadata = { title: "Paramètres — UNIVIA" };
 
 /**
- * Hub Paramètres (2026-12-30) : établissement, année, accès, licence,
- * données, notifications, sécurité, localisation. Director/admin tout ;
- * accountant licence + données ; registrar année scolaire. Les autres
- * rôles staff vont à Mon compte (profil personnel séparé).
+ * Hub Paramètres : réglages de l'établissement seulement
+ * (établissement, année, licence, données, sécurité, localisation).
+ * Director/admin tout ; accountant licence + données ; registrar
+ * année scolaire. Équipe vit en barre latérale, le personnel dans
+ * Mon compte : aucun doublon (2027-01-02).
  */
 export default async function SchoolSettingsPage({
   params,
@@ -37,9 +38,17 @@ export default async function SchoolSettingsPage({
   }
 
   const { access } = result;
-  // Tous les rôles staff ont des paramètres, mais pas les mêmes :
-  // le hub n'affiche que les sections du rôle (Mon compte pour tous,
-  // établissement/licence/données selon le poste).
+  // Le hub n'affiche que les sections établissement du rôle ;
+  // les rôles sans section n'ont pas d'entrée Paramètres du tout
+  // et sont renvoyés vers Mon compte, domicile du personnel.
+  if (
+    access.role !== "director" &&
+    access.role !== "admin" &&
+    access.role !== "accountant" &&
+    access.role !== "registrar"
+  ) {
+    redirect(`/${slug}/account`);
+  }
 
   return (
     <SchoolShell schoolName={access.school.name} slug={slug} role={access.role} email={access.email}>

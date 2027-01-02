@@ -27,8 +27,10 @@ export type SchoolNavigationSection = {
  *   administration, comptabilité — espace Finances.
  * - Présences : scolarité académique, enseignant (ses cours) et
  *   agent de pointage (attendance_scan, cours affectés uniquement).
- * - Équipe : la page /team redirige vers le hub Paramètres, section
- *   accès ; l'entrée pointe donc directement cette section.
+ * - Équipe : espace de travail de la barre latérale (/team), gestion
+ *   quotidienne des comptes et rôles. Un seul domicile (décision
+ *   Patrick 2027-01-02) : pas de section Équipe dans Paramètres,
+ *   aucun raccourci.
  */
 export function getSchoolNavigation(
   slug: string,
@@ -89,7 +91,7 @@ export function getSchoolNavigation(
     items.push({ href: `/${slug}/teachers/payroll`, label: "Paie enseignants" });
   }
   if (admin) {
-    items.push({ href: `/${slug}/settings?section=acces`, label: "Équipe" });
+    items.push({ href: `/${slug}/team`, label: "Équipe" });
   }
   // Rapports (#588) : les KPI y vivent, l'accueil ne montre que la
   // file. Agent de pointage exclu : périmètre scan uniquement, aucun
@@ -148,7 +150,7 @@ const WORKSPACE_ORDER: readonly {
   { id: "assistance", label: "Assistance", icon: "support", suffixes: ["support", "notifications"] },
 ];
 
-/** Dernier segment du chemin, query ignorée (settings?section=acces → settings). */
+/** Dernier segment du chemin, query ignorée (settings?section=licence → settings). */
 export function hrefSuffix(href: string): string {
   return href.split("?")[0].split("/").filter(Boolean).pop() ?? "";
 }
@@ -217,20 +219,30 @@ export function isSchoolNavigationItemActive(pathname: string, href: string): bo
 }
 
 /**
- * Utilitaires de compte (hub Paramètres, 2026-12-30) : hors navigation
- * quotidienne, mais retrouvables dans la recherche Ctrl-K et le menu
- * compte. Mon compte et Paramètres pour tous les rôles staff ; le hub
- * filtre ses sections par rôle. Comptes et Abonnement vivent dans le hub.
+ * Utilitaires : Mon compte (personnel : profil, mot de passe, thème,
+ * préférences de notifications) pour tous les rôles staff. Paramètres
+ * (réglages de l'établissement seulement) uniquement pour les rôles
+ * qui ont une section du hub : direction, administration, comptabilité
+ * (licence/données), scolarité (année). Chaque fonction a exactement
+ * un domicile (2027-01-02) : Équipe en barre latérale, personnel dans
+ * Mon compte, établissement dans Paramètres.
  */
 export function getSchoolUtilityNavigation(
   slug: string,
   role: SchoolRole
 ): SchoolNavigationItem[] {
-  void role;
-  return [
+  const items: SchoolNavigationItem[] = [
     { href: `/${slug}/account`, label: "Mon compte" },
-    { href: `/${slug}/settings`, label: "Paramètres" },
   ];
+  if (
+    role === "director" ||
+    role === "admin" ||
+    role === "accountant" ||
+    role === "registrar"
+  ) {
+    items.push({ href: `/${slug}/settings`, label: "Paramètres" });
+  }
+  return items;
 }
 
 /**
@@ -249,19 +261,20 @@ export function settingsSectionForRole(role: SchoolRole): string {
     case "registrar":
       return "annee";
     default:
-      return "compte";
+      // Rôles sans section du hub : pas d'entrée Paramètres du tout.
+      return "etablissement";
   }
 }
 
 /**
- * Fil d'Ariane des écrans hors navigation quotidienne : les anciennes
- * routes Comptes/Abonnement redirigent vers le hub, leur libellé reste
- * « Paramètres » si elles sont atteintes avant redirection.
+ * Fil d'Ariane des écrans hors navigation quotidienne. L'ancienne
+ * route Abonnement redirige vers le hub (licence) ; Équipe est une
+ * vraie page de la barre latérale.
  */
 export function schoolBreadcrumbLabel(pathname: string): string | null {
   if (pathname.endsWith("/settings")) return "Paramètres";
   if (pathname.endsWith("/account")) return "Mon compte";
-  if (pathname.endsWith("/team")) return "Paramètres";
+  if (pathname.endsWith("/team")) return "Équipe";
   if (pathname.endsWith("/subscription")) return "Paramètres";
   if (pathname.endsWith("/notifications")) return "Notifications";
   return null;

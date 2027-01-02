@@ -60,14 +60,15 @@ test("4. rapport mensuel parent : nom/matricule, jamais UUID", () => {
   assert.match(demo, /student_id: DEMO_STUDENT_ID,\s*\n\s*student_name:/);
 });
 
-test("5. paramètres : section compte, recherche sans accents, pas de doublon", () => {
+test("5. paramètres : établissement seulement, recherche sans accents, pas de doublon", () => {
   const hub = read("src/components/schools/SettingsHub.tsx");
-  assert.match(hub, /const SECTION_IDS = \[\s*\n\s*"compte",/);
+  assert.match(hub, /const SECTION_IDS = \[\s*\n\s*"etablissement",/);
+  assert.doesNotMatch(hub, /"acces"|"compte"|"notifications",/);
   assert.match(hub, /normalizeSearchText\(query\)/);
   assert.doesNotMatch(hub, /id="mon-compte"/);
   const account = read("src/components/schools/AccountWorkspace.tsx");
   assert.doesNotMatch(account, /canOpenSettings/);
-  assert.match(account, /Mon compte et notifications/);
+  assert.match(account, /<NotificationPrefs \/>/);
   assert.equal(normalizeSearchText("  Établissement "), "etablissement");
   assert.equal(normalizeSearchText("Sécurité"), normalizeSearchText("securite"));
 });
@@ -89,7 +90,6 @@ test("6. thème : déconnexion nettoie cookie et clé globale, promesse exacte",
   assert.match(selector, /if \(!userKey\) window\.localStorage\.setItem\(themeStorageKey\(null\)/);
   for (const file of [
     "src/components/schools/AccountWorkspace.tsx",
-    "src/components/schools/SettingsHub.tsx",
   ]) {
     assert.match(read(file), /gardé sur cet appareil pour ton compte/, file);
   }

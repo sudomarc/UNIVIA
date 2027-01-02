@@ -104,7 +104,7 @@ test("paramètres : sections par rôle, cascade, transition, tons tokenisés", (
   const hub = read("src/components/schools/SettingsHub.tsx");
   assert.match(hub, /u-cascade/);
   assert.match(hub, /u-motion-screen/);
-  assert.match(hub, /ThemeSelector/);
+  assert.doesNotMatch(hub, /ThemeSelector/);
   // Licence et formule en lecture seule, rôles bornés (en-tête du fichier).
   assert.match(hub, /Licence et formule en lecture seule/);
   const css = read("src/components/schools/SettingsHub.module.css");
@@ -152,9 +152,8 @@ test("notifications et compte : cascade, réessai, thème gardé", () => {
   const account = read("src/components/schools/AccountWorkspace.tsx");
   assert.match(account, /ThemeSelector/);
   assert.match(account, /u-motion-screen/);
-  // Paramètres ouvert à tous les rôles staff, texte exact par rôle.
-  assert.match(account, /settingsHint/);
-  assert.doesNotMatch(account, /canOpenSettings/);
+  // Domicile unique : pas de raccourci Paramètres depuis Mon compte.
+  assert.doesNotMatch(account, /settingsHint|canOpenSettings/);
 });
 
 test("portails élève/parent : consultation uniquement, squelettes, cascade", () => {

@@ -157,8 +157,8 @@ const INTENTIONS: readonly Intention[] = [
     label: "Équipe et rôles",
     hint: "Comptes de l'établissement",
     keywords: "equipe comptes roles invitations utilisateurs personnel",
-    // /team redirige vers cette section du hub Paramètres.
-    targets: ["settings?section=acces"],
+    // Domicile unique : barre latérale /team, pas Paramètres.
+    targets: ["team"],
   },
   {
     id: "rapports",
@@ -173,16 +173,16 @@ const INTENTIONS: readonly Intention[] = [
     hint: "Clair, Sombre, Éditorial, Système",
     keywords:
       "theme apparence sombre clair editorial systeme couleurs mon compte mot de passe profil session",
-    targets: ["account", "settings"],
+    targets: ["account"],
   },
   {
     id: "parametres",
     label: "Paramètres",
     // Hint remplacé par rôle dans buildCommandItems (sections
     // réellement visibles du hub pour ce rôle).
-    hint: "Mon compte et apparence",
+    hint: "Réglages de l’établissement",
     keywords: "parametres reglages licence abonnement ecole",
-    targets: ["settings", "account"],
+    targets: ["settings"],
   },
   {
     id: "notifications",
@@ -217,22 +217,21 @@ export function normalizeCommandText(value: string): string {
 }
 
 /**
- * Hint Paramètres honnête par rôle : seules les sections du hub
- * réellement visibles pour ce rôle (même visibilité que
- * SettingsHub : établissement/accès/licence/données selon le poste,
- * compte + notifications pour tous).
+ * Hint Paramètres honnête par rôle : réglages de l'établissement
+ * seulement (même visibilité que SettingsHub). Le personnel vit
+ * dans Mon compte, Équipe dans la barre latérale.
  */
 function settingsHintForRole(role: SchoolRole): string {
   switch (role) {
     case "director":
     case "admin":
-      return "Établissement, accès, licence et données";
+      return "Établissement, licence et données";
     case "accountant":
-      return "Licence, données et mon compte";
+      return "Licence et données";
     case "registrar":
-      return "Année scolaire et mon compte";
+      return "Année scolaire";
     default:
-      return "Mon compte, thème et notifications";
+      return "Réglages de l’établissement";
   }
 }
 
@@ -255,8 +254,8 @@ export function buildCommandItems(
   role?: SchoolRole
 ): CommandItem[] {
   const available = navigation.filter((item) => !item.disabled);
-  // Clé = suffixe + query éventuelle : « settings?section=acces »
-  // (Équipe) ne se confond pas avec « settings » (Paramètres).
+  // Clé = suffixe + query éventuelle : un lien profond
+  // (settings?section=licence) ne se confond pas avec « settings ».
   const byTarget = new Map<string, SchoolNavigationItem>();
   for (const item of available) {
     const query = item.href.split("?")[1];
