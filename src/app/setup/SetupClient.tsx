@@ -213,6 +213,24 @@ export default function SetupClient() {
         setError("Cette licence a été révoquée. Contactez le support UNIVIA.");
         return;
       }
+      // Double vérification en ligne auprès du registre Carbone : une
+      // licence révoquée puis effacée, ou inconnue du registre, est
+      // refusée même si elle est absente de la liste signée.
+      const online = await fetch("/api/license/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ license_token: licenseToken.trim() }),
+      }).then(async (r) => ({ ok: r.ok, data: await r.json().catch(() => ({})) as { error?: string } }))
+        .catch(() => ({ ok: false, data: { error: "unreachable" } }));
+      if (!online.ok) {
+        setError(online.data.error === "revoked"
+          ? "Cette licence a été révoquée. Contactez le support UNIVIA."
+          : online.data.error === "unknown"
+            ? "Cette licence est inconnue du registre UNIVIA. Vérifiez la clé ou contactez le support."
+            : "La licence ne peut pas être vérifiée en ligne pour le moment. Vérifiez la connexion puis réessayez ; aucune activation n’a été effectuée.");
+        return;
+      }
       if (apply({ type: "license_activated", license: result.license })) {
         verifiedLicenseToken.current = licenseToken.trim();
         setHasVerifiedLicenseToken(true);
@@ -280,8 +298,16 @@ export default function SetupClient() {
           setError("La liste de révocation des licences ne peut pas être vérifiée pour le moment. Vérifiez la connexion puis réessayez.");
         } else if (data.error === "trop_de_requetes") {
           setError("Trop d’essais. Attendez une minute puis réessayez.");
+        } else if (data.error === "etablissement_introuvable") {
+          setError("L’école de cette licence n’existe pas encore dans UNIVIA. La licence seule ne crée pas l’école : crée d’abord l’école et son compte directeur, ou contacte le support. Aucun mot de passe n’a été créé, tu restes à cette étape.");
+        } else if (data.error === "etablissement_suspendu") {
+          setError("Cette école est suspendue dans UNIVIA. Contacte le support avant de continuer. Aucun mot de passe n’a été créé.");
+        } else if (data.error === "licence_revoquee") {
+          setError("Cette licence a été révoquée. Contactez le support UNIVIA. Aucun mot de passe n’a été créé.");
+        } else if (data.error === "licence_inconnue") {
+          setError("Cette licence est inconnue du registre UNIVIA. Vérifiez la clé ou contactez le support. Aucun mot de passe n’a été créé.");
         } else {
-          setError("Le mot de passe n’a pas pu être enregistré. Réessayez.");
+          setError("Le mot de passe n’a pas pu être enregistré (" + (data.error || "erreur inconnue") + "). Aucun mot de passe n’a été créé, tu restes à cette étape : réessaie.");
         }
         return;
       }

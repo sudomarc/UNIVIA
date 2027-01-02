@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { setSessionCookies, supabaseAnonKey, supabaseUrl } from "@/lib/auth";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
-import { configuredRevocationList } from "@/lib/revocation-distribution";
+import { configuredRevocationList, verifyLicenceOnline } from "@/lib/revocation-distribution";
 import {
   UNIVIA_LICENSE_PUBLIC_KEYS_B64URL,
   validatePasswordChoice,
@@ -63,6 +63,16 @@ export async function POST(request: NextRequest) {
   }
   if (!license.ok || license.license.status === "revoked") {
     return NextResponse.json({ error: "licence_invalide" }, { status: 403 });
+  }
+  // Double vérification en ligne : révoquée/inconnue du registre Carbone
+  // = refus, même absente de la liste signée (bug 2027-01-02).
+  const online = await verifyLicenceOnline(body.license_token.trim());
+  if (!online.ok) {
+    return NextResponse.json(
+      { error: online.error === "unreachable" ? "revocation_list_unavailable"
+          : online.error === "revoked" ? "licence_revoquee"
+          : online.error === "unknown" ? "licence_inconnue" : "licence_invalide" },
+      { status: online.error === "unreachable" ? 503 : 403 });
   }
 
   try {
