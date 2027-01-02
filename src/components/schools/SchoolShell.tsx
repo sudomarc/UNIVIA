@@ -11,10 +11,12 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
@@ -39,6 +41,14 @@ import {
   studentCommandItems,
   type CommandItem,
 } from "@/lib/command-palette";
+import {
+  parseResume,
+  pinnedActions,
+  resumeItemForPathname,
+  resumeStorageKey,
+  serializeResume,
+  type ResumeEntry,
+} from "@/lib/resume";
 import type { SchoolRole } from "@/lib/school-permissions";
 import { Button } from "@/components/ui/Button";
 import { Cascade, Pressable, ScreenTransition } from "@/components/ui/motion";
@@ -430,6 +440,64 @@ export default function SchoolShell({
   // intentions. Une intention n'existe que si sa cible est dans cette
   // liste : jamais de page hors rôle, jamais de module gelé.
   const utilityNavigation = getSchoolUtilityNavigation(slug, role);
+  // Reprise « où tu étais » (tranche 5) : dernier écran du rôle,
+  // local, par compte + établissement. Lu hors React comme le
+  // thème (snapshot serveur null, jamais de mismatch).
+  const allowedResumeItems = useMemo(
+    () => [
+      ...navigation,
+      ...utilityNavigation,
+      { href: `/${slug}/notifications`, label: "Notifications" },
+    ],
+    // utilityNavigation est reconstruit à chaque rendu, sans état.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [navigation, slug]
+  );
+  const resumeKey = resumeStorageKey(email, slug);
+  const subscribeResume = useCallback((onChange: () => void) => {
+    window.addEventListener("univia-resume-change", onChange);
+    window.addEventListener("storage", onChange);
+    return () => {
+      window.removeEventListener("univia-resume-change", onChange);
+      window.removeEventListener("storage", onChange);
+    };
+  }, []);
+  const readResumeRaw = useCallback(() => {
+    if (!resumeKey) return null;
+    try {
+      return window.localStorage.getItem(resumeKey);
+    } catch {
+      return null;
+    }
+  }, [resumeKey]);
+  const resumeRaw = useSyncExternalStore(
+    subscribeResume,
+    readResumeRaw,
+    () => null
+  );
+  const resumeEntry = parseResume(resumeRaw, allowedResumeItems);
+  // Enregistrer chaque écran visité (chemin seul, aucun
+  // identifiant). Aujourd'hui ne s'enregistre pas : la reprise
+  // pointe le dernier vrai écran.
+  useEffect(() => {
+    if (!resumeKey) return;
+    const item = resumeItemForPathname(pathname, allowedResumeItems);
+    if (!item) return;
+    const entry: ResumeEntry = {
+      href: item.href,
+      label: item.label,
+      workspace: currentWorkspace?.label ?? "",
+      at: Date.now(),
+    };
+    try {
+      window.localStorage.setItem(resumeKey, serializeResume(entry));
+      window.dispatchEvent(new Event("univia-resume-change"));
+    } catch {
+      // Écriture impossible : pas de reprise, rien d'autre.
+    }
+    // currentWorkspace dérive de pathname, déjà en dépendance.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, resumeKey, allowedResumeItems]);
   const commandItems = useMemo(() => {
     const seen = new Set(navigation.map((item) => item.href));
     const extras = [
@@ -450,10 +518,45 @@ export default function SchoolShell({
       : "";
   const studentItems = studentResult.key === studentKey ? studentResult.items : [];
   const studentSearching = studentKey !== "" && studentSearchingKey === studentKey;
+  // Actions épinglées du rôle + reprise : en tête de la commande
+  // vide et dans le panneau Pilotage. Toujours filtrées par la
+  // navigation réelle du rôle.
+  const pinned = pinnedActions(role, navigation);
+  const resumeVisible =
+    resumeEntry && resumeEntry.href !== pathname ? resumeEntry : null;
+  const emptyQueryHeads: CommandItem[] = searchQuery.trim()
+    ? []
+    : [
+        ...(resumeVisible
+          ? [{
+              id: "resume",
+              label: `Reprendre : ${resumeVisible.label}`,
+              hint: resumeVisible.workspace
+                ? `Où tu étais · ${resumeVisible.workspace}`
+                : "Où tu étais",
+              href: resumeVisible.href,
+              kind: "page" as const,
+              keywords: "",
+            }]
+          : []),
+        ...pinned.map((item) => ({
+          id: `pinned-${item.href}`,
+          label: item.label,
+          hint: "Action épinglée",
+          href: item.href,
+          kind: "page" as const,
+          keywords: "",
+        })),
+      ];
+  const headHrefs = new Set(emptyQueryHeads.map((item) => item.href));
   const searchResults = (
     studentQuery?.explicitSegment
       ? [...studentItems, ...localResults]
-      : [...localResults, ...studentItems]
+      : [
+          ...emptyQueryHeads,
+          ...localResults.filter((item) => !headHrefs.has(item.href)),
+          ...studentItems,
+        ]
   ).slice(0, 12);
 
   // Recherche d'élèves débouncée, uniquement pour les rôles autorisés ;
@@ -682,6 +785,9 @@ export default function SchoolShell({
   };
   return (
     <div className={styles.shell}>
+      <a href="#univia-main" className={styles.skipLink}>
+        Aller au contenu
+      </a>
       {workspaceSheetOpen && (
         <button
           type="button"
@@ -772,6 +878,45 @@ export default function SchoolShell({
               {activeWorkspace.items.map(renderNavItem)}
             </Cascade>
           </nav>
+          {activeWorkspace.id === "pilotage" ? (
+            <div className={styles.pilotageExtras}>
+              {resumeVisible ? (
+                <section aria-label="Reprendre où tu étais">
+                  <h2 className={styles.pilotageHeading}>Reprendre</h2>
+                  <Link
+                    href={resumeVisible.href}
+                    prefetch={!demoMode}
+                    className={styles.resumeCard}
+                    onClick={navClick(resumeVisible.href, () => {
+                      setPendingHref(resumeVisible.href);
+                      setWorkspaceSheetOpen(false);
+                    })}
+                  >
+                    <span className={styles.resumeText}>
+                      <strong>{resumeVisible.label}</strong>
+                      <small>
+                        Où tu étais
+                        {resumeVisible.workspace
+                          ? ` · ${resumeVisible.workspace}`
+                          : ""}
+                      </small>
+                    </span>
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                </section>
+              ) : null}
+              {pinned.length ? (
+                <section aria-label="Actions épinglées">
+                  <h2 className={styles.pilotageHeading}>
+                    Actions épinglées
+                  </h2>
+                  <div className={styles.navSection}>
+                    {pinned.map(renderNavItem)}
+                  </div>
+                </section>
+              ) : null}
+            </div>
+          ) : null}
         </section>
       ) : null}
 
@@ -838,8 +983,23 @@ export default function SchoolShell({
                     </div>
                     <button type="button" className={styles.popoverClose} onClick={() => setNotificationsOpen(false)} aria-label="Fermer les notifications">×</button>
                   </header>
-                  {notificationLoading ? <p className={styles.popoverMessage}>Chargement…</p> : null}
-                  {notificationError ? <p className={styles.popoverError} role="alert">{notificationError}</p> : null}
+                  {notificationLoading ? (
+                    <div className={styles.popoverSkeleton} role="status" aria-label="Chargement des notifications">
+                      <span /><span /><span />
+                    </div>
+                  ) : null}
+                  {notificationError ? (
+                    <p className={styles.popoverError} role="alert">
+                      {notificationError}{" "}
+                      <button
+                        type="button"
+                        className={styles.popoverRetry}
+                        onClick={() => void loadNotificationPreview()}
+                      >
+                        Réessayer
+                      </button>
+                    </p>
+                  ) : null}
                   {!notificationLoading && !notificationError && notificationRows?.length === 0 ? (
                     <p className={styles.popoverMessage}>Rien pour le moment.</p>
                   ) : null}
@@ -1018,7 +1178,7 @@ export default function SchoolShell({
           </>
         )}
         {logoutError && <p className={styles.logoutError} role="alert">{logoutError}</p>}
-        <main className={styles.content}>
+        <main className={styles.content} id="univia-main" tabIndex={-1}>
           <ScreenTransition key={pathname}>{children}</ScreenTransition>
         </main>
       </div>

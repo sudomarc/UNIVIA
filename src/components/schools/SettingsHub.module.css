@@ -620,6 +620,12 @@
   transition: background 0.18s ease;
   padding: 0;
 }
+.toggle::after {
+  content: "";
+  position: absolute;
+  inset: -7px -4px;
+}
+.toggle:focus-visible { outline: 2px solid var(--univia-blue); outline-offset: 3px; }
 .toggle:disabled {
   opacity: 0.55;
   cursor: default;

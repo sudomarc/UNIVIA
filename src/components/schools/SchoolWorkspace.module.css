@@ -502,7 +502,7 @@
 .notificationContent > p { margin: 0; color: var(--univia-ink-soft); font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; }
 .notificationMeta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--univia-ink-muted); font-size: 12px; }
 .notificationActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.notificationActions button { min-height: 34px; padding-inline: 14px; font-size: 13px; }
+.notificationActions button { min-height: 44px; padding-inline: 14px; font-size: 13px; }
 .notificationAction { width: fit-content; color: var(--univia-navy); font-size: 13.5px; font-weight: 650; }
 .preferenceGroup { display: grid; }
 .preferenceGroup h3 {
@@ -593,8 +593,9 @@
 }
 .modalTitle { margin: 0; color: var(--univia-ink); font-size: 21px; font-weight: 720; letter-spacing: -.02em; }
 .modalClose {
-  flex: 0 0 34px;
-  height: 34px;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   border: 0;

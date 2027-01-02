@@ -23,7 +23,7 @@
 .financeBarLine { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; }
 .barLabel { font-size: 12px; color: var(--univia-ink-muted); }
 .barTrack { height: 8px; border-radius: 999px; background: var(--univia-fill); overflow: hidden; }
-.collectedBar, .expenseBar { display: block; height: 100%; border-radius: 999px; transition: width .4s ease; }
+.collectedBar, .expenseBar { display: block; height: 100%; border-radius: 999px; width: 100%; transform-origin: left; transition: transform .4s ease; }
 .collectedBar { background: var(--univia-success); }
 .expenseBar { background: var(--univia-accent); }
 .financeBarLine strong { font-size: 13px; font-weight: 600; color: var(--univia-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }

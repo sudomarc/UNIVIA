@@ -15,7 +15,10 @@ test('comptabilité : encaissement en feuille, confirmation avant, reçu après'
 
   await page.goto('/demo/etablissement-1#accountant/accounting');
   await expect(page.getByRole('heading', { name: 'Comptabilité', level: 1 })).toBeVisible();
+  // Tranche 5 : un sujet à la fois, impayés dans « À traiter ».
+  await page.getByRole('tab', { name: /À traiter/ }).click();
   await expect(page.getByRole('heading', { name: 'Impayés à relancer' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Opérations' }).click();
 
   // Rien versé : le règlement s'ouvre en feuille depuis le bouton +.
   await page.getByRole('button', { name: '+ Encaisser' }).click();
@@ -49,6 +52,7 @@ test('comptabilité : encaissement en feuille, confirmation avant, reçu après'
 
 test('validation comptable : Valider ouvre une confirmation, pas un appel direct', async ({ page }) => {
   await page.goto('/demo/etablissement-1#accountant/accounting');
+  await page.getByRole('tab', { name: /À traiter/ }).click();
   await expect(page.getByRole('heading', { name: 'Validation', level: 2 })).toBeVisible();
 
   await page.getByRole('button', { name: 'Valider', exact: true }).first().click();
@@ -87,13 +91,16 @@ test('scolarité, classes, admissions, équipe : écrans touchés, 3 thèmes, mo
 
   // 3 thèmes sur la comptabilité (comptable), disposition stable.
   await page.goto('/demo/etablissement-1#accountant/accounting');
+  await page.getByRole('tab', { name: 'Opérations' }).click();
   for (const theme of ['clair', 'sombre', 'editorial'] as const) {
     await page.evaluate((value) => {
       document.documentElement.setAttribute('data-theme', value);
     }, theme);
     await expect(page.getByRole('button', { name: '+ Encaisser' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Impayés à relancer' })).toBeVisible();
   }
+  await page.getByRole('tab', { name: /À traiter/ }).click();
+  await expect(page.getByRole('heading', { name: 'Impayés à relancer' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Opérations' }).click();
 
   // Mobile : feuille d'encaissement pleine largeur, commande en bas là.
   await page.setViewportSize({ width: 390, height: 844 });

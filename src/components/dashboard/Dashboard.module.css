@@ -32,10 +32,10 @@
   border: 0; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer;
   text-decoration: none; transition: background .15s ease, transform .1s ease, opacity .15s ease;
 }
-.button { min-height: 44px; padding: 10px 22px; background: var(--univia-navy); color: #fff; font-size: 15px; }
+.button { min-height: 44px; padding: 10px 22px; background: var(--univia-navy); color: var(--univia-on-primary); font-size: 15px; }
 .button:hover { background: var(--univia-navy-hover); text-decoration: none; }
 .buttonOutline { min-height: 40px; padding: 8px 18px; background: var(--univia-blue-soft); color: var(--univia-navy); font-size: 14px; }
-.buttonOutline:hover { background: #dbe8f5; text-decoration: none; }
+.buttonOutline:hover { background: var(--univia-blue-soft); text-decoration: none; }
 .buttonSmall { min-height: 34px; padding: 6px 14px; background: var(--univia-fill); color: var(--univia-ink); font-size: 13px; }
 .button:active, .buttonOutline:active, .buttonSmall:active { transform: scale(.98); }
 .button:disabled, .buttonOutline:disabled { opacity: .5; cursor: default; }

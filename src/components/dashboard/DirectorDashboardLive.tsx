@@ -89,14 +89,14 @@ function FinanceOverview({ finance, state }: {
                 <div className={styles.financeBarLine}>
                   <span className={styles.barLabel}>Entrées</span>
                   <span className={styles.barTrack} role="progressbar" aria-label={`Encaissements ${row.label}`} aria-valuemin={0} aria-valuemax={max} aria-valuenow={row.collected}>
-                    <span className={styles.collectedBar} style={{ width: Math.round(row.collected / max * 100) + "%" }} />
+                    <span className={styles.collectedBar} style={{ transform: `scaleX(${max ? row.collected / max : 0})` }} />
                   </span>
                   <strong>{money(row.collected)}</strong>
                 </div>
                 <div className={styles.financeBarLine}>
                   <span className={styles.barLabel}>Sorties</span>
                   <span className={styles.barTrack} role="progressbar" aria-label={`Dépenses ${row.label}`} aria-valuemin={0} aria-valuemax={max} aria-valuenow={row.expenses}>
-                    <span className={styles.expenseBar} style={{ width: Math.round(row.expenses / max * 100) + "%" }} />
+                    <span className={styles.expenseBar} style={{ transform: `scaleX(${max ? row.expenses / max : 0})` }} />
                   </span>
                   <strong>{money(row.expenses)}</strong>
                 </div>

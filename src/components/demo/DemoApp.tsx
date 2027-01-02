@@ -25,6 +25,7 @@ import RoleDashboardInsights from "@/components/dashboard/RoleDashboardInsights"
 import AcademicStructureManager from "@/components/schools/AcademicStructureManager";
 import AcademicStructureWorkspace from "@/components/schools/AcademicStructureWorkspace";
 import AccountingWorkspace, { type ExpenseRecord } from "@/components/schools/AccountingWorkspace";
+import AccountingSegments from "@/components/schools/AccountingSegments";
 import AdmissionsWorkspace from "@/components/schools/AdmissionsWorkspace";
 import AttendanceWorkspace from "@/components/schools/AttendanceWorkspace";
 import FeeManager from "@/components/schools/FeeManager";
@@ -687,6 +688,12 @@ export default function DemoApp() {
       <div className={styles.page}>
         <PageHeader eyebrow="UNIVIA · FINANCES" title="Comptabilité" lead={`Suivi des règlements, des dépenses et des frais programmés de ${DEMO_SCHOOL_NAME}.`} />
         <div className={styles.demoNotice}>Données de démonstration : les opérations affichées sont fictives.</div>
+        <AccountingSegments
+          pendingCount={state.payments.filter((payment) => payment.validation_status === "pending").length}
+        >
+          {{
+            synthese: (
+              <>
         <section className={styles.metrics} aria-label="Synthèse financière">
           <Metric label="Encaissements" value={money(collected)} hint="Paiements validés ou historiques" />
           <Metric label="Dépenses" value={money(spent)} hint="Total des dépenses" />
@@ -733,6 +740,9 @@ export default function DemoApp() {
             </div>
           </article>
         </section>
+              </>
+            ),
+            rapport: (
         <section className={styles.panel} aria-label="Rapport comptabilité filtré">
           <div className={styles.panelHeader}>
             <div>
@@ -770,6 +780,9 @@ export default function DemoApp() {
             </div>
           </div>
         </section>
+            ),
+            "a-traiter": (
+              <>
         <section className={styles.panel} aria-label="Files comptables">
           <div className={styles.panelBody}>
             <ul className={styles.panelList}>
@@ -792,6 +805,10 @@ export default function DemoApp() {
         <section className={styles.sectionStack} aria-label="Relance des impayés">
           <OverdueBulkRelance slug={DEMO_SLUG} />
         </section>
+              </>
+            ),
+            frais: (
+              <>
         <section className={styles.sectionStack} aria-label="Génération des obligations">
           <FeeObligationGeneration slug={DEMO_SLUG} role={role} />
         </section>
@@ -805,6 +822,9 @@ export default function DemoApp() {
         <section className={styles.sectionStack} aria-label="Justificatifs de bourse">
           <ScholarshipDocuments slug={DEMO_SLUG} role={role} />
         </section>
+              </>
+            ),
+            operations: (
         <section className={styles.sectionStack} aria-label="Opérations comptables">
           <div>
             <p className={styles.eyebrow}>SAISIE ET SUIVI</p>
@@ -827,6 +847,9 @@ export default function DemoApp() {
             expenseTraceabilityAvailable
           />
         </section>
+            ),
+          }}
+        </AccountingSegments>
       </div>
     );
   }
