@@ -247,9 +247,9 @@ test("commande : recherche accents/casse, multi-mots, requête vide, clavier", (
   assert.equal(moveCommandSelection(0, 1, 0), -1);
 });
 
-test("shell : rail, commande permanente, clavier, thème du compte", () => {
+test("shell : menu unique, commande permanente, clavier, thème du compte", () => {
   const shell = readFileSync("src/components/schools/SchoolShell.tsx", "utf8");
-  assert.match(shell, /aria-label="Espaces de travail"/);
+  assert.match(shell, /aria-label="Navigation de l'établissement"/);
   assert.match(shell, /Que veux-tu faire \?/);
   assert.match(shell, /event\.key\.toLowerCase\(\) === "k"/);
   assert.match(shell, /ArrowDown/);

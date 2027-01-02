@@ -96,17 +96,17 @@ test("espaces de travail : rien retiré, tous rôles et modes pilote", () => {
   }
 });
 
-test("le shell disposition 2 expose rail d'espaces, commande Ctrl-K et commande mobile", () => {
+test("le shell disposition 2 expose menu unique en sections, commande Ctrl-K et commande mobile", () => {
   // Refonte disposition 2 (2027-01-02) : le menu « Plus » et la barre
-  // basse #593 sont remplacés par le rail d'espaces + la barre de
+  // basse #593 sont remplacés par le menu unique en sections + la barre de
   // commande permanente. Rien n'est perdu : voir redesign-tranche1.
   const shell = readFileSync("src/components/schools/SchoolShell.tsx", "utf8");
-  assert.match(shell, /aria-label="Espaces de travail"/);
+  assert.match(shell, /aria-label="Navigation de l'établissement"/);
   assert.match(shell, /Que veux-tu faire \?/);
   assert.match(shell, /event\.key\.toLowerCase\(\) === "k"/);
   assert.match(shell, /buildCommandItems\(\[\.\.\.navigation, \.\.\.extras\], role\)/);
   assert.match(shell, /className=\{styles\.mobileCommandBar\}/);
-  assert.match(shell, /activeWorkspace\.items\.map\(renderNavItem\)/);
+  assert.match(shell, /workspace\.items\.map\(renderNavItem\)/);
 });
 
 test("recherche commande insensible aux accents et à la casse", () => {
