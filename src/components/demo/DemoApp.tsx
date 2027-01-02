@@ -49,6 +49,8 @@ import SettingsHub from "@/components/schools/SettingsHub";
 import AccountWorkspace from "@/components/schools/AccountWorkspace";
 import SupportWorkspace from "@/components/schools/SupportWorkspace";
 import TeacherWorkspace from "@/components/schools/TeacherWorkspace";
+import TeacherPayrollWorkspace from "@/components/schools/TeacherPayrollWorkspace";
+import TimetableManager from "@/components/schools/TimetableManager";
 import TeachingSessions, { type SessionRow } from "@/components/schools/TeachingSessions";
 import CandidatePortal from "@/components/admissions/CandidatePortal";
 import { invalidateListCache } from "@/components/schools/listCache";
@@ -91,8 +93,12 @@ import {
   summarizeQueueTiming,
 } from "@/lib/scolarite-workspace";
 import { roleCanAccess, type SchoolRole } from "@/lib/school-permissions";
-import type { SchoolNavigationItem } from "@/lib/school-navigation";
+import { getSchoolNavigation } from "@/lib/school-navigation";
 import { buildNowFocus } from "@/lib/work-queue";
+import {
+  isAccountingViewId,
+  type AccountingViewId,
+} from "@/lib/accounting-views";
 import { schoolInstant } from "@/lib/time";
 import type { ProgressionCohortRow } from "@/lib/progression-cohort";
 import type { TeacherAssignmentDisplay } from "@/lib/teacher-workspace";
@@ -122,53 +128,49 @@ type Screen =
   | "dashboard" | "scolarite" | "grades" | "sessions" | "qr" | "classes"
   | "attendance" | "school-life" | "accounting" | "team" | "reports"
   | "support" | "admissions" | "academic-structure" | "notifications"
-  | "settings" | "subscription" | "account" | "portal";
+  | "settings" | "subscription" | "account" | "portal"
+  | "timetable" | "teachers-payroll";
 
 const SCREENS: Screen[] = [
   "dashboard", "scolarite", "grades", "sessions", "qr", "classes",
   "attendance", "school-life", "accounting", "team", "reports",
   "support", "admissions", "academic-structure", "notifications",
   "settings", "subscription", "account", "portal",
+  "timetable", "teachers-payroll",
 ];
 
-function allowedScreens(actor: DemoActor): Screen[] {
-  if (actor === "student" || actor === "guardian" || actor === "candidate") return ["portal"];
-  const role = actor as SchoolRole;
-  const academic = roleCanAccess(role, "academic_write");
-  const admin = role === "director" || role === "admin";
-  const screens: Screen[] = ["dashboard", "support", "notifications", "account"];
-  if (admin || role === "registrar") screens.push("scolarite");
-  if (academic || role === "teacher") screens.push("grades", "sessions");
-  if (academic) screens.push("qr", "classes", "attendance", "school-life");
-  if (role === "teacher") screens.push("attendance", "school-life");
-  if (role === "accountant") screens.push("accounting");
-  if (admin) screens.push("team", "academic-structure");
-  if (admin || role === "accountant" || role === "registrar") screens.push("settings");
-  if (admin || role === "accountant") screens.push("subscription");
-  if (role !== "attendance_agent") screens.push("reports"); // KPI dans Rapports (#588), agent scan uniquement
-  if (roleCanAccess(role, "admissions_read")) screens.push("admissions");
-  if (role === "attendance_agent") screens.push("attendance");
-  return screens;
+/** Chemin réel d'un écran démo (la paie vit sous /teachers/payroll). */
+function screenPath(screen: Screen): string {
+  return screen === "teachers-payroll"
+    ? `/${DEMO_SLUG}/teachers/payroll`
+    : `/${DEMO_SLUG}/${screen}`;
 }
 
-function extraNavigation(actor: DemoActor): SchoolNavigationItem[] {
-  if (actor === "student" || actor === "guardian" || actor === "candidate") return [];
-  const role = actor as SchoolRole;
-  const items: SchoolNavigationItem[] = [];
-  if (roleCanAccess(role, "admissions_read")) {
-    items.push({ href: `/${DEMO_SLUG}/admissions`, label: "Admissions" });
+function screenForHref(href: string): Screen | null {
+  const path = href.split("?")[0];
+  if (path === `/${DEMO_SLUG}/teachers/payroll`) return "teachers-payroll";
+  const segment = path.split("/").filter(Boolean).pop() ?? "";
+  return SCREENS.includes(segment as Screen) ? (segment as Screen) : null;
+}
+
+/**
+ * Écrans autorisés = navigation réelle du rôle (même
+ * getSchoolNavigation que l'app, mode pilote off pour montrer aussi
+ * les modules post-pilote) + utilitaires du shell. Aucune entrée
+ * démo divergente : si l'app ne montre pas un écran au rôle, la
+ * démo ne le montre pas non plus.
+ */
+function allowedScreens(actor: DemoActor): Screen[] {
+  if (actor === "student" || actor === "guardian" || actor === "candidate") return ["portal"];
+  const screens: Screen[] = [];
+  for (const item of getSchoolNavigation(DEMO_SLUG, actor, false)) {
+    const screen = screenForHref(item.href);
+    if (screen && !screens.includes(screen)) screens.push(screen);
   }
-  if (roleCanAccess(role, "academic_write")) {
-    items.push({ href: `/${DEMO_SLUG}/school-life`, label: "Vie scolaire" });
+  for (const screen of ["notifications", "account", "settings"] as Screen[]) {
+    if (!screens.includes(screen)) screens.push(screen);
   }
-  if (role === "director" || role === "admin") {
-    items.push({ href: `/${DEMO_SLUG}/academic-structure`, label: "Structure LMD" });
-  }
-  if (role === "attendance_agent") {
-    items.push({ href: `/${DEMO_SLUG}/attendance`, label: "Présences" });
-  }
-  items.push({ href: `/${DEMO_SLUG}/notifications`, label: "Notifications" });
-  return items;
+  return screens;
 }
 
 /** QR réel généré localement (aucun appel à l'API cartes). */
@@ -226,6 +228,7 @@ export default function DemoApp() {
   const [actor, setActor] = useState<DemoActor>("director");
   const [screen, setScreen] = useState<Screen>("dashboard");
   const [settingsSection, setSettingsSection] = useState<string | null>(null);
+  const [accountingView, setAccountingView] = useState<AccountingViewId>("synthese");
   const [ficheEleve, setFicheEleve] = useState<{ id: string; segment: "scolarite" | "presence" | "notes" } | null>(null);
   const [version, setVersion] = useState(0);
 
@@ -295,7 +298,7 @@ export default function DemoApp() {
       const hashActor = ROLE_ORDER.includes(match[0] as DemoActor) ? (match[0] as DemoActor) : null;
       const hashScreen = SCREENS.includes(match[1] as Screen) ? (match[1] as Screen) : null;
       if (hashActor) {
-        const fallback: Screen = hashActor === "student" || hashActor === "guardian" || hashActor === "candidate" ? "portal" : "dashboard";
+        const fallback: Screen = allowedScreens(hashActor)[0] ?? "dashboard";
         const target = hashScreen && allowedScreens(hashActor).includes(hashScreen) ? hashScreen : fallback;
         sharedActor = hashActor;
         setActor(hashActor);
@@ -321,10 +324,11 @@ export default function DemoApp() {
         router.push("/demo");
         return;
       }
-      const match = href.match(new RegExp(`^/${DEMO_SLUG}/([a-z-]+)`));
-      const target = match && SCREENS.includes(match[1] as Screen) ? (match[1] as Screen) : "dashboard";
+      const target = screenForHref(href) ?? allowedScreens(actor)[0] ?? "dashboard";
       const query = new URLSearchParams(href.split("?")[1] ?? "");
       const section = query.get("section");
+      const vue = query.get("vue");
+      if (isAccountingViewId(vue)) setAccountingView(vue);
       const eleve = query.get("eleve");
       const segment = query.get("segment");
       setFicheEleve(
@@ -344,7 +348,7 @@ export default function DemoApp() {
               ? section
               : null
       );
-      navigate(actor, allowedScreens(actor).includes(target) ? target : "dashboard");
+      navigate(actor, allowedScreens(actor).includes(target) ? target : (allowedScreens(actor)[0] ?? "dashboard"));
     },
     [actor, navigate, router]
   );
@@ -362,7 +366,7 @@ export default function DemoApp() {
   };
 
   const switchActor = (next: DemoActor) => {
-    const fallback: Screen = next === "student" || next === "guardian" || next === "candidate" ? "portal" : "dashboard";
+    const fallback: Screen = allowedScreens(next)[0] ?? "dashboard";
     navigate(next, allowedScreens(next).includes(screen) ? screen : fallback);
   };
 
@@ -689,6 +693,8 @@ export default function DemoApp() {
         <PageHeader eyebrow="UNIVIA · FINANCES" title="Comptabilité" lead={`Suivi des règlements, des dépenses et des frais programmés de ${DEMO_SCHOOL_NAME}.`} />
         <div className={styles.demoNotice}>Données de démonstration : les opérations affichées sont fictives.</div>
         <AccountingSegments
+          key={accountingView}
+          initialView={accountingView}
           pendingCount={state.payments.filter((payment) => payment.validation_status === "pending").length}
         >
           {{
@@ -1201,6 +1207,41 @@ export default function DemoApp() {
           </div>
         );
       }
+      case "timetable":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="PLANNING" title="Emploi du temps" lead={`Classes, enseignants et salles de ${DEMO_SCHOOL_NAME} (données fictives).`} />
+            <TimetableManager
+              slug={DEMO_SLUG}
+              canManage={roleCanAccess(role, "academic_write")}
+              classes={state.classes.map((classe) => ({ id: classe.id, label: [classe.nom, classe.niveau].filter(Boolean).map(String).join(" — ") }))}
+              teachers={state.teachers.map((teacher) => ({ id: teacher.id, label: [teacher.prenom, teacher.nom].filter(Boolean).map(String).join(" ") }))}
+              rooms={[]}
+              initialCourses={state.courses.map((course) => ({
+                id: course.id,
+                nom: String(course.nom),
+                classe_id: String(course.classe_id),
+                salle: (course.salle as string) ?? null,
+                jour_semaine: Number(course.jour_semaine),
+                heure_debut: String(course.heure_debut).slice(0, 5),
+                heure_fin: String(course.heure_fin).slice(0, 5),
+                enseignant: null,
+                teacher_id: (course.teacher_id as string) ?? null,
+              }))}
+            />
+          </div>
+        );
+      case "teachers-payroll":
+        return (
+          <div className={styles.page}>
+            <PageHeader eyebrow="SALAIRE ENSEIGNANT" title="Calcul de salaire" lead={`Salaire des enseignants de ${DEMO_SCHOOL_NAME} à partir des heures validées (données fictives).`} />
+            <TeacherPayrollWorkspace
+              slug={DEMO_SLUG}
+              today={state.today}
+              canScan={role === "director" || role === "admin"}
+            />
+          </div>
+        );
       default:
         return renderDashboard(role);
     }
@@ -1256,10 +1297,9 @@ export default function DemoApp() {
           slug={DEMO_SLUG}
           role={actor}
           email={DEMO_ACTORS[actor].email}
-          currentPath={`/${DEMO_SLUG}/${screen}`}
+          currentPath={screenPath(screen)}
           onNavigate={onNavigate}
           pilotMode={false}
-          extraNavigation={extraNavigation(actor)}
           demoMode
         >
           <div key={`${actor}:${screen}`}>{renderStaffScreen(actor)}</div>

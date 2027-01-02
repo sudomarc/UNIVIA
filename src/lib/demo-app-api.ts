@@ -683,6 +683,56 @@ export function handleDemoApi(
     }
   }
 
+  // Paie enseignants (démo) : mêmes formes que l'API réelle, heures
+  // déduites des cours fictifs de chaque enseignant.
+  if (head === "teachers" && rest[1] === "payroll") {
+    if (!["director", "admin", "accountant"].includes(actor)) {
+      return fail("role_non_habilite", 403);
+    }
+    const finalizedMonths = (state.collections["teacher-payrolls"] ??= []);
+    if (rest[2] === "scan" && method === "POST") {
+      if (actor !== "director" && actor !== "admin") {
+        return fail("permission_scan_enseignant_requise", 403);
+      }
+      return ok({ ok: true }, 201);
+    }
+    if (method === "POST") {
+      const month = String(body.month ?? "");
+      if (!finalizedMonths.some((row) => row.month === month)) {
+        finalizedMonths.push({ id: nextDemoId(state, "demo1-payroll"), month });
+      }
+      return ok({ ok: true, month, finalized: true });
+    }
+    if (method === "GET") {
+      const month = params.get("month") ?? state.today.slice(0, 7);
+      const rows = state.teachers.map((teacher) => {
+        const courseCount = state.courses.filter(
+          (course) => course.teacher_id === teacher.id
+        ).length;
+        const totalHours = courseCount * 8;
+        const rate = Number(teacher.hourly_rate_gnf ?? 50000);
+        return {
+          teacher_id: teacher.id,
+          teacher_name: [teacher.prenom, teacher.nom].filter(Boolean).join(" "),
+          total_hours: totalHours,
+          hourly_rate_gnf: rate,
+          salary_gnf: totalHours * rate,
+        };
+      });
+      return ok({
+        month,
+        finalized: finalizedMonths.some((row) => row.month === month),
+        rows,
+      });
+    }
+  }
+
+  if (head === "rooms" && method === "POST") {
+    const room: Row = { id: nextDemoId(state, "demo1-room"), ...body };
+    (state.collections["rooms"] ??= []).push(room);
+    return ok({ room }, 201);
+  }
+
   if (head === "classes" || head === "teachers" || head === "courses") {
     const collection = head === "classes" ? state.classes : head === "teachers" ? state.teachers : state.courses;
     if (method === "GET") return ok({ [head]: collection });

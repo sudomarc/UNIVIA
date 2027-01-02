@@ -6,6 +6,7 @@ import { dayWindow, isIsoDate, weekdayOfIso } from "@/lib/dashboard";
 import { schoolInstant } from "@/lib/time";
 import { applyRateLimit } from "@/lib/rate-limit";
 import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
+import { activeAssignedCourseIds } from "@/lib/attendance-agent";
 
 type Context = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -19,7 +20,12 @@ async function authorize(request: NextRequest, slug: string) {
     request.cookies.get(REFRESH_COOKIE)?.value
   );
   if (!result.ok) return { response: NextResponse.json({ error: result.error }, { status: result.status }) };
-  if (result.access.role !== "teacher" && !roleCanAccess(result.access.role, "academic_write")) {
+  const isAttendanceAgent = result.access.role === "attendance_agent";
+  if (
+    result.access.role !== "teacher" &&
+    !isAttendanceAgent &&
+    !roleCanAccess(result.access.role, "academic_write")
+  ) {
     return { response: NextResponse.json({ error: "permission_presence_requise" }, { status: 403 }) };
   }
   if (result.access.role === "teacher" && !result.access.teacherId) {
@@ -32,14 +38,30 @@ async function authorize(request: NextRequest, slug: string) {
     return { response: NextResponse.json({ error: entitlementCheck.error }, { status: entitlementCheck.status }) };
   }
 
-  return { access: result.access };
+  // Agent de pointage : périmètre = ses affectations actives, comme
+  // les routes scan. Fail-closed : aucune affectation, aucun cours.
+  let assignedCourseIds: string[] | null = null;
+  if (isAttendanceAgent) {
+    const { data: assignments, error: assignmentsError } = await result.access.supabase
+      .from("attendance_agent_assignments")
+      .select("course_id,valid_from,valid_until,revoked_at")
+      .eq("school_id", result.access.school.id)
+      .eq("agent_user_id", result.access.userId)
+      .is("revoked_at", null);
+    if (assignmentsError) {
+      return { response: NextResponse.json({ error: "affectations_indisponibles" }, { status: 503 }) };
+    }
+    assignedCourseIds = activeAssignedCourseIds(assignments ?? [], new Date());
+  }
+
+  return { access: result.access, assignedCourseIds };
 }
 
 export async function GET(request: NextRequest, context: Context) {
   const { slug } = await context.params;
   const guard = await authorize(request, slug);
   if ("response" in guard) return guard.response;
-  const { access } = guard;
+  const { access, assignedCourseIds } = guard;
 
   const rl = applyRateLimit(request, { max: 60, windowMs: 60_000, keyPrefix: "tenant:attendance:list" });
   if (!rl.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
@@ -64,6 +86,12 @@ export async function GET(request: NextRequest, context: Context) {
     .lt("scanned_at", endAt)
     .order("scanned_at", { ascending: false })
     .range((page - 1) * perPage, page * perPage - 1);
+  if (assignedCourseIds !== null) {
+    query = query.in(
+      "course_id",
+      assignedCourseIds.length ? assignedCourseIds : ["00000000-0000-0000-0000-000000000000"]
+    );
+  }
   if (params.get("cours") && UUID.test(params.get("cours")!)) query = query.eq("course_id", params.get("cours")!);
   if (params.get("eleve") && UUID.test(params.get("eleve")!)) query = query.eq("student_id", params.get("eleve")!);
 
@@ -79,7 +107,7 @@ export async function POST(request: NextRequest, context: Context) {
   const { slug } = await context.params;
   const guard = await authorize(request, slug);
   if ("response" in guard) return guard.response;
-  const { access } = guard;
+  const { access, assignedCourseIds } = guard;
   const rateLimit = applyRateLimit(request, { max: 30, windowMs: 60_000, keyPrefix: "tenant:attendance:create" });
   if (!rateLimit.allowed) return NextResponse.json({ error: "trop_de_requetes" }, { status: 429 });
 
@@ -117,6 +145,9 @@ export async function POST(request: NextRequest, context: Context) {
     return NextResponse.json({ error: "contexte_academique_invalide" }, { status: 400 });
   }
   if (access.role === "teacher" && course.teacher_id !== access.teacherId) {
+    return NextResponse.json({ error: "cours_non_attribue" }, { status: 403 });
+  }
+  if (assignedCourseIds !== null && !assignedCourseIds.includes(courseId)) {
     return NextResponse.json({ error: "cours_non_attribue" }, { status: 403 });
   }
 

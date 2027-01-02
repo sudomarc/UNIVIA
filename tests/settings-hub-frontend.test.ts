@@ -155,8 +155,10 @@ test("démo : hub et Mon compte rendus, écrans autorisés par rôle", () => {
   assert.match(demoApp, /<SettingsHub/);
   assert.match(demoApp, /buildDemoSettingsHubData\(state\)/);
   assert.match(demoApp, /<AccountWorkspace/);
-  assert.match(demoApp, /"notifications", "account"/);
-  assert.match(demoApp, /role === "accountant" \|\| role === "registrar"\) screens\.push\("settings"\)/);
+  assert.match(demoApp, /"notifications", "account", "settings"/);
+  // Écrans autorisés dérivés de la navigation réelle du rôle, plus
+  // les utilitaires du shell (hub filtré par rôle, comme l'app).
+  assert.match(demoApp, /getSchoolNavigation\(DEMO_SLUG, actor, false\)/);
   // Alias team/subscription = hub sur la bonne section (parité redirections).
   assert.match(demoApp, /screen === "team" \? "acces"/);
   assert.match(demoApp, /screen === "subscription" \? "licence"/);

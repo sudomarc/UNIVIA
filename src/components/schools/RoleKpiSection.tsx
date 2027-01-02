@@ -265,7 +265,7 @@ export default async function RoleKpiSection({
       { href: `/${slug}/classes`, label: "Classes & cours", description: "Organiser l’enseignement" },
       { href: `/${slug}/attendance`, label: "Suivi des présences", description: "Consulter les pointages" },
       { href: `/${slug}/admissions`, label: "Admissions", description: "Examiner les candidatures" },
-      { href: `/${slug}/team`, label: "Gérer les comptes", description: "Accéder à l’équipe" },
+      { href: `/${slug}/settings?section=acces`, label: "Gérer les comptes", description: "Accéder à l’équipe" },
       { href: `/${slug}/settings`, label: "Paramètres", description: "Configurer l’établissement" },
       { href: `/${slug}/subscription`, label: "Abonnement", description: "Consulter le forfait actif" },
     ];

@@ -7,6 +7,7 @@ import AttendanceWorkspace from "@/components/schools/AttendanceWorkspace";
 import SchoolShell from "@/components/schools/SchoolShell";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { schoolInstant } from "@/lib/time";
+import { activeAssignedCourseIds } from "@/lib/attendance-agent";
 
 export const metadata = { title: "Présences — UNIVIA" };
 
@@ -28,8 +29,28 @@ export default async function SchoolAttendancePage({ params }: { params: Promise
   const { access } = result;
   const canManageAcademics = roleCanAccess(access.role, "academic_write");
   const isTeacher = roleCanAccess(access.role, "teacher_workspace");
-  if (!canManageAcademics && !isTeacher) redirect(`/${slug}/dashboard`);
+  // Agent de pointage (attendance_scan) : Présences est son écran de
+  // travail, limité ci-dessous à ses cours affectés — jamais toute
+  // l'école, jamais les frais (/school-life le redirige).
+  const isAttendanceAgent = access.role === "attendance_agent";
+  if (!canManageAcademics && !isTeacher && !isAttendanceAgent) {
+    redirect(`/${slug}/dashboard`);
+  }
   if (access.role === "teacher" && !access.teacherId) redirect(`/${slug}/school-life`);
+
+  let assignedCourseIds: string[] | null = null;
+  if (isAttendanceAgent) {
+    const { data: assignments, error: assignmentsError } = await access.supabase
+      .from("attendance_agent_assignments")
+      .select("course_id,valid_from,valid_until,revoked_at")
+      .eq("school_id", access.school.id)
+      .eq("agent_user_id", access.userId)
+      .is("revoked_at", null);
+    if (assignmentsError) {
+      throw new Error("Impossible de charger vos affectations de pointage.");
+    }
+    assignedCourseIds = activeAssignedCourseIds(assignments ?? [], new Date());
+  }
 
   let coursesQuery = access.supabase.from("courses")
     .select("id,nom,classe_id,jour_semaine,heure_debut,heure_fin,teacher_id")
@@ -39,18 +60,37 @@ export default async function SchoolAttendancePage({ params }: { params: Promise
     .order("jour_semaine")
     .order("heure_debut");
   if (access.role === "teacher") coursesQuery = coursesQuery.eq("teacher_id", access.teacherId!);
+  if (assignedCourseIds !== null) {
+    // Fail-closed : aucune affectation active = aucun cours, aucun élève.
+    coursesQuery = coursesQuery.in(
+      "id",
+      assignedCourseIds.length ? assignedCourseIds : ["00000000-0000-0000-0000-000000000000"]
+    );
+  }
 
-  const [studentsResult, coursesResult] = await Promise.all([
-    access.supabase.from("students")
-      .select("id,nom,prenom,code_qr,classe_id")
-      .eq("school_id", access.school.id)
-      .eq("is_demo", access.school.is_demo)
-      .is("archived_at", null)
-      .order("nom")
-      .limit(100),
-    coursesQuery,
-  ]);
-  if (studentsResult.error || coursesResult.error) {
+  const coursesResult = await coursesQuery;
+  if (coursesResult.error) {
+    throw new Error("Impossible de charger les données de présence de cet établissement.");
+  }
+  const scopedClassIds =
+    assignedCourseIds !== null
+      ? [...new Set((coursesResult.data ?? []).map((course) => course.classe_id))]
+      : null;
+  let studentsQuery = access.supabase.from("students")
+    .select("id,nom,prenom,code_qr,classe_id")
+    .eq("school_id", access.school.id)
+    .eq("is_demo", access.school.is_demo)
+    .is("archived_at", null)
+    .order("nom")
+    .limit(100);
+  if (scopedClassIds !== null) {
+    studentsQuery = studentsQuery.in(
+      "classe_id",
+      scopedClassIds.length ? scopedClassIds : ["00000000-0000-0000-0000-000000000000"]
+    );
+  }
+  const studentsResult = await studentsQuery;
+  if (studentsResult.error) {
     throw new Error("Impossible de charger les données de présence de cet établissement.");
   }
 

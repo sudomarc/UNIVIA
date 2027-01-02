@@ -33,6 +33,9 @@ export default async function SchoolLifePage({ params }: { params: Promise<{ slu
   const { access } = result;
   if (access.role === "admissions") redirect(`/${slug}/admissions`);
   if (access.role === "accountant") redirect(`/${slug}/dashboard`);
+  // Agent de pointage : les frais sont hors de son périmètre scan.
+  // Son écran est Présences ; ne jamais lui ouvrir les grilles ici.
+  if (access.role === "attendance_agent") redirect(`/${slug}/dashboard`);
 
   // For school leadership and the registrar, Scolarité is its own screen:
   // it manages fee schedules only. Students, classes and attendance live on

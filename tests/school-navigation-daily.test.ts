@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  DAILY_NAV_MAX,
   getSchoolNavigation,
-  searchSchoolNavigation,
-  splitDailyNavigation,
+  getSchoolUtilityNavigation,
+  getSchoolWorkspaces,
 } from "../src/lib/school-navigation.ts";
+import {
+  buildCommandItems,
+  searchCommandItems,
+} from "../src/lib/command-palette.ts";
 import type { SchoolRole } from "../src/lib/school-permissions.ts";
 
 const SLUG = "etablissement-test";
@@ -27,13 +30,13 @@ type Task =
 const TASKS: Record<SchoolRole, readonly Task[]> = {
   director: [
     { kind: "nav", query: "Présences", href: `/${SLUG}/attendance`, label: "Présences" },
-    { kind: "nav", query: "Équipe", href: `/${SLUG}/team`, label: "Équipe" },
+    { kind: "nav", query: "Équipe", href: `/${SLUG}/settings?section=acces`, label: "Équipe" },
     { kind: "nav", query: "Rapports", href: `/${SLUG}/reports`, label: "Rapports" },
     { kind: "nav", query: "Classes", href: `/${SLUG}/classes`, label: "Classes & cours" },
     { kind: "nav", query: "Aujourd", href: `/${SLUG}/dashboard`, label: "Aujourd’hui" },
   ],
   admin: [
-    { kind: "nav", query: "Équipe", href: `/${SLUG}/team`, label: "Équipe" },
+    { kind: "nav", query: "Équipe", href: `/${SLUG}/settings?section=acces`, label: "Équipe" },
     { kind: "nav", query: "Présences", href: `/${SLUG}/attendance`, label: "Présences" },
     { kind: "nav", query: "Rapports", href: `/${SLUG}/reports`, label: "Rapports" },
     { kind: "nav", query: "QR", href: `/${SLUG}/qr`, label: "QR" },
@@ -55,42 +58,40 @@ const TASKS: Record<SchoolRole, readonly Task[]> = {
   ],
   teacher: [
     { kind: "nav", query: "pédagogique", href: `/${SLUG}/school-life`, label: "Mon espace pédagogique" },
+    { kind: "nav", query: "Présences", href: `/${SLUG}/attendance`, label: "Présences" },
     { kind: "nav", query: "Rapports", href: `/${SLUG}/reports`, label: "Rapports" },
     { kind: "nav", query: "Support", href: `/${SLUG}/support`, label: "Support" },
     { kind: "nav", query: "Aujourd", href: `/${SLUG}/dashboard`, label: "Aujourd’hui" },
-    { kind: "control", name: "notifications" },
   ],
   admissions: [
+    { kind: "nav", query: "Admissions", href: `/${SLUG}/admissions`, label: "Admissions" },
     { kind: "nav", query: "Rapports", href: `/${SLUG}/reports`, label: "Rapports" },
     { kind: "nav", query: "Support", href: `/${SLUG}/support`, label: "Support" },
-    { kind: "nav", query: "Aujourd", href: `/${SLUG}/dashboard`, label: "Aujourd’hui" },
     { kind: "control", name: "notifications" },
     { kind: "control", name: "search" },
   ],
   attendance_agent: [
+    { kind: "nav", query: "Présences", href: `/${SLUG}/attendance`, label: "Présences" },
     { kind: "nav", query: "Support", href: `/${SLUG}/support`, label: "Support" },
     { kind: "nav", query: "Aujourd", href: `/${SLUG}/dashboard`, label: "Aujourd’hui" },
     { kind: "control", name: "notifications" },
     { kind: "control", name: "search" },
-    { kind: "control", name: "logout" },
   ],
 };
 
-test("navigation quotidienne : 4-5 entrées maximum, rien retiré, tous rôles et modes pilote", () => {
-  assert.ok(DAILY_NAV_MAX >= 4 && DAILY_NAV_MAX <= 5);
+test("espaces de travail : rien retiré, tous rôles et modes pilote", () => {
   for (const role of ROLES) {
     for (const pilotMode of [true, false]) {
       const all = getSchoolNavigation(SLUG, role, pilotMode);
-      const { primary, secondary } = splitDailyNavigation(all, role);
-      assert.ok(primary.length <= DAILY_NAV_MAX, `${role} primary=${primary.length}`);
-      assert.equal(new Set([...primary, ...secondary].map((item) => item.href)).size, all.length);
+      const inWorkspaces = getSchoolWorkspaces(SLUG, role, pilotMode).flatMap(
+        (workspace) => workspace.items
+      );
       assert.deepEqual(
-        [...primary, ...secondary].map((item) => item.href).sort(),
+        inWorkspaces.map((item) => item.href).sort(),
         all.map((item) => item.href).sort(),
         `${role} pilot=${pilotMode} : aucune fonctionnalité retirée`
       );
-      const primaryHrefs = new Set(primary.map((item) => item.href));
-      assert.ok(secondary.every((item) => !primaryHrefs.has(item.href)));
+      assert.equal(new Set(inWorkspaces.map((item) => item.href)).size, all.length);
     }
   }
 });
@@ -108,27 +109,23 @@ test("le shell disposition 2 expose rail d'espaces, commande Ctrl-K et commande 
   assert.match(shell, /activeWorkspace\.items\.map\(renderNavItem\)/);
 });
 
-test("recherche insensible aux accents et à la casse, items désactivés exclus", () => {
-  const items = getSchoolNavigation(SLUG, "director");
-  assert.deepEqual(
-    searchSchoolNavigation(items, "equipe").map((item) => item.label),
-    ["Équipe"]
+test("recherche commande insensible aux accents et à la casse", () => {
+  const items = buildCommandItems(
+    [...getSchoolNavigation(SLUG, "director"), ...getSchoolUtilityNavigation(SLUG, "director")],
+    "director"
   );
-  assert.deepEqual(
-    searchSchoolNavigation(items, "PRESENCE").map((item) => item.label),
-    ["Présences"]
+  assert.ok(searchCommandItems(items, "equipe").some((item) => item.href.includes("section=acces")));
+  assert.ok(searchCommandItems(items, "PRESENCE").some((item) => item.href.endsWith("/attendance")));
+  assert.ok(searchCommandItems(items, "").length > 0);
+  // Intention et page au même href : la page ne double pas
+  // l'intention (les intentions distinctes vers un même écran, ex.
+  // Impayés et Rapports pour la direction, restent deux entrées).
+  const intentionHrefs = new Set(
+    items.filter((item) => item.kind === "intention").map((item) => item.href)
   );
-  assert.equal(searchSchoolNavigation(items, "").length, items.length);
-  assert.deepEqual(
-    searchSchoolNavigation(
-      [
-        { href: "/x/a", label: "Actif" },
-        { href: "/x/b", label: "Désactivé", disabled: true },
-      ],
-      "actif"
-    ).map((item) => item.href),
-    ["/x/a"]
-  );
+  for (const item of items.filter((candidate) => candidate.kind === "page")) {
+    assert.ok(!intentionHrefs.has(item.href), item.href);
+  }
 });
 
 test("retrouvaille : 5 tâches fréquentes par rôle accessibles en moins de 30 s chacune", () => {
@@ -141,21 +138,22 @@ test("retrouvaille : 5 tâches fréquentes par rôle accessibles en moins de 30 
 
   for (const role of ROLES) {
     const navigation = getSchoolNavigation(SLUG, role, true);
-    const { primary, secondary } = splitDailyNavigation(navigation, role);
-    const combined = [...primary, ...secondary];
+    const command = buildCommandItems(
+      [...navigation, ...getSchoolUtilityNavigation(SLUG, role)],
+      role
+    );
     assert.equal(TASKS[role].length, 5, `${role} doit avoir 5 tâches de contrôle`);
 
     for (const task of TASKS[role]) {
       const startedAt = performance.now();
       let reachable = false;
       if (task.kind === "nav") {
-        // Parcours réaliste : barre quotidienne, puis menu « Plus », puis
-        // recherche Ctrl-K — exactement les trois chemins du shell.
-        const inPrimary = primary.some((item) => item.href === task.href);
-        const inMore = secondary.some((item) => item.href === task.href);
-        const matches = searchSchoolNavigation(combined, task.query);
-        const inSearch = matches.some((item) => item.href === task.href);
-        reachable = inPrimary || inMore || inSearch;
+        // Parcours réaliste : rail d'espaces, puis commande Ctrl-K.
+        const inNav = navigation.some((item) => item.href === task.href);
+        const inSearch = searchCommandItems(command, task.query).some(
+          (item) => item.href === task.href
+        );
+        reachable = inNav || inSearch;
       } else {
         reachable = controlsAvailable[task.name] === true;
       }

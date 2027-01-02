@@ -10,7 +10,7 @@ import {
 } from "../src/lib/work-queue.ts";
 import {
   getSchoolNavigation,
-  splitDailyNavigation,
+  getSchoolWorkspaces,
 } from "../src/lib/school-navigation.ts";
 import { handleDemoApi } from "../src/lib/demo-app-api.ts";
 import { createDemoState } from "../src/lib/demo-app-store.ts";
@@ -119,16 +119,20 @@ test("#590 maintenant : cours en cours, prochain, file, vide honnête", () => {
   assert.match(accountant.title, /3 paiement/);
 });
 
-test("#593 navigation quotidienne : 5 max, rien de perdu, rapports pour tous", () => {
+test("#593 espaces de travail : rien de perdu, rapports pour tous sauf agent", () => {
   const roles = ["director", "admin", "accountant", "registrar", "teacher", "admissions", "attendance_agent"] as const;
   for (const role of roles) {
     for (const pilot of [true, false]) {
       const items = getSchoolNavigation("demo1", role, pilot);
       assert.equal(items.some((i) => i.href.endsWith("/reports")), role !== "attendance_agent", `${role} rapports`);
-      const { primary, secondary } = splitDailyNavigation(items, role);
-      assert.ok(primary.length <= 5, `${role} primary ${primary.length}`);
-      assert.equal(primary.length + secondary.length, items.length, `${role} perte`);
-      assert.equal(primary[0].href, "/demo1/dashboard");
+      const inWorkspaces = getSchoolWorkspaces("demo1", role, pilot).flatMap((w) => w.items);
+      assert.equal(inWorkspaces.length, items.length, `${role} perte`);
+      // Accueil du rôle en tête : Admissions pour admissions
+      // (/dashboard le redirige), Aujourd'hui pour les autres.
+      assert.equal(
+        items[0].href,
+        role === "admissions" ? "/demo1/admissions" : "/demo1/dashboard"
+      );
     }
   }
   const shell = readFileSync("src/components/schools/SchoolShell.tsx", "utf8");
