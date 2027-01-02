@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "r
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
+import { formatFrDate } from "@/lib/display-labels";
 
 /**
  * Relance groupée des impayés (#589) : sélection (par classe en un
@@ -184,7 +185,7 @@ export default function OverdueBulkRelance({ slug }: { slug: string }) {
                 <div className={styles.listMain}>
                   <span className={styles.listTitle}>{row.student_name ?? "Étudiant"}</span>
                   <span className={styles.listMeta}>
-                    {[row.class_name, `échéance ${row.due_date}`].filter(Boolean).join(" · ")}
+                    {[row.class_name, `échéance ${formatFrDate(row.due_date)}`].filter(Boolean).join(" · ")}
                   </span>
                 </div>
                 <span className={row.days_overdue >= 30 ? `${styles.agePill} ${styles.agePillOld}` : styles.agePill}>{row.days_overdue} j de retard</span>

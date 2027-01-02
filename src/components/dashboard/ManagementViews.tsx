@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import styles from "./Management.module.css";
-import { Modal } from "@/components/ui/Modal";
+import { Modal, useConfirmDialog } from "@/components/ui/Modal";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 
 type ClassOption = { id: string; nom: string; is_demo?: boolean };
@@ -222,6 +222,7 @@ async function parseXlsx(file: File): Promise<string[][]> {
 }
 
 export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
   const [students, setStudents] = useState<Student[]>([]);
   const [q, setQ] = useState("");
   const [classFilter, setClassFilter] = useState("");
@@ -297,9 +298,13 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
     }
   };
 
-  const archiveStudent = async (student: Student) => {
+  const archiveStudent = (student: Student) => {
     const label = student.archived_at ? "réactiver" : "archiver";
-    if (!window.confirm(`Confirmer : ${label} ${student.nom} ? Les historiques sont conservés.`)) return;
+    requestConfirm({
+      title: student.archived_at ? "Réactiver l'élève" : "Archiver l'élève",
+      message: `Confirmer : ${label} ${student.nom} ? Les historiques sont conservés.`,
+      confirmLabel: student.archived_at ? "Réactiver" : "Archiver",
+      onConfirm: async () => {
     try {
       await responseJson(await fetch(`/api/students/${student.id}`, {
         method: "PATCH", credentials: "same-origin",
@@ -310,14 +315,19 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
       onChanged?.();
     } catch (err) {
       setError(errorLabel(err instanceof Error ? err.message : "modification_impossible"));
+      throw err;
     }
+      },
+    });
   };
 
-  const deleteStudent = async (student: Student) => {
-    const accepted = window.confirm(
-      `SUPPRESSION DÉFINITIVE\n\n${student.nom} sera supprimé. Ses présences et ses règlements liés peuvent également être supprimés par les contraintes de base. Cette opération est irréversible.\n\nContinuer ?`
-    );
-    if (!accepted) return;
+  const deleteStudent = (student: Student) => {
+    requestConfirm({
+      title: "Supprimer définitivement",
+      message: `${student.nom} sera supprimé. Ses présences et ses règlements liés peuvent également être supprimés par les contraintes de base. Cette opération est irréversible.`,
+      confirmLabel: "Supprimer",
+      variant: "danger",
+      onConfirm: async () => {
     try {
       await responseJson(await fetch(`/api/students/${student.id}`, {
         method: "DELETE", credentials: "same-origin",
@@ -329,7 +339,10 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
       onChanged?.();
     } catch (err) {
       setError(errorLabel(err instanceof Error ? err.message : "suppression_impossible"));
+      throw err;
     }
+      },
+    });
   };
 
   const previewCsv = async (file?: File) => {
@@ -402,6 +415,7 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
 
   return (
     <section className={styles.manager}>
+      {confirmDialog}
       <div className={styles.toolbar}>
         <label className={styles.field}>
           Rechercher
@@ -485,7 +499,7 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
                   <span>{row.row}. {row.data.nom} {row.data.prenom}</span>
                   <span>{row.data.code_qr}</span>
                   <span>{classes.find((c) => c.id === row.data.classe_id)?.nom ?? "Classe inconnue"}</span>
-                  <span style={{ color: row.error ? "#9a2929" : "#176344" }}>{row.error || "Prêt"}</span>
+                  <span style={{ color: row.error ? "var(--univia-danger)" : "var(--univia-success)" }}>{row.error || "Prêt"}</span>
                 </div>
               ))}
             </div>
@@ -545,6 +559,7 @@ export function StudentsManager({ demoMode, classes, onChanged }: SharedProps) {
 }
 
 export function CoursesManager({ demoMode, classes, onChanged }: SharedProps) {
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
   const [courses, setCourses] = useState<Course[]>([]);
   const [teachers, setTeachers] = useState<TeacherOption[]>([]);
   const [q, setQ] = useState("");
@@ -621,8 +636,13 @@ export function CoursesManager({ demoMode, classes, onChanged }: SharedProps) {
       await load(); onChanged?.();
     } catch (err) { setError(errorLabel(err instanceof Error ? err.message : "modification_impossible")); }
   };
-  const deleteCourse = async (course: Course) => {
-    if (!window.confirm(`Supprimer définitivement « ${course.nom} » ? Les pointages élèves liés seront supprimés. La suppression sera bloquée si un relevé enseignant est lié ; archive le cours pour conserver cet historique.`)) return;
+  const deleteCourse = (course: Course) => {
+    requestConfirm({
+      title: "Supprimer le cours",
+      message: `Supprimer définitivement « ${course.nom} » ? Les pointages élèves liés seront supprimés. La suppression sera bloquée si un relevé enseignant est lié ; archive le cours pour conserver cet historique.`,
+      confirmLabel: "Supprimer",
+      variant: "danger",
+      onConfirm: async () => {
     try {
       await responseJson(await fetch(`/api/courses/${course.id}`, {
         method: "DELETE", credentials: "same-origin", headers: { "Content-Type": "application/json" },
@@ -630,11 +650,14 @@ export function CoursesManager({ demoMode, classes, onChanged }: SharedProps) {
       }));
       setNotice("Cours et pointages liés supprimés.");
       await load(); onChanged?.();
-    } catch (err) { setError(errorLabel(err instanceof Error ? err.message : "suppression_impossible")); }
+    } catch (err) { setError(errorLabel(err instanceof Error ? err.message : "suppression_impossible")); throw err; }
+      },
+    });
   };
 
   return (
     <section className={styles.manager}>
+      {confirmDialog}
       <div className={styles.toolbar}>
         <label className={styles.field}>Recherche cours
           <input className={styles.input} value={q} onChange={(e) => { setPage(1); setQ(e.target.value); }} placeholder="Nom du cours ou enseignant" />
@@ -1091,6 +1114,7 @@ export function DeveloperSettings() {
 type ManagedUser = { id: string; email: string; full_name: string; role: "admin" | "dev"; active: boolean; created_at: string; last_sign_in_at: string | null };
 
 export function UsersManager() {
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [q, setQ] = useState("");
   const [email, setEmail] = useState("");
@@ -1133,16 +1157,23 @@ export function UsersManager() {
       await load();
     } catch (err) { setError(errorLabel(err instanceof Error ? err.message : "modification_impossible")); }
   };
-  const reset = async (user: ManagedUser) => {
-    if (!window.confirm(`Envoyer un lien de réinitialisation à ${user.email} ?`)) return;
+  const reset = (user: ManagedUser) => {
+    requestConfirm({
+      title: "Réinitialiser le mot de passe",
+      message: `Envoyer un lien de réinitialisation à ${user.email} ?`,
+      confirmLabel: "Envoyer",
+      onConfirm: async () => {
     try {
       await responseJson(await fetch(`/api/admin/users/${user.id}/reset`, { method: "POST", credentials: "same-origin" }));
       setNotice(`Demande de réinitialisation envoyée à ${user.email}.`);
-    } catch (err) { setError(errorLabel(err instanceof Error ? err.message : "reinitialisation_impossible")); }
+    } catch (err) { setError(errorLabel(err instanceof Error ? err.message : "reinitialisation_impossible")); throw err; }
+      },
+    });
   };
 
   return (
     <section className={styles.manager}>
+      {confirmDialog}
       <div className={styles.panel}>
         <h2 className={styles.panelTitle}>Inviter</h2>
         <form onSubmit={invite}>

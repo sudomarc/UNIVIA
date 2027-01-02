@@ -32,6 +32,7 @@ import ScholarshipDocuments from "@/components/schools/ScholarshipDocuments";
 import PaymentValidationQueue from "@/components/schools/PaymentValidationQueue";
 import OverdueBulkRelance from "@/components/schools/OverdueBulkRelance";
 import SchoolShell from "@/components/schools/SchoolShell";
+import { formatFrDate, paymentValidationLabel } from "@/lib/display-labels";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 export const metadata = { title: "Comptabilité — UNIVIA" };
@@ -343,7 +344,7 @@ export default async function SchoolAccountingPage({
                   <thead><tr><th>Date du règlement</th><th>Montant</th></tr></thead>
                   <tbody>
                     {payments.slice(0, 8).map((payment) => (
-                      <tr key={payment.id}><td>{payment.recu_le}</td><td className={styles.money}>{money(Number(payment.montant_gnf ?? 0))}</td></tr>
+                      <tr key={payment.id}><td>{formatFrDate(payment.recu_le)}</td><td className={styles.money}>{money(Number(payment.montant_gnf ?? 0))}</td></tr>
                     ))}
                   </tbody>
                 </table>
@@ -364,8 +365,8 @@ export default async function SchoolAccountingPage({
                   <tbody>
                     {expenses.slice(0, 8).map((expense) => (
                       <tr key={expense.id}>
-                        <td>{expense.libelle}<div className={styles.listMeta}>{expense.categorie ?? "Autre"}</div></td>
-                        <td>{expense.date_depense}</td>
+                        <td>{expense.libelle}<div className={styles.listMeta}>{expense.categorie ? CATEGORIE_DEPENSE_LABEL[expense.categorie as CategorieDepense] ?? "Autre" : "Autre"}</div></td>
+                        <td>{formatFrDate(expense.date_depense)}</td>
                         <td className={styles.money}>{money(Number(expense.montant_gnf ?? 0))}</td>
                       </tr>
                     ))}
@@ -443,10 +444,10 @@ export default async function SchoolAccountingPage({
                   <tbody>
                     {report.rows.slice(0, 50).map((row) => (
                       <tr key={row.id}>
-                        <td>{row.date}</td>
+                        <td>{formatFrDate(row.date)}</td>
                         <td>{row.type === "recette" ? "Recette" : "Dépense"}</td>
                         <td>{row.libelle}</td>
-                        <td>{row.statut}{row.counted ? "" : " (non comptée)"}</td>
+                        <td>{row.type === "recette" ? paymentValidationLabel(row.statut) : "Dépense"}{row.counted ? "" : " (non comptée)"}</td>
                         <td className={styles.money}>{money(row.montant_gnf)}</td>
                       </tr>
                     ))}

@@ -1,12 +1,12 @@
 .page{display:flex;min-height:100vh;align-items:center;justify-content:center;padding:32px 16px;background:var(--univia-canvas)}
-.card{display:flex;width:100%;max-width:440px;flex-direction:column;gap:16px;padding:clamp(22px,5vw,32px);border:1px solid var(--univia-border);border-radius:22px;background:var(--univia-surface);box-shadow:var(--univia-shadow-md);animation:cardIn 180ms ease-out}
+.card{display:flex;width:100%;max-width:440px;flex-direction:column;gap:16px;padding:clamp(22px,5vw,32px);border:1px solid var(--univia-border);border-radius:var(--vc-radius-lg);background:var(--univia-surface);box-shadow:var(--univia-shadow-md);animation:cardIn 180ms ease-out}
 .card h1{margin:0;font-family:var(--univia-font-display);color:var(--univia-ink);font-size:28px;font-weight:750;letter-spacing:-.03em;line-height:1.1}
 .muted{margin:0;color:var(--univia-ink-muted);font-size:14px;line-height:1.55}
-.error,.success{margin:0;padding:12px 14px;border-radius:12px;font-size:13px;font-weight:600;line-height:1.45}
+.error,.success{margin:0;padding:12px 14px;border-radius:var(--vc-radius);font-size:13px;font-weight:600;line-height:1.45}
 .error{background:var(--univia-danger-bg);color:var(--univia-danger)}.success{background:var(--univia-success-bg);color:var(--univia-success)}
 .form{display:flex;flex-direction:column;gap:14px}
 .field{display:flex;flex-direction:column;gap:6px;color:var(--univia-ink-soft);font-size:12px;font-weight:650}
-.input{width:100%;min-height:44px;padding:10px 12px;border:1.5px solid transparent;border-radius:13px;background:var(--univia-surface-muted);color:var(--univia-ink);font:inherit;font-size:14px;transition:border-color 150ms ease,box-shadow 150ms ease}
+.input{width:100%;min-height:44px;padding:10px 12px;border:1.5px solid transparent;border-radius:var(--vc-radius);background:var(--univia-surface-muted);color:var(--univia-ink);font:inherit;font-size:14px;transition:border-color 150ms ease,box-shadow 150ms ease}
 .input:focus{outline:0;border-color:var(--univia-blue);box-shadow:0 0 0 3px color-mix(in srgb, var(--univia-blue) 18%, transparent)}
 .actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .primary,.secondary{display:inline-flex;min-height:44px;align-items:center;justify-content:center;padding:8px 16px;border:1px solid transparent;border-radius:999px;font:inherit;font-size:13px;font-weight:700;text-decoration:none;cursor:pointer;transition:background 150ms ease,color 150ms ease,transform 100ms ease,opacity 150ms ease}

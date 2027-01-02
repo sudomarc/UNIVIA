@@ -1,5 +1,10 @@
 type UniviaLogoProps = {
-  /** icon = symbole seul, horizontal = symbole + UNIVIA, light = texte blanc sur fond sombre */
+  /**
+   * icon = symbole seul, horizontal = symbole + UNIVIA (texte en
+   * currentColor : le parent pose la couleur du thème, sinon le
+   * #173b68 historique est invisible sur fond Sombre),
+   * light = texte blanc sur panneau de marque sombre.
+   */
   variant?: "icon" | "horizontal" | "light";
   /** hauteur en px */
   size?: number;
@@ -52,7 +57,7 @@ export default function UniviaLogo({ variant = "horizontal", size = 36, classNam
         fontSize="46"
         fontWeight="800"
         letterSpacing="1"
-        fill={variant === "light" ? "#ffffff" : "#173b68"}
+        fill={variant === "light" ? "#ffffff" : "currentColor"}
       >
         UNIVIA
       </text>

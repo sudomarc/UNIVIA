@@ -2,7 +2,7 @@
 .header { display:grid; gap:.35rem; }
 .eyebrow { margin:0; color:var(--univia-ink-muted); font-size:.75rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
 .subtitle,.notice { color:var(--univia-ink-muted); margin:0; }
-.card { border:1px solid var(--univia-separator); border-radius:22px; box-shadow:var(--univia-shadow-sm); background:var(--univia-surface); padding:1.1rem; display:grid; gap:.75rem; }
+.card { border:1px solid var(--univia-separator); border-radius:var(--vc-radius-lg); box-shadow:var(--univia-shadow-sm); background:var(--univia-surface); padding:1.1rem; display:grid; gap:.75rem; }
 .field { display:grid; gap:.35rem; font-size:.85rem; font-weight:600; }
 .field input,.field select,.field textarea { min-height:44px; padding:.55rem .75rem; border:1px solid var(--univia-border-strong); border-radius:.5rem; background:var(--univia-surface); color:inherit; font:inherit; }
 .tableWrap { overflow-x:auto; }
@@ -17,6 +17,8 @@
 /* Titres serif en Éditorial, encre du thème partout. */
 .wrap { color: var(--univia-ink); }
 .wrap h1, .wrap h2 { font-family: var(--univia-font-display); letter-spacing: -.02em; }
+.wrap h1 { margin: 0; font-size: clamp(28px, 4vw, 36px); font-weight: 720; line-height: 1.1; }
+.wrap h2 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25; }
 
 /* Squelette de chargement : opacité uniquement. */
 .skeletonLine, .skeletonLineShort {

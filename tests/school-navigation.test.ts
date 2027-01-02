@@ -3,17 +3,17 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
   getSchoolNavigation,
-  getSchoolNavigationSections,
+  getSchoolWorkspaces,
   isSchoolNavigationItemActive,
 } from "../src/lib/school-navigation.ts";
 
 const slug = "ucao";
-const roles = ["director", "admin", "accountant", "registrar", "teacher", "admissions"] as const;
+const roles = ["director", "admin", "accountant", "registrar", "teacher", "admissions", "attendance_agent"] as const;
 
 function routeFile(href: string): string {
   const prefix = "/" + slug + "/";
   assert.ok(href.startsWith(prefix), "school navigation must remain inside the resolved slug");
-  const route = href.slice(prefix.length);
+  const route = href.slice(prefix.length).split("?")[0];
   assert.ok(route.length > 0 && !route.includes("#"));
   return "src/app/[slug]/" + route + "/page.tsx";
 }
@@ -34,7 +34,7 @@ test("every school navigation destination is a real App Router page for each rol
 
 test("school navigation respects role capabilities", () => {
   const accountant = getSchoolNavigation(slug, "accountant");
-  assert.deepEqual(accountant.map((item) => item.label), ["Aujourd’hui", "Comptabilité", "Rapports", "Support"]);
+  assert.deepEqual(accountant.map((item) => item.label), ["Aujourd’hui", "Comptabilité", "Paie enseignants", "Rapports", "Support"]);
 
   for (const role of ["director", "admin"] as const) {
     const labels = getSchoolNavigation(slug, role).map((item) => item.label);
@@ -47,12 +47,28 @@ test("school navigation respects role capabilities", () => {
   assert.ok(!registrar.some((item) => item.label === "Admissions"));
   assert.ok(!registrar.some((item) => item.label === "Structure LMD"));
   assert.ok(!registrar.some((item) => item.label === "Personnel"));
+  // Écrans autrefois orphelins, gardes de page respectées.
+  assert.ok(registrar.some((item) => item.label === "Frais scolaires"));
+  assert.ok(registrar.some((item) => item.label === "Emploi du temps"));
+  assert.ok(!registrar.some((item) => item.label === "Paie enseignants"));
+
+  for (const role of ["director", "admin"] as const) {
+    const labels = getSchoolNavigation(slug, role).map((item) => item.label);
+    for (const label of ["Admissions", "Structure LMD", "Emploi du temps", "Frais scolaires", "Paie enseignants", "Équipe"]) {
+      assert.ok(labels.includes(label), `${role} doit voir ${label}`);
+    }
+  }
 
   const teacher = getSchoolNavigation(slug, "teacher");
-  assert.deepEqual(teacher.map((item) => item.label), ["Aujourd’hui", "Mon espace pédagogique", "Rapports", "Support"]);
+  assert.deepEqual(teacher.map((item) => item.label), ["Aujourd’hui", "Mon espace pédagogique", "Présences", "Rapports", "Support"]);
 
+  // Admissions : /dashboard le redirige vers /admissions, pas
+  // d'entrée Aujourd'hui qui boucle ; Admissions est son accueil.
   const admissions = getSchoolNavigation(slug, "admissions");
-  assert.deepEqual(admissions.map((item) => item.label), ["Aujourd’hui", "Rapports", "Support"]);
+  assert.deepEqual(admissions.map((item) => item.label), ["Admissions", "Rapports", "Support"]);
+
+  const agent = getSchoolNavigation(slug, "attendance_agent");
+  assert.deepEqual(agent.map((item) => item.label), ["Aujourd’hui", "Présences", "Support"]);
 });
 
 test("every school page resolves the requested membership and enforces server-side role rules", () => {
@@ -101,40 +117,39 @@ test("navigation highlights an exact page and its nested routes only", () => {
 });
 
 
-test("school navigation sections group existing routes without changing role access", () => {
-  const directorSections = getSchoolNavigationSections(slug, "director");
+test("workspaces group existing routes without changing role access", () => {
+  const directorWorkspaces = getSchoolWorkspaces(slug, "director");
   assert.deepEqual(
-    directorSections.map((section) => section.label),
-    ["Pilotage", "Gestion académique", "Présences", "Administration", "Rapports", "Assistance"]
+    directorWorkspaces.map((workspace) => workspace.label),
+    ["Pilotage", "Élèves & académique", "Présence", "Finances", "Administration", "Rapports", "Assistance"]
   );
   assert.deepEqual(
-    directorSections.flatMap((section) => section.items.filter((item) => !item.disabled).map((item) => item.href)).sort(),
+    directorWorkspaces.flatMap((workspace) => workspace.items.map((item) => item.href)).sort(),
     getSchoolNavigation(slug, "director").map((item) => item.href).sort()
   );
+  // Paie en Finances, pas en académique.
+  const finances = directorWorkspaces.find((workspace) => workspace.id === "finances");
+  assert.deepEqual(finances?.items.map((item) => item.href), [`/${slug}/teachers/payroll`]);
 
-  const accountantSections = getSchoolNavigationSections(slug, "accountant");
+  const accountantWorkspaces = getSchoolWorkspaces(slug, "accountant");
   assert.deepEqual(
-    accountantSections.map((section) => section.label),
+    accountantWorkspaces.map((workspace) => workspace.label),
     ["Pilotage", "Finances", "Rapports", "Assistance"]
   );
-  assert.ok(!accountantSections.some((section) =>
-    section.items.some((item) => item.href.endsWith("/students") || item.href.endsWith("/admissions"))
+  assert.ok(!accountantWorkspaces.some((workspace) =>
+    workspace.items.some((item) => item.href.endsWith("/students") || item.href.endsWith("/admissions"))
   ));
-  const academicSection = directorSections.find((section) => section.label === "Gestion académique");
-  assert.ok(!academicSection?.items.some((item) => item.label === "Admissions"));
-  assert.ok(!academicSection?.items.some((item) => item.label === "Scolarité"));
 
   assert.deepEqual(
-    getSchoolNavigationSections(slug, "admissions").flatMap((section) => section.items.map((item) => item.href)),
+    getSchoolWorkspaces(slug, "admissions").flatMap((workspace) => workspace.items.map((item) => item.href)),
     getSchoolNavigation(slug, "admissions").map((item) => item.href)
   );
 });
 
 test("sidebar hides frozen modules and keeps account utilities out of feature navigation", () => {
- const all = getSchoolNavigationSections(slug, "director").flatMap((section) => section.items);
- assert.ok(!all.some((item) => item.label === "Admissions"));
- assert.ok(!all.some((item) => item.label === "Scolarité"));
- assert.ok(!all.some((item) => item.label.includes("LMD")));
- assert.ok(!all.some((item) => ["Notifications", "Abonnement", "Paramètres"].includes(item.label)));
- assert.ok(all.some((item) => item.label === "Équipe"));
+  const all = getSchoolNavigation(slug, "director");
+  assert.ok(all.some((item) => item.label === "Admissions"));
+  assert.ok(!all.some((item) => item.label === "Scolarité"));
+  assert.ok(!all.some((item) => ["Notifications", "Abonnement", "Paramètres"].includes(item.label)));
+  assert.ok(all.some((item) => item.label === "Équipe"));
 });

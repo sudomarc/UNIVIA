@@ -869,7 +869,7 @@ export default function SetupClient() {
     return (
       <main className={styles.welcome}>
         <div className={styles.welcomePanel}>
-          <UniviaLogo size={56} />
+          <UniviaLogo variant="light" size={56} />
           <p className={styles.eyebrow}>PREMIÈRE CONFIGURATION</p>
           <h1>Votre établissement, prêt à travailler.</h1>
           <p className={styles.intro}>
@@ -888,7 +888,7 @@ export default function SetupClient() {
   return (
     <main className={styles.shell}>
       <aside className={styles.sidebar} aria-label="Progression de la configuration">
-        <UniviaLogo size={38} />
+        <UniviaLogo variant="light" size={38} />
         <div className={styles.sideCopy}>
           <p className={styles.eyebrow}>CONFIGURATION</p>
           <p>Un espace fiable pour chaque équipe.</p>

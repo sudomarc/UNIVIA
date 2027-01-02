@@ -5,6 +5,12 @@ import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ActionMenu } from "@/components/ui/ActionMenu";
+import {
+  apiErrorLabel,
+  incidentStatusLabel,
+  supportCategoryLabel,
+  supportStatusLabel,
+} from "@/lib/display-labels";
 
 type Ticket = {
   id: string;
@@ -52,10 +58,32 @@ const INCIDENT_STATUSES = [
   "cloture",
 ] as const;
 
+const ERROR_LABELS: Record<string, string> = {
+  permission_support_requise: "Votre rôle ne permet pas cette action de support.",
+  permission_refusee: "Votre rôle ne permet pas cette action de support.",
+  champs_invalides: "Vérifiez les champs saisis.",
+  categorie_invalide: "Choisissez une catégorie valide.",
+  priorite_invalide: "Choisissez une priorité valide.",
+  statut_invalide: "Ce changement de statut n'est pas autorisé.",
+  transition_invalide: "Ce changement de statut n'est pas autorisé depuis l'état actuel.",
+  ticket_introuvable: "Cette demande est introuvable.",
+  incident_introuvable: "Cet incident est introuvable.",
+  trop_de_requetes: "Trop de demandes. Réessayez dans une minute.",
+  session_requise: "Votre session a expiré. Reconnectez-vous.",
+};
+
 async function readJson<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error((body as { error?: string }).error ?? "erreur_support");
+  if (!response.ok) {
+    throw new Error(
+      apiErrorLabel((body as { error?: string }).error, ERROR_LABELS, "Le support est indisponible pour le moment. Réessayez.")
+    );
+  }
   return body as T;
+}
+
+function errorMessage(cause: unknown, fallback: string): string {
+  return cause instanceof Error && cause.message ? cause.message : fallback;
 }
 
 export default function SupportWorkspace({ slug, canManage }: Props) {
@@ -94,7 +122,7 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
       setTickets(ticketResult.tickets);
       if (incidentResult) setIncidents(incidentResult.incidents);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "support_indisponible");
+      setError(errorMessage(cause, "Le support est indisponible pour le moment."));
     } finally {
       setLoading(false);
     }
@@ -123,7 +151,7 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
       setNotice("Demande envoyée.");
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "ticket_non_cree");
+      setError(errorMessage(cause, "La demande n'a pas pu être envoyée."));
     } finally {
       setBusy(false);
     }
@@ -143,7 +171,7 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
       setNotice("Statut du ticket enregistré.");
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "ticket_non_modifie");
+      setError(errorMessage(cause, "Le statut n'a pas pu être enregistré."));
     } finally {
       setBusy(false);
     }
@@ -172,7 +200,7 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
       setNotice("Incident déclaré.");
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "incident_non_cree");
+      setError(errorMessage(cause, "L'incident n'a pas pu être déclaré."));
     } finally {
       setBusy(false);
     }
@@ -192,7 +220,7 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
       setNotice("Étape de l'incident enregistrée.");
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "incident_non_modifie");
+      setError(errorMessage(cause, "L'étape de l'incident n'a pas pu être enregistrée."));
     } finally {
       setBusy(false);
     }
@@ -295,14 +323,14 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
               {tickets.slice(0, visibleTickets).map((ticket, index) => (
                 <tr key={ticket.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                   <td><strong className={styles.name}>{ticket.reference}</strong></td>
-                  <td>{ticket.category}</td>
+                  <td>{supportCategoryLabel(ticket.category)}</td>
                   <td><span className={ticket.priority === "P0" || ticket.priority === "P1" ? styles.statusDanger : styles.status}>{ticket.priority}</span></td>
                   <td>
                     {canManage ? (
                       <select className={styles.select} value={ticket.status} disabled={busy} onChange={(event) => void updateTicket(ticket.id, event.target.value)}>
-                        {TICKET_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+                        {TICKET_STATUSES.map((status) => <option key={status} value={status}>{supportStatusLabel(status)}</option>)}
                       </select>
-                    ) : <span className={styles.status}>{ticket.status}</span>}
+                    ) : <span className={styles.status}>{supportStatusLabel(ticket.status)}</span>}
                   </td>
                   <td>{ticket.subject}</td>
                 </tr>
@@ -341,7 +369,7 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
                     <td><span className={incident.severity === "SEV-1" || incident.severity === "SEV-2" ? styles.statusDanger : styles.statusWarning}>{incident.severity}</span></td>
                     <td>
                       <select className={styles.select} value={incident.status} disabled={busy} onChange={(event) => void updateIncident(incident.id, event.target.value)}>
-                        {INCIDENT_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+                        {INCIDENT_STATUSES.map((status) => <option key={status} value={status}>{incidentStatusLabel(status)}</option>)}
                       </select>
                     </td>
                     <td>{incident.summary}</td>

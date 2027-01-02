@@ -9,7 +9,11 @@
  * pas, ni un module gelé. Les élèves par nom (tranche 2) passent par
  * l'API tenant /search gardée côté serveur — voir plus bas.
  */
-import type { SchoolNavigationItem } from "./school-navigation.ts";
+import {
+  hrefSuffix,
+  settingsSectionForRole,
+  type SchoolNavigationItem,
+} from "./school-navigation.ts";
 import { roleCanAccess, type SchoolRole } from "./school-permissions.ts";
 
 export type CommandItem = {
@@ -28,13 +32,19 @@ type Intention = {
   keywords: string;
   /** Suffixes de routes candidates, par ordre de préférence. */
   targets: readonly string[];
+  /** Lien profond ajouté à la cible (sous-vue comptabilité…). */
+  query?: string;
+  /** Rôles pour qui l'intention a un sens (cible ambiguë selon le rôle). */
+  roles?: readonly SchoolRole[];
 };
 
 const INTENTIONS: readonly Intention[] = [
   {
     id: "presence-scan",
-    label: "Scanner une présence",
-    hint: "Présence QR au portail",
+    // Pas de caméra sur cette page : saisie/scan du portail, libellé
+    // honnête, mots-clés scanner conservés pour la recherche.
+    label: "Pointer une présence",
+    hint: "Pointage au portail, scan QR ou saisie",
     keywords: "scan scanner presence qr pointage portail arrivee",
     targets: ["attendance", "qr"],
   },
@@ -50,21 +60,31 @@ const INTENTIONS: readonly Intention[] = [
     label: "Notes",
     hint: "Saisie et consultation des notes",
     keywords: "notes moyennes evaluations controles bulletin resultats",
-    targets: ["grades", "school-life"],
+    // Hors pilote : Notes. En pilote, seul l'enseignant a un espace
+    // pédagogique ; pour les autres, /school-life = frais, pas notes.
+    targets: ["grades"],
+    roles: ["director", "admin", "registrar", "teacher"],
   },
   {
     id: "eleves",
     label: "Élèves",
     hint: "Listes par classe et scolarité",
     keywords: "eleves etudiants inscrits scolarite listes",
-    targets: ["scolarite", "classes", "school-life"],
+    // En pilote la Scolarité est gelée : la fiche élève vit sur QR.
+    targets: ["scolarite", "qr", "classes"],
   },
   {
     id: "impayes",
     label: "Impayés",
     hint: "Échéances et relances",
     keywords: "impayes retards paiement echeances relances dus soldes",
-    targets: ["accounting", "reports"],
+    // Finance seulement : la comptabilité (vue à traiter) est
+    // réservée au comptable. Direction/Administration n'ont pas de
+    // cible honnête (Rapports ne montre qu'un agrégat, ni liste ni
+    // relances) : l'intention ne leur est pas proposée.
+    targets: ["accounting"],
+    query: "vue=a-traiter",
+    roles: ["accountant"],
   },
   {
     id: "encaissement",
@@ -72,6 +92,7 @@ const INTENTIONS: readonly Intention[] = [
     hint: "Comptabilité des élèves",
     keywords: "encaisser paiement recu especes orange money versement",
     targets: ["accounting"],
+    query: "vue=operations",
   },
   {
     id: "classes",
@@ -85,7 +106,37 @@ const INTENTIONS: readonly Intention[] = [
     label: "Séances",
     hint: "Séances d'enseignement",
     keywords: "seances cours enseignement",
-    targets: ["sessions", "school-life"],
+    targets: ["sessions"],
+    roles: ["director", "admin", "registrar", "teacher"],
+  },
+  {
+    id: "emploi-du-temps",
+    label: "Emploi du temps",
+    hint: "Classes, enseignants et salles",
+    keywords: "emploi du temps horaires planning salles cours",
+    targets: ["timetable"],
+  },
+  {
+    id: "frais",
+    label: "Frais scolaires",
+    hint: "Grilles de frais par classe",
+    keywords: "frais scolarite grilles tarifs montants",
+    targets: ["school-life"],
+    roles: ["director", "admin", "registrar"],
+  },
+  {
+    id: "structure-lmd",
+    label: "Structure LMD",
+    hint: "Facultés, départements, formations",
+    keywords: "structure lmd facultes departements formations maquettes",
+    targets: ["academic-structure"],
+  },
+  {
+    id: "paie",
+    label: "Paie des enseignants",
+    hint: "Salaires à partir des heures validées",
+    keywords: "paie salaire enseignants taux horaire",
+    targets: ["payroll"],
   },
   {
     id: "cartes-qr",
@@ -106,7 +157,8 @@ const INTENTIONS: readonly Intention[] = [
     label: "Équipe et rôles",
     hint: "Comptes de l'établissement",
     keywords: "equipe comptes roles invitations utilisateurs personnel",
-    targets: ["team"],
+    // /team redirige vers cette section du hub Paramètres.
+    targets: ["settings?section=acces"],
   },
   {
     id: "rapports",
@@ -119,13 +171,16 @@ const INTENTIONS: readonly Intention[] = [
     id: "theme",
     label: "Thème et apparence",
     hint: "Clair, Sombre, Éditorial, Système",
-    keywords: "theme apparence sombre clair editorial systeme couleurs",
+    keywords:
+      "theme apparence sombre clair editorial systeme couleurs mon compte mot de passe profil session",
     targets: ["account", "settings"],
   },
   {
     id: "parametres",
     label: "Paramètres",
-    hint: "Établissement, licence, données",
+    // Hint remplacé par rôle dans buildCommandItems (sections
+    // réellement visibles du hub pour ce rôle).
+    hint: "Mon compte et apparence",
     keywords: "parametres reglages licence abonnement ecole",
     targets: ["settings", "account"],
   },
@@ -152,10 +207,6 @@ const INTENTIONS: readonly Intention[] = [
   },
 ];
 
-function hrefSuffix(href: string): string {
-  return href.split("/").filter(Boolean).pop() ?? "";
-}
-
 export function normalizeCommandText(value: string): string {
   return value
     .normalize("NFD")
@@ -166,51 +217,104 @@ export function normalizeCommandText(value: string): string {
 }
 
 /**
+ * Hint Paramètres honnête par rôle : seules les sections du hub
+ * réellement visibles pour ce rôle (même visibilité que
+ * SettingsHub : établissement/accès/licence/données selon le poste,
+ * compte + notifications pour tous).
+ */
+function settingsHintForRole(role: SchoolRole): string {
+  switch (role) {
+    case "director":
+    case "admin":
+      return "Établissement, accès, licence et données";
+    case "accountant":
+      return "Licence, données et mon compte";
+    case "registrar":
+      return "Année scolaire et mon compte";
+    default:
+      return "Mon compte, thème et notifications";
+  }
+}
+
+/**
  * Construit les résultats possibles pour un rôle : intentions dont la
  * cible existe dans sa navigation + toutes ses pages. `navigation`
  * doit déjà être filtrée par rôle (getSchoolNavigation + extras +
- * utilitaires) ; les items désactivés sont exclus.
+ * utilitaires) ; les items désactivés sont exclus. `role` tranche
+ * les cibles ambiguës (frais vs espace pédagogique sur /school-life,
+ * section Paramètres du poste, notes gelées en pilote).
+ *
+ * Déduplication : une page déjà visée par une intention (même
+ * pathname, query ignorée) n'apparaît pas une seconde fois comme
+ * « Page » ; les intentions à lien profond (impayés →
+ * ?vue=a-traiter, encaisser → ?vue=operations) restent distinctes
+ * entre elles.
  */
 export function buildCommandItems(
   navigation: readonly SchoolNavigationItem[],
   role?: SchoolRole
 ): CommandItem[] {
   const available = navigation.filter((item) => !item.disabled);
-  const bySuffix = new Map<string, SchoolNavigationItem>();
+  // Clé = suffixe + query éventuelle : « settings?section=acces »
+  // (Équipe) ne se confond pas avec « settings » (Paramètres).
+  const byTarget = new Map<string, SchoolNavigationItem>();
   for (const item of available) {
-    if (!bySuffix.has(hrefSuffix(item.href))) bySuffix.set(hrefSuffix(item.href), item);
+    const query = item.href.split("?")[1];
+    const key = query ? `${hrefSuffix(item.href)}?${query}` : hrefSuffix(item.href);
+    if (!byTarget.has(key)) byTarget.set(key, item);
+    if (!byTarget.has(hrefSuffix(item.href))) {
+      byTarget.set(hrefSuffix(item.href), item);
+    }
   }
 
   const intentions: CommandItem[] = [];
   for (const intention of INTENTIONS) {
-    // Agent de pointage : son scanner vit sur Aujourd'hui (les pages
-    // Présences/QR le redirigent), l'intention y mène donc pour lui.
-    const targets =
-      intention.id === "presence-scan" && role === "attendance_agent"
-        ? ["attendance", "dashboard"]
-        : intention.targets;
-    const target = targets
-      .map((suffix) => bySuffix.get(suffix))
+    if (intention.roles && (!role || !intention.roles.includes(role))) continue;
+    const target = intention.targets
+      .map((suffix) => byTarget.get(suffix))
       .find((item): item is SchoolNavigationItem => Boolean(item));
     if (!target) continue;
+    let href = target.href;
+    if (intention.id === "parametres" && role) {
+      // Section du poste dans le hub, pas le hub générique.
+      href = `${href.split("?")[0]}?section=${settingsSectionForRole(role)}`;
+    } else if (
+      intention.query &&
+      hrefSuffix(target.href) === "accounting" &&
+      !href.includes("?")
+    ) {
+      href = `${href}?${intention.query}`;
+    }
     intentions.push({
       id: `intention:${intention.id}`,
       label: intention.label,
-      hint: intention.hint,
-      href: target.href,
+      hint:
+        intention.id === "parametres" && role
+          ? settingsHintForRole(role)
+          : intention.hint,
+      href,
       kind: "intention",
       keywords: intention.keywords,
     });
   }
 
-  const pages: CommandItem[] = available.map((item) => ({
-    id: `page:${item.href}`,
-    label: item.label,
-    hint: "Page",
-    href: item.href,
-    kind: "page",
-    keywords: "",
-  }));
+  // Déduplication par pathname, query ignorée : « Paramètres »
+  // (settings?section=…) ne double pas la page Paramètres
+  // (settings), « Impayés » (accounting?vue=a-traiter) ne double
+  // pas la page Comptabilité.
+  const intentionPathnames = new Set(
+    intentions.map((item) => item.href.split("?")[0])
+  );
+  const pages: CommandItem[] = available
+    .filter((item) => !intentionPathnames.has(item.href.split("?")[0]))
+    .map((item) => ({
+      id: `page:${item.href}`,
+      label: item.label,
+      hint: "Page",
+      href: item.href,
+      kind: "page" as const,
+      keywords: "",
+    }));
 
   return [...intentions, ...pages];
 }
@@ -334,12 +438,17 @@ export function studentCommandItems(
 ): CommandItem[] {
   const effective: StudentCommandSegment =
     segment === "notes" && pilotMode ? "scolarite" : segment;
+  // En pilote les notes sont gelées : on ouvre la fiche et on le dit,
+  // sans promettre un segment Notes qui n'existe pas encore.
+  const notesUnavailable = segment === "notes" && pilotMode;
   const segmentLabel =
     effective === "notes" ? "Notes" : effective === "presence" ? "Présence" : "Fiche";
   return hits.slice(0, 5).map((hit) => ({
     id: `eleve:${hit.id}:${effective}`,
     label: `${hit.label} · ${segmentLabel}`,
-    hint: hit.detail || "Fiche élève",
+    hint: notesUnavailable
+      ? "Notes non disponibles pendant le pilote — fiche élève"
+      : hit.detail || "Fiche élève",
     href: `/${slug}/qr?eleve=${encodeURIComponent(hit.id)}&segment=${effective}`,
     kind: "eleve" as const,
     keywords: "",

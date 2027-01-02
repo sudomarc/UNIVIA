@@ -8,6 +8,28 @@ export type SchoolNavigationSection = {
   items: SchoolNavigationItem[];
 };
 
+/**
+ * Navigation du rôle : chaque entrée correspond à une page dont la
+ * garde serveur accepte ce rôle (audit incohérences 2027-01-02).
+ * Aucun écran atteignable ne doit rester orphelin, et aucune entrée
+ * ne doit mener à une page qui redirige ce rôle ailleurs :
+ * - Admissions (admissions_read) : direction, administration, admissions.
+ *   Le rôle admissions n'a pas d'entrée Aujourd'hui : /dashboard le
+ *   redirige vers /admissions, son accueil est Admissions.
+ * - Structure LMD : direction/administration (garde de la page).
+ * - Emploi du temps (academic_read) : direction, administration,
+ *   scolarité.
+ * - Frais scolaires (/school-life hors enseignant) : direction,
+ *   administration, scolarité. L'enseignant y voit son espace
+ *   pédagogique ; l'agent de pointage en est redirigé (frais hors
+ *   de son périmètre scan).
+ * - Paie enseignants (/teachers/payroll, finance_read) : direction,
+ *   administration, comptabilité — espace Finances.
+ * - Présences : scolarité académique, enseignant (ses cours) et
+ *   agent de pointage (attendance_scan, cours affectés uniquement).
+ * - Équipe : la page /team redirige vers le hub Paramètres, section
+ *   accès ; l'entrée pointe donc directement cette section.
+ */
 export function getSchoolNavigation(
   slug: string,
   role: SchoolRole,
@@ -18,7 +40,10 @@ export function getSchoolNavigation(
   const academic = roleCanAccess(role, "academic_write");
   const admin = role === "director" || role === "admin";
 
-  const items: SchoolNavigationItem[] = [{ href: `/${slug}/dashboard`, label: "Aujourd’hui" }];
+  const items: SchoolNavigationItem[] = [];
+  if (role !== "admissions") {
+    items.push({ href: `/${slug}/dashboard`, label: "Aujourd’hui" });
+  }
 
   if (academic && !pilotMode) {
     items.push({ href: `/${slug}/scolarite`, label: "Scolarité" });
@@ -29,6 +54,9 @@ export function getSchoolNavigation(
     items.push({ href: `/${slug}/grades`, label: "Notes" });
     items.push({ href: `/${slug}/sessions`, label: "Séances" });
   }
+  if (roleCanAccess(role, "admissions_read")) {
+    items.push({ href: `/${slug}/admissions`, label: "Admissions" });
+  }
   if (academic) {
     items.push(
       { href: `/${slug}/qr`, label: "QR" },
@@ -37,13 +65,31 @@ export function getSchoolNavigation(
     );
   }
   if (role === "teacher") {
-    items.push({ href: `/${slug}/school-life`, label: "Mon espace pédagogique" });
+    items.push(
+      { href: `/${slug}/school-life`, label: "Mon espace pédagogique" },
+      { href: `/${slug}/attendance`, label: "Présences" }
+    );
+  }
+  if (roleCanAccess(role, "attendance_scan") && role === "attendance_agent") {
+    items.push({ href: `/${slug}/attendance`, label: "Présences" });
+  }
+  if (roleCanAccess(role, "academic_read")) {
+    items.push({ href: `/${slug}/timetable`, label: "Emploi du temps" });
+  }
+  if (admin || role === "registrar") {
+    items.push({ href: `/${slug}/school-life`, label: "Frais scolaires" });
+  }
+  if (admin) {
+    items.push({ href: `/${slug}/academic-structure`, label: "Structure LMD" });
   }
   if (roleCanAccess(role, "student_finance_read")) {
     items.push({ href: `/${slug}/accounting`, label: "Comptabilité" });
   }
+  if (roleCanAccess(role, "finance_read")) {
+    items.push({ href: `/${slug}/teachers/payroll`, label: "Paie enseignants" });
+  }
   if (admin) {
-    items.push({ href: `/${slug}/team`, label: "Équipe" });
+    items.push({ href: `/${slug}/settings?section=acces`, label: "Équipe" });
   }
   // Rapports (#588) : les KPI y vivent, l'accueil ne montre que la
   // file. Agent de pointage exclu : périmètre scan uniquement, aucun
@@ -59,50 +105,12 @@ export function getSchoolNavigation(
   return items.filter((item) => !isFrozenModuleNavigationHref(item.href));
 }
 
-export function getSchoolNavigationSections(
-  slug: string,
-  role: SchoolRole,
-  pilotMode?: boolean,
-  extraItems: SchoolNavigationItem[] = []
-): SchoolNavigationSection[] {
-  const groups: SchoolNavigationSection[] = [
-    { label: "Pilotage", icon: "pilotage", items: [] },
-    { label: "Gestion académique", icon: "academic", items: [] },
-    { label: "Présences", icon: "campus", items: [] },
-    { label: "Finances", icon: "finance", items: [] },
-    { label: "Administration", icon: "admin", items: [] },
-    { label: "Rapports", icon: "analytics", items: [] },
-    { label: "Assistance", icon: "support", items: [] },
-  ];
-
-  for (const item of [
-    ...getSchoolNavigation(slug, role, pilotMode),
-    // #594 : même les entrées supplémentaires ne réintroduisent pas un
-    // module gelé dans la navigation.
-    ...extraItems.filter((item) => !isFrozenModuleNavigationHref(item.href)),
-  ]) {
-    const href = item.href;
-    let section: SchoolNavigationSection["label"];
-    if (href.endsWith("/dashboard")) section = "Pilotage";
-    else if (href.endsWith("/qr") || href.endsWith("/classes") || href.endsWith("/scolarite") || href.endsWith("/grades") || href.endsWith("/sessions") || href.endsWith("/admissions") || href.endsWith("/academic-structure") || href.endsWith("/school-life")) section = "Gestion académique";
-    else if (href.endsWith("/attendance") || href.endsWith("/school-life")) section = "Présences";
-    else if (href.endsWith("/accounting")) section = "Finances";
-    else if (href.endsWith("/team")) section = "Administration";
-    else if (href.endsWith("/reports")) section = "Rapports";
-    else section = "Assistance";
-
-    const targetGroup = groups.find((g) => g.label === section);
-    if (targetGroup) targetGroup.items.push(item);
-  }
-
-  return groups.filter((g) => g.items.length > 0);
-}
-
 /**
  * Espaces de travail (disposition 2, tranche 1) : le rail du shell.
  * Dérivés de la navigation du rôle — aucune entrée ajoutée, aucune
  * retirée, modules gelés toujours exclus. Le scanner QR vit dans
  * l'espace Présence (le geste du portail), pas dans l'académique.
+ * La paie enseignants vit en Finances, pas en académique.
  */
 export type SchoolWorkspaceId =
   | "pilotage"
@@ -131,30 +139,27 @@ const WORKSPACE_ORDER: readonly {
     id: "academique",
     label: "Élèves & académique",
     icon: "academic",
-    suffixes: ["scolarite", "grades", "sessions", "classes", "admissions", "academic-structure", "school-life", "timetable", "teachers"],
+    suffixes: ["scolarite", "grades", "sessions", "classes", "admissions", "academic-structure", "school-life", "timetable"],
   },
   { id: "presence", label: "Présence", icon: "campus", suffixes: ["attendance", "qr"] },
-  { id: "finances", label: "Finances", icon: "finance", suffixes: ["accounting"] },
+  { id: "finances", label: "Finances", icon: "finance", suffixes: ["accounting", "payroll"] },
   { id: "administration", label: "Administration", icon: "admin", suffixes: ["team", "settings", "account", "subscription"] },
   { id: "rapports", label: "Rapports", icon: "analytics", suffixes: ["reports"] },
   { id: "assistance", label: "Assistance", icon: "support", suffixes: ["support", "notifications"] },
 ];
 
-function hrefSuffix(href: string): string {
-  return href.split("/").filter(Boolean).pop() ?? "";
+/** Dernier segment du chemin, query ignorée (settings?section=acces → settings). */
+export function hrefSuffix(href: string): string {
+  return href.split("?")[0].split("/").filter(Boolean).pop() ?? "";
 }
 
 export function getSchoolWorkspaces(
   slug: string,
   role: SchoolRole,
-  pilotMode?: boolean,
-  extraItems: SchoolNavigationItem[] = []
+  pilotMode?: boolean
 ): SchoolWorkspace[] {
   const seen = new Set<string>();
-  const items = [
-    ...getSchoolNavigation(slug, role, pilotMode),
-    ...extraItems.filter((item) => !isFrozenModuleNavigationHref(item.href)),
-  ].filter((item) => {
+  const items = getSchoolNavigation(slug, role, pilotMode).filter((item) => {
     if (seen.has(item.href)) return false;
     seen.add(item.href);
     return true;
@@ -183,98 +188,69 @@ export function getSchoolWorkspaces(
   );
 }
 
-/** Espace contenant la page courante, ou null (Paramètres, Mon compte…). */
+/**
+ * Espace contenant la page courante. Les écrans utilitaires hors
+ * navigation quotidienne (Paramètres, Mon compte, Notifications,
+ * anciennes routes Équipe/Abonnement) retrouvent leur espace par
+ * suffixe quand le rôle en a un, pour un fil d'Ariane correct ;
+ * sinon null.
+ */
 export function workspaceForPathname(
   workspaces: readonly SchoolWorkspace[],
   pathname: string
 ): SchoolWorkspace | null {
-  return (
-    workspaces.find((workspace) =>
-      workspace.items.some((item) => isSchoolNavigationItemActive(pathname, item.href))
-    ) ?? null
+  const direct = workspaces.find((workspace) =>
+    workspace.items.some((item) => isSchoolNavigationItemActive(pathname, item.href))
   );
+  if (direct) return direct;
+  const suffix = hrefSuffix(pathname);
+  const owner = WORKSPACE_ORDER.find((candidate) =>
+    candidate.suffixes.includes(suffix)
+  );
+  if (!owner) return null;
+  return workspaces.find((workspace) => workspace.id === owner.id) ?? null;
 }
 
 export function isSchoolNavigationItemActive(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-function normalizeSearchText(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("fr")
-    .trim();
-}
-
-/**
- * Recherche de pages accessibles (#593) : le menu « Plus » et la recherche
- * Ctrl-K retrouvent tout item de la navigation du rôle, sans accent ni casse.
- */
-export function searchSchoolNavigation(
-  items: readonly SchoolNavigationItem[],
-  query: string
-): SchoolNavigationItem[] {
-  const needle = normalizeSearchText(query);
-  return items.filter(
-    (item) => !item.disabled && (!needle || normalizeSearchText(item.label).includes(needle))
-  );
-}
-/**
- * Navigation quotidienne (#593) : 4-5 entrées visibles maximum par
- * rôle, choisies selon sa journée ; le reste vit dans le menu « Plus »
- * et la recherche, sans perte de fonctionnalité. L'ordre de priorité
- * est par rôle ; tout item non prioritaire part en secondaire.
- */
-const DAILY_PRIORITY: Record<SchoolRole, readonly string[]> = {
-  director: ["dashboard", "attendance", "admissions", "classes", "reports"],
-  admin: ["dashboard", "scolarite", "attendance", "team", "reports"],
-  registrar: ["dashboard", "scolarite", "qr", "classes", "attendance"],
-  accountant: ["dashboard", "accounting", "reports", "support"],
-  teacher: ["dashboard", "school-life", "grades", "sessions", "attendance"],
-  admissions: ["dashboard", "admissions", "reports", "support"],
-  attendance_agent: ["dashboard", "attendance", "qr", "reports"],
-};
-
-export const DAILY_NAV_MAX = 5;
-
-export function splitDailyNavigation(
-  items: readonly SchoolNavigationItem[],
-  role: SchoolRole
-): { primary: SchoolNavigationItem[]; secondary: SchoolNavigationItem[] } {
-  const suffix = (href: string) => href.split("/").filter(Boolean).pop() ?? "";
-  const priority = DAILY_PRIORITY[role];
-  const rank = (item: SchoolNavigationItem) => {
-    const index = priority.indexOf(suffix(item.href));
-    return index === -1 ? priority.length : index;
-  };
-  const sorted = [...items].sort((a, b) => rank(a) - rank(b));
-  const primary = sorted.slice(0, DAILY_NAV_MAX);
-  const primaryHrefs = new Set(primary.map((item) => item.href));
-  return {
-    primary,
-    secondary: items.filter((item) => !primaryHrefs.has(item.href)),
-  };
+  const base = href.split("?")[0];
+  return pathname === base || pathname.startsWith(`${base}/`);
 }
 
 /**
  * Utilitaires de compte (hub Paramètres, 2026-12-30) : hors navigation
  * quotidienne, mais retrouvables dans la recherche Ctrl-K et le menu
- * compte. Mon compte pour tous les rôles staff ; Paramètres pour
- * director/admin/accountant/registrar (les autres y sont redirigés
- * vers Mon compte). Comptes et Abonnement vivent dans le hub.
+ * compte. Mon compte et Paramètres pour tous les rôles staff ; le hub
+ * filtre ses sections par rôle. Comptes et Abonnement vivent dans le hub.
  */
 export function getSchoolUtilityNavigation(
   slug: string,
   role: SchoolRole
 ): SchoolNavigationItem[] {
-  // Paramètres pour tous les rôles staff ; le hub filtre les sections
-  // par rôle, personne ne voit les réglages des autres postes.
   void role;
   return [
     { href: `/${slug}/account`, label: "Mon compte" },
     { href: `/${slug}/settings`, label: "Paramètres" },
   ];
+}
+
+/**
+ * Section du hub Paramètres qui correspond au poste du rôle :
+ * la commande « Paramètres » ouvre directement la section utile
+ * (mêmes règles de visibilité que SettingsHub), pas un hub générique
+ * dont la première section serait hors rôle.
+ */
+export function settingsSectionForRole(role: SchoolRole): string {
+  switch (role) {
+    case "director":
+    case "admin":
+      return "etablissement";
+    case "accountant":
+      return "licence";
+    case "registrar":
+      return "annee";
+    default:
+      return "compte";
+  }
 }
 
 /**

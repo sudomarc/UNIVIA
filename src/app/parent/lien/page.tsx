@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import styles from "./lien.module.css";
+import { attendanceStatusLabel } from "@/lib/display-labels";
 
 type Consultation = {
   read_only: true;
@@ -118,8 +119,10 @@ export default function ParentMagicLinkPage() {
         </p>
         <p className={styles.meta}>
           Valable jusqu&apos;au{" "}
-          {new Date(consultation.expires_at).toLocaleDateString("fr-FR")} ·{" "}
-          {consultation.student.matricule ?? consultation.student.id}
+          {new Date(consultation.expires_at).toLocaleDateString("fr-FR")}
+          {consultation.student.matricule
+            ? ` · N° ${consultation.student.matricule}`
+            : ""}
         </p>
 
         {consultation.allowed_scopes.includes("presence") ? (
@@ -132,7 +135,7 @@ export default function ParentMagicLinkPage() {
                 {consultation.attendance.slice(0, 20).map((row) => (
                   <li key={row.id} className={styles.item}>
                     <span>{new Date(row.scanned_at).toLocaleString("fr-FR")}</span>
-                    <span className={styles.tag}>{row.statut}</span>
+                    <span className={styles.tag}>{attendanceStatusLabel(row.statut)}</span>
                   </li>
                 ))}
               </ul>

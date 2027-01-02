@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
-import { Modal } from "@/components/ui/Modal";
+import { Modal, useConfirmDialog } from "@/components/ui/Modal";
 
 type PayrollRow = {
   teacher_id: string;
@@ -47,6 +47,7 @@ function formatGNF(value: number): string {
 }
 
 export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug: string; today: string; canScan: boolean }) {
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
   const base = `/api/schools/${encodeURIComponent(slug)}/teachers/payroll`;
   const [month, setMonth] = useState(today.slice(0, 7));
   const [finalized, setFinalized] = useState(false);
@@ -119,8 +120,12 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
     }
   }
 
-  async function finalizePayroll() {
-    if (!window.confirm("Confirmez-vous la clôture du salaire pour ce mois ?")) return;
+  function finalizePayroll() {
+    requestConfirm({
+      title: "Clôturer le salaire",
+      message: "Confirmez-vous la clôture du salaire pour ce mois ?",
+      confirmLabel: "Clôturer",
+      onConfirm: async () => {
     setBusy(true);
     try {
       await readJson(await fetch(base, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ month }) }));
@@ -128,13 +133,17 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible de finaliser la paie.");
+      throw cause;
     } finally {
       setBusy(false);
     }
+      },
+    });
   }
 
   return (
     <section className={styles.manager} aria-label="Calcul du salaire enseignant">
+      {confirmDialog}
       <div className={styles.pageHeader}>
         <div className={styles.pageIntro}>
           <h2 className={styles.title}>Salaire enseignant</h2>
@@ -173,7 +182,7 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
 
       {/* Scan de carte enseignant */}
       {canScan ? (
-      <Modal isOpen={scanOpen} onClose={() => setScanOpen(false)} title="Scan carte enseignant — présence / absence" size="md">
+      <Modal isOpen={scanOpen} onClose={() => { if (!busy) setScanOpen(false); }} title="Scan carte enseignant — présence / absence" size="md">
         <form onSubmit={submitScan} className={styles.manager}><div className={styles.formGrid}>
           <label className={styles.field}>
             Code carte enseignant
@@ -195,7 +204,7 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
             </select>
           </label>
           <div className={styles.actions}>
-            <button type="button" className={styles.buttonSecondary} onClick={() => { setScanCode(""); setScanOpen(false); }}>Annuler</button>
+            <button type="button" className={styles.buttonSecondary} disabled={busy} onClick={() => { setScanCode(""); setScanOpen(false); }}>Annuler</button>
             <button type="submit" disabled={busy || !scanCode} className={styles.button}>
               {busy ? "Enregistrement…" : "Enregistrer la présence"}
             </button>

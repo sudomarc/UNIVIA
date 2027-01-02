@@ -8,7 +8,10 @@
  * relecture valide le chemin contre la navigation actuelle et
  * reprend le libellé de la navigation, pas celui stocké.
  */
-import type { SchoolNavigationItem } from "./school-navigation.ts";
+import {
+  hrefSuffix,
+  type SchoolNavigationItem,
+} from "./school-navigation.ts";
 import type { SchoolRole } from "./school-permissions.ts";
 
 export type ResumeEntry = {
@@ -42,10 +45,6 @@ export function resumeStorageKey(
   const normalized = email?.trim().toLocaleLowerCase("fr");
   if (!normalized || !slug) return null;
   return `univia-resume:${hashKey(`${normalized}|${slug}`)}`;
-}
-
-function hrefSuffix(href: string): string {
-  return href.split("/").filter(Boolean).pop() ?? "";
 }
 
 /**
@@ -109,28 +108,87 @@ export function parseResume(
  * Actions épinglées par rôle : les gestes quotidiens du poste,
  * dans l'ordre de sa journée. Filtrées par la navigation réelle du
  * rôle (pilote, modules gelés) : jamais une action hors rôle.
+ * Certaines sont des intentions profondes : l'épinglée comptable
+ * « Encaisser » ouvre directement la sous-vue opérations, pas la
+ * synthèse Comptabilité. Le suffixe visé doit exister dans la
+ * navigation ; le libellé et le lien profond viennent d'ici.
  */
-const PINNED_SUFFIXES: Record<SchoolRole, readonly string[]> = {
-  director: ["attendance", "classes", "admissions", "reports"],
-  admin: ["attendance", "team", "classes", "reports"],
-  registrar: ["qr", "classes", "attendance", "admissions"],
-  accountant: ["accounting", "reports", "support"],
-  teacher: ["school-life", "sessions", "grades", "attendance"],
-  admissions: ["admissions", "reports", "support"],
-  // Son scanner vit sur Aujourd'hui (Présences/QR le redirigent).
-  attendance_agent: ["dashboard", "support"],
+type PinnedAction = { suffix: string; label?: string; query?: string };
+
+const PINNED_ACTIONS: Record<SchoolRole, readonly PinnedAction[]> = {
+  director: [
+    { suffix: "attendance" },
+    { suffix: "admissions" },
+    { suffix: "classes" },
+    { suffix: "reports" },
+  ],
+  admin: [
+    { suffix: "attendance" },
+    // Équipe = section accès du hub Paramètres.
+    { suffix: "settings" },
+    { suffix: "classes" },
+    { suffix: "reports" },
+  ],
+  registrar: [
+    { suffix: "qr" },
+    { suffix: "classes" },
+    { suffix: "attendance" },
+    { suffix: "timetable" },
+  ],
+  accountant: [
+    { suffix: "accounting", label: "Encaisser un paiement", query: "vue=operations" },
+    { suffix: "accounting", label: "Impayés", query: "vue=a-traiter" },
+    { suffix: "reports" },
+  ],
+  teacher: [
+    { suffix: "school-life" },
+    { suffix: "attendance" },
+    { suffix: "sessions" },
+    { suffix: "grades" },
+  ],
+  // Admissions est son accueil (pas d'Aujourd'hui) : épinglée visible
+  // dès la commande vide, en plus de l'entrée de navigation.
+  admissions: [{ suffix: "admissions" }, { suffix: "reports" }, { suffix: "support" }],
+  // Son pointage vit sur Présences (cours affectés), plus sur
+  // Aujourd'hui.
+  attendance_agent: [{ suffix: "attendance" }, { suffix: "support" }],
 };
 
 export function pinnedActions(
   role: SchoolRole,
   items: readonly SchoolNavigationItem[]
 ): SchoolNavigationItem[] {
-  const bySuffix = new Map(
-    items
-      .filter((item) => !item.disabled)
-      .map((item) => [hrefSuffix(item.href), item])
-  );
-  return PINNED_SUFFIXES[role]
-    .map((suffix) => bySuffix.get(suffix))
-    .filter((item): item is SchoolNavigationItem => Boolean(item));
+  const bySuffix = new Map<string, SchoolNavigationItem>();
+  for (const item of items) {
+    if (item.disabled) continue;
+    const suffix = hrefSuffix(item.href);
+    if (!bySuffix.has(suffix)) bySuffix.set(suffix, item);
+  }
+  const pinned: SchoolNavigationItem[] = [];
+  const seen = new Set<string>();
+  for (const action of PINNED_ACTIONS[role]) {
+    const item = bySuffix.get(action.suffix);
+    if (!item) continue;
+    const href = action.query
+      ? `${item.href.split("?")[0]}?${action.query}`
+      : item.href;
+    if (seen.has(href)) continue;
+    seen.add(href);
+    pinned.push({ href, label: action.label ?? item.label });
+  }
+  return pinned;
+}
+
+/**
+ * Déduplique par href en gardant la première occurrence : la reprise
+ * et les épinglées de la commande vide ne montrent jamais deux fois
+ * le même écran (reprise d'abord, elle est la plus personnelle).
+ */
+export function dedupeByHref<T extends { href: string }>(items: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (seen.has(item.href)) return false;
+    seen.add(item.href);
+    return true;
+  });
 }

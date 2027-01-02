@@ -27,6 +27,7 @@ import {
   DEMO_SCHOOL_NAME,
   DEMO_SLUG,
   DEMO_STUDENT_ID,
+  DEMO_TEACHER_ID,
   className,
   demoCollected,
   demoExpensesTotal,
@@ -626,7 +627,22 @@ export function handleDemoApi(
     }
     if (rest.length === 1) {
       if (method === "GET") {
+        // Parité app : enseignant scopé aux classes de ses cours,
+        // agent de pointage au roster sans code_qr (en démo, ses
+        // cours sont ceux affichés dans Présences : tous).
+        const scoped = actor === "teacher" || actor === "attendance_agent";
+        if (scoped && params.get("archived") === "1") {
+          return fail("permission_scolarite_requise", 403);
+        }
         let rows = state.students.slice();
+        if (actor === "teacher") {
+          const classIds = new Set(
+            state.courses
+              .filter((course) => course.teacher_id === DEMO_TEACHER_ID && !course.archived_at)
+              .map((course) => String(course.classe_id))
+          );
+          rows = rows.filter((student) => classIds.has(String(student.classe_id)));
+        }
         const archived = params.get("archived") === "1";
         rows = rows.filter((student) => (archived ? Boolean(student.archived_at) : !student.archived_at));
         const classe = params.get("classe");
@@ -636,6 +652,13 @@ export function handleDemoApi(
           rows = rows.filter((student) =>
             [student.prenom, student.nom, student.matricule].join(" ").toLocaleLowerCase("fr").includes(q)
           );
+        }
+        if (scoped) {
+          rows = rows.map((student) => {
+            const { code_qr: _codeQr, email: _email, telephone: _telephone, ...restRow } = student;
+            void _codeQr; void _email; void _telephone;
+            return restRow;
+          });
         }
         const { page, total, pageNumber } = paginate(rows, params);
         return ok({ students: page, total, page: pageNumber });
@@ -683,9 +706,103 @@ export function handleDemoApi(
     }
   }
 
+  // Paie enseignants (démo) : mêmes formes que l'API réelle, heures
+  // déduites des cours fictifs de chaque enseignant.
+  if (head === "teachers" && rest[1] === "payroll") {
+    if (!["director", "admin", "accountant"].includes(actor)) {
+      return fail("role_non_habilite", 403);
+    }
+    const finalizedMonths = (state.collections["teacher-payrolls"] ??= []);
+    if (rest[2] === "scan" && method === "POST") {
+      if (actor !== "director" && actor !== "admin") {
+        return fail("permission_scan_enseignant_requise", 403);
+      }
+      return ok({ ok: true }, 201);
+    }
+    if (method === "POST") {
+      const month = String(body.month ?? "");
+      if (!finalizedMonths.some((row) => row.month === month)) {
+        finalizedMonths.push({ id: nextDemoId(state, "demo1-payroll"), month });
+      }
+      return ok({ ok: true, month, finalized: true });
+    }
+    if (method === "GET") {
+      const month = params.get("month") ?? state.today.slice(0, 7);
+      const rows = state.teachers.map((teacher) => {
+        const courseCount = state.courses.filter(
+          (course) => course.teacher_id === teacher.id
+        ).length;
+        const totalHours = courseCount * 8;
+        const rate = Number(teacher.hourly_rate_gnf ?? 50000);
+        return {
+          teacher_id: teacher.id,
+          teacher_name: [teacher.prenom, teacher.nom].filter(Boolean).join(" "),
+          total_hours: totalHours,
+          hourly_rate_gnf: rate,
+          salary_gnf: totalHours * rate,
+        };
+      });
+      return ok({
+        month,
+        finalized: finalizedMonths.some((row) => row.month === month),
+        rows,
+      });
+    }
+  }
+
+  if (head === "rooms" && method === "POST") {
+    const room: Row = { id: nextDemoId(state, "demo1-room"), ...body };
+    (state.collections["rooms"] ??= []).push(room);
+    return ok({ room }, 201);
+  }
+
   if (head === "classes" || head === "teachers" || head === "courses") {
     const collection = head === "classes" ? state.classes : head === "teachers" ? state.teachers : state.courses;
-    if (method === "GET") return ok({ [head]: collection });
+    if (method === "GET" && rest.length === 1) {
+      // Cours archivés (suppression douce de l'emploi du temps)
+      // hors liste, comme la route réelle.
+      const rows = head === "courses"
+        ? collection.filter((course) => !course.archived_at)
+        : collection;
+      return ok({ [head]: rows });
+    }
+    // Emploi du temps démo : édition et suppression d'un créneau
+    // (PATCH, archivage doux { archived: true }, DELETE), mêmes
+    // contrats que /courses/[courseId] réel.
+    if (head === "courses" && rest[1] && method === "GET") {
+      const course = state.courses.find((item) => item.id === rest[1]);
+      if (!course) return fail("cours_introuvable", 404);
+      return ok({ course: { ...course, enseignant: null } });
+    }
+    if (head === "courses" && rest[1] && (method === "PATCH" || method === "DELETE")) {
+      if (!roleCanAccess(actor as SchoolRole, "academic_write")) {
+        return fail("permission_requise", 403);
+      }
+      const course = state.courses.find((item) => item.id === rest[1]);
+      if (!course) return fail("cours_introuvable", 404);
+      if (method === "DELETE") {
+        state.courses = state.courses.filter((item) => item.id !== course.id);
+        logActivity(state, actor, "DELETE", "courses", course.id);
+        return ok({ ok: true });
+      }
+      if (body.archived === true) {
+        course.archived_at = nowIso(state);
+        logActivity(state, actor, "UPDATE", "courses", course.id);
+        return ok({ course: { ...course, enseignant: null } });
+      }
+      for (const key of ["nom", "classe_id", "jour_semaine", "heure_debut", "heure_fin", "salle", "teacher_id"]) {
+        if (key in body) course[key] = body[key];
+      }
+      logActivity(state, actor, "UPDATE", "courses", course.id);
+      return ok({
+        course: {
+          ...course,
+          heure_debut: String(course.heure_debut).slice(0, 5),
+          heure_fin: String(course.heure_fin).slice(0, 5),
+          enseignant: null,
+        },
+      });
+    }
     if (method === "POST") {
       const row: Row = { id: nextDemoId(state, `demo1-${head.slice(0, -1)}`), ...body };
       if (head === "classes") row.archived_at = null;
@@ -712,6 +829,15 @@ export function handleDemoApi(
       const date = params.get("date");
       const cours = params.get("cours");
       let rows = state.attendance.slice();
+      // Parité app : l'enseignant ne voit que ses cours.
+      if (actor === "teacher") {
+        const ownCourseIds = new Set(
+          state.courses
+            .filter((course) => course.teacher_id === DEMO_TEACHER_ID)
+            .map((course) => course.id)
+        );
+        rows = rows.filter((entry) => ownCourseIds.has(String(entry.course_id)));
+      }
       if (date) rows = rows.filter((entry) => String(entry.scanned_at).startsWith(date));
       if (cours) rows = rows.filter((entry) => entry.course_id === cours);
       const eleve = params.get("eleve");
@@ -1762,7 +1888,10 @@ export function handleDemoApi(
       reports: [
         {
           id: "demo1-guardian-report-001",
-          student_id: studentName(state, DEMO_STUDENT_ID),
+          student_id: DEMO_STUDENT_ID,
+          student_name: studentName(state, DEMO_STUDENT_ID),
+          student_matricule:
+            state.students.find((item) => item.id === DEMO_STUDENT_ID)?.matricule ?? null,
           month,
           present_count: count("present"),
           absent_count: count("absent"),

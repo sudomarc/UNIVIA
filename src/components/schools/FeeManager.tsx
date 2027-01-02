@@ -5,6 +5,7 @@ import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ActionMenu } from "@/components/ui/ActionMenu";
+import { apiErrorLabel, formatFrDate } from "@/lib/display-labels";
 
 type ClassItem = { id: string; nom: string };
 type Fee = {
@@ -19,9 +20,25 @@ type Fee = {
 
 const money = (amount: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(amount) + " GNF";
 
+const ERROR_LABELS: Record<string, string> = {
+  classe_invalide: "La classe sélectionnée n'appartient pas à cet établissement.",
+  champs_invalides: "Vérifiez les champs saisis.",
+  montant_invalide: "Le montant doit être un nombre positif.",
+  annee_invalide: "L'année académique doit être au format 2026-2027.",
+  echeance_invalide: "La date d'échéance n'est pas valide.",
+  permission_scolarite_requise: "Votre rôle ne permet pas de gérer les frais.",
+  permission_refusee: "Votre rôle ne permet pas de gérer les frais.",
+  trop_de_requetes: "Trop de demandes. Réessayez dans une minute.",
+  session_requise: "Votre session a expiré. Reconnectez-vous.",
+};
+
 async function requestJson<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error((body as { error?: string }).error ?? "erreur");
+  if (!response.ok) {
+    throw new Error(
+      apiErrorLabel((body as { error?: string }).error, ERROR_LABELS, "Les frais sont indisponibles pour le moment. Réessayez.")
+    );
+  }
   return body as T;
 }
 
@@ -49,7 +66,7 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
       );
       setFees(result.fees);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "frais_indisponibles");
+      setError(cause instanceof Error ? cause.message : "Les frais sont indisponibles pour le moment.");
     }
   }, [slug]);
 
@@ -82,7 +99,7 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
       setNotice("Grille de frais créée.");
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "creation_frais_impossible");
+      setError(cause instanceof Error ? cause.message : "La grille de frais n'a pas pu être créée.");
     } finally {
       setBusy(false);
     }
@@ -99,7 +116,8 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
       </div>
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
-      <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Nouvelle grille de frais" size="md">
+      {/* Fermeture gardée pendant la création : Échap/voile/Annuler ne ferment pas en plein envoi. */}
+      <Modal isOpen={showForm} onClose={() => { if (!busy) setShowForm(false); }} title="Nouvelle grille de frais" size="md">
         <form onSubmit={createFee} className={styles.manager}><div className={styles.formGrid}>
           <label className={styles.field}>Classe
             <select required value={classId} onChange={(event) => setClassId(event.target.value)} className={styles.select}>
@@ -121,7 +139,7 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
           </label>
           </div>
           <div className={styles.actions}>
-            <button type="button" className={styles.buttonSecondary} onClick={() => setShowForm(false)}>Annuler</button>
+            <button type="button" className={styles.buttonSecondary} disabled={busy} onClick={() => setShowForm(false)}>Annuler</button>
             <button type="submit" disabled={busy || !classId} className={styles.button}>{busy ? "Création…" : "Créer"}</button>
           </div>
         </form>
@@ -138,7 +156,7 @@ export default function FeeManager({ slug, classes }: { slug: string; classes: C
                   <td><strong className={styles.name}>{fee.libelle}</strong></td>
                   <td>{fee.annee_scolaire}</td>
                   <td><strong>{money(fee.montant_gnf)}</strong></td>
-                  <td>{fee.echeance ?? "—"}</td>
+                  <td>{formatFrDate(fee.echeance)}</td>
                 </tr>
               ))}
             </tbody>

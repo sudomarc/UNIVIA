@@ -18,7 +18,7 @@
 .summaryCard {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-radius: 18px;
+  border-radius: var(--vc-radius-lg);
   background: var(--univia-surface);
   box-shadow: var(--univia-shadow-sm);
   overflow: hidden;
@@ -76,7 +76,7 @@
   display: grid;
   gap: 12px;
   padding: 16px 12px;
-  border-radius: 20px;
+  border-radius: var(--vc-radius-lg);
   background: var(--univia-surface);
   box-shadow: var(--univia-shadow-sm);
   position: sticky;
@@ -92,7 +92,7 @@
 }
 .accountHub .identityCard {
   padding: 18px 20px;
-  border-radius: 18px;
+  border-radius: var(--vc-radius-lg);
   background: var(--univia-surface);
   box-shadow: var(--univia-shadow-sm);
 }
@@ -142,7 +142,7 @@
   gap: 8px;
   padding: 0 12px;
   min-height: 44px;
-  border-radius: 12px;
+  border-radius: var(--vc-radius);
   background: var(--settings-grouped-bg);
   color: var(--univia-ink-muted);
   transition: box-shadow 0.15s ease;
@@ -173,10 +173,12 @@
 }
 .searchClear {
   border: 0;
-  background: var(--univia-fill-strong);
+  /* Cible 44px, pastille visuelle de 20px au centre. */
+  background: radial-gradient(circle, var(--univia-fill-strong) 10px, transparent 10.5px);
   color: var(--univia-ink-soft);
-  width: 20px;
-  height: 20px;
+  width: 44px;
+  height: 44px;
+  margin-right: -12px;
   border-radius: 50%;
   font-size: 14px;
   line-height: 1;
@@ -196,7 +198,7 @@
   width: 100%;
   padding: 9px 10px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--vc-radius);
   background: none;
   font: inherit;
   text-align: left;
@@ -227,7 +229,7 @@
 .navIcon {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--vc-radius-sm);
 }
 .navIcon svg {
   width: 18px;
@@ -287,7 +289,7 @@
   gap: 12px;
   padding: 9px 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--vc-radius-sm);
   background: none;
   font: inherit;
   font-size: 14px;
@@ -352,7 +354,7 @@
 .detailIcon {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: var(--vc-radius);
 }
 .detailIcon svg {
   width: 25px;
@@ -412,7 +414,7 @@
   padding: 0 6px;
 }
 .card {
-  border-radius: 16px;
+  border-radius: var(--vc-radius);
   background: var(--univia-surface);
   box-shadow: var(--univia-shadow-sm);
   overflow: hidden;
@@ -472,7 +474,7 @@
   justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--vc-radius-sm);
   background: var(--univia-blue-soft);
   color: var(--univia-navy);
   flex: none;
@@ -512,7 +514,7 @@
 .logoThumb {
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--vc-radius-sm);
   object-fit: contain;
   background: var(--settings-grouped-bg);
   flex: none;
@@ -594,7 +596,7 @@
 .skeletonRows span {
   display: block;
   height: 18px;
-  border-radius: 9px;
+  border-radius: var(--vc-radius-sm);
   background: var(--univia-fill-strong);
   animation: skeleton 1.3s ease-in-out infinite;
 }
@@ -678,7 +680,7 @@
   display: grid;
   gap: 4px;
   padding: 14px 16px;
-  border-radius: 14px;
+  border-radius: var(--vc-radius);
   background: var(--settings-grouped-bg);
   font-size: 14px;
   color: var(--univia-ink);

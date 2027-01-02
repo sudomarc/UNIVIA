@@ -102,15 +102,15 @@ test("actions épinglées : jamais hors navigation du rôle, pilote compris", ()
   for (const role of ROLES) {
     for (const pilotMode of [true, false]) {
       const items = getSchoolNavigation("ecole-1", role, pilotMode);
-      const hrefs = new Set(items.map((item) => item.href));
+      const hrefs = new Set(items.map((item) => item.href.split("?")[0]));
       const pinned = pinnedActions(role, items);
       assert.ok(pinned.length > 0, `${role} pilote=${pilotMode}`);
       for (const item of pinned) {
-        assert.ok(hrefs.has(item.href), `${role} ${item.href}`);
-        if (role !== "attendance_agent") {
-          assert.ok(!item.href.endsWith("/dashboard"));
-        }
+        // Intentions profondes : le chemin de base est dans la nav.
+        assert.ok(hrefs.has(item.href.split("?")[0]), `${role} ${item.href}`);
+        assert.ok(!item.href.endsWith("/dashboard"), `${role} ${item.href}`);
       }
+      assert.equal(new Set(pinned.map((item) => item.href)).size, pinned.length);
     }
   }
   // Le comptable ne voit ni scanner ni notes épinglés.
@@ -119,16 +119,16 @@ test("actions épinglées : jamais hors navigation du rôle, pilote compris", ()
     getSchoolNavigation("ecole-1", "accountant", true)
   ).map((item) => item.href);
   assert.deepEqual(accountant, [
-    "/ecole-1/accounting",
+    "/ecole-1/accounting?vue=operations",
+    "/ecole-1/accounting?vue=a-traiter",
     "/ecole-1/reports",
-    "/ecole-1/support",
   ]);
-  // Agent de pointage : Aujourd'hui d'abord, son scanner y vit.
+  // Agent de pointage : Présences d'abord, son pointage y vit.
   const agent = pinnedActions(
     "attendance_agent",
     getSchoolNavigation("ecole-1", "attendance_agent", true)
   );
-  assert.ok(agent[0].href.endsWith("/dashboard"));
+  assert.ok(agent[0].href.endsWith("/attendance"));
 });
 
 test("comptabilité : 5 sous-vues, un sujet à la fois, panneaux montés", () => {

@@ -6,7 +6,7 @@
   flex-direction: column;
   gap: 18px;
   padding: 32px clamp(16px, 4vw, 40px) 64px;
-  color: #17233b;
+  color: var(--univia-ink);
 }
 
 .hero {
@@ -18,7 +18,8 @@
 
 .hero h1 {
   margin: 0;
-  color: #101828;
+  font-family: var(--univia-font-display);
+  color: var(--univia-ink);
   font-size: clamp(30px, 4vw, 40px);
   font-weight: 750;
   letter-spacing: -0.035em;
@@ -27,13 +28,13 @@
 
 .lead {
   margin: 6px 0 0;
-  color: #667085;
+  color: var(--univia-ink-muted);
   font-size: 14px;
 }
 
 .eyebrow {
   margin: 0;
-  color: #667085;
+  color: var(--univia-ink-muted);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -43,16 +44,17 @@
 .panel {
   min-width: 0;
   padding: clamp(18px, 3vw, 24px);
-  border: 1px solid #e6eaf0;
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  border: 1px solid var(--univia-border);
+  border-radius: var(--vc-radius-lg);
+  background: var(--univia-surface);
+  box-shadow: var(--univia-shadow-sm);
   animation: panelIn 180ms ease-out;
 }
 
 .panel h2 {
   margin: 0;
-  color: #101828;
+  font-family: var(--univia-font-display);
+  color: var(--univia-ink);
   font-size: 20px;
   font-weight: 720;
   letter-spacing: -0.02em;
@@ -74,7 +76,7 @@
 
 .groupTitle {
   margin: 18px 0 8px;
-  color: #344054;
+  color: var(--univia-ink-soft);
   font-size: 13px;
   font-weight: 720;
   letter-spacing: 0.01em;
@@ -82,7 +84,7 @@
 
 .muted {
   margin: 0;
-  color: #667085;
+  color: var(--univia-ink-muted);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -93,32 +95,32 @@
 .decision {
   margin: 0;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--vc-radius);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.45;
 }
 
 .error {
-  background: #fff1f3;
-  color: #b42318;
+  background: var(--univia-danger-bg);
+  color: var(--univia-danger);
 }
 
 .success {
-  background: #ecfdf3;
-  color: #067647;
+  background: var(--univia-success-bg);
+  color: var(--univia-success);
 }
 
 .warning {
   margin-bottom: 14px;
-  background: #fffaeb;
-  color: #b54708;
+  background: var(--univia-warning-bg);
+  color: var(--univia-warning);
 }
 
 .decision {
   margin-bottom: 14px;
-  background: #eff8ff;
-  color: #175cd3;
+  background: var(--univia-info-bg);
+  color: var(--univia-info);
 }
 
 .form {
@@ -133,7 +135,7 @@
   min-width: 0;
   flex-direction: column;
   gap: 6px;
-  color: #344054;
+  color: var(--univia-ink-soft);
   font-size: 12px;
   font-weight: 650;
 }
@@ -143,10 +145,10 @@
   min-width: 0;
   min-height: 44px;
   padding: 10px 12px;
-  border: 1px solid #d0d5dd;
-  border-radius: 12px;
-  background: #fff;
-  color: #101828;
+  border: 1px solid var(--univia-border-strong);
+  border-radius: var(--vc-radius);
+  background: var(--univia-surface);
+  color: var(--univia-ink);
   font: inherit;
   font-size: 14px;
   transition: border-color 150ms ease, box-shadow 150ms ease;
@@ -154,8 +156,8 @@
 
 .input:focus {
   outline: 0;
-  border-color: #175cd3;
-  box-shadow: 0 0 0 3px rgba(23, 92, 211, 0.14);
+  border-color: var(--univia-info);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--univia-info) 14%, transparent);
 }
 
 .searchBar {
@@ -165,12 +167,12 @@
 
 .searchBar .input {
   border-color: transparent;
-  background: #f2f4f7;
+  background: var(--univia-surface-muted);
 }
 
 .searchBar .input:focus {
-  border-color: #175cd3;
-  background: #fff;
+  border-color: var(--univia-info);
+  background: var(--univia-surface);
 }
 
 .tabs {
@@ -179,17 +181,17 @@
   gap: 3px;
   padding: 3px;
   border-radius: 999px;
-  background: #f2f4f7;
+  background: var(--univia-surface-muted);
 }
 
 .tab,
 .tabActive {
-  min-height: 36px;
+  min-height: 44px;
   padding: 7px 16px;
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: #667085;
+  color: var(--univia-ink-muted);
   font: inherit;
   font-size: 13px;
   font-weight: 700;
@@ -198,9 +200,9 @@
 }
 
 .tabActive {
-  background: #fff;
-  color: #101828;
-  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+  background: var(--univia-surface);
+  color: var(--univia-ink);
+  box-shadow: var(--univia-shadow-sm);
 }
 
 .actions {
@@ -218,7 +220,7 @@
 .primary,
 .secondary {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   justify-content: center;
   gap: 7px;
@@ -234,21 +236,21 @@
 }
 
 .primary {
-  background: #173b68;
-  color: #fff;
+  background: var(--univia-navy);
+  color: var(--univia-on-primary);
 }
 
 .primary:hover:not(:disabled) {
-  background: #234f86;
+  background: var(--univia-navy-hover);
 }
 
 .secondary {
-  background: #f2f4f7;
-  color: #173b68;
+  background: var(--univia-surface-muted);
+  color: var(--univia-navy);
 }
 
 .secondary:hover:not(:disabled) {
-  background: #eaecf0;
+  background: var(--univia-fill-strong);
 }
 
 .primary:active:not(:disabled),
@@ -270,12 +272,12 @@
 .tabActive:focus-visible,
 .link:focus-visible,
 .details summary:focus-visible {
-  outline: 3px solid rgba(23, 92, 211, 0.28);
+  outline: 3px solid color-mix(in srgb, var(--univia-info) 28%, transparent);
   outline-offset: 2px;
 }
 
 .link {
-  color: #175cd3;
+  color: var(--univia-info);
   font-size: 13px;
   font-weight: 650;
   text-decoration: none;
@@ -289,9 +291,9 @@
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid #eef1f5;
-  border-radius: 14px;
-  background: #fff;
+  border: 1px solid var(--univia-separator);
+  border-radius: var(--vc-radius);
+  background: var(--univia-surface);
   list-style: none;
 }
 
@@ -304,7 +306,7 @@
 }
 
 .row + .row {
-  border-top: 1px solid #eef1f5;
+  border-top: 1px solid var(--univia-separator);
 }
 
 .rowMain {
@@ -317,7 +319,7 @@
 
 .rowTitle {
   overflow-wrap: anywhere;
-  color: #101828;
+  color: var(--univia-ink);
   font-size: 14px;
   font-weight: 680;
   line-height: 1.35;
@@ -325,7 +327,7 @@
 
 .rowMeta {
   overflow-wrap: anywhere;
-  color: #667085;
+  color: var(--univia-ink-muted);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -339,11 +341,11 @@
 }
 
 .dot {
-  background: #175cd3;
+  background: var(--univia-info);
 }
 
 .dotRead {
-  background: #d0d5dd;
+  background: var(--univia-fill-strong);
 }
 
 .status {
@@ -352,8 +354,8 @@
   align-items: center;
   padding: 4px 9px;
   border-radius: 999px;
-  background: #f2f4f7;
-  color: #475467;
+  background: var(--univia-surface-muted);
+  color: var(--univia-ink-soft);
   font-size: 11px;
   font-weight: 720;
   white-space: nowrap;
@@ -362,27 +364,27 @@
 .status[data-status="accepted"],
 .status[data-status="converted"],
 .status[data-status="verified"] {
-  background: #ecfdf3;
-  color: #067647;
+  background: var(--univia-success-bg);
+  color: var(--univia-success);
 }
 
 .status[data-status="submitted"],
 .status[data-status="under_review"],
 .status[data-status="pending"] {
-  background: #eff8ff;
-  color: #175cd3;
+  background: var(--univia-info-bg);
+  color: var(--univia-info);
 }
 
 .status[data-status="additional_docs_requested"] {
-  background: #fffaeb;
-  color: #b54708;
+  background: var(--univia-warning-bg);
+  color: var(--univia-warning);
 }
 
 .status[data-status="rejected"],
 .status[data-status="withdrawn"],
 .status[data-status="cancelled"] {
-  background: #fff1f3;
-  color: #b42318;
+  background: var(--univia-danger-bg);
+  color: var(--univia-danger);
 }
 
 .grid {
@@ -397,21 +399,22 @@
   flex-direction: column;
   gap: 8px;
   padding: 18px;
-  border: 1px solid #e6eaf0;
-  border-radius: 16px;
-  background: #fff;
+  border: 1px solid var(--univia-border);
+  border-radius: var(--vc-radius);
+  background: var(--univia-surface);
   transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
 
 .card:hover {
-  border-color: #d0d5dd;
-  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.07);
+  border-color: var(--univia-border-strong);
+  box-shadow: var(--univia-shadow-md);
   transform: translateY(-1px);
 }
 
 .card h3 {
   margin: 0;
-  color: #101828;
+  font-family: var(--univia-font-display);
+  color: var(--univia-ink);
   font-size: 16px;
   font-weight: 720;
   letter-spacing: -0.015em;
@@ -423,14 +426,17 @@
 }
 
 .details {
-  color: #475467;
+  color: var(--univia-ink-soft);
   font-size: 12px;
   line-height: 1.5;
 }
 
 .details summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   width: fit-content;
-  color: #175cd3;
+  color: var(--univia-info);
   font-weight: 680;
   cursor: pointer;
 }
@@ -456,8 +462,8 @@
   max-width: none;
   margin-top: 16px;
   padding: 16px;
-  border-radius: 14px;
-  background: #f9fafb;
+  border-radius: var(--vc-radius);
+  background: var(--univia-surface-muted);
 }
 
 .timeline {
@@ -474,14 +480,14 @@
   flex-direction: column;
   gap: 2px;
   padding: 10px 0 10px 16px;
-  border-left: 2px solid #eaecf0;
-  color: #667085;
+  border-left: 2px solid var(--univia-separator);
+  color: var(--univia-ink-muted);
   font-size: 12px;
   line-height: 1.45;
 }
 
 .timeline li strong {
-  color: #101828;
+  color: var(--univia-ink);
   font-size: 13px;
 }
 
@@ -497,8 +503,8 @@
   gap: 12px;
   min-height: 52px;
   padding: 10px 12px;
-  border-radius: 14px;
-  background: #f9fafb;
+  border-radius: var(--vc-radius);
+  background: var(--univia-surface-muted);
 }
 
 .skeletonAvatar,
@@ -507,7 +513,7 @@
   display: block;
   overflow: hidden;
   border-radius: 999px;
-  background: linear-gradient(90deg, #eaecf0 25%, #f9fafb 50%, #eaecf0 75%);
+  background: linear-gradient(90deg, var(--univia-fill) 25%, var(--univia-fill-strong) 50%, var(--univia-fill) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.2s ease-in-out infinite;
 }
@@ -556,7 +562,7 @@
 
   .panel {
     padding: 16px;
-    border-radius: 16px;
+    border-radius: var(--vc-radius);
   }
 
   .row {

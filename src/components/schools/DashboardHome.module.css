@@ -21,7 +21,7 @@
   transition: transform var(--univia-motion-fast) var(--univia-ease-spring), box-shadow var(--univia-motion-fast) ease; box-shadow: var(--univia-shadow-md); }
 .heroAction:hover { transform: translateY(-1px); text-decoration: none; }
 .heroAction:active { transform: scale(.97); }
-.demoNotice { border-radius: 16px; padding: 13px 16px; background: var(--univia-warning-bg); color: var(--univia-warning); font-size: 13.5px; line-height: 1.5; }
+.demoNotice { border-radius: var(--vc-radius); padding: 13px 16px; background: var(--univia-warning-bg); color: var(--univia-warning); font-size: 13.5px; line-height: 1.5; }
 .rise { animation: u-screen-in var(--univia-motion-slow) var(--univia-ease-out); }
 @media (prefers-reduced-motion: reduce) { .rise { animation: none; } .heroAction { transition: none; } .heroAction:active { transform: none; } }
 @media (max-width: 640px) { .hero { padding: 23px; } }

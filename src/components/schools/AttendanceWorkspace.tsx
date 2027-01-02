@@ -8,7 +8,7 @@ import { CountUp, Toast } from "@/components/ui/motion";
 
 const PAGE_SIZE = 25;
 
-type Student = { id: string; nom: string; prenom: string | null; classe_id: string; code_qr: string };
+type Student = { id: string; nom: string; prenom: string | null; classe_id: string };
 type Course = { id: string; nom: string; classe_id: string; jour_semaine: number; heure_debut: string; heure_fin: string };
 type Attendance = { id: string; student_id: string; course_id: string; scanned_at: string; statut: "present" | "absent" | "retard"; motif: string | null };
 
@@ -208,7 +208,7 @@ export default function AttendanceWorkspace({
           <label className={styles.field}>Élève
             <select required value={effectiveStudentId} onChange={(event) => setStudentId(event.target.value)} className={styles.select}>
               <option value="">Choisir un élève</option>
-              {eligibleStudents.map((student) => <option key={student.id} value={student.id}>{[student.prenom, student.nom].filter(Boolean).join(" ")} · {student.code_qr}</option>)}
+              {eligibleStudents.map((student) => <option key={student.id} value={student.id}>{[student.prenom, student.nom].filter(Boolean).join(" ")}</option>)}
             </select>
           </label>
           <label className={styles.field}>Date

@@ -43,6 +43,16 @@ async function requestJson<T>(response: Response): Promise<T> {
       permission_scolarite_requise: "Votre rôle ne permet pas de consulter ces dossiers.",
       trop_de_requetes: "Trop de demandes. Réessayez dans une minute.",
       erreur_base: "Les dossiers ne sont pas disponibles pour le moment.",
+      nom_invalide: "Le nom est requis (100 caractères maximum).",
+      prenom_invalide: "Le prénom est trop long (100 caractères maximum).",
+      email_invalide: "L'adresse e-mail n'est pas valide.",
+      telephone_invalide: "Le téléphone est trop long (32 caractères maximum).",
+      aucune_modification: "Aucune modification à enregistrer.",
+      modification_impossible: "La modification a échoué. Réessayez.",
+      etudiant_invalide: "Cette fiche élève est introuvable.",
+      eleve_introuvable: "Cette fiche élève est introuvable.",
+      corps_invalide: "Vérifiez les champs saisis.",
+      statut_invalide: "Ce changement d'état n'est pas autorisé.",
     };
     throw new Error(labels[code] ?? "Une erreur est survenue. Vérifiez les informations et réessayez.");
   }
@@ -92,6 +102,9 @@ export default function QrWorkspace({
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState<{ student: Student; action: "archive" | "delete" } | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editForm, setEditForm] = useState({ nom: "", prenom: "", email: "", telephone: "" });
+  const [editError, setEditError] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
 
@@ -180,7 +193,12 @@ export default function QrWorkspace({
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        throw new Error(body.error ?? "Impossible de charger les détails de l'élève.");
+        // Jamais de code brut : libellé français ou repli générique.
+        throw new Error(
+          body.error === "eleve_introuvable" || body.error === "etudiant_invalide"
+            ? "Cette fiche élève est introuvable."
+            : "Impossible de charger les détails de l'élève."
+        );
       }
       const data = await response.json();
       setSelectedStudent(data.student);
@@ -231,7 +249,7 @@ export default function QrWorkspace({
       ));
       setNotice("QR renouvelé. L'ancien jeton est révoqué.");
       await load();
-      await openStudentModal(selectedStudent);
+      await openStudentModal(selectedStudent, panelSegment);
     } catch (cause) {
       setModalError(cause instanceof Error ? cause.message : "Le QR n'a pas pu être renouvelé.");
     } finally {
@@ -239,20 +257,50 @@ export default function QrWorkspace({
     }
   }
 
-  async function handleUpdateStudent(changes: Partial<Student>) {
+  function openEditStudent() {
+    if (!selectedStudent) return;
+    setEditForm({
+      nom: selectedStudent.nom,
+      prenom: selectedStudent.prenom ?? "",
+      email: selectedStudent.email ?? "",
+      telephone: selectedStudent.telephone ?? "",
+    });
+    setEditError("");
+    setEditOpen(true);
+  }
+
+  async function handleUpdateStudent(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (!selectedStudent || busy) return;
+    const changes = {
+      nom: editForm.nom.trim(),
+      prenom: editForm.prenom.trim() || null,
+      email: editForm.email.trim() || null,
+      telephone: editForm.telephone.trim() || null,
+    };
+    if (
+      changes.nom === selectedStudent.nom &&
+      changes.prenom === (selectedStudent.prenom ?? null) &&
+      changes.email === (selectedStudent.email ?? null) &&
+      changes.telephone === (selectedStudent.telephone ?? null)
+    ) {
+      setEditError("Aucune modification : les coordonnées sont déjà à jour.");
+      return;
+    }
     setBusy(true);
+    setEditError("");
     setModalError("");
     try {
       await requestJson(await fetch(
         `/api/schools/${encodeURIComponent(slug)}/students/${encodeURIComponent(selectedStudent.id)}`,
         { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) }
       ));
+      setEditOpen(false);
       setNotice("Fiche élève mise à jour.");
       await load();
-      await openStudentModal(selectedStudent);
+      await openStudentModal(selectedStudent, panelSegment);
     } catch (cause) {
-      setModalError(cause instanceof Error ? cause.message : "La modification a échoué.");
+      setEditError(cause instanceof Error ? cause.message : "La modification a échoué.");
     } finally {
       setBusy(false);
     }
@@ -437,15 +485,9 @@ export default function QrWorkspace({
             {
               label: "Modifier les coordonnées",
               disabled: busy,
-              onSelect: () =>
-                void handleUpdateStudent({
-                  nom: selectedStudent.nom,
-                  prenom: selectedStudent.prenom,
-                  email: selectedStudent.email,
-                  telephone: selectedStudent.telephone,
-                }),
+              onSelect: openEditStudent,
             },
-            ...(statusFilter === "active"
+            ...(!selectedStudent.archived_at
               ? [{ label: "Renouveler le QR", disabled: busy, onSelect: () => void handleRotateQrInModal() }]
               : []),
             {
@@ -477,12 +519,43 @@ export default function QrWorkspace({
               <label>Jeton technique</label>
               <code>{selectedStudent.code_qr}</code>
             </div>
-            {statusFilter === "active" ? (
+            {!selectedStudent.archived_at ? (
               <p className={styles.qrWarning}>Le renouvellement du QR (menu …) révoque l&apos;ancien code immédiatement. Les cartes déjà imprimées avec l&apos;ancien code ne fonctionneront plus.</p>
             ) : null}
           </div>
         </StudentPanel>
       ) : null}
+
+      {/* Édition des coordonnées : vrai formulaire, PATCH des valeurs saisies */}
+      <Modal
+        isOpen={editOpen}
+        onClose={() => { if (!busy) setEditOpen(false); }}
+        title="Modifier les coordonnées"
+        size="md"
+        closeOnEscape={!busy}
+        closeOnOverlayClick={!busy}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setEditOpen(false)} disabled={busy}>Annuler</Button>
+            <Button type="submit" form="edit-student-form" loading={busy} disabled={busy || !editForm.nom.trim()}>
+              Enregistrer
+            </Button>
+          </>
+        }
+      >
+        <form id="edit-student-form" onSubmit={handleUpdateStudent} className={styles.manager} style={{ marginTop: 8 }}>
+          <div className={styles.formGrid}>
+            <Input label="Nom" required maxLength={100} value={editForm.nom}
+              onChange={(event) => setEditForm({ ...editForm, nom: event.target.value })} error={editError} />
+            <Input label="Prénom" maxLength={100} value={editForm.prenom}
+              onChange={(event) => setEditForm({ ...editForm, prenom: event.target.value })} />
+            <Input label="E-mail (facultatif)" type="email" value={editForm.email}
+              onChange={(event) => setEditForm({ ...editForm, email: event.target.value })} />
+            <Input label="Téléphone (facultatif)" maxLength={32} value={editForm.telephone}
+              onChange={(event) => setEditForm({ ...editForm, telephone: event.target.value })} />
+          </div>
+        </form>
+      </Modal>
 
       {/* Delete/Archive Confirmation Modal */}
       {deleteConfirm && (
@@ -554,15 +627,15 @@ export default function QrWorkspace({
                     <td>{className.get(student.classe_id) ?? "—"}</td>
                     <td><span className={styles.muted}>{student.matricule ?? "À attribuer"}</span></td>
                     <td>{student.telephone ?? student.email ?? "—"}</td>
-                    <td><span className={statusFilter === "archived" ? styles.status : styles.statusSuccess}>{statusFilter === "archived" ? "Archivé" : "Actif"}</span></td>
-                    <td>{statusFilter === "active" ? <span className={styles.muted}>{student.code_qr.slice(0, 12)}…</span> : "—"}</td>
+                    <td><span className={student.archived_at ? styles.status : styles.statusSuccess}>{student.archived_at ? "Archivé" : "Actif"}</span></td>
+                    <td>{!student.archived_at ? <span className={styles.muted}>{student.code_qr.slice(0, 12)}…</span> : "—"}</td>
                     <td>
                       <div onClick={(e) => e.stopPropagation()}>
                         <ActionMenu
                           label={"Actions pour " + fullName}
                           items={[
                             { label: modalLoading && selectedStudent?.id === student.id ? "Chargement…" : "Ouvrir la fiche", disabled: busy || modalLoading, onSelect: () => void openStudentModal(student) },
-                            ...(statusFilter === "active" ? [{ label: "Renouveler le QR", disabled: busy, onSelect: () => void rotateQr(student.id) }] : []),
+                            ...(!student.archived_at ? [{ label: "Renouveler le QR", disabled: busy, onSelect: () => void rotateQr(student.id) }] : []),
                           ]}
                         />
                       </div>

@@ -20,7 +20,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
-import { isFrozenModuleNavigationHref } from "@/lib/frozen-modules";
+import { clearThemeDeviceState } from "@/lib/theme";
 import {
   getSchoolNavigation,
   getSchoolUtilityNavigation,
@@ -42,6 +42,7 @@ import {
   type CommandItem,
 } from "@/lib/command-palette";
 import {
+  dedupeByHref,
   parseResume,
   pinnedActions,
   resumeItemForPathname,
@@ -70,7 +71,6 @@ type Props = {
   currentPath?: string;
   onNavigate?: (href: string) => void;
   pilotMode?: boolean;
-  extraNavigation?: SchoolNavigationItem[];
   demoMode?: boolean;
 };
 
@@ -266,8 +266,11 @@ const WORKSPACE_ICON: Record<SchoolWorkspaceId, NavigationIconName> = {
   assistance: "support",
 };
 
-function itemIcon(href: string): NavigationIconName {
+function itemIcon(rawHref: string): NavigationIconName {
+  const href = rawHref.split("?")[0];
   if (href.endsWith("/dashboard")) return "dashboard";
+  if (href.endsWith("/teachers/payroll")) return "accounting";
+  if (href.endsWith("/timetable")) return "sessions";
   if (href.endsWith("/qr")) return "qr";
   if (href.endsWith("/admissions")) return "admissions";
   if (href.endsWith("/academic-structure")) return "academic-structure";
@@ -297,7 +300,6 @@ export default function SchoolShell({
   currentPath,
   onNavigate,
   pilotMode,
-  extraNavigation,
   demoMode = false,
 }: Props) {
   const routerPathname = usePathname();
@@ -395,25 +397,14 @@ export default function SchoolShell({
   const [pending, setPending] = useState<{ href: string; from: string } | null>(null);
   const pendingHref = pending && pending.from === pathname ? pending.href : null;
   const setPendingHref = (href: string) => setPending({ href, from: pathname });
-  const navigation = useMemo(() => {
-    const seen = new Set<string>();
-    return [
-      ...getSchoolNavigation(slug, role, pilotMode),
-      // Même garde que le rail : un extra gelé ou en doublon ne doit
-      // réapparaître ni dans le panneau ni dans la commande.
-      ...(extraNavigation ?? []).filter(
-        (item) => !isFrozenModuleNavigationHref(item.href)
-      ),
-    ].filter((item) => {
-      if (seen.has(item.href)) return false;
-      seen.add(item.href);
-      return true;
-    });
-  }, [slug, role, pilotMode, extraNavigation]);
+  const navigation = useMemo(
+    () => getSchoolNavigation(slug, role, pilotMode),
+    [slug, role, pilotMode]
+  );
   // Rail d'espaces : dérivé de la navigation du rôle, rien de perdu.
   const workspaces = useMemo(
-    () => getSchoolWorkspaces(slug, role, pilotMode, extraNavigation ?? []),
-    [slug, role, pilotMode, extraNavigation]
+    () => getSchoolWorkspaces(slug, role, pilotMode),
+    [slug, role, pilotMode]
   );
   const currentWorkspace = workspaceForPathname(workspaces, pathname);
   const activeWorkspace =
@@ -526,7 +517,7 @@ export default function SchoolShell({
     resumeEntry && resumeEntry.href !== pathname ? resumeEntry : null;
   const emptyQueryHeads: CommandItem[] = searchQuery.trim()
     ? []
-    : [
+    : dedupeByHref([
         ...(resumeVisible
           ? [{
               id: "resume",
@@ -547,7 +538,7 @@ export default function SchoolShell({
           kind: "page" as const,
           keywords: "",
         })),
-      ];
+      ]);
   const headHrefs = new Set(emptyQueryHeads.map((item) => item.href));
   const searchResults = (
     studentQuery?.explicitSegment
@@ -685,6 +676,7 @@ export default function SchoolShell({
         cache: "no-store",
       });
       if (!response.ok) throw new Error("logout_failed");
+      clearThemeDeviceState();
       router.replace("/login");
       router.refresh();
     } catch {
@@ -878,7 +870,9 @@ export default function SchoolShell({
               {activeWorkspace.items.map(renderNavItem)}
             </Cascade>
           </nav>
-          {activeWorkspace.id === "pilotage" ? (
+          {activeWorkspace.id === "pilotage" ||
+          (!workspaces.some((workspace) => workspace.id === "pilotage") &&
+            activeWorkspace.id === workspaces[0]?.id) ? (
             <div className={styles.pilotageExtras}>
               {resumeVisible ? (
                 <section aria-label="Reprendre où tu étais">
@@ -905,13 +899,25 @@ export default function SchoolShell({
                   </Link>
                 </section>
               ) : null}
-              {pinned.length ? (
+              {pinned.filter(
+                (item) =>
+                  !activeWorkspace.items.some(
+                    (workspaceItem) => workspaceItem.href === item.href
+                  )
+              ).length ? (
                 <section aria-label="Actions épinglées">
                   <h2 className={styles.pilotageHeading}>
                     Actions épinglées
                   </h2>
                   <div className={styles.navSection}>
-                    {pinned.map(renderNavItem)}
+                    {pinned
+                      .filter(
+                        (item) =>
+                          !activeWorkspace.items.some(
+                            (workspaceItem) => workspaceItem.href === item.href
+                          )
+                      )
+                      .map(renderNavItem)}
                   </div>
                 </section>
               ) : null}

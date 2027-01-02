@@ -7,11 +7,11 @@
  * Abonnement. Licence et formule en lecture seule.
  *
  * Rôles : director/admin tout ; accountant licence + données (lecture) ;
- * registrar année scolaire (modifiable, academic_write) ; les autres
- * rôles staff sont redirigés vers Mon compte par la page.
+ * registrar année scolaire (modifiable, academic_write) ; Mon compte et
+ * Notifications pour tous les rôles staff.
  */
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
-import { Modal } from "@/components/ui/Modal";
+import { Modal, useConfirmDialog } from "@/components/ui/Modal";
 import workspaceStyles from "@/components/schools/SchoolWorkspace.module.css";
 import styles from "./SettingsHub.module.css";
 import TeamManager from "./TeamManager";
@@ -45,6 +45,7 @@ import type {
 } from "@/lib/settings-hub";
 import type { SchoolRole } from "@/lib/school-permissions";
 import { ThemeSelector } from "@/components/ui/ThemeSelector";
+import { normalizeSearchText } from "@/lib/display-labels";
 
 type Props = {
   slug: string;
@@ -58,6 +59,7 @@ type Props = {
 type Sheet = "profile" | "year" | "localization" | "password" | null;
 
 const SECTION_IDS = [
+  "compte",
   "etablissement",
   "annee",
   "acces",
@@ -379,7 +381,7 @@ export default function SettingsHub({
   const effectiveSection = visibleSections.some((section) => section.id === activeSection)
     ? activeSection
     : (visibleSections[0]?.id ?? "etablissement");
-  const normalizedQuery = query.trim().toLocaleLowerCase("fr-FR");
+  const normalizedQuery = normalizeSearchText(query);
   const searchIndex: { label: string; section: string }[] = [
     { label: "Nom de l’établissement", section: "etablissement" },
     { label: "Logo", section: "etablissement" },
@@ -399,11 +401,11 @@ export default function SettingsHub({
   ].filter((entry) => visibleSections.some((section) => section.id === entry.section));
   const matchingSections = normalizedQuery
     ? visibleSections.filter((section) =>
-        `${section.title} ${section.keywords}`.toLocaleLowerCase("fr-FR").includes(normalizedQuery)
+        normalizeSearchText(`${section.title} ${section.keywords}`).includes(normalizedQuery)
       )
     : visibleSections;
   const matchingSettings = normalizedQuery
-    ? searchIndex.filter((entry) => entry.label.toLocaleLowerCase("fr-FR").includes(normalizedQuery))
+    ? searchIndex.filter((entry) => normalizeSearchText(entry.label).includes(normalizedQuery))
     : [];
   const openSection = (id: string) => {
     setActiveSection(id);
@@ -543,7 +545,7 @@ export default function SettingsHub({
         <SettingsSection
           id="apparence"
           title="Apparence"
-          hint="Le thème change les couleurs. La disposition reste la même, et ton choix est gardé pour ton compte."
+          hint="Le thème change les couleurs, pas la disposition. Ton choix est gardé sur cet appareil pour ton compte ; à la déconnexion, l’écran de connexion revient au thème clair."
         >
           <ThemeSelector userKey={email} />
         </SettingsSection>
@@ -816,16 +818,6 @@ export default function SettingsHub({
         </SettingsSection>
       ) : null}
 
-      {!canManage ? (
-        <SettingsSection id="mon-compte" title="Mon compte">
-          <SettingRow
-            label="Profil, mot de passe et notifications"
-            hint={email ?? undefined}
-            href={`/${slug}/account`}
-          />
-        </SettingsSection>
-      ) : null}
-
         </div>
       </div>
 
@@ -948,6 +940,7 @@ function AuditBlock({
   initialAudit: SettingsHubAuditEntry[];
   canClear: boolean;
 }) {
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
   const [audit, setAudit] = useState(initialAudit);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -971,8 +964,13 @@ function AuditBlock({
     }
   }
 
-  async function clear() {
-    if (!window.confirm("Effacer tout le journal d’audit de l’établissement ? Une ligne de trace restera.")) return;
+  function clear() {
+    requestConfirm({
+      title: "Effacer le journal d'audit",
+      message: "Effacer tout le journal d’audit de l’établissement ? Une ligne de trace restera.",
+      confirmLabel: "Effacer",
+      variant: "danger",
+      onConfirm: async () => {
     setBusy(true);
     setError("");
     try {
@@ -983,15 +981,19 @@ function AuditBlock({
         })
       );
       await refresh();
-    } catch {
+    } catch (err) {
       setError("Effacement impossible.");
+      throw err;
     } finally {
       setBusy(false);
     }
+      },
+    });
   }
 
   return (
     <>
+      {confirmDialog}
       <div className={styles.row}>
         <span className={styles.rowIcon} aria-hidden="true"><SettingsIcon name="shield" /></span>
         <span className={styles.rowText}>

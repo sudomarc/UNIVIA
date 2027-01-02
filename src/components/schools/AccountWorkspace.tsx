@@ -37,8 +37,16 @@ export default function AccountWorkspace({
   locale = null,
 }: Props) {
   const [passwordOpen, setPasswordOpen] = useState(false);
-  const canOpenSettings =
-    role === "director" || role === "admin" || role === "accountant" || role === "registrar";
+  // Paramètres est ouvert à tous les rôles staff ; le hub n'affiche que
+  // les sections du rôle. Le texte dit exactement ce que chacun y voit.
+  const settingsHint =
+    role === "director" || role === "admin"
+      ? "École, accès, licence, données"
+      : role === "accountant"
+        ? "Licence et données"
+        : role === "registrar"
+          ? "Année scolaire"
+          : "Mon compte et notifications";
 
   return (
     <div className={`${styles.hub} ${styles.accountHub} u-motion-screen`}>
@@ -70,7 +78,7 @@ export default function AccountWorkspace({
       <SettingsSection
         id="apparence"
         title="Apparence"
-        hint="Le thème change les couleurs. La disposition reste la même, et ton choix est gardé pour ton compte."
+        hint="Le thème change les couleurs, pas la disposition. Ton choix est gardé sur cet appareil pour ton compte ; à la déconnexion, l’écran de connexion revient au thème clair."
       >
         <ThemeSelector userKey={email} />
       </SettingsSection>
@@ -93,21 +101,13 @@ export default function AccountWorkspace({
         <NotificationPrefs />
       </SettingsSection>
 
-      {canOpenSettings ? (
-        <SettingsSection id="parametres-etablissement" title="Établissement">
-          <SettingRow
-            label="Paramètres de l’établissement" icon="building"
-            hint={
-              role === "accountant"
-                ? "Licence et données"
-                : role === "registrar"
-                  ? "Année scolaire"
-                  : "École, accès, licence, données"
-            }
-            href={`/${slug}/settings`}
-          />
-        </SettingsSection>
-      ) : null}
+      <SettingsSection id="parametres-etablissement" title="Établissement">
+        <SettingRow
+          label="Paramètres de l’établissement" icon="building"
+          hint={settingsHint}
+          href={`/${slug}/settings`}
+        />
+      </SettingsSection>
 
       <PasswordSheet isOpen={passwordOpen} onClose={() => setPasswordOpen(false)} />
     </div>

@@ -59,7 +59,8 @@ test("scan insert respects teacher_activities constraints", () => {
 test("scan modal is not permanently open", () => {
   assert.doesNotMatch(workspace, /isOpen=\{true\}/);
   assert.match(workspace, /isOpen=\{scanOpen\}/);
-  assert.match(workspace, /onClose=\{\(\) => setScanOpen\(false\)\}/);
+  // Fermeture gardée pendant l'envoi (busy), jamais permanente.
+  assert.match(workspace, /onClose=\{\(\) => \{ if \(!busy\) setScanOpen\(false\); \}\}/);
 });
 
 test("legacy payroll finalize writes the tenant school_id", () => {

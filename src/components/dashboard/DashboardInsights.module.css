@@ -11,7 +11,7 @@
   display: inline-flex; padding: 3px; border-radius: 999px; background: var(--univia-fill);
 }
 .periodControl button {
-  min-height: 34px; padding: 6px 16px; border: 0; border-radius: 999px;
+  min-height: 44px; padding: 6px 16px; border: 0; border-radius: 999px;
   background: transparent; font: inherit; font-size: 13px; font-weight: 600;
   color: var(--univia-ink-soft); cursor: pointer; transition: background .15s ease, color .15s ease;
 }
@@ -52,7 +52,7 @@
 .actionItem h4 { margin: 0; font-size: 15px; font-weight: 600; color: var(--univia-ink); }
 .actionItem p { margin: 2px 0 10px; font-size: 13px; color: var(--univia-ink-soft); }
 .actionButton {
-  min-height: 36px; padding: 7px 16px; border: 0; border-radius: 999px;
+  min-height: 44px; padding: 7px 16px; border: 0; border-radius: 999px;
   background: var(--univia-blue-soft); color: var(--univia-navy);
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
   transition: background .15s ease, transform .1s ease;
@@ -79,7 +79,7 @@
 .lineChart { width: 100%; height: auto; display: block; }
 .chartGridLine { stroke: var(--univia-separator); stroke-width: 1; }
 .chartAxisValue { fill: var(--univia-ink-muted); font-size: 11px; }
-.chartArea { fill: rgba(23, 59, 104, .08); }
+.chartArea { fill: var(--univia-blue-soft); }
 .chartLine { fill: none; stroke: var(--univia-navy); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .chartCompareLine { fill: none; stroke: var(--univia-accent); stroke-width: 2; stroke-dasharray: 5 4; stroke-linecap: round; }
 .chartGuide { stroke: var(--univia-border-strong); stroke-width: 1; }

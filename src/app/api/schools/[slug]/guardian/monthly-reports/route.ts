@@ -118,9 +118,31 @@ export async function GET(request: NextRequest, context: Context) {
     );
   }
 
+  // Nom + matricule pour l'affichage : jamais l'UUID en face du parent.
+  // Lecture bornée aux élèves déjà autorisés ci-dessus, même école.
+  const { data: students } = await admin
+    .from("students")
+    .select("id,nom,prenom,matricule")
+    .eq("school_id", school.id)
+    .in("id", visibleStudents);
+  const studentById = new Map(
+    ((students ?? []) as { id: string; nom: string; prenom: string | null; matricule: string | null }[]).map(
+      (student) => [student.id, student]
+    )
+  );
+
   return NextResponse.json({
     school: { id: school.id, name: school.name, slug: school.slug },
     month,
-    reports: reports ?? [],
+    reports: (reports ?? []).map((report) => {
+      const student = studentById.get(report.student_id);
+      return {
+        ...report,
+        student_name: student
+          ? [student.prenom, student.nom].filter(Boolean).join(" ")
+          : null,
+        student_matricule: student?.matricule ?? null,
+      };
+    }),
   });
 }

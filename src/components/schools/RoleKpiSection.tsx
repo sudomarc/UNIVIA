@@ -265,7 +265,7 @@ export default async function RoleKpiSection({
       { href: `/${slug}/classes`, label: "Classes & cours", description: "Organiser l’enseignement" },
       { href: `/${slug}/attendance`, label: "Suivi des présences", description: "Consulter les pointages" },
       { href: `/${slug}/admissions`, label: "Admissions", description: "Examiner les candidatures" },
-      { href: `/${slug}/team`, label: "Gérer les comptes", description: "Accéder à l’équipe" },
+      { href: `/${slug}/settings?section=acces`, label: "Gérer les comptes", description: "Accéder à l’équipe" },
       { href: `/${slug}/settings`, label: "Paramètres", description: "Configurer l’établissement" },
       { href: `/${slug}/subscription`, label: "Abonnement", description: "Consulter le forfait actif" },
     ];
@@ -573,7 +573,7 @@ export default async function RoleKpiSection({
           <>
             <section className={styles.metrics} aria-label="Indicateurs financiers">
               <Metric label="Encaissements" value={money(collected)} hint="Total des encaissements de l’établissement" />
-              <Metric label="Dépenses" value={money(expensesTotal)} hint="Total des encaissements de l’établissement" />
+              <Metric label="Dépenses" value={money(expensesTotal)} hint="Total des dépenses de l’établissement" />
               <Metric label="Solde net" value={money(collected - expensesTotal)} hint="Encaissements moins dépenses de l’établissement" />
               <Metric label="Frais programmés" value={money(scheduledFees)} hint="Total des grilles de frais, hors impayés" />
             </section>
@@ -610,7 +610,7 @@ export default async function RoleKpiSection({
                 <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>Travail de scolarité</h2><p className={styles.panelHint}>Accès aux opérations autorisées.</p></div></div>
                 <div className={styles.panelBody}>
                   <p className={styles.lead}>Gérez les dossiers élèves, la structure académique, les cours, les présences et les grilles de frais.</p>
-                  <p className={styles.panelHint}>Les opérations de scolarité sont accessibles dans la rubrique Vie scolaire de la navigation.</p>
+                  <p className={styles.panelHint}>Les opérations de scolarité sont accessibles depuis QR, Classes & cours et Présences dans la navigation.</p>
                 </div>
               </article>
             </section>
@@ -657,7 +657,7 @@ export default async function RoleKpiSection({
                 <div className={styles.panelHeader}><div><h2 className={styles.panelTitle}>Contrôle opérationnel</h2><p className={styles.panelHint}>Ressources à suivre au quotidien.</p></div></div>
                 <div className={styles.panelBody}>
                   <p className={styles.lead}>Suivez l’organisation pédagogique, la disponibilité des comptes et les opérations financières autorisées à votre rôle.</p>
-                  <p className={styles.panelHint}>Les vues de vie scolaire, d’équipe et de comptabilité sont disponibles dans la navigation. Chaque rubrique conserve ses propres contrôles et autorisations.</p>
+                  <p className={styles.panelHint}>QR, Classes & cours, Présences et Équipe sont disponibles dans la navigation. Chaque rubrique conserve ses propres contrôles et autorisations.</p>
                 </div>
               </article>
             </section>

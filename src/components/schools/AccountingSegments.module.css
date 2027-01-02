@@ -4,7 +4,7 @@
 .segments { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .tabList {
   display: flex; gap: 3px; padding: 3px;
-  border-radius: 14px; background: var(--univia-fill);
+  border-radius: var(--vc-radius); background: var(--univia-fill);
   overflow-x: auto; scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
@@ -12,7 +12,7 @@
 .tab {
   flex: 1 0 auto;
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 44px; padding: 9px 16px; border: 0; border-radius: 11px;
+  min-height: 44px; padding: 9px 16px; border: 0; border-radius: var(--vc-radius-sm);
   background: transparent; color: var(--univia-ink-soft);
   font: inherit; font-size: 14.5px; font-weight: 600; white-space: nowrap;
   cursor: pointer;

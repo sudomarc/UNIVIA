@@ -118,21 +118,22 @@ test("espaces : rien perdu, rien ajouté, tous rôles et modes pilote", () => {
       );
       assert.equal(new Set(inWorkspaces).size, inWorkspaces.length);
       assert.ok(inWorkspaces.every((href) => !isFrozenModuleNavigationHref(href)));
-      assert.equal(workspaces[0].id, "pilotage", `${role} : Pilotage en premier`);
+      // Admissions n'a pas de Pilotage : /dashboard le redirige vers
+      // /admissions, son premier espace est l'académique.
+      assert.equal(
+        workspaces[0].id,
+        role === "admissions" ? "academique" : "pilotage",
+        `${role} : premier espace`
+      );
     }
   }
 });
 
-test("espaces : libellés disposition 2, QR dans Présence, extras dédupliqués", () => {
-  const director = getSchoolWorkspaces(SLUG, "director", true, [
-    { href: `/${SLUG}/admissions`, label: "Admissions" },
-    { href: `/${SLUG}/notifications`, label: "Notifications" },
-    { href: `/${SLUG}/dashboard`, label: "Doublon" },
-    { href: `/${SLUG}/library`, label: "Bibliothèque gelée" },
-  ]);
+test("espaces : libellés disposition 2, QR dans Présence, aucun doublon", () => {
+  const director = getSchoolWorkspaces(SLUG, "director", true);
   assert.deepEqual(
     director.map((w) => w.label),
-    ["Pilotage", "Élèves & académique", "Présence", "Administration", "Rapports", "Assistance"]
+    ["Pilotage", "Élèves & académique", "Présence", "Finances", "Administration", "Rapports", "Assistance"]
   );
   const presence = director.find((w) => w.id === "presence");
   assert.deepEqual(
@@ -146,7 +147,10 @@ test("espaces : libellés disposition 2, QR dans Présence, extras dédupliqués
     workspaceForPathname(director, `/${SLUG}/attendance`)?.id,
     "presence"
   );
-  assert.equal(workspaceForPathname(director, `/${SLUG}/settings`), null);
+  // Paramètres retrouve l'espace Administration (entrée Équipe).
+  assert.equal(workspaceForPathname(director, `/${SLUG}/settings`)?.id, "administration");
+  assert.equal(workspaceForPathname(director, `/${SLUG}/admissions`)?.id, "academique");
+  assert.equal(workspaceForPathname(director, `/${SLUG}/teachers/payroll`)?.id, "finances");
 
   const accountant = getSchoolWorkspaces(SLUG, "accountant", true);
   assert.deepEqual(
@@ -175,27 +179,36 @@ test("commande : intentions réelles vers les routes du rôle", () => {
 
   assert.equal(find(director, "présence")?.href, `/${SLUG}/attendance`);
   assert.equal(find(director, "scanner")?.href, `/${SLUG}/attendance`);
-  assert.equal(find(director, "impayés")?.href, `/${SLUG}/reports`);
+  // Impayés = finance seulement : pas de cible honnête pour la
+  // direction (Rapports n'est qu'un agrégat), intention absente.
+  assert.equal(searchCommandItems(director, "impayés").length, 0);
   assert.equal(find(director, "thème")?.href, `/${SLUG}/account`);
-  assert.equal(find(director, "equipe")?.href, `/${SLUG}/team`);
+  assert.equal(find(director, "equipe")?.href, `/${SLUG}/settings?section=acces`);
 
   const accountant = commandFor("accountant");
-  assert.equal(find(accountant, "impayes")?.href, `/${SLUG}/accounting`);
-  assert.equal(find(accountant, "encaisser")?.href, `/${SLUG}/accounting`);
+  assert.equal(find(accountant, "impayes")?.href, `/${SLUG}/accounting?vue=a-traiter`);
+  assert.equal(find(accountant, "encaisser")?.href, `/${SLUG}/accounting?vue=operations`);
   // Le comptable n'a ni présence ni notes : aucune intention inventée.
   assert.equal(searchCommandItems(accountant, "scanner").length, 0);
   assert.equal(searchCommandItems(accountant, "notes").length, 0);
 
+  // En pilote les notes sont gelées : aucune promesse Notes, même
+  // pour l'enseignant ; hors pilote, la grille de saisie répond.
   const teacher = commandFor("teacher");
-  assert.equal(find(teacher, "notes")?.href, `/${SLUG}/school-life`);
+  assert.equal(searchCommandItems(teacher, "notes").length, 0);
+  assert.equal(find(commandFor("teacher", false), "notes")?.href, `/${SLUG}/grades`);
 
   const registrar = commandFor("registrar");
-  assert.equal(find(registrar, "élèves")?.href, `/${SLUG}/classes`);
+  // En pilote, la fiche élève vit sur QR (Scolarité gelée).
+  assert.equal(find(registrar, "élèves")?.href, `/${SLUG}/qr`);
+  assert.equal(find(commandFor("registrar", false), "élèves")?.href, `/${SLUG}/scolarite`);
   assert.equal(find(registrar, "cartes qr")?.href, `/${SLUG}/qr`);
 
-  // Agent de pointage : le scanner vit sur Aujourd'hui pour lui.
+  // Agent de pointage : le pointage vit sur Présences, plus sur
+  // Aujourd'hui ; libellé honnête, mot-clé scanner conservé.
   const agent = commandFor("attendance_agent");
-  assert.equal(find(agent, "scanner")?.href, `/${SLUG}/dashboard`);
+  assert.equal(find(agent, "scanner")?.href, `/${SLUG}/attendance`);
+  assert.equal(find(agent, "scanner")?.label, "Pointer une présence");
   assert.equal(searchCommandItems(agent, "rapports").length, 0);
 });
 
@@ -208,7 +221,9 @@ test("commande : aucune cible hors navigation du rôle, aucun module gelé", () 
         `/${SLUG}/notifications`,
       ]);
       for (const item of commandFor(role, pilotMode)) {
-        assert.ok(allowed.has(item.href), `${role} -> ${item.href}`);
+        // Liens profonds (?vue=, ?section=) : le chemin de base doit
+        // être dans la navigation du rôle.
+        assert.ok(allowed.has(item.href.split("?")[0]), `${role} -> ${item.href}`);
         assert.ok(!isFrozenModuleNavigationHref(item.href));
       }
     }
@@ -218,7 +233,7 @@ test("commande : aucune cible hors navigation du rôle, aucun module gelé", () 
 test("commande : recherche accents/casse, multi-mots, requête vide, clavier", () => {
   const items = commandFor("director");
   assert.ok(searchCommandItems(items, "PRESENCE").length > 0);
-  assert.ok(searchCommandItems(items, "impayes").length > 0);
+  assert.equal(searchCommandItems(items, "impayes").length, 0);
   assert.equal(searchCommandItems(items, "notes introuvable").length, 0);
   const empty = searchCommandItems(items, "");
   assert.ok(empty.length > 0 && empty[0].kind === "intention");

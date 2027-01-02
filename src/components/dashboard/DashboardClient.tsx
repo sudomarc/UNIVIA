@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { buildAbsences, statutEleve } from "@/lib/absences";
 import { formatGnf } from "@/lib/scolarite";
 import { libelleSolde } from "@/lib/comptabilite";
+import { formatFrDate } from "@/lib/display-labels";
 import { ComptabiliteWorkspace, ScolariteWorkspace } from "./FinancialWorkspaces";
 import { getDashboardFilters, isDashboardViewEnabled, isDeveloperView, type DashboardView } from "@/lib/dashboard-navigation";
 import { StudentsManager, CoursesManager, AttendanceManager, UsersManager, AuditManager, PasswordManager, DeveloperWorkspace, DemoDataManager, DeveloperSettings } from "./ManagementViews";
@@ -196,7 +197,7 @@ function statutFraisClass(statut: StatutFrais): string {
   return `${styles.pastille} ${key}`;
 }
 
-export default function DashboardClient() {
+export default function DashboardClient({ email = null }: { email?: string | null }) {
   const router = useRouter();
   const [vue, setVue] = useState<Vue>("general");
   const [date, setDate] = useState(todayConakry());
@@ -519,7 +520,7 @@ export default function DashboardClient() {
   }, []);
 
   return (
-    <Shell vue={vue} role={role} onViewChange={changementVue}>
+    <Shell vue={vue} role={role} email={email} onViewChange={changementVue}>
       <header className={styles.pageHeader}>
         <div>
           <h1 className={styles.pageTitle}>{PAGE_META[vue].title}</h1>
@@ -1213,7 +1214,7 @@ export default function DashboardClient() {
                     <tbody>
                       {comptabilite.ecritures.map((e) => (
                         <tr key={e.id}>
-                          <td className={styles.num}>{e.date}</td>
+                          <td className={styles.num}>{formatFrDate(e.date)}</td>
                           <td>{e.type === "recette" ? "Recette" : "Dépense"}</td>
                           <td>{e.libelle}</td>
                           <td>{e.categorie ? (CATEGORIE_LABEL[e.categorie] ?? e.categorie) : "—"}</td>
