@@ -33,8 +33,13 @@ Règles vérifiées par tous les clients (`src/lib/desktop-onboarding.ts`) :
 
 ## Distribution
 
-- Source officielle serveur : variable **serveur** Vercel
-  `UNIVIA_REVOCATION_LIST_TOKEN` (jamais `NEXT_PUBLIC_*`).
+- Source officielle : l'administration Carbone signe la liste à la demande
+  (`GET https://admin.carbone-tech.online/api/licence/revocation-list`,
+  séquence croissante dès que le contenu change, validité 30 jours).
+  La route UNIVIA la récupère et revérifie la signature avant de servir.
+  La variable **serveur** Vercel `UNIVIA_REVOCATION_LIST_TOKEN`
+  (jamais `NEXT_PUBLIC_*`), si elle est posée et valide, reste prioritaire ;
+  `UNIVIA_REVOCATION_LIST_URL` surcharge l'URL admin (HTTPS obligatoire).
 - Endpoint public : `GET https://univiaschool.vercel.app/api/license/revocation`
   → `{ token, sequence, issuedAt, expiresAt }`, ETag par séquence, cache
   HTTP 5 minutes. Liste absente/invalide/expirée : `503`, jamais une liste
@@ -65,15 +70,14 @@ Une copie vérifiée reste utilisable jusqu'à son expiration signée
 
 ## Publication (administration Carbone)
 
-1. Révoquer la licence dans l'administration (source de vérité).
-2. Signer une nouvelle liste : `sequence` = précédente + 1,
-   `expiresAt` ≤ `issuedAt` + 45 jours (publier au moins toutes les
-   3 semaines même sans révocation, pour garder les copies fraîches).
-3. Définir `UNIVIA_REVOCATION_LIST_TOKEN` sur le projet Vercel
-   (Production), puis redéployer/restart selon la procédure manuelle
-   habituelle — aucun déploiement automatique.
-4. Vérifier `GET /api/license/revocation` : séquence attendue, ETag,
+1. Révoquer la licence dans l'administration (source de vérité) : la liste
+   signée servie par l'admin inclut aussitôt l'identifiant, séquence + 1.
+2. Rien à publier à la main : la route UNIVIA récupère la liste admin à
+   chaque demande (cache HTTP 5 minutes) et revérifie la signature.
+3. Vérifier `GET /api/license/revocation` : séquence attendue, ETag,
    dates. Vérifier un setup et un serveur local (statut de révocation).
+   Historique : sans cette récupération, la variable Vercel jamais posée
+   faisait répondre 503 et bloquait toute activation (2027-01-02).
 
 ## Rotation de clé
 

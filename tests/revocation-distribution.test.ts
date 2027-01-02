@@ -227,13 +227,15 @@ test("#646 cache disque serveur local : persistance, anti-rollback, refresh hors
 });
 
 test("#646 source serveur : absente/invalide jamais servie, aucune variable publique", async () => {
-  assert.deepEqual(await configuredRevocationList({}, NOW), {
-    ok: false,
-    error: "not_configured",
-  });
+  const unreachable = (async () => { throw new Error("offline"); }) as typeof fetch;
   assert.deepEqual(
-    await configuredRevocationList({ UNIVIA_REVOCATION_LIST_TOKEN: "UNIVIA-REV1.x.y" }, NOW),
-    { ok: false, error: "invalid" }
+    await configuredRevocationList({}, NOW, { fetcher: unreachable }),
+    { ok: false, error: "unreachable" }
+  );
+  assert.deepEqual(
+    await configuredRevocationList(
+      { UNIVIA_REVOCATION_LIST_TOKEN: "UNIVIA-REV1.x.y" }, NOW, { fetcher: unreachable }),
+    { ok: false, error: "unreachable" }
   );
   const route = readFileSync("src/app/api/license/revocation/route.ts", "utf8");
   assert.match(route, /configuredRevocationList/);
@@ -250,4 +252,37 @@ test("#646 source serveur : absente/invalide jamais servie, aucune variable publ
   const cacheSource = readFileSync("desktop/revocation-cache.ts", "utf8");
   assert.match(cacheSource, /0o600/);
   assert.ok(statSync("desktop/revocation-cache.ts").isFile());
+});
+
+test("révocation: repli admin Carbone signé quand la variable Vercel est absente", async () => {
+  const { privateKey, publicKeyB64 } = makeKey();
+  const token = makeList(privateKey);
+  let seenUrl = "";
+  const fetcher = (async (input: string) => {
+    seenUrl = String(input);
+    return new Response(JSON.stringify({ token, sequence: 2 }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  const ok = await configuredRevocationList({}, NOW, { fetcher, publicKeys: publicKeyB64 });
+  assert.equal(ok.ok, true);
+  if (ok.ok) assert.deepEqual(ok.list.revokedLicenseIds, ["lic-synthetic-revoked"]);
+  assert.match(seenUrl, /^https:\/\/admin\.carbone-tech\.online\//);
+  // Jeton falsifié (autre clé) : refusé, jamais servi.
+  const other = makeKey();
+  const forged = makeList(other.privateKey);
+  const badFetcher = (async () => new Response(JSON.stringify({ token: forged }), {
+    status: 200, headers: { "content-type": "application/json" },
+  })) as typeof fetch;
+  assert.deepEqual(
+    await configuredRevocationList({}, NOW, { fetcher: badFetcher, publicKeys: publicKeyB64 }),
+    { ok: false, error: "invalid" }
+  );
+  // URL non HTTPS : refusée sans appel.
+  assert.deepEqual(
+    await configuredRevocationList(
+      { UNIVIA_REVOCATION_LIST_URL: "http://admin.example.test/list" }, NOW,
+      { fetcher, publicKeys: publicKeyB64 }),
+    { ok: false, error: "not_configured" }
+  );
 });
