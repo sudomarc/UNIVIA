@@ -28,7 +28,7 @@
   width: min(680px, calc(100% - 40px));
   padding: clamp(32px, 7vw, 72px);
   border: 1px solid var(--univia-on-brand-faint);
-  border-radius: 28px;
+  border-radius: var(--univia-radius-xl);
   background: linear-gradient(145deg, var(--univia-brand-panel-soft), var(--univia-brand-panel));
   box-shadow: var(--univia-shadow-lg);
 }
@@ -116,7 +116,7 @@
 .card {
   padding: clamp(26px, 5vw, 56px);
   border: 1px solid var(--univia-border);
-  border-radius: 24px;
+  border-radius: var(--univia-radius-xl);
   background: var(--univia-surface);
   box-shadow: var(--univia-shadow-md);
 }
@@ -131,7 +131,7 @@
   width: 100%;
   padding: 15px 16px;
   border: 1px solid var(--univia-border-strong);
-  border-radius: 12px;
+  border-radius: var(--vc-radius);
   color: var(--univia-ink);
   background: var(--univia-surface);
   resize: vertical;
@@ -205,18 +205,18 @@
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .alertError,
-.alertNotice { margin-bottom: 16px; padding: 13px 16px; border-radius: 12px; font-size: 14px; }
+.alertNotice { margin-bottom: 16px; padding: 13px 16px; border-radius: var(--vc-radius); font-size: 14px; }
 .alertError { border: 1px solid var(--univia-danger-bg); color: var(--univia-danger); background: var(--univia-danger-bg); }
 .alertNotice { border: 1px solid var(--univia-warning-bg); color: var(--univia-warning); background: var(--univia-warning-bg); }
 
 .tourGrid { display: grid; gap: 12px; margin: 0 0 28px; }
-.tourGrid > div { padding: 16px; border-radius: 14px; background: var(--univia-fill); }
+.tourGrid > div { padding: 16px; border-radius: var(--vc-radius); background: var(--univia-fill); }
 .tourGrid span { display: block; margin-bottom: 6px; color: var(--univia-blue); font-size: 12px; font-weight: 700; }
 .tourGrid strong { display: block; }
 .tourGrid p { margin: 4px 0 0; color: var(--univia-ink-soft); font-size: 14px; }
 
 .readySummary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 0 28px; }
-.readySummary > div { padding: 14px; border-radius: 12px; background: var(--univia-fill); }
+.readySummary > div { padding: 14px; border-radius: var(--vc-radius); background: var(--univia-fill); }
 .readySummary span { display: block; margin-bottom: 5px; color: var(--univia-ink-muted); font-size: 12px; }
 .readySummary strong { display: block; overflow-wrap: anywhere; font-size: 14px; }
 
@@ -235,7 +235,7 @@
   display: block;
   width: min(220px, 100%);
   height: auto;
-  border-radius: 12px;
+  border-radius: var(--vc-radius);
   /* Zone calme QR : blanc dans tous les thèmes, sinon illisible. */
   background: #fff;
 }
@@ -246,7 +246,7 @@
   margin: 20px 0;
   padding: 16px;
   border: 1px solid var(--univia-warning-bg);
-  border-radius: 14px;
+  border-radius: var(--vc-radius);
   color: var(--univia-warning);
   background: var(--univia-warning-bg);
 }

@@ -28,6 +28,7 @@ import AccountingWorkspace, { type ExpenseRecord } from "@/components/schools/Ac
 import AccountingSegments from "@/components/schools/AccountingSegments";
 import AdmissionsWorkspace from "@/components/schools/AdmissionsWorkspace";
 import AttendanceWorkspace from "@/components/schools/AttendanceWorkspace";
+import { formatFrDate, paymentValidationLabel } from "@/lib/display-labels";
 import FeeManager from "@/components/schools/FeeManager";
 import FeeObligationGeneration from "@/components/schools/FeeObligationGeneration";
 import GradeEntryGrid, { type GradeGridComponent } from "@/components/schools/GradeEntryGrid";
@@ -59,6 +60,7 @@ import barStyles from "./DemoApp.module.css";
 import { handleDemoApi } from "@/lib/demo-app-api";
 import {
   buildAccountingReport,
+  CATEGORIE_DEPENSE_LABEL,
   type CategorieDepense,
 } from "@/lib/comptabilite";
 import {
@@ -443,7 +445,6 @@ export default function DemoApp() {
       nom: String(student.nom),
       prenom: (student.prenom as string) ?? null,
       classe_id: String(student.classe_id),
-      code_qr: String(student.code_qr),
     }));
   const attendanceCourses = (onlyTeacher: boolean) =>
     state.courses
@@ -718,7 +719,7 @@ export default function DemoApp() {
                   {recentPayments.map((payment) => (
                     <tr key={payment.id}>
                       <td>{studentName(state, payment.student_id)}</td>
-                      <td>{String(payment.recu_le)}</td>
+                      <td>{formatFrDate(String(payment.recu_le))}</td>
                       <td className={styles.money}>{money(Number(payment.montant_gnf ?? 0))}</td>
                     </tr>
                   ))}
@@ -736,8 +737,8 @@ export default function DemoApp() {
                 <tbody>
                   {state.expenses.slice(0, 8).map((expense) => (
                     <tr key={expense.id}>
-                      <td>{String(expense.libelle)}<div className={styles.listMeta}>{String(expense.categorie ?? "Autre")}</div></td>
-                      <td>{String(expense.date_depense)}</td>
+                      <td>{String(expense.libelle)}<div className={styles.listMeta}>{CATEGORIE_DEPENSE_LABEL[expense.categorie as CategorieDepense] ?? "Autre"}</div></td>
+                      <td>{formatFrDate(String(expense.date_depense))}</td>
                       <td className={styles.money}>{money(Number(expense.montant_gnf ?? 0))}</td>
                     </tr>
                   ))}
@@ -774,10 +775,10 @@ export default function DemoApp() {
                 <tbody>
                   {report.rows.slice(0, 50).map((row) => (
                     <tr key={row.id}>
-                      <td>{row.date}</td>
+                      <td>{formatFrDate(row.date)}</td>
                       <td>{row.type === "recette" ? "Recette" : "Dépense"}</td>
                       <td>{row.libelle}</td>
-                      <td>{row.statut}{row.counted ? "" : " (non comptée)"}</td>
+                      <td>{row.type === "recette" ? paymentValidationLabel(row.statut) : "Dépense"}{row.counted ? "" : " (non comptée)"}</td>
                       <td className={styles.money}>{money(row.montant_gnf)}</td>
                     </tr>
                   ))}

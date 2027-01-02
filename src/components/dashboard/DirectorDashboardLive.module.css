@@ -103,7 +103,7 @@
 .searchResults { display: flex; flex-direction: column; }
 .searchResult {
   display: flex; align-items: center; gap: 14px; min-height: 54px;
-  padding: 10px 14px; border-radius: 12px; color: var(--univia-ink); text-decoration: none;
+  padding: 10px 14px; border-radius: var(--vc-radius); color: var(--univia-ink); text-decoration: none;
 }
 .searchResult:hover { background: var(--univia-fill); text-decoration: none; }
 .searchResultMain { display: flex; flex-direction: column; gap: 1px; }

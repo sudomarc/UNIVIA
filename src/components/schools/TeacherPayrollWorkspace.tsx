@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
-import { Modal } from "@/components/ui/Modal";
+import { Modal, useConfirmDialog } from "@/components/ui/Modal";
 
 type PayrollRow = {
   teacher_id: string;
@@ -47,6 +47,7 @@ function formatGNF(value: number): string {
 }
 
 export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug: string; today: string; canScan: boolean }) {
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
   const base = `/api/schools/${encodeURIComponent(slug)}/teachers/payroll`;
   const [month, setMonth] = useState(today.slice(0, 7));
   const [finalized, setFinalized] = useState(false);
@@ -119,8 +120,12 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
     }
   }
 
-  async function finalizePayroll() {
-    if (!window.confirm("Confirmez-vous la clôture du salaire pour ce mois ?")) return;
+  function finalizePayroll() {
+    requestConfirm({
+      title: "Clôturer le salaire",
+      message: "Confirmez-vous la clôture du salaire pour ce mois ?",
+      confirmLabel: "Clôturer",
+      onConfirm: async () => {
     setBusy(true);
     try {
       await readJson(await fetch(base, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ month }) }));
@@ -131,10 +136,13 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
     } finally {
       setBusy(false);
     }
+      },
+    });
   }
 
   return (
     <section className={styles.manager} aria-label="Calcul du salaire enseignant">
+      {confirmDialog}
       <div className={styles.pageHeader}>
         <div className={styles.pageIntro}>
           <h2 className={styles.title}>Salaire enseignant</h2>

@@ -7,6 +7,7 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import styles from "./Shell.module.css";
 import UniviaLogo from "@/components/brand/UniviaLogo";
 import { isDashboardViewEnabled, isDashboardViewVisible, isDeveloperView, type DashboardView } from "@/lib/dashboard-navigation";
+import { clearThemeDeviceState } from "@/lib/theme";
 
 type Vue = DashboardView;
 
@@ -255,6 +256,7 @@ export default function Shell({ vue, role, onViewChange, children }: ShellProps)
     } catch {
       // Redirection vers la connexion même si le réseau est momentanément indisponible.
     }
+    clearThemeDeviceState();
     router.replace("/login");
   }, [router]);
 

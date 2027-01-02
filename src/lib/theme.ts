@@ -98,6 +98,35 @@ export function serializeThemeCookie(
   return secure ? `${base}; Secure` : base;
 }
 
+/** Cookie expiré : à poser à la déconnexion (appareil partagé). */
+export function expireThemeCookie(secure: boolean): string {
+  const base = `${THEME_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
+  return secure ? `${base}; Secure` : base;
+}
+
+/**
+ * Déconnexion sur appareil partagé : le thème du compte qui part ne
+ * doit pas colorer l'écran de connexion ni le compte suivant. On efface
+ * le cookie anti-flash et la clé globale, et on repose le thème par
+ * défaut. La clé par utilisateur reste : si le même compte revient sur
+ * cet appareil, il retrouve son choix.
+ */
+export function clearThemeDeviceState(): void {
+  try {
+    window.localStorage.removeItem(THEME_GLOBAL_STORAGE_KEY);
+  } catch {
+    // localStorage indisponible : le cookie ci-dessous suffit.
+  }
+  document.cookie = expireThemeCookie(window.location.protocol === "https:");
+  const root = document.documentElement;
+  root.setAttribute("data-theme", DEFAULT_THEME_PREFERENCE);
+  root.setAttribute("data-theme-preference", DEFAULT_THEME_PREFERENCE);
+  root.style.colorScheme = "light";
+  window.dispatchEvent(
+    new CustomEvent(THEME_CHANGE_EVENT, { detail: DEFAULT_THEME_PREFERENCE })
+  );
+}
+
 /**
  * Script anti-flash injecté dans <head> (voir le guide Next.js
  * « preventing-flash-before-hydration ») : lit le cookie puis le

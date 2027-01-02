@@ -69,28 +69,23 @@ export default async function SchoolAttendancePage({ params }: { params: Promise
   }
 
   const coursesResult = await coursesQuery;
-  if (coursesResult.error) {
-    throw new Error("Impossible de charger les données de présence de cet établissement.");
-  }
-  const scopedClassIds =
-    assignedCourseIds !== null
-      ? [...new Set((coursesResult.data ?? []).map((course) => course.classe_id))]
-      : null;
+  // Enseignant/agent : uniquement les élèves des classes de ses cours.
+  // Rôles académiques : périmètre établissement. Jamais le jeton QR.
+  const assignedClassIds = [
+    ...new Set((coursesResult.data ?? []).map((course) => course.classe_id).filter(Boolean)),
+  ] as string[];
   let studentsQuery = access.supabase.from("students")
-    .select("id,nom,prenom,code_qr,classe_id")
+    .select("id,nom,prenom,classe_id")
     .eq("school_id", access.school.id)
     .eq("is_demo", access.school.is_demo)
     .is("archived_at", null)
     .order("nom")
-    .limit(100);
-  if (scopedClassIds !== null) {
-    studentsQuery = studentsQuery.in(
-      "classe_id",
-      scopedClassIds.length ? scopedClassIds : ["00000000-0000-0000-0000-000000000000"]
-    );
+    .limit(500);
+  if (access.role === "teacher" || assignedCourseIds !== null) {
+    studentsQuery = studentsQuery.in("classe_id", assignedClassIds.length ? assignedClassIds : ["00000000-0000-0000-0000-000000000000"]);
   }
   const studentsResult = await studentsQuery;
-  if (studentsResult.error) {
+  if (studentsResult.error || coursesResult.error) {
     throw new Error("Impossible de charger les données de présence de cet établissement.");
   }
 
@@ -116,7 +111,6 @@ export default async function SchoolAttendancePage({ params }: { params: Promise
             nom: student.nom,
             prenom: student.prenom,
             classe_id: student.classe_id,
-            code_qr: student.code_qr,
           }))}
           courses={(coursesResult.data ?? []).map((course) => ({
             id: course.id,

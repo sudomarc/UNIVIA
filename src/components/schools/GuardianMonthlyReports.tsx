@@ -10,6 +10,8 @@ import styles from "./GuardianMonthlyReports.module.css";
 type Report = MonthlyAttendanceCounts & {
   id: string;
   student_id: string;
+  student_name?: string | null;
+  student_matricule?: string | null;
   month: string;
   generated_at: string;
 };
@@ -113,7 +115,13 @@ export default function GuardianMonthlyReports({ slug }: { slug: string }) {
                 <tbody>
                   {payload.reports.map((report) => (
                     <tr key={report.id}>
-                      <td>{report.student_id}</td>
+                      <td>
+                        {report.student_name
+                          ? report.student_matricule
+                            ? `${report.student_name} · ${report.student_matricule}`
+                            : report.student_name
+                          : "Élève"}
+                      </td>
                       <td>{report.present_count}</td>
                       <td>{report.absent_count}</td>
                       <td>{report.late_count}</td>

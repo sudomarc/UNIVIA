@@ -20,7 +20,7 @@
   flex-direction: column;
   padding: 20px 14px 16px;
   border-right: 1px solid var(--univia-separator);
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--univia-sidebar-bg);
   backdrop-filter: blur(18px);
 }
 
@@ -57,12 +57,13 @@
 
 .navItem, .navActive {
   display: flex;
+  min-height: 44px;
   width: 100%;
   align-items: center;
   gap: 9px;
   padding: 7px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--vc-radius-sm);
   background: transparent;
   color: var(--univia-ink);
   font: inherit;
@@ -82,7 +83,7 @@
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--univia-navy);
-  color: #fff;
+  color: var(--univia-on-primary);
   font-size: 11px;
   font-weight: 700;
   text-align: center;
@@ -110,7 +111,7 @@
   gap: 16px;
   padding: 10px 36px;
   border-bottom: 1px solid var(--univia-separator);
-  background: rgba(242, 244, 247, 0.78);
+  background: var(--univia-topbar-bg);
   backdrop-filter: blur(18px);
 }
 
@@ -125,8 +126,8 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -144,7 +145,7 @@
   padding: 0 4px;
   border-radius: 999px;
   background: var(--univia-danger);
-  color: #fff;
+  color: var(--univia-on-danger);
   font-size: 10.5px;
   font-weight: 700;
   line-height: 17px;
@@ -153,6 +154,7 @@
 
 .profileButton {
   display: flex;
+  min-height: 44px;
   align-items: center;
   gap: 9px;
   padding: 4px 10px 4px 4px;
@@ -171,7 +173,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--univia-navy);
-  color: #fff;
+  color: var(--univia-on-primary);
   font-weight: 700;
 }
 .avatar { width: 32px; height: 32px; font-size: 12px; }
@@ -262,7 +264,7 @@
   gap: 11px;
   padding: 8px 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--vc-radius-sm);
   background: transparent;
   font: inherit;
   text-align: left;
@@ -293,7 +295,7 @@
 .notice {
   margin: 0 0 18px;
   padding: 11px 14px;
-  border-radius: 10px;
+  border-radius: var(--vc-radius-sm);
   background: var(--univia-blue-soft);
   color: var(--univia-navy);
   font-size: 13.5px;
@@ -448,7 +450,7 @@
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--univia-border-strong);
-  border-radius: 10px;
+  border-radius: var(--vc-radius-sm);
   background: var(--univia-surface);
   color: var(--univia-ink);
   font: inherit;
@@ -509,7 +511,7 @@
   max-width: 55%;
   padding: 7px 10px;
   border: 1px solid var(--univia-border-strong);
-  border-radius: 9px;
+  border-radius: var(--vc-radius-sm);
   background: var(--univia-surface);
   color: var(--univia-ink);
   font: inherit;

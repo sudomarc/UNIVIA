@@ -2,6 +2,12 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import styles from "./ParentSpace.module.css";
+import {
+  attendanceSourceLabel,
+  attendanceStatusLabel,
+  formatFrDate,
+  paymentValidationLabel,
+} from "@/lib/display-labels";
 
 type Student = { id: string; nom: string; prenom: string | null; matricule: string | null; allowed_scopes: string[] };
 type Attendance = { id: string; student_id: string; scanned_at: string; statut: string; source: string };
@@ -87,14 +93,14 @@ export default function ParentSpace({ slug }: { slug: string }) {
       </header>
       <label className={styles.field}>Élève
         <select value={studentId} onChange={(e) => setStudentId(e.target.value)}>
-          {overview.students.map((s) => <option key={s.id} value={s.id}>{[s.prenom, s.nom].filter(Boolean).join(" ") || s.matricule || s.id}</option>)}
+          {overview.students.map((s) => <option key={s.id} value={s.id}>{[s.prenom, s.nom].filter(Boolean).join(" ") || s.matricule || "Élève"}</option>)}
         </select>
       </label>
 
       <section className={styles.card} style={{ "--u-cascade-index": 1 } as CSSProperties}><h2>Absences / présences</h2>
         {sectionError.attendance ? <p className={styles.notice}>{sectionError.attendance}</p> : attendance.length === 0 ? <p className={styles.notice}>Aucune présence enregistrée.</p> : (
           <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Date</th><th>Statut</th><th>Source</th></tr></thead><tbody>
-            {attendance.slice(0, 30).map((row) => <tr key={row.id}><td>{new Date(row.scanned_at).toLocaleString("fr-FR")}</td><td>{row.statut}</td><td>{row.source}</td></tr>)}
+            {attendance.slice(0, 30).map((row) => <tr key={row.id}><td>{new Date(row.scanned_at).toLocaleString("fr-FR")}</td><td>{attendanceStatusLabel(row.statut)}</td><td>{attendanceSourceLabel(row.source)}</td></tr>)}
           </tbody></table></div>
         )}
       </section>
@@ -110,7 +116,7 @@ export default function ParentSpace({ slug }: { slug: string }) {
       <section className={styles.card} style={{ "--u-cascade-index": 3 } as CSSProperties}><h2>Paiements</h2>
         {sectionError.payments ? <p className={styles.notice}>{sectionError.payments}</p> : payments.length === 0 ? <p className={styles.notice}>Aucun paiement trouvé.</p> : (
           <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Date</th><th>Montant</th><th>Statut</th><th>Motif</th><th>Moyen</th></tr></thead><tbody>
-            {payments.map((row) => { const method = one(row.payment_methods); const fee = one(row.fees); return <tr key={row.id}><td>{row.recu_le}</td><td>{money(row.montant_gnf)}</td><td>{row.validation_status ?? "—"}</td><td>{fee?.label ?? "—"}</td><td>{method?.name ?? method?.type ?? "—"}</td></tr>; })}
+            {payments.map((row) => { const method = one(row.payment_methods); const fee = one(row.fees); return <tr key={row.id}><td>{formatFrDate(row.recu_le)}</td><td>{money(row.montant_gnf)}</td><td>{paymentValidationLabel(row.validation_status)}</td><td>{fee?.label ?? "—"}</td><td>{method?.name ?? "—"}</td></tr>; })}
           </tbody></table></div>
         )}
       </section>

@@ -47,7 +47,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--univia-border);
-  border-radius: 8px;
+  border-radius: var(--vc-radius-sm);
   background: var(--univia-surface);
 }
 

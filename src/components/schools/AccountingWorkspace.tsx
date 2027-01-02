@@ -4,6 +4,7 @@ import { useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
+import { formatFrDate } from "@/lib/display-labels";
 import { useRouter } from "next/navigation";
 import StudentCreditPanel from "@/components/schools/StudentCreditPanel";
 
@@ -439,7 +440,7 @@ export default function AccountingWorkspace({
                           <div className={styles.listMeta}>Annulation : {expense.cancellation_reason}</div>
                         ) : null}
                       </td>
-                      <td>{expense.date_depense}</td>
+                      <td>{formatFrDate(expense.date_depense)}</td>
                       <td className={styles.money}>{MONEY(Number(expense.montant_gnf ?? 0))}</td>
                       <td>
                         {expense.cancelled_at
@@ -571,7 +572,7 @@ export default function AccountingWorkspace({
               <div className={styles.summaryRow}><dt>Élève</dt><dd>{selectedStudent.name} · {selectedStudent.classe}</dd></div>
               <div className={styles.summaryRow}><dt>Frais</dt><dd>{selectedFee.libelle} · {selectedFee.annee_scolaire}</dd></div>
               <div className={styles.summaryRow}><dt>Total des frais</dt><dd>{MONEY(selectedFee.montant_gnf)}</dd></div>
-              <div className={styles.summaryRow}><dt>Date du règlement</dt><dd>{paymentDate}</dd></div>
+              <div className={styles.summaryRow}><dt>Date du règlement</dt><dd>{formatFrDate(paymentDate)}</dd></div>
               {paymentNote.trim() ? <div className={styles.summaryRow}><dt>Note / reçu</dt><dd>{paymentNote.trim()}</dd></div> : null}
               <div className={`${styles.summaryRow} ${styles.summaryRowTotal}`}><dt>Montant reçu</dt><dd>{MONEY(Number(paymentAmount) || 0)}</dd></div>
             </dl>
@@ -597,7 +598,7 @@ export default function AccountingWorkspace({
               <span className={styles.successRing} aria-hidden="true">✓</span>
               <p className={styles.receiptAmount}>{MONEY(lastReceipt.amount)}</p>
               <p className={styles.receiptMeta}>
-                {lastReceipt.studentName} · {lastReceipt.feeLabel} · {lastReceipt.date}
+                {lastReceipt.studentName} · {lastReceipt.feeLabel} · {formatFrDate(lastReceipt.date)}
               </p>
               {lastReceipt.doublon ? (
                 <p className={styles.hint}>Attention : une saisie identique existait déjà pour cet élève et ces frais.</p>

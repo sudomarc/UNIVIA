@@ -47,7 +47,7 @@
 .card {
   overflow: hidden;
   border: 1px solid var(--univia-separator);
-  border-radius: 22px;
+  border-radius: var(--vc-radius-lg);
   box-shadow: var(--univia-shadow-sm);
   background: var(--univia-surface);
   padding: 1.25rem;
