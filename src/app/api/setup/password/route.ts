@@ -179,6 +179,43 @@ export async function POST(request: NextRequest) {
         });
         return error || !data.session ? null : data.session;
       },
+      async activateLicenceSubscription(activation) {
+        const { data: plan, error: planError } = await admin.from("plans")
+          .select("id,max_users_per_school,max_students_per_school,max_storage_gb")
+          .eq("code", activation.planCode).maybeSingle();
+        if (planError || !plan) throw new Error("plan_licence_introuvable");
+        const { error: subError } = await admin.from("school_subscriptions").upsert({
+          school_id: activation.schoolId,
+          plan_id: plan.id,
+          billing_cycle: "yearly",
+          status: activation.status,
+          current_period_start: activation.periodStart,
+          current_period_end: activation.periodEnd,
+          grace_period_days: activation.graceDays,
+          billing_email: activation.billingEmail,
+          cancelled_at: null,
+        }, { onConflict: "school_id" });
+        if (subError) throw new Error("activation_licence_impossible");
+        // Le trigger recalcule depuis le plan ; on réaffirme ensuite les
+        // modules exacts du payload signé (source de vérité = la licence).
+        const modules = activation.status === "expired" ? [] : activation.modules;
+        const { error: entError } = await admin.from("school_entitlements").upsert({
+          school_id: activation.schoolId,
+          plan_id: plan.id,
+          subscription_status: activation.status,
+          active_modules: modules,
+          max_users: plan.max_users_per_school,
+          max_students: plan.max_students_per_school,
+          max_storage_gb: plan.max_storage_gb,
+          can_use_module_academic: modules.includes("academic"),
+          can_use_module_finance: modules.includes("finance"),
+          can_use_module_admin: modules.includes("admin") || activation.status !== "expired",
+          can_use_module_communication: modules.includes("communication"),
+          computed_at: new Date().toISOString(),
+          computed_by: "setup:licence",
+        }, { onConflict: "school_id" });
+        if (entError) throw new Error("activation_licence_impossible");
+      },
       async audit(event) {
         const { error } = await admin.from("audit_logs").insert(event);
         if (error) throw new Error("audit_impossible");
@@ -205,6 +242,15 @@ export async function POST(request: NextRequest) {
       created_school: provisioned.createdSchool,
       created_account: provisioned.createdAccount,
       already_ready: provisioned.alreadyReady,
+      subscription: {
+        package: provisioned.subscription.packageName,
+        plan_code: provisioned.subscription.planCode,
+        modules: provisioned.subscription.modules,
+        status: provisioned.subscription.status,
+        current_period_start: provisioned.subscription.periodStart,
+        current_period_end: provisioned.subscription.periodEnd,
+        grace_days: provisioned.subscription.graceDays,
+      },
       session_opened: Boolean(provisioned.session),
     });
     if (provisioned.session) setSessionCookies(response, provisioned.session);

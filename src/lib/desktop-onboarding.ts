@@ -58,6 +58,8 @@ export type LicenseClaims = {
   expiresAt: string;
   graceDays?: 30;
   revokedAt?: string;
+  package?: string;
+  modules?: string[];
 };
 
 export type VerifiedLicense = {
@@ -405,7 +407,12 @@ function isLicenseClaims(value: unknown): value is LicenseClaims {
     typeof claims.issuedAt === "string" &&
     typeof claims.expiresAt === "string" &&
     (claims.graceDays === undefined || claims.graceDays === LICENSE_GRACE_DAYS) &&
-    (claims.revokedAt === undefined || typeof claims.revokedAt === "string")
+    (claims.revokedAt === undefined || typeof claims.revokedAt === "string") &&
+    (claims.package === undefined ||
+      (typeof claims.package === "string" && claims.package.length <= 60)) &&
+    (claims.modules === undefined ||
+      (Array.isArray(claims.modules) && claims.modules.length <= 20 &&
+        claims.modules.every((m) => typeof m === "string" && /^[a-z_]{2,40}$/.test(m))))
   );
 }
 

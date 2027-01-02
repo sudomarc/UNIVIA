@@ -21,6 +21,8 @@ const claims: LicenseClaims = {
   issuedAt: "2027-01-02T00:00:00.000Z",
   expiresAt: "2028-01-02T00:00:00.000Z",
   graceDays: 30,
+  package: "Pro",
+  modules: ["core", "academic", "finance", "communication"],
 };
 
 class FakeRepo implements SetupProvisioningRepository<{ token: string }> {
@@ -28,6 +30,7 @@ class FakeRepo implements SetupProvisioningRepository<{ token: string }> {
   users: Array<SetupAuthUser & { password: string }> = [];
   memberships: SetupMembership[] = [];
   audits: SetupAuditEvent[] = [];
+  subscriptions: Array<Record<string, unknown>> = [];
   nextUser = 1;
 
   async findSchoolCandidates({ slug, id }: { slug: string; id: string | null }) {
@@ -84,6 +87,10 @@ class FakeRepo implements SetupProvisioningRepository<{ token: string }> {
     user.last_sign_in_at = "2027-01-02T00:01:00.000Z";
     return { token: "session-test" };
   }
+  async activateLicenceSubscription(activation: Record<string, unknown> & { schoolId: string }) {
+    const i = this.subscriptions.findIndex((x) => x.schoolId === activation.schoolId);
+    if (i >= 0) this.subscriptions[i] = activation; else this.subscriptions.push(activation);
+  }
   async audit(event: SetupAuditEvent) {
     this.audits.push(event);
   }
@@ -116,7 +123,7 @@ test("licence valide : école absente et directeur absent sont créés, session 
     status: "active",
   }]);
   assert.ok(result.session);
-  assert.deepEqual(repo.audits.map((event) => event.actor_role), ["setup:licence", "setup:licence"]);
+  assert.deepEqual(repo.audits.map((event) => event.actor_role), ["setup:licence", "setup:licence", "setup:licence"]);
 });
 
 test("reprise idempotente : aucun doublon école, compte ou membership", async () => {
@@ -186,4 +193,57 @@ test("route : révocation et registre sont vérifiés avant toute création", ()
   const online = route.indexOf("verifyLicenceOnline(");
   const provision = route.indexOf("provisionSetupSchoolAndDirector(repo");
   assert.ok(revocation >= 0 && online > revocation && provision > online);
+});
+
+test("setup complet : licence active enregistrée comme abonnement de l'école", async () => {
+  const repo = new FakeRepo();
+  const result = await provision(repo);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(repo.subscriptions.length, 1);
+  assert.equal(result.subscription.packageName, "Pro");
+  assert.equal(result.subscription.planCode, "professional");
+  assert.equal(result.subscription.status, "active");
+  assert.equal(result.subscription.periodEnd, "2028-01-02T00:00:00.000Z");
+  assert.equal(result.subscription.graceDays, 30);
+  assert.deepEqual(result.subscription.modules, ["core", "academic", "finance", "communication"]);
+});
+
+test("rattrapage : reprise même licence sans abonnement l'active, sans doublon", async () => {
+  const repo = new FakeRepo();
+  const first = await provision(repo);
+  assert.equal(first.ok, true);
+  repo.subscriptions = []; // école créée avant le correctif
+  const again = await provision(repo);
+  assert.equal(again.ok, true);
+  if (!again.ok) return;
+  assert.equal(again.alreadyReady, true);
+  assert.equal(repo.subscriptions.length, 1);
+  const third = await provision(repo);
+  assert.equal(third.ok, true);
+  assert.equal(repo.subscriptions.length, 1);
+});
+
+test("renouvellement : dates mises à jour sur le même abonnement", async () => {
+  const repo = new FakeRepo();
+  await provision(repo);
+  const renewed = await provisionSetupSchoolAndDirector(repo, {
+    claims: { ...claims, licenseId: "licence-test-002", issuedAt: "2028-01-02T00:00:00.000Z", expiresAt: "2029-01-02T00:00:00.000Z", package: "Premium", modules: ["core","academic","academic_advanced","finance","admin","communication","admissions"] },
+    email: "directeur@example.test", password: "Motdepasse1",
+    now: new Date("2027-06-01T00:00:00.000Z"),
+    newSchoolId: () => "33333333-3333-4333-8333-333333333333",
+  });
+  assert.equal(renewed.ok, true);
+  if (!renewed.ok) return;
+  assert.equal(repo.subscriptions.length, 1);
+  assert.equal(renewed.subscription.planCode, "enterprise");
+  assert.equal(renewed.subscription.periodEnd, "2029-01-02T00:00:00.000Z");
+});
+
+test("grâce puis lecture seule : statuts calculés depuis l'expiration", async () => {
+  const { licenceSubscriptionActivation } = await import("../src/lib/setup-provisioning.ts");
+  const grace = licenceSubscriptionActivation(claims, "school-1", "d@example.test", new Date("2028-01-20T00:00:00.000Z"));
+  assert.equal(grace.status, "past_due");
+  const expired = licenceSubscriptionActivation(claims, "school-1", "d@example.test", new Date("2028-03-01T00:00:00.000Z"));
+  assert.equal(expired.status, "expired");
 });
