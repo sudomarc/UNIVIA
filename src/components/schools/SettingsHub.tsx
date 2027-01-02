@@ -44,6 +44,7 @@ import type {
   SettingsHubData,
 } from "@/lib/settings-hub";
 import type { SchoolRole } from "@/lib/school-permissions";
+import { ThemeSelector } from "@/components/ui/ThemeSelector";
 
 type Props = {
   slug: string;
@@ -363,7 +364,7 @@ export default function SettingsHub({
 
   type SectionMeta = { id: string; title: string; icon: SettingsIconName; tone: string; keywords: string; visible: boolean };
   const sections: SectionMeta[] = [
-    { id: "compte", title: "Mon compte", icon: "people", tone: "navy", keywords: "compte profil mot de passe session rôle e-mail", visible: true },
+    { id: "compte", title: "Mon compte", icon: "people", tone: "navy", keywords: "compte profil mot de passe session rôle e-mail thème apparence sombre clair éditorial", visible: true },
     { id: "etablissement", title: "Établissement", icon: "building", tone: "navy", keywords: "nom logo e-mail téléphone adresse site web école", visible: canManage },
     { id: "annee", title: "Année scolaire", icon: "calendar", tone: "blue", keywords: "année période semestre trimestre dates", visible: canEditYear },
     { id: "acces", title: "Personnes et accès", icon: "people", tone: "teal", keywords: "comptes rôles invitations équipe utilisateurs permissions", visible: canManage },
@@ -390,6 +391,7 @@ export default function SettingsHub({
     { label: "Exporter", section: "donnees" },
     { label: "WhatsApp", section: "notifications" },
     { label: "Mot de passe", section: "compte" },
+    { label: "Thème et apparence", section: "compte" },
     { label: "Journal d’audit", section: "securite" },
     { label: "Langue", section: "localisation" },
     { label: "Devise", section: "localisation" },
@@ -515,6 +517,7 @@ export default function SettingsHub({
           ) : null}
 
       {effectiveSection === "compte" ? (
+        <>
         <SettingsSection id="compte" title="Mon compte" highlighted={highlight === "compte"}>
           <SettingRow
             label="Mot de passe"
@@ -536,6 +539,14 @@ export default function SettingsHub({
             onClick={() => openSection("notifications")}
           />
         </SettingsSection>
+        <SettingsSection
+          id="apparence"
+          title="Apparence"
+          hint="Le thème change les couleurs. La disposition reste la même, et ton choix est gardé pour ton compte."
+        >
+          <ThemeSelector userKey={email} />
+        </SettingsSection>
+        </>
       ) : null}
 
       {canManage && effectiveSection === "etablissement" ? (

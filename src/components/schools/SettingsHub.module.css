@@ -8,7 +8,7 @@
   width: min(100%, 1120px);
   margin: 0 auto;
   min-width: 0;
-  --settings-grouped-bg: #f2f2f7;
+  --settings-grouped-bg: var(--univia-surface-muted);
 }
 .accountHub {
   width: min(100%, 720px);
@@ -505,7 +505,7 @@
 .rowChevron {
   width: 15px;
   height: 15px;
-  color: #c3cad2;
+  color: var(--univia-ink-muted); opacity: .55;
   flex: none;
 }
 .logoThumb {
@@ -594,7 +594,7 @@
   display: block;
   height: 18px;
   border-radius: 9px;
-  background: linear-gradient(90deg, var(--settings-grouped-bg) 25%, #e7e9ee 50%, var(--settings-grouped-bg) 75%);
+  background: linear-gradient(90deg, var(--univia-fill) 25%, var(--univia-fill-strong) 50%, var(--univia-fill) 75%);
   background-size: 200% 100%;
   animation: skeleton 1.3s ease infinite;
 }
@@ -614,7 +614,7 @@
   flex: none;
   border: 0;
   border-radius: 999px;
-  background: #e3e5ea;
+  background: var(--univia-fill-strong);
   cursor: pointer;
   transition: background 0.18s ease;
   padding: 0;

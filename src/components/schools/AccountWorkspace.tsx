@@ -17,6 +17,7 @@ import {
   localeLabel,
 } from "./SettingsShared";
 import type { SchoolRole } from "@/lib/school-permissions";
+import { ThemeSelector } from "@/components/ui/ThemeSelector";
 
 type Props = {
   slug: string;
@@ -64,6 +65,14 @@ export default function AccountWorkspace({
               : undefined
           }
         />
+      </SettingsSection>
+
+      <SettingsSection
+        id="apparence"
+        title="Apparence"
+        hint="Le thème change les couleurs. La disposition reste la même, et ton choix est gardé pour ton compte."
+      >
+        <ThemeSelector userKey={email} />
       </SettingsSection>
 
       <SettingsSection id="securite-compte" title="Sécurité">

@@ -4,6 +4,12 @@
  * Surfaces groupées sur fond neutre, séparateurs fins, grands titres,
  * actions en pilules, une action principale par écran.
  * Les tokens vc-* restent compatibles avec les feuilles historiques.
+ *
+ * Thèmes (refonte disposition 2) : Clair (défaut, :root), Sombre et
+ * Éditorial ne redéfinissent que des tokens via html[data-theme].
+ * La disposition, les espacements et les cibles tactiles ne changent
+ * jamais d'un thème à l'autre. « Système » est résolu en clair/sombre
+ * avant le premier paint (src/lib/theme.ts).
  */
 
 :root {
@@ -109,6 +115,108 @@
   --vc-weight-semibold: 600;
   --vc-weight-bold: 700;
   --vc-touch: 44px;
+
+  /* Chrome translucide + voiles (menus, feuilles, panneaux) */
+  --univia-sidebar-bg: rgba(246, 246, 248, 0.86);
+  --univia-topbar-bg: rgba(245, 245, 247, 0.82);
+  --univia-menu-bg: rgba(255, 255, 255, 0.94);
+  --univia-overlay: rgba(14, 26, 40, 0.4);
+  --univia-accent-ink: #8a6420;
+  --univia-font-display: var(--vc-font);
+
+  /* Animation façon Apple : transform/opacity uniquement, ressorts doux */
+  --univia-motion-fast: 140ms;
+  --univia-motion-base: 220ms;
+  --univia-motion-slow: 340ms;
+  --univia-ease-out: cubic-bezier(0.32, 0.72, 0.24, 1);
+  --univia-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+/* --- Thème Sombre : noir profond, or en accent, bleu en soutien --- */
+html[data-theme="sombre"] {
+  color-scheme: dark;
+
+  --univia-navy: #d9a441;
+  --univia-navy-deep: #0a0a0c;
+  --univia-navy-hover: #e5b85c;
+  --univia-blue: #8fc1f2;
+  --univia-blue-soft: rgba(217, 164, 65, 0.16);
+  --univia-accent: #d9a441;
+
+  --univia-canvas: #0a0a0c;
+  --univia-surface: #161619;
+  --univia-surface-muted: #1e1e22;
+  --univia-fill: rgba(255, 255, 255, 0.07);
+  --univia-fill-strong: rgba(255, 255, 255, 0.12);
+  --univia-separator: rgba(255, 255, 255, 0.08);
+  --univia-border: rgba(255, 255, 255, 0.1);
+  --univia-border-strong: rgba(255, 255, 255, 0.22);
+
+  --univia-ink: #f2f2f4;
+  --univia-ink-soft: #c9c9d1;
+  --univia-ink-muted: #9a9aa2;
+  --univia-on-primary: #171205;
+
+  --univia-success: #4cc38a;
+  --univia-success-bg: rgba(30, 158, 90, 0.16);
+  --univia-warning: #e5b85c;
+  --univia-warning-bg: rgba(217, 164, 65, 0.16);
+  --univia-danger: #ff8a80;
+  --univia-danger-bg: rgba(192, 54, 44, 0.2);
+  --univia-info: #8fc1f2;
+  --univia-info-bg: rgba(47, 111, 180, 0.22);
+
+  --vc-secondary-hover: #a8cdf5;
+  --vc-success-ink: #7ddba8;
+  --vc-danger: #ff8a80;
+  --vc-focus: #d9a441;
+
+  --univia-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 30px rgba(0, 0, 0, 0.35);
+  --univia-shadow-md: 0 18px 44px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --univia-shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.6), 0 4px 16px rgba(0, 0, 0, 0.45);
+
+  --vc-radius-sm: 8px;
+  --vc-radius: 12px;
+  --vc-radius-lg: 16px;
+  --univia-radius-xl: 20px;
+
+  --univia-sidebar-bg: rgba(18, 18, 21, 0.88);
+  --univia-topbar-bg: rgba(10, 10, 12, 0.82);
+  --univia-menu-bg: rgba(28, 28, 32, 0.94);
+  --univia-overlay: rgba(0, 0, 0, 0.6);
+  --univia-accent-ink: #d9a441;
+}
+
+/* --- Thème Éditorial : papier chaud, serif, filets or, rayons courts --- */
+html[data-theme="editorial"] {
+  color-scheme: light;
+
+  --univia-canvas: #faf7f0;
+  --univia-surface: #fffdf8;
+  --univia-surface-muted: #f3ecdd;
+  --univia-fill: rgba(217, 164, 65, 0.12);
+  --univia-fill-strong: rgba(217, 164, 65, 0.2);
+  --univia-separator: rgba(138, 100, 32, 0.18);
+  --univia-border: rgba(138, 100, 32, 0.28);
+  --univia-border-strong: rgba(138, 100, 32, 0.42);
+
+  --univia-ink: #23201a;
+  --univia-ink-soft: #4d463a;
+  --univia-ink-muted: #7a7264;
+
+  --univia-shadow-sm: 0 1px 2px rgba(90, 70, 30, 0.06), 0 10px 30px rgba(90, 70, 30, 0.06);
+  --univia-shadow-md: 0 18px 44px rgba(90, 70, 30, 0.12), 0 2px 8px rgba(90, 70, 30, 0.06);
+  --univia-shadow-lg: 0 24px 64px rgba(90, 70, 30, 0.16), 0 4px 16px rgba(90, 70, 30, 0.08);
+
+  --vc-radius-sm: 4px;
+  --vc-radius: 6px;
+  --vc-radius-lg: 8px;
+  --univia-radius-xl: 10px;
+
+  --univia-sidebar-bg: rgba(250, 247, 240, 0.9);
+  --univia-topbar-bg: rgba(250, 247, 240, 0.86);
+  --univia-menu-bg: rgba(255, 253, 248, 0.96);
+  --univia-font-display: Georgia, "Times New Roman", "Nimbus Roman", serif;
 }
 
 * {
@@ -171,6 +279,7 @@ a:hover {
 
 .u-large-title {
   margin: 0;
+  font-family: var(--univia-font-display);
   font-size: var(--univia-type-large-title);
   font-weight: var(--vc-weight-bold);
   letter-spacing: -0.022em;
@@ -180,6 +289,7 @@ a:hover {
 
 .u-title {
   margin: 0;
+  font-family: var(--univia-font-display);
   font-size: var(--univia-type-title);
   font-weight: var(--vc-weight-bold);
   letter-spacing: -0.02em;
@@ -276,6 +386,60 @@ a.u-row:hover {
   font-family: var(--vc-font-mono);
 }
 
+/* --- Primitives d'animation partagées (transform/opacity seulement) ---
+   Écran, panneau, feuille, menu, toast, cascade de liste, pressable.
+   Les composants React vivent dans src/components/ui/motion.tsx ;
+   ces classes servent aussi aux feuilles CSS modules existantes. */
+
+@keyframes u-screen-in {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes u-panel-in {
+  from { opacity: 0; transform: translateX(24px); }
+}
+@keyframes u-sheet-up {
+  from { opacity: 0.4; transform: translateY(56px); }
+}
+@keyframes u-menu-in {
+  from { opacity: 0; transform: translateY(-5px) scale(0.98); }
+}
+@keyframes u-dialog-in {
+  from { opacity: 0; transform: translateY(-10px) scale(0.98); }
+}
+@keyframes u-toast-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+}
+@keyframes u-fade-in {
+  from { opacity: 0; }
+}
+@keyframes u-cascade-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+.u-motion-screen { animation: u-screen-in var(--univia-motion-base) var(--univia-ease-out); }
+.u-motion-panel { animation: u-panel-in var(--univia-motion-slow) var(--univia-ease-out); }
+.u-motion-sheet { animation: u-sheet-up var(--univia-motion-slow) var(--univia-ease-out); }
+.u-motion-menu {
+  transform-origin: top right;
+  animation: u-menu-in var(--univia-motion-fast) var(--univia-ease-out);
+}
+.u-motion-dialog { animation: u-dialog-in var(--univia-motion-base) var(--univia-ease-spring); }
+.u-motion-toast { animation: u-toast-in var(--univia-motion-base) var(--univia-ease-spring); }
+.u-motion-fade { animation: u-fade-in var(--univia-motion-fast) ease; }
+
+/* Cascade : chaque enfant porte --u-cascade-index (plafonné côté React). */
+.u-cascade > * {
+  animation: u-cascade-in var(--univia-motion-base) var(--univia-ease-out) both;
+  animation-delay: calc(var(--u-cascade-index, 0) * 45ms);
+}
+
+/* Pressable : compression au toucher, ressort au relâcher. */
+.u-pressable {
+  transition: transform var(--univia-motion-fast) var(--univia-ease-spring),
+    background var(--univia-motion-fast) ease, color var(--univia-motion-fast) ease;
+}
+.u-pressable:active:not(:disabled) { transform: scale(0.97); }
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -285,4 +449,6 @@ a.u-row:hover {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+  .u-cascade > * { animation-delay: 0ms !important; }
+  .u-pressable:active:not(:disabled) { transform: none; }
 }

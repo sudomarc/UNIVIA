@@ -49,7 +49,7 @@ export function ActionMenu({ label = "Plus d'actions", items }: { label?: string
         </svg>
       </button>
       {open ? (
-        <div className={styles.menu} role="menu">
+        <div className={`${styles.menu} u-motion-menu`} role="menu">
           {items.map((item, index) => (
             <Fragment key={item.label}>
               {item.danger && index > 0 && !items[index - 1]?.danger ? (
