@@ -34,6 +34,7 @@ export type OnboardingStep =
   | "welcome"
   | "license_pending"
   | "license_activated"
+  | "password_chosen"
   | "mode_selected"
   | "local_server_verified"
   | "cloud_verified"
@@ -85,6 +86,8 @@ export type OnboardingState = {
   cloud?: {
     lastVerifiedAt: string;
   };
+  adminEmail?: string;
+  passwordChosenAt?: string;
   admin?: {
     userId: string;
     role: "director" | "admin";
@@ -107,9 +110,22 @@ export const initialOnboardingState = (): OnboardingState => ({
   step: "welcome",
 });
 
+export type PasswordChoiceError = "too_short" | "needs_letter" | "needs_digit" | "mismatch" | "too_long";
+
+/** Règles simples du mot de passe choisi juste après la licence. */
+export function validatePasswordChoice(password: string, confirmation: string): PasswordChoiceError | null {
+  if (password.length < 10) return "too_short";
+  if (password.length > 200) return "too_long";
+  if (!/[A-Za-zÀ-ÿ]/.test(password)) return "needs_letter";
+  if (!/[0-9]/.test(password)) return "needs_digit";
+  if (password !== confirmation) return "mismatch";
+  return null;
+}
+
 export type OnboardingEvent =
   | { type: "begin_license" }
   | { type: "license_activated"; license: VerifiedLicense }
+  | { type: "password_chosen"; email: string }
   | { type: "select_mode"; mode: DeploymentMode }
   | { type: "select_local_profile"; profile: LocalDeploymentProfile }
   | {
@@ -189,9 +205,27 @@ export function advanceOnboarding(
     };
   }
 
+  if (event.type === "password_chosen") {
+    if (current.step !== "license_activated" || !current.schoolId) {
+      return transitionError("license_required");
+    }
+    const email = event.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return transitionError("invalid_transition");
+    return {
+      ok: true,
+      state: {
+        ...current,
+        step: "password_chosen",
+        adminEmail: email,
+        passwordChosenAt: new Date().toISOString(),
+        lastError: undefined,
+      },
+    };
+  }
+
   if (event.type === "select_mode") {
     if (event.mode !== "local" && event.mode !== "cloud") return transitionError("wrong_mode");
-    if (current.step !== "license_activated" || !current.schoolId) {
+    if (current.step !== "password_chosen" || !current.schoolId) {
       return transitionError("license_required");
     }
     return {
@@ -1042,6 +1076,7 @@ function isStep(value: unknown): value is OnboardingStep {
       "welcome",
       "license_pending",
       "license_activated",
+      "password_chosen",
       "mode_selected",
       "local_server_verified",
       "cloud_verified",
@@ -1058,6 +1093,7 @@ const STEP_ORDER: OnboardingStep[] = [
   "welcome",
   "license_pending",
   "license_activated",
+  "password_chosen",
   "mode_selected",
   "local_server_verified",
   "cloud_verified",
@@ -1082,7 +1118,7 @@ function isIsoDate(value: unknown): value is string {
  */
 export function validateOnboardingState(value: unknown): OnboardingState | null {
   if (!isRecord(value)) return null;
-  if ("licenseToken" in value || "rawLicense" in value) return null;
+  if ("licenseToken" in value || "rawLicense" in value || "password" in value) return null;
   if (value.version !== 1 || !isStep(value.step)) return null;
   const step = value.step;
   const atLeast = (target: OnboardingStep) =>
@@ -1109,6 +1145,10 @@ export function validateOnboardingState(value: unknown): OnboardingState | null 
       return null;
     }
   }
+  if (value.adminEmail !== undefined && (typeof value.adminEmail !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.adminEmail))) return null;
+  if (value.passwordChosenAt !== undefined && !isIsoDate(value.passwordChosenAt)) return null;
+  // États persistés avant l'étape mot de passe : tolérés, l'étape sera
+  // présentée à license_activated et les preuves suivantes restent exigées.
   if (atLeast("mode_selected") && !value.mode) return null;
   if (step === "mode_selected" && value.mode === "local" && value.localProfile !== undefined) {
     if (value.localProfile !== "this_computer" && value.localProfile !== "dedicated_server") return null;

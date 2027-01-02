@@ -13,6 +13,7 @@ import {
   probeAuthenticatedAdmin,
   probeCloud,
   probeLocalServer,
+  validatePasswordChoice,
   createBrowserRevocationCache,
   fetchRevocationList,
   verifyLicenseToken,
@@ -53,6 +54,7 @@ function subscribeToOnboardingStorage(onChange: () => void) {
 
 const STEP_LABELS = [
   ["license_pending", "Activation"],
+  ["password", "Mot de passe"],
   ["mode_selected", "Mode"],
   ["environment", "Connexion"],
   ["admin", "Administrateur"],
@@ -114,6 +116,10 @@ export default function SetupClient() {
     return recovered.ok ? recovered.state : persistedState;
   }, [hasLocalSession, persistedState]);
   const [licenseToken, setLicenseToken] = useState("");
+  const [adminEmail, setAdminEmail] = useState("");
+  const [chosenPassword, setChosenPassword] = useState("");
+  const [chosenPasswordConfirm, setChosenPasswordConfirm] = useState("");
+  const [passwordAlreadyActive, setPasswordAlreadyActive] = useState(false);
   const [serverUrl, setServerUrl] = useState("");
   const [setupToken, setSetupToken] = useState("");
   const [localUsername, setLocalUsername] = useState("");
@@ -162,7 +168,8 @@ export default function SetupClient() {
   }, [scannerUrl]);
 
   const activeSection = useMemo(() => {
-    if (state.step === "welcome" || state.step === "license_pending" || state.step === "license_activated") return "license_pending";
+    if (state.step === "welcome" || state.step === "license_pending") return "license_pending";
+    if (state.step === "license_activated" || state.step === "password_chosen") return "password";
     if (state.step === "mode_selected") return "mode_selected";
     if (isEnvironmentStep(state)) return "environment";
     if (state.step === "admin_activated") return "admin";
@@ -219,6 +226,90 @@ export default function SetupClient() {
     } finally {
       setPending(false);
     }
+  }
+
+
+  async function choosePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const email = adminEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError("Indiquez l’adresse email du compte directeur de l’école.");
+      return;
+    }
+    const passwordError = validatePasswordChoice(chosenPassword, chosenPasswordConfirm);
+    if (passwordError) {
+      setError({
+        too_short: "Choisissez un mot de passe d’au moins 10 caractères.",
+        too_long: "Ce mot de passe est trop long.",
+        needs_letter: "Le mot de passe doit contenir au moins une lettre.",
+        needs_digit: "Le mot de passe doit contenir au moins un chiffre.",
+        mismatch: "Les deux mots de passe ne sont pas identiques. Réessayez.",
+      }[passwordError]);
+      return;
+    }
+    const token = verifiedLicenseToken.current;
+    if (!token) {
+      setError("La licence doit être ressaisie après un rechargement avant de choisir le mot de passe. Recommencez la configuration.");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/setup/password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          license_token: token,
+          email,
+          password: chosenPassword,
+          confirm_password: chosenPasswordConfirm,
+        }),
+      });
+      const data = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) {
+        if (data.error === "compte_deja_active") {
+          setPasswordAlreadyActive(true);
+          setError("Ce compte est déjà activé : son mot de passe existe déjà. Continuez et connectez-vous avec votre mot de passe actuel.");
+        } else if (data.error === "compte_introuvable") {
+          setError("Aucun compte directeur avec cet email pour cette école. Vérifiez l’email reçu de UNIVIA, ou contactez le support.");
+        } else if (data.error === "licence_invalide") {
+          setError("La licence ne peut plus être vérifiée. Recommencez la configuration avec une licence valide.");
+        } else if (data.error === "revocation_list_unavailable") {
+          setError("La liste de révocation des licences ne peut pas être vérifiée pour le moment. Vérifiez la connexion puis réessayez.");
+        } else if (data.error === "trop_de_requetes") {
+          setError("Trop d’essais. Attendez une minute puis réessayez.");
+        } else {
+          setError("Le mot de passe n’a pas pu être enregistré. Réessayez.");
+        }
+        return;
+      }
+      // Même mot de passe réutilisé pour le compte Direction local si
+      // l'école choisit ensuite ce PC comme serveur : mémoire seulement,
+      // jamais persisté.
+      setInitialAdminPassword(chosenPassword);
+      setChosenPassword("");
+      setChosenPasswordConfirm("");
+      if (apply({ type: "password_chosen", email })) {
+        setNotice("Mot de passe enregistré. C’est celui que vous utiliserez pour vous connecter.");
+      }
+    } catch {
+      setError("Connexion impossible pour le moment. Vérifiez votre connexion puis réessayez.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function continueWithExistingPassword() {
+    const email = adminEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError("Indiquez l’adresse email du compte directeur de l’école.");
+      return;
+    }
+    setChosenPassword("");
+    setChosenPasswordConfirm("");
+    apply({ type: "password_chosen", email });
   }
 
   async function selectDeploymentMode(mode: "cloud" | "local") {
@@ -856,7 +947,32 @@ export default function SetupClient() {
 
         {state.step === "license_activated" ? (
           <section className={styles.card}>
-            <p className={styles.eyebrow}>ÉTAPE 2 · CHOIX DU MODE</p>
+            <p className={styles.eyebrow}>ÉTAPE 2 · MOT DE PASSE</p>
+            <h1>Choisis ton mot de passe</h1>
+            <p className={styles.lead}>Licence activée pour {state.schoolName}. Choisis maintenant le mot de passe du compte directeur. C’est simple : au moins 10 caractères, avec des lettres et un chiffre.</p>
+            <form onSubmit={choosePassword} className={styles.form}>
+              <label htmlFor="admin-email">Email du compte directeur</label>
+              <input id="admin-email" type="email" required autoComplete="username" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} placeholder="directeur@ecole.example" />
+              <label htmlFor="chosen-password">Mot de passe</label>
+              <input id="chosen-password" type="password" required minLength={10} maxLength={200} autoComplete="new-password" value={chosenPassword} onChange={(event) => setChosenPassword(event.target.value)} />
+              <label htmlFor="chosen-password-confirm">Répète le mot de passe</label>
+              <input id="chosen-password-confirm" type="password" required minLength={10} maxLength={200} autoComplete="new-password" value={chosenPasswordConfirm} onChange={(event) => setChosenPasswordConfirm(event.target.value)} />
+              <p className={styles.hint}>Note-le dans un endroit sûr. Il n’est jamais affiché ni enregistré en clair.</p>
+              <button className={styles.primaryButton} type="submit" disabled={pending}>
+                {pending ? "Enregistrement…" : "Continuer"} <span aria-hidden="true">→</span>
+              </button>
+              {passwordAlreadyActive ? (
+                <button className={styles.secondaryButton} type="button" disabled={pending} onClick={continueWithExistingPassword}>
+                  Continuer avec mon mot de passe actuel
+                </button>
+              ) : null}
+            </form>
+          </section>
+        ) : null}
+
+        {state.step === "password_chosen" ? (
+          <section className={styles.card}>
+            <p className={styles.eyebrow}>ÉTAPE 3 · CHOIX DU MODE</p>
             <h1>Comment votre établissement va-t-il travailler ?</h1>
             <p className={styles.lead}>Ce choix définit la source de vérité. Il ne changera pas automatiquement si le réseau devient indisponible.</p>
             <div className={styles.modeGrid}>
@@ -876,7 +992,7 @@ export default function SetupClient() {
 
         {state.step === "mode_selected" && state.mode === "local" && !state.localProfile ? (
           <section className={styles.card}>
-            <p className={styles.eyebrow}>ÉTAPE 3 · HÉBERGEMENT LOCAL</p>
+            <p className={styles.eyebrow}>ÉTAPE 4 · HÉBERGEMENT LOCAL</p>
             <h1>Où se trouvera le serveur de votre établissement ?</h1>
             <p className={styles.lead}>La base de données restera sur le serveur local. Choisissez l’emplacement réel ; une panne du réseau ne déclenchera jamais de bascule vers le Cloud.</p>
             <div className={styles.modeGrid}>
@@ -896,7 +1012,7 @@ export default function SetupClient() {
 
         {state.step === "mode_selected" && state.mode === "local" && state.localProfile === "this_computer" ? (
           <section className={styles.card}>
-            <p className={styles.eyebrow}>ÉTAPE 3 · INSTALLATION LOCALE</p>
+            <p className={styles.eyebrow}>ÉTAPE 4 · INSTALLATION LOCALE</p>
             <h1>Configurer cet ordinateur comme serveur UNIVIA</h1>
             <p className={styles.lead}>UNIVIA crée une base séparée, une identité HTTPS et le premier compte Direction. Il ne remplace pas les autres applications de ce PC.</p>
             <form onSubmit={provisionThisComputer} className={styles.form}>
@@ -926,7 +1042,7 @@ export default function SetupClient() {
 
         {state.step === "mode_selected" && state.mode === "local" && state.localProfile === "dedicated_server" ? (
           <section className={styles.card}>
-            <p className={styles.eyebrow}>ÉTAPE 3 · SERVEUR DÉDIÉ</p>
+            <p className={styles.eyebrow}>ÉTAPE 4 · SERVEUR DÉDIÉ</p>
             <h1>Reliez le serveur de votre établissement</h1>
             <p className={styles.lead}>L’administrateur informatique doit avoir installé UNIVIA dans un espace isolé et communiqué son adresse HTTPS et son code d’appairage. La découverte réseau ne donne aucun droit d’administration.</p>
             <form onSubmit={checkLocalServer} className={styles.form}>
@@ -944,7 +1060,7 @@ export default function SetupClient() {
 
         {state.step === "mode_selected" && state.mode === "cloud" ? (
           <section className={styles.card}>
-            <p className={styles.eyebrow}>ÉTAPE 3 · UNIVIA CLOUD</p>
+            <p className={styles.eyebrow}>ÉTAPE 4 · UNIVIA CLOUD</p>
             <h1>Vérifions la connexion à UNIVIA Cloud</h1>
             <p className={styles.lead}>Aucune écriture n’est considérée comme enregistrée tant que le service n’a pas confirmé sa disponibilité.</p>
             <div className={styles.checkRow}><span className={styles.checkIcon} aria-hidden="true">✓</span><div><strong>Licence : {state.schoolName}</strong><p>Établissement identifié par la licence activée.</p></div></div>
@@ -956,9 +1072,9 @@ export default function SetupClient() {
 
         {isEnvironmentStep(state) && state.step !== "mode_selected" && state.step !== "admin_activated" && state.step !== "readiness_checked" && state.step !== "ready" ? (
           <section className={styles.card}>
-            <p className={styles.eyebrow}>ÉTAPE 4 · COMPTE ADMINISTRATEUR</p>
+            <p className={styles.eyebrow}>ÉTAPE 5 · COMPTE ADMINISTRATEUR</p>
             <h1>Activez votre accès administrateur</h1>
-            <p className={styles.lead}>Utilisez le compte directeur ou administrateur fourni par UNIVIA. Aucun mot de passe temporaire n’est créé par cet assistant.</p>
+            <p className={styles.lead}>Connectez-vous avec l’email du directeur et le mot de passe choisi à l’étape 2.</p>
             <div className={styles.checkRow}><span className={styles.checkIcon} aria-hidden="true">✓</span><div><strong>{state.mode === "local" ? "Serveur local vérifié" : "UNIVIA Cloud vérifié"}</strong><p>{state.schoolName}</p></div></div>
             {state.mode === "local" ? (
               <form className={styles.form} onSubmit={checkLocalAdmin}>
@@ -1008,7 +1124,7 @@ export default function SetupClient() {
 
         {state.step === "admin_activated" ? (
           <section className={styles.card}>
-            <p className={styles.eyebrow}>ÉTAPE 5 · VÉRIFICATION</p>
+            <p className={styles.eyebrow}>ÉTAPE 6 · VÉRIFICATION</p>
             <h1>Vérifions que tout est prêt</h1>
             <div className={styles.checkList}>
               <div><span className={styles.checkIcon} aria-hidden="true">✓</span><span>Licence associée à {state.schoolName}</span></div>
@@ -1021,7 +1137,7 @@ export default function SetupClient() {
 
         {state.step === "readiness_checked" ? (
           <section className={styles.card}>
-            <p className={styles.eyebrow}>ÉTAPE 6 · SCANNER MOBILE</p>
+            <p className={styles.eyebrow}>ÉTAPE 7 · SCANNER MOBILE</p>
             <h1>Installez le scanner de présence</h1>
             <p className={styles.lead}>
               Ouvrez le scanner sur le téléphone de l’agent. En mode {state.mode === "local" ? "local, le téléphone doit rejoindre le réseau Wi‑Fi de l’établissement" : "Cloud, le téléphone doit avoir accès à Internet"}. L’installation est une PWA : aucun compte App Store ou Play Store n’est requis.
@@ -1073,7 +1189,7 @@ export default function SetupClient() {
 
         {state.step === "scanner_setup" ? (
           <section className={styles.card}>
-            <p className={styles.eyebrow}>ÉTAPE 7 · PRISE EN MAIN</p>
+            <p className={styles.eyebrow}>ÉTAPE 8 · PRISE EN MAIN</p>
             <h1>Découvrez les premières actions utiles</h1>
             <p className={styles.lead}>Cette visite est facultative. Vous pourrez la reprendre depuis l’aide de votre espace.</p>
             <div className={styles.tourGrid}>
