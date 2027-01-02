@@ -90,7 +90,7 @@ export default function GuardianMonthlyReports({ slug }: { slug: string }) {
         </label>
       </header>
 
-      {loading ? <p className={styles.notice}>Chargement du rapport…</p> : null}
+      {loading ? <div role="status" aria-label="Chargement du rapport"><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div> : null}
       {error ? <p className={styles.error}>{error}</p> : null}
 
       {payload && !loading ? (

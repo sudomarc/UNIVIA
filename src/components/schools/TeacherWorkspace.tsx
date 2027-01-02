@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import Link from "next/link";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
@@ -228,8 +228,8 @@ export default function TeacherWorkspace({
               <EmptyState title="Rien en cours" description="Aucune affectation active aujourd'hui." />
             ) : (
               <div>
-                {current.map((assignment) => (
-                  <div key={assignment.id} className={styles.listRow}>
+                {current.map((assignment, index) => (
+                  <div key={assignment.id} className={`${styles.listRow} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                     <span className={styles.rowMain}>
                       <span className={styles.rowTitle}>{assignment.label}</span>
                       <span className={styles.rowMeta}>
@@ -244,8 +244,8 @@ export default function TeacherWorkspace({
               <>
                 <h3 className={styles.groupTitle}>Passées</h3>
                 <div>
-                  {historical.map((assignment) => (
-                    <div key={assignment.id} className={styles.listRow}>
+                  {historical.map((assignment, index) => (
+                    <div key={assignment.id} className={`${styles.listRow} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                       <span className={styles.rowMain}>
                         <span className={styles.rowTitle}>{assignment.label}</span>
                         <span className={styles.rowMeta}>
@@ -264,7 +264,7 @@ export default function TeacherWorkspace({
       <div className={styles.pageHeader}>
         <div className={styles.pageIntro}><h2 className={styles.title}>Cahier de texte</h2></div>
         <div className={styles.headerActions}>
-          <button type="button" className={styles.button} disabled={current.length === 0} onClick={() => setShowLogForm(true)}>Nouvelle séance</button>
+          <button type="button" className={styles.button} disabled={current.length === 0} onClick={() => setShowLogForm(true)}>+ Nouvelle séance</button>
         </div>
       </div>
       <article className={styles.panel} aria-label="Cahier de texte">
@@ -433,7 +433,7 @@ export default function TeacherWorkspace({
                 ))}
               </div>
             ) : logs.length === 0 ? (
-              <EmptyState title="Aucune séance" description="Enregistre ta première séance." action={<button type="button" className={styles.button} disabled={current.length === 0} onClick={() => setShowLogForm(true)}>Nouvelle séance</button>} />
+              <EmptyState title="Aucune séance" description="Enregistre ta première séance." action={<button type="button" className={styles.button} disabled={current.length === 0} onClick={() => setShowLogForm(true)}>+ Nouvelle séance</button>} />
             ) : (
               <div className={styles.tableWrap}>
                 <table className={styles.table}>
@@ -446,8 +446,8 @@ export default function TeacherWorkspace({
                     </tr>
                   </thead>
                   <tbody>
-                    {logs.slice(0, visibleLogs).map((log) => (
-                      <tr key={log.id}>
+                    {logs.slice(0, visibleLogs).map((log, index) => (
+                      <tr key={log.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                         <td>{log.session_date}</td>
                         <td>
                           <strong>{log.title}</strong>

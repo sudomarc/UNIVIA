@@ -29,20 +29,22 @@ test('parcours pilote mocké : login fictif, carte QR, pointage, présence, vue 
   await page.goto('/login');
   await page.getByRole('link', { name: /Explorer Demo 1/ }).click();
   await expect(page).toHaveURL(/\/demo\/etablissement-1$/);
-  await expect(page.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible();
-  await expect(page.getByText('Environnement fictif — Demo 1')).toBeVisible();
+  await expect(page.getByRole('heading', { name: "Aujourd'hui" })).toBeVisible();
+  await expect(page.getByText(/données fictives/).first()).toBeVisible();
 
-  // 2. Carte QR fictive d'un élève synthétique.
-  await page.getByRole('button', { name: 'Cartes QR' }).click();
+  // 2. Carte QR fictive d'un élève synthétique (espace Présence).
+  await page.getByRole('button', { name: 'Espace Présence' }).click();
+  await page.getByRole('link', { name: 'QR', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Cartes QR' })).toBeVisible();
-  await expect(page.getByAltText(/QR de démonstration/).first()).toBeVisible();
-  await expect(
-    page.getByText('non valide pour le contrôle réel', { exact: false }).first()
-  ).toBeVisible();
+  // La carte QR vit dans la fiche élève (menu … de la ligne).
+  await page.getByRole('button', { name: /Actions pour Mamadou Diallo/ }).click();
+  await page.getByRole('menuitem', { name: /Ouvrir la fiche/ }).click();
+  await expect(page.getByAltText(/Code QR de Mamadou Diallo/).first()).toBeVisible();
+  await page.keyboard.press('Escape');
 
   // 3. Pointage local (scan simulé, aucune présence serveur écrite).
-  await page.getByRole('button', { name: 'Présences', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Présences' })).toBeVisible();
+  await page.getByRole('link', { name: 'Présences', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Présences', level: 1 })).toBeVisible();
   const markPresent = page.getByRole('button', { name: 'Marquer présent' }).first();
   if ((await markPresent.count()) > 0) {
     await markPresent.click();
@@ -52,10 +54,11 @@ test('parcours pilote mocké : login fictif, carte QR, pointage, présence, vue 
   }
   await expect(page.getByText('Présent', { exact: true }).first()).toBeVisible();
 
-  // 4. Vue direction : retour à la vue générale, présence du jour visible.
-  await page.getByRole('button', { name: /^Aujourd’hui/ }).click();
-  await expect(page.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible();
-  await expect(page.getByText(/présents · .* absents/).first()).toBeVisible();
+  // 4. Vue direction : retour à Aujourd'hui (les compteurs vivent
+  // dans Rapports depuis la refonte, la file d'actions reste ici).
+  await page.getByRole('button', { name: 'Espace Pilotage' }).click();
+  await expect(page.getByRole('heading', { name: "Aujourd'hui" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'À traiter' })).toBeVisible();
 
   expect(supabaseRequests).toEqual([]);
 });

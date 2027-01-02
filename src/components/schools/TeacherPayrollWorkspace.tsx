@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
 
@@ -221,8 +221,8 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
               {payroll.length === 0 ? (
                 <tr><td colSpan={5} className={styles.emptyCell}>Aucune donnée de salaire pour ce mois.</td></tr>
               ) : (
-                payroll.map((row) => (
-                  <tr key={row.teacher_id}>
+                payroll.map((row, index) => (
+                  <tr key={row.teacher_id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                     <td>
                       <strong className={styles.name}>{row.teacher_name}</strong>
                     </td>
@@ -265,8 +265,8 @@ export default function TeacherPayrollWorkspace({ slug, today, canScan }: { slug
               {payroll.length === 0 ? (
                 <tr><td colSpan={3} className={styles.emptyCell}>Aucun enseignant référencé.</td></tr>
               ) : (
-                payroll.map((row) => (
-                  <tr key={row.teacher_id}>
+                payroll.map((row, index) => (
+                  <tr key={row.teacher_id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                     <td>
                       <strong className={styles.name}>{row.teacher_name}</strong>
                     </td>

@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { SchoolAccess } from "@/lib/school-access";
 import { roleCanAccess } from "@/lib/school-permissions";
 import { requireModuleAccessFromSchoolAccess } from "@/lib/entitlements";
@@ -553,8 +554,8 @@ export default async function RoleKpiSection({
                 <div className={styles.empty}>Aucun cours ne vous est affecté pour le moment.</div>
               ) : (
                 <div className={styles.panelList}>
-                  {courseRows.map((course) => (
-                    <div className={styles.listRow} key={course.id}>
+                  {courseRows.map((course, index) => (
+                    <div className={`${styles.listRow} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties} key={course.id}>
                       <div className={styles.listMain}>
                         <span className={styles.listTitle}>{course.nom}</span>
                         <span className={styles.listMeta}>{classNames.get(course.classe_id) ?? "Classe"} · {course.jour_semaine}</span>

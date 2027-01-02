@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import Link from "next/link";
 import {
   PORTAL_DECISION_LABELS,
@@ -9,6 +9,7 @@ import {
   resolveStudentPortalViewState,
 } from "@/lib/student-portal";
 import styles from "./StudentPortal.module.css";
+import { CountUp } from "@/components/ui/motion";
 
 /**
  * Page mobile du portail Étudiant (#203) : dossier strictement
@@ -182,7 +183,14 @@ export default function StudentPortal({ slug }: { slug: string }) {
       <main className={styles.page}>
         <section className={styles.card} aria-live="polite">
           <h1 className={styles.title}>{message.title}</h1>
-          <p className={styles.text}>{message.text}</p>
+          {state === "loading" ? (
+            <div role="status" aria-label="Chargement de ton dossier">
+              <span className={styles.skeletonLine} />
+              <span className={styles.skeletonLineShort} />
+            </div>
+          ) : (
+            <p className={styles.text}>{message.text}</p>
+          )}
           {state === "session-required" ? (
             <Link className={styles.button} href="/login">
               Se connecter
@@ -199,8 +207,8 @@ export default function StudentPortal({ slug }: { slug: string }) {
 
   const fullName = [data.profile.prenom, data.profile.nom].filter(Boolean).join(" ");
   return (
-    <main className={styles.page}>
-      <header className={styles.header}>
+    <main className={`${styles.page} u-cascade`}>
+      <header className={styles.header} style={{ "--u-cascade-index": 0 } as CSSProperties}>
         <p className={styles.eyebrow}>{data.school.name}</p>
         <h1 className={styles.title}>{fullName}</h1>
         <p className={styles.text}>
@@ -218,7 +226,7 @@ export default function StudentPortal({ slug }: { slug: string }) {
         </p>
       </header>
 
-      <section className={styles.card} aria-label="Résultats publiés">
+      <section className={styles.card} aria-label="Résultats publiés" style={{ "--u-cascade-index": 1 } as CSSProperties}>
         <h2 className={styles.cardTitle}>Résultats</h2>
         {data.results.length === 0 ? (
           <p className={styles.text}>Aucun résultat publié.</p>
@@ -249,9 +257,9 @@ export default function StudentPortal({ slug }: { slug: string }) {
         )}
       </section>
 
-      <section className={styles.card} aria-label="Mes paiements">
+      <section className={styles.card} aria-label="Mes paiements" style={{ "--u-cascade-index": 2 } as CSSProperties}>
         <h2 className={styles.cardTitle}>Paiements</h2>
-        <p className={styles.total}>{formatGnf(data.finance.collected_gnf)}</p>
+        <p className={styles.total}><CountUp value={data.finance.collected_gnf} suffix=" GNF" /></p>
         {data.finance.payments.length === 0 ? (
           <p className={styles.text}>Aucun paiement validé.</p>
         ) : (
@@ -295,7 +303,7 @@ export default function StudentPortal({ slug }: { slug: string }) {
         ) : null}
       </section>
 
-      <section className={styles.card} aria-label="Mes documents">
+      <section className={styles.card} aria-label="Mes documents" style={{ "--u-cascade-index": 3 } as CSSProperties}>
         <h2 className={styles.cardTitle}>Documents</h2>
         {data.documents.length === 0 ? (
           <p className={styles.text}>Aucun document valide.</p>

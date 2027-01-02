@@ -10,7 +10,7 @@
  * registrar année scolaire (modifiable, academic_write) ; les autres
  * rôles staff sont redirigés vers Mon compte par la page.
  */
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { Modal } from "@/components/ui/Modal";
 import workspaceStyles from "@/components/schools/SchoolWorkspace.module.css";
 import styles from "./SettingsHub.module.css";
@@ -44,6 +44,7 @@ import type {
   SettingsHubData,
 } from "@/lib/settings-hub";
 import type { SchoolRole } from "@/lib/school-permissions";
+import { ThemeSelector } from "@/components/ui/ThemeSelector";
 
 type Props = {
   slug: string;
@@ -363,7 +364,7 @@ export default function SettingsHub({
 
   type SectionMeta = { id: string; title: string; icon: SettingsIconName; tone: string; keywords: string; visible: boolean };
   const sections: SectionMeta[] = [
-    { id: "compte", title: "Mon compte", icon: "people", tone: "navy", keywords: "compte profil mot de passe session rôle e-mail", visible: true },
+    { id: "compte", title: "Mon compte", icon: "people", tone: "navy", keywords: "compte profil mot de passe session rôle e-mail thème apparence sombre clair éditorial", visible: true },
     { id: "etablissement", title: "Établissement", icon: "building", tone: "navy", keywords: "nom logo e-mail téléphone adresse site web école", visible: canManage },
     { id: "annee", title: "Année scolaire", icon: "calendar", tone: "blue", keywords: "année période semestre trimestre dates", visible: canEditYear },
     { id: "acces", title: "Personnes et accès", icon: "people", tone: "teal", keywords: "comptes rôles invitations équipe utilisateurs permissions", visible: canManage },
@@ -390,6 +391,7 @@ export default function SettingsHub({
     { label: "Exporter", section: "donnees" },
     { label: "WhatsApp", section: "notifications" },
     { label: "Mot de passe", section: "compte" },
+    { label: "Thème et apparence", section: "compte" },
     { label: "Journal d’audit", section: "securite" },
     { label: "Langue", section: "localisation" },
     { label: "Devise", section: "localisation" },
@@ -414,8 +416,8 @@ export default function SettingsHub({
     <div className={styles.hub}>
       {showLicence || canManage ? (
       <div className={styles.summaryCard} aria-label="État de l’établissement">
-        {bannerCards.map((card) => (
-          <article key={card.label} className={styles.summaryCell}>
+        {bannerCards.map((card, index) => (
+          <article key={card.label} className={`${styles.summaryCell} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
             <span className={styles.bannerLabel}>
               <span className={`${styles.bannerDot} ${dotClass(card.tone)}`} aria-hidden="true" />
               {card.label}
@@ -464,10 +466,11 @@ export default function SettingsHub({
             ) : null}
           </label>
 
-          <nav className={styles.navList}>
-            {matchingSections.map((section) => (
+          <nav className={`${styles.navList} u-cascade`}>
+            {matchingSections.map((section, index) => (
               <button
                 key={section.id}
+                style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}
                 type="button"
                 aria-current={effectiveSection === section.id ? "page" : undefined}
                 className={`${styles.navItem} ${effectiveSection === section.id ? styles.navItemActive : ""}`}
@@ -500,7 +503,7 @@ export default function SettingsHub({
           </nav>
         </aside>
 
-        <div className={styles.detail} key={effectiveSection}>
+        <div className={`${styles.detail} u-motion-screen`} key={effectiveSection}>
           <button type="button" className={styles.backButton} onClick={() => setMobileDetail(false)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
             Paramètres
@@ -515,6 +518,7 @@ export default function SettingsHub({
           ) : null}
 
       {effectiveSection === "compte" ? (
+        <>
         <SettingsSection id="compte" title="Mon compte" highlighted={highlight === "compte"}>
           <SettingRow
             label="Mot de passe"
@@ -536,6 +540,14 @@ export default function SettingsHub({
             onClick={() => openSection("notifications")}
           />
         </SettingsSection>
+        <SettingsSection
+          id="apparence"
+          title="Apparence"
+          hint="Le thème change les couleurs. La disposition reste la même, et ton choix est gardé pour ton compte."
+        >
+          <ThemeSelector userKey={email} />
+        </SettingsSection>
+        </>
       ) : null}
 
       {canManage && effectiveSection === "etablissement" ? (

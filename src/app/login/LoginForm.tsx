@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useState, type CSSProperties, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeNext } from "@/lib/redirect";
 import styles from "./login.module.css";
@@ -68,12 +68,12 @@ export default function LoginForm() {
           <span className={styles.brandName}>UNIVIA</span>
         </div>
         <h1 id="login-title" className={styles.title}>Bon retour</h1>
-        <div className={styles.fields}>
-          <div className={styles.field}>
+        <div className={`${styles.fields} u-cascade`}>
+          <div className={styles.field} style={{ "--u-cascade-index": 0 } as CSSProperties}>
             <label htmlFor="email" className={styles.label}>Adresse e-mail</label>
             <input id="email" name="email" type="email" required autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email" placeholder="nom@etablissement.com" value={email} onChange={(event) => setEmail(event.target.value)} className={styles.input} aria-invalid={Boolean(error)} aria-describedby={error ? "login-error" : undefined} />
           </div>
-          <div className={styles.field}>
+          <div className={styles.field} style={{ "--u-cascade-index": 1 } as CSSProperties}>
             <label htmlFor="password" className={styles.label}>Mot de passe</label>
             <div className={styles.passwordWrap}>
               <input id="password" name="password" type={showPassword ? "text" : "password"} required autoComplete="current-password" placeholder="Votre mot de passe" value={password} onChange={(event) => setPassword(event.target.value)} className={styles.input} aria-invalid={Boolean(error)} aria-describedby={error ? "login-error" : undefined} />
@@ -82,7 +82,7 @@ export default function LoginForm() {
           </div>
         </div>
         {error ? <p id="login-error" className={styles.error} role="alert">{error}</p> : null}
-        <button type="submit" disabled={pending} aria-busy={pending} className={styles.button}>
+        <button type="submit" disabled={pending} aria-busy={pending} className={`${styles.button} u-pressable`}>
           {pending ? <><span className={styles.spinner} aria-hidden="true" />Connexion…</> : "Se connecter"}
         </button>
         <p className={styles.inviteNote}>Invitation reçue ? Ouvrez le lien de l&apos;e-mail pour activer votre compte.</p>

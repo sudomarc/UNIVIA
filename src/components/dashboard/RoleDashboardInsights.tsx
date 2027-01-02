@@ -33,7 +33,7 @@ function ClassDistribution({ rows }: { rows: ClassDistributionRow[] }) {
               <div className={styles.distributionRow} key={row.className}>
                 <span className={styles.distributionLabel}>{row.className}</span>
                 <span className={styles.distributionTrack} role="progressbar" aria-label={"Effectif de " + row.className} aria-valuemin={0} aria-valuemax={max} aria-valuenow={row.students}>
-                  <span className={styles.distributionFill} style={{ width: percentage + "%" }} />
+                  <span className={styles.distributionFill} style={{ transform: `scaleX(${percentage / 100})` }} />
                 </span>
                 <strong className={styles.distributionValue}>{row.students.toLocaleString("fr-FR")}</strong>
               </div>
@@ -78,7 +78,7 @@ function AttendanceRegister({ summary, role }: { summary: DirectorDashboardSumma
                       {row.expected > 0 ? (
                         <div className={styles.rateCell}>
                           <span className={styles.rateTrack} role="progressbar" aria-label={"Présences enregistrées pour " + row.course} aria-valuemin={0} aria-valuemax={100} aria-valuenow={rate}>
-                            <span className={styles.rateFill} style={{ width: rate + "%" }} />
+                            <span className={styles.rateFill} style={{ transform: `scaleX(${rate / 100})` }} />
                           </span>
                           <span>{rate}%</span>
                         </div>
@@ -121,14 +121,14 @@ function FinanceTrend({ rows }: { rows: FinancePeriodRow[] }) {
                 <div className={styles.financeBarLine}>
                   <span className={styles.barLabel}>Entrées</span>
                   <span className={styles.barTrack} role="progressbar" aria-label={"Encaissements " + row.label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={row.collected}>
-                    <span className={styles.collectedBar} style={{ width: Math.round(row.collected / max * 100) + "%" }} />
+                    <span className={styles.collectedBar} style={{ transform: `scaleX(${max ? row.collected / max : 0})` }} />
                   </span>
                   <strong>{money(row.collected)}</strong>
                 </div>
                 <div className={styles.financeBarLine}>
                   <span className={styles.barLabel}>Sorties</span>
                   <span className={styles.barTrack} role="progressbar" aria-label={"Dépenses " + row.label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={row.expenses}>
-                    <span className={styles.expenseBar} style={{ width: Math.round(row.expenses / max * 100) + "%" }} />
+                    <span className={styles.expenseBar} style={{ transform: `scaleX(${max ? row.expenses / max : 0})` }} />
                   </span>
                   <strong>{money(row.expenses)}</strong>
                 </div>

@@ -132,9 +132,11 @@ test("#593 navigation quotidienne : 5 max, rien de perdu, rapports pour tous", (
     }
   }
   const shell = readFileSync("src/components/schools/SchoolShell.tsx", "utf8");
-  assert.match(shell, /splitDailyNavigation/);
-  assert.match(shell, /Plus d'entrées de navigation/);
-  assert.match(shell, /mobileBottomBar/);
+  // Disposition 2 (2027-01-02) : rail d'espaces + commande permanente
+  // remplacent le menu « Plus » / la barre basse #593, sans perte.
+  assert.match(shell, /getSchoolWorkspaces/);
+  assert.match(shell, /aria-label="Espaces de travail"/);
+  assert.match(shell, /mobileCommandBar/);
 });
 
 test("#588 accueil sans KPI, KPI dans Rapports, parité démo", () => {

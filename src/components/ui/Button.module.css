@@ -17,20 +17,20 @@
 .button:focus-visible { outline: 2px solid var(--univia-blue); outline-offset: 2px; }
 .button:disabled { opacity: .45; cursor: default; }
 
-.primary { background: var(--univia-navy); color: #fff; }
+.primary { background: var(--univia-navy); color: var(--univia-on-primary); }
 .primary:hover:not(:disabled) { background: var(--univia-navy-hover); }
 
 /* Teinté : fond doux, texte coloré — l'action secondaire par défaut. */
 .secondary, .tinted { background: var(--univia-blue-soft); color: var(--univia-navy); }
-.secondary:hover:not(:disabled), .tinted:hover:not(:disabled) { background: #dbe8f5; }
+.secondary:hover:not(:disabled), .tinted:hover:not(:disabled) { background: var(--univia-fill-strong); }
 
-.danger { background: var(--univia-danger); color: #fff; }
-.danger:hover:not(:disabled) { background: #a82e25; }
+.danger { background: var(--univia-danger); color: var(--univia-on-danger); }
+.danger:hover:not(:disabled) { background: var(--univia-danger-hover); }
 
 .ghost { background: transparent; color: var(--univia-blue); }
 .ghost:hover:not(:disabled) { background: var(--univia-fill); }
 
-.sm { min-height: 34px; padding: 6px 14px; font-size: 13px; }
+.sm { min-height: 44px; padding: 6px 14px; font-size: 13px; }
 .md { min-height: 44px; padding: 10px 22px; font-size: 15px; }
 .lg { min-height: 52px; padding: 12px 28px; font-size: 16px; }
 

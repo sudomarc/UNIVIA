@@ -17,6 +17,7 @@ import {
   localeLabel,
 } from "./SettingsShared";
 import type { SchoolRole } from "@/lib/school-permissions";
+import { ThemeSelector } from "@/components/ui/ThemeSelector";
 
 type Props = {
   slug: string;
@@ -40,7 +41,7 @@ export default function AccountWorkspace({
     role === "director" || role === "admin" || role === "accountant" || role === "registrar";
 
   return (
-    <div className={`${styles.hub} ${styles.accountHub}`}>
+    <div className={`${styles.hub} ${styles.accountHub} u-motion-screen`}>
       <div className={styles.identityCard}>
         <span className={styles.identityMark} aria-hidden="true">
           {(email ?? schoolName).trim().charAt(0).toUpperCase() || "U"}
@@ -64,6 +65,14 @@ export default function AccountWorkspace({
               : undefined
           }
         />
+      </SettingsSection>
+
+      <SettingsSection
+        id="apparence"
+        title="Apparence"
+        hint="Le thème change les couleurs. La disposition reste la même, et ton choix est gardé pour ton compte."
+      >
+        <ThemeSelector userKey={email} />
       </SettingsSection>
 
       <SettingsSection id="securite-compte" title="Sécurité">

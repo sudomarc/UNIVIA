@@ -98,6 +98,103 @@ export function getSchoolNavigationSections(
   return groups.filter((g) => g.items.length > 0);
 }
 
+/**
+ * Espaces de travail (disposition 2, tranche 1) : le rail du shell.
+ * Dérivés de la navigation du rôle — aucune entrée ajoutée, aucune
+ * retirée, modules gelés toujours exclus. Le scanner QR vit dans
+ * l'espace Présence (le geste du portail), pas dans l'académique.
+ */
+export type SchoolWorkspaceId =
+  | "pilotage"
+  | "academique"
+  | "presence"
+  | "finances"
+  | "administration"
+  | "rapports"
+  | "assistance";
+
+export type SchoolWorkspace = {
+  id: SchoolWorkspaceId;
+  label: string;
+  icon: SchoolNavigationSection["icon"];
+  items: SchoolNavigationItem[];
+};
+
+const WORKSPACE_ORDER: readonly {
+  id: SchoolWorkspaceId;
+  label: string;
+  icon: SchoolNavigationSection["icon"];
+  suffixes: readonly string[];
+}[] = [
+  { id: "pilotage", label: "Pilotage", icon: "pilotage", suffixes: ["dashboard"] },
+  {
+    id: "academique",
+    label: "Élèves & académique",
+    icon: "academic",
+    suffixes: ["scolarite", "grades", "sessions", "classes", "admissions", "academic-structure", "school-life", "timetable", "teachers"],
+  },
+  { id: "presence", label: "Présence", icon: "campus", suffixes: ["attendance", "qr"] },
+  { id: "finances", label: "Finances", icon: "finance", suffixes: ["accounting"] },
+  { id: "administration", label: "Administration", icon: "admin", suffixes: ["team", "settings", "account", "subscription"] },
+  { id: "rapports", label: "Rapports", icon: "analytics", suffixes: ["reports"] },
+  { id: "assistance", label: "Assistance", icon: "support", suffixes: ["support", "notifications"] },
+];
+
+function hrefSuffix(href: string): string {
+  return href.split("/").filter(Boolean).pop() ?? "";
+}
+
+export function getSchoolWorkspaces(
+  slug: string,
+  role: SchoolRole,
+  pilotMode?: boolean,
+  extraItems: SchoolNavigationItem[] = []
+): SchoolWorkspace[] {
+  const seen = new Set<string>();
+  const items = [
+    ...getSchoolNavigation(slug, role, pilotMode),
+    ...extraItems.filter((item) => !isFrozenModuleNavigationHref(item.href)),
+  ].filter((item) => {
+    if (seen.has(item.href)) return false;
+    seen.add(item.href);
+    return true;
+  });
+
+  const byId = new Map<SchoolWorkspaceId, SchoolNavigationItem[]>();
+  for (const item of items) {
+    const suffix = hrefSuffix(item.href);
+    const workspace =
+      WORKSPACE_ORDER.find((candidate) => candidate.suffixes.includes(suffix)) ??
+      // Route inconnue du rail : elle reste visible en Assistance
+      // plutôt que de disparaître de la navigation.
+      WORKSPACE_ORDER[WORKSPACE_ORDER.length - 1];
+    const bucket = byId.get(workspace.id) ?? [];
+    bucket.push(item);
+    byId.set(workspace.id, bucket);
+  }
+
+  return WORKSPACE_ORDER.filter((workspace) => byId.has(workspace.id)).map(
+    (workspace) => ({
+      id: workspace.id,
+      label: workspace.label,
+      icon: workspace.icon,
+      items: byId.get(workspace.id) ?? [],
+    })
+  );
+}
+
+/** Espace contenant la page courante, ou null (Paramètres, Mon compte…). */
+export function workspaceForPathname(
+  workspaces: readonly SchoolWorkspace[],
+  pathname: string
+): SchoolWorkspace | null {
+  return (
+    workspaces.find((workspace) =>
+      workspace.items.some((item) => isSchoolNavigationItemActive(pathname, item.href))
+    ) ?? null
+  );
+}
+
 export function isSchoolNavigationItemActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }

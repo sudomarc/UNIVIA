@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -273,7 +273,7 @@ export default function GradeEntryGrid({
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((row) => {
+                    {rows.map((row, index) => {
                       const draft =
                         drafts[`${component.id}:${row.enrollmentId}`] ??
                         draftFromExisting(row.existing);
@@ -281,7 +281,11 @@ export default function GradeEntryGrid({
                         row.existing?.status === "validated" ||
                         row.existing?.status === "published";
                       return (
-                        <tr key={row.enrollmentId}>
+                        <tr
+                          key={row.enrollmentId}
+                          className="u-cascade-row"
+                          style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}
+                        >
                           <td>{row.studentName}</td>
                           <td>
                             <select

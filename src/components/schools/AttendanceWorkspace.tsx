@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
+import { CountUp, Toast } from "@/components/ui/motion";
 
 const PAGE_SIZE = 25;
 
@@ -63,6 +64,7 @@ export default function AttendanceWorkspace({
   const [page, setPage] = useState(1);
   const [showForm, setShowForm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -109,6 +111,7 @@ export default function AttendanceWorkspace({
 
   const load = useCallback(async () => {
     if (!date) return;
+    setLoading(true);
     setError("");
     try {
       const query = new URLSearchParams({ date, page: String(page), perPage: String(PAGE_SIZE) });
@@ -120,6 +123,8 @@ export default function AttendanceWorkspace({
       setTotal(result.total ?? result.attendances.length);
     } catch (cause) {
       setError(errorLabel(cause instanceof Error ? cause.message : "erreur"));
+    } finally {
+      setLoading(false);
     }
   }, [base, courseId, date, page]);
 
@@ -149,6 +154,8 @@ export default function AttendanceWorkspace({
       }));
       setShowForm(false);
       setNotice("Présence enregistrée.");
+      // Même retour tactile que le scanner QR, si l'appareil le permet.
+      navigator.vibrate?.(40);
       setReason("Saisie manuelle");
       await load();
     } catch (cause) {
@@ -165,14 +172,31 @@ export default function AttendanceWorkspace({
       <div className={styles.pageHeader}>
         <div className={styles.pageIntro}>
           <h2 className={styles.title}>Présences</h2>
-          <p className={styles.lead}>{total.toLocaleString("fr-FR")} pointage{total > 1 ? "s" : ""}</p>
+          <p className={styles.lead}>
+            <CountUp value={total} /> pointage{total > 1 ? "s" : ""}
+            {history.length > 0
+              ? ` · ${history.filter((entry) => entry.statut === "present").length} présent${history.filter((entry) => entry.statut === "present").length > 1 ? "s" : ""} sur cette page`
+              : ""}
+          </p>
         </div>
         <div className={styles.headerActions}>
-          <button type="button" className={styles.button} onClick={() => setShowForm(true)}>Pointer</button>
+          <button type="button" className={styles.button} onClick={() => setShowForm(true)}>+ Pointer</button>
         </div>
       </div>
-      {error ? <p role="alert" className={styles.error}>{error}</p> : null}
-      {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
+      {error ? (
+        <p role="alert" className={styles.error}>
+          {error}{" "}
+          <button type="button" className={styles.inlineLink} onClick={() => void load()}>
+            Réessayer
+          </button>
+        </p>
+      ) : null}
+      {notice ? (
+        <Toast className={`${styles.success} ${styles.noticeRow}`}>
+          <span className={styles.successRing} aria-hidden="true">✓</span>
+          {notice}
+        </Toast>
+      ) : null}
       <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Pointer une présence" size="md">
         <form onSubmit={submit} className={styles.manager}><div className={styles.formGrid}>
           <label className={styles.field}>Cours
@@ -230,8 +254,12 @@ export default function AttendanceWorkspace({
           <table className={styles.table}>
             <thead><tr><th>Étudiant</th><th>Heure</th><th>Statut</th><th>Motif</th></tr></thead>
             <tbody>
-              {history.map((entry) => (
-                <tr key={entry.id}>
+              {history.map((entry, index) => (
+                <tr
+                  key={entry.id}
+                  className="u-cascade-row"
+                  style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}
+                >
                   <td><strong className={styles.name}>{nameById.get(entry.student_id) ?? "Étudiant non chargé"}</strong></td>
                   <td>{new Date(entry.scanned_at).toLocaleTimeString("fr-FR", { timeZone: "Africa/Conakry", hour: "2-digit", minute: "2-digit" })}</td>
                   <td>
@@ -249,8 +277,18 @@ export default function AttendanceWorkspace({
             </tbody>
           </table>
         </div>
-        {!history.length ? (
-          <EmptyState title="Aucun pointage" description="Pointez la première présence du jour." action={<button type="button" className={styles.button} onClick={() => setShowForm(true)}>Pointer</button>} />
+        {loading && !history.length ? (
+          <div className={styles.skeletonList} role="status" aria-label="Chargement des pointages">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className={styles.skeletonRow} aria-hidden="true">
+                <span className={styles.skeletonAvatar} />
+                <span className={styles.skeletonLine} />
+                <span className={styles.skeletonLineShort} />
+              </div>
+            ))}
+          </div>
+        ) : !history.length ? (
+          <EmptyState title="Aucun pointage" description="Pointez la première présence du jour." action={<button type="button" className={styles.button} onClick={() => setShowForm(true)}>+ Pointer</button>} />
         ) : null}
       </article>
       <div className={styles.pagination}>

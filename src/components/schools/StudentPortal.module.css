@@ -25,6 +25,7 @@
 
 .title {
   margin: 0;
+  font-family: var(--univia-font-display);
   color: var(--univia-ink);
   font-size: 32px;
   font-weight: 720;
@@ -60,6 +61,7 @@
 
 .cardTitle {
   margin: 0;
+  font-family: var(--univia-font-display);
   color: var(--univia-ink);
   font-size: 19px;
   font-weight: 700;
@@ -89,7 +91,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 13px 0;
-  border-top: 1px solid #EEF1F5;
+  border-top: 1px solid var(--univia-separator);
   color: var(--univia-ink);
   font-size: 14px;
 }
@@ -133,3 +135,14 @@
 .button:active { transform: scale(.97); }
 .button { transition: transform .1s ease, background .15s ease; }
 @media (prefers-reduced-motion: reduce) { .button { transition: none; } .button:active { transform: none; } }
+
+/* Squelette de chargement : opacité uniquement. */
+.skeletonLine, .skeletonLineShort {
+  display: block; height: 14px; margin-top: 12px; border-radius: 999px;
+  background: var(--univia-fill-strong);
+  animation: portalSkeleton 1.2s ease-in-out infinite;
+}
+.skeletonLine { width: 72%; }
+.skeletonLineShort { width: 48%; }
+@keyframes portalSkeleton { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .skeletonLine, .skeletonLineShort { animation: none; } }

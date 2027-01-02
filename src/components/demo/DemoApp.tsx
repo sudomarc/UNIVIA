@@ -25,6 +25,7 @@ import RoleDashboardInsights from "@/components/dashboard/RoleDashboardInsights"
 import AcademicStructureManager from "@/components/schools/AcademicStructureManager";
 import AcademicStructureWorkspace from "@/components/schools/AcademicStructureWorkspace";
 import AccountingWorkspace, { type ExpenseRecord } from "@/components/schools/AccountingWorkspace";
+import AccountingSegments from "@/components/schools/AccountingSegments";
 import AdmissionsWorkspace from "@/components/schools/AdmissionsWorkspace";
 import AttendanceWorkspace from "@/components/schools/AttendanceWorkspace";
 import FeeManager from "@/components/schools/FeeManager";
@@ -225,6 +226,7 @@ export default function DemoApp() {
   const [actor, setActor] = useState<DemoActor>("director");
   const [screen, setScreen] = useState<Screen>("dashboard");
   const [settingsSection, setSettingsSection] = useState<string | null>(null);
+  const [ficheEleve, setFicheEleve] = useState<{ id: string; segment: "scolarite" | "presence" | "notes" } | null>(null);
   const [version, setVersion] = useState(0);
 
   const navigate = useCallback((nextActor: DemoActor, nextScreen: Screen) => {
@@ -288,6 +290,7 @@ export default function DemoApp() {
     window.fetch = demoFetch as typeof window.fetch;
 
     const fromHash = () => {
+      setFicheEleve(null);
       const match = window.location.hash.replace(/^#/, "").split("/");
       const hashActor = ROLE_ORDER.includes(match[0] as DemoActor) ? (match[0] as DemoActor) : null;
       const hashScreen = SCREENS.includes(match[1] as Screen) ? (match[1] as Screen) : null;
@@ -320,7 +323,18 @@ export default function DemoApp() {
       }
       const match = href.match(new RegExp(`^/${DEMO_SLUG}/([a-z-]+)`));
       const target = match && SCREENS.includes(match[1] as Screen) ? (match[1] as Screen) : "dashboard";
-      const section = new URLSearchParams(href.split("?")[1] ?? "").get("section");
+      const query = new URLSearchParams(href.split("?")[1] ?? "");
+      const section = query.get("section");
+      const eleve = query.get("eleve");
+      const segment = query.get("segment");
+      setFicheEleve(
+        eleve
+          ? {
+              id: eleve,
+              segment: segment === "notes" || segment === "presence" ? segment : "scolarite",
+            }
+          : null
+      );
       setSettingsSection(
         target === "team"
           ? "acces"
@@ -674,6 +688,12 @@ export default function DemoApp() {
       <div className={styles.page}>
         <PageHeader eyebrow="UNIVIA · FINANCES" title="Comptabilité" lead={`Suivi des règlements, des dépenses et des frais programmés de ${DEMO_SCHOOL_NAME}.`} />
         <div className={styles.demoNotice}>Données de démonstration : les opérations affichées sont fictives.</div>
+        <AccountingSegments
+          pendingCount={state.payments.filter((payment) => payment.validation_status === "pending").length}
+        >
+          {{
+            synthese: (
+              <>
         <section className={styles.metrics} aria-label="Synthèse financière">
           <Metric label="Encaissements" value={money(collected)} hint="Paiements validés ou historiques" />
           <Metric label="Dépenses" value={money(spent)} hint="Total des dépenses" />
@@ -720,6 +740,9 @@ export default function DemoApp() {
             </div>
           </article>
         </section>
+              </>
+            ),
+            rapport: (
         <section className={styles.panel} aria-label="Rapport comptabilité filtré">
           <div className={styles.panelHeader}>
             <div>
@@ -757,6 +780,9 @@ export default function DemoApp() {
             </div>
           </div>
         </section>
+            ),
+            "a-traiter": (
+              <>
         <section className={styles.panel} aria-label="Files comptables">
           <div className={styles.panelBody}>
             <ul className={styles.panelList}>
@@ -779,6 +805,10 @@ export default function DemoApp() {
         <section className={styles.sectionStack} aria-label="Relance des impayés">
           <OverdueBulkRelance slug={DEMO_SLUG} />
         </section>
+              </>
+            ),
+            frais: (
+              <>
         <section className={styles.sectionStack} aria-label="Génération des obligations">
           <FeeObligationGeneration slug={DEMO_SLUG} role={role} />
         </section>
@@ -792,6 +822,9 @@ export default function DemoApp() {
         <section className={styles.sectionStack} aria-label="Justificatifs de bourse">
           <ScholarshipDocuments slug={DEMO_SLUG} role={role} />
         </section>
+              </>
+            ),
+            operations: (
         <section className={styles.sectionStack} aria-label="Opérations comptables">
           <div>
             <p className={styles.eyebrow}>SAISIE ET SUIVI</p>
@@ -814,6 +847,9 @@ export default function DemoApp() {
             expenseTraceabilityAvailable
           />
         </section>
+            ),
+          }}
+        </AccountingSegments>
       </div>
     );
   }
@@ -975,7 +1011,7 @@ export default function DemoApp() {
             <h2 className={styles.panelTitle}>Élèves</h2>
             <p className={styles.lead}>Gestion des dossiers et rattachement aux classes.</p>
           </div>
-          <StudentManager slug={DEMO_SLUG} classes={classes} />
+          <StudentManager slug={DEMO_SLUG} classes={classes} notesAvailable />
         </section>
         <section className={styles.sectionStack} aria-label="Structure académique">
           <div>
@@ -1037,7 +1073,14 @@ export default function DemoApp() {
         return (
           <div className={styles.page}>
             <PageHeader eyebrow="IDENTIFICATION DES ÉLÈVES" title="QR" lead="Consultez la liste des élèves et affichez leurs codes QR." />
-            <QrWorkspace slug={DEMO_SLUG} classes={classes} qrImageSrc={localQrImageSrc} />
+            <QrWorkspace
+              slug={DEMO_SLUG}
+              classes={classes}
+              qrImageSrc={localQrImageSrc}
+              initialStudentId={ficheEleve?.id ?? null}
+              initialSegment={ficheEleve?.segment}
+              notesAvailable
+            />
             <StudentImport slug={DEMO_SLUG} classes={classes} />
           </div>
         );

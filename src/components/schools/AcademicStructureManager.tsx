@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ActionMenu } from "@/components/ui/ActionMenu";
+import { CountUp } from "@/components/ui/motion";
 
 type SchoolClass = { id: string; nom: string; niveau: string | null; option: string | null };
 type Teacher = { id: string; nom: string; prenom: string | null; email?: string | null; hourly_rate_gnf?: number };
@@ -79,9 +80,11 @@ export default function AcademicStructureManager({
   const [notice, setNotice] = useState("");
   const [form, setForm] = useState<"class" | "teacher" | "course" | null>(null);
   const [visibleCourses, setVisibleCourses] = useState(25);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setError("");
+    setLoading(true);
     try {
       const [classResult, teacherResult, courseResult] = await Promise.all([
         requestJson<{ classes: SchoolClass[] }>(await fetch(`${base}/classes`, { credentials: "same-origin", cache: "no-store" })),
@@ -94,6 +97,8 @@ export default function AcademicStructureManager({
       if (!courseClass && classResult.classes[0]) setCourseClass(classResult.classes[0].id);
     } catch (cause) {
       setError(friendlyError(cause instanceof Error ? cause.message : "erreur"));
+    } finally {
+      setLoading(false);
     }
   }, [base, courseClass]);
 
@@ -204,15 +209,25 @@ export default function AcademicStructureManager({
               ...(canCreateTeachers ? [{ label: "Nouvel enseignant…", onSelect: () => setForm("teacher") }] : []),
             ]}
           />
-          <button type="button" className={styles.button} disabled={!classes.length} onClick={() => setForm("course")}>Nouveau cours</button>
+          <button type="button" className={styles.button} disabled={!classes.length} onClick={() => setForm("course")}>+ Nouveau cours</button>
         </div>
       </div>
       <div className={styles.metrics}>
-        <article className={styles.metric}><span className={styles.metricLabel}>Classes</span><strong className={styles.metricValue}>{classes.length}</strong></article>
-        <article className={styles.metric}><span className={styles.metricLabel}>Enseignants</span><strong className={styles.metricValue}>{teachers.length}</strong></article>
-        <article className={styles.metric}><span className={styles.metricLabel}>Cours</span><strong className={styles.metricValue}>{courses.length}</strong></article>
+        <article className={styles.metric}><span className={styles.metricLabel}>Classes</span><strong className={styles.metricValue}><CountUp value={classes.length} /></strong></article>
+        <article className={styles.metric}><span className={styles.metricLabel}>Enseignants</span><strong className={styles.metricValue}><CountUp value={teachers.length} /></strong></article>
+        <article className={styles.metric}><span className={styles.metricLabel}>Cours</span><strong className={styles.metricValue}><CountUp value={courses.length} /></strong></article>
       </div>
-      {error ? <p className={styles.error} role="alert">{error}</p> : null}
+      {error ? (
+        <div className={styles.noticeRow}>
+          <p className={styles.error} role="alert">{error}</p>
+          <button type="button" className={styles.buttonSecondary} onClick={() => void load()}>Réessayer</button>
+        </div>
+      ) : null}
+      {loading && !classes.length && !courses.length ? (
+        <div className={styles.panel}><div className={styles.skeletonList} role="status" aria-label="Chargement des classes et cours">
+          {[0, 1, 2].map((row) => (<div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>))}
+        </div></div>
+      ) : null}
       {notice ? <p className={styles.success} role="status">{notice}</p> : null}
       <Modal isOpen={form === "class"} onClose={() => setForm(null)} title="Nouvelle classe" size="sm">
           <form onSubmit={createClass} className={styles.manager}>
@@ -299,13 +314,39 @@ export default function AcademicStructureManager({
         </form>
       </Modal>
       <article className={styles.panel}>
+        <div className={styles.panelHeader}>
+          <div>
+            <h3 className={styles.panelTitle}>Classes</h3>
+            <p className={styles.panelHint}>{classes.length} classe{classes.length > 1 ? "s" : ""} dans l&apos;établissement.</p>
+          </div>
+          <div className={styles.headerActions}>
+            <button type="button" className={styles.buttonSecondary} onClick={() => setForm("class")}>+ Nouvelle classe</button>
+          </div>
+        </div>
+        {!loading && !classes.length ? (
+          <EmptyState title="Aucune classe" description="Crée la première classe pour y rattacher élèves et cours." action={<button type="button" className={styles.button} onClick={() => setForm("class")}>+ Nouvelle classe</button>} />
+        ) : (
+          <ul className={`${styles.panelList} u-cascade`}>
+            {classes.map((item, index) => (
+              <li key={item.id} className={styles.listRow} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
+                <div className={styles.listMain}>
+                  <span className={styles.listTitle}>{item.nom}</span>
+                  <span className={styles.listMeta}>{[item.niveau, item.option].filter(Boolean).join(" · ") || "Niveau non précisé"}</span>
+                </div>
+                <span className={styles.pill}>{courses.filter((course) => course.classe_id === item.id).length} cours</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
+      <article className={styles.panel}>
         <div className={styles.panelHeader}><h3 className={styles.panelTitle}>Cours</h3></div>
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead><tr>{["Cours","Classe","Enseignant","Jour","Horaire","Salle"].map((heading) => <th key={heading}>{heading}</th>)}</tr></thead>
             <tbody>
-              {courses.slice(0, visibleCourses).map((course) => (
-                <tr key={course.id}>
+              {courses.slice(0, visibleCourses).map((course, index) => (
+                <tr key={course.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                   <td><strong className={styles.name}>{course.nom}</strong></td>
                   <td>{classes.find((item) => item.id === course.classe_id)?.nom ?? "—"}</td>
                   <td>{teachers.find((item) => item.id === course.teacher_id)?.nom ?? "—"}</td>
@@ -318,7 +359,7 @@ export default function AcademicStructureManager({
           </table>
         </div>
         {!courses.length ? (
-          <EmptyState title="Aucun cours" description={classes.length ? "Créez le premier cours." : "Créez d'abord une classe."} action={<button type="button" className={styles.button} onClick={() => setForm(classes.length ? "course" : "class")}>{classes.length ? "Nouveau cours" : "Nouvelle classe"}</button>} />
+          <EmptyState title="Aucun cours" description={classes.length ? "Créez le premier cours." : "Créez d'abord une classe."} action={<button type="button" className={styles.button} onClick={() => setForm(classes.length ? "course" : "class")}>{classes.length ? "+ Nouveau cours" : "+ Nouvelle classe"}</button>} />
         ) : null}
       </article>
       {courses.length > visibleCourses ? (

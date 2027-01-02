@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -201,7 +201,7 @@ export default function TeachingSessions({
         </div>
         {canManage ? (
           <div className={styles.headerActions}>
-            <button type="button" className={styles.button} disabled={assignments.length === 0} onClick={() => setShowForm(true)}>Nouvelle séance</button>
+            <button type="button" className={styles.button} disabled={assignments.length === 0} onClick={() => setShowForm(true)}>+ Nouvelle séance</button>
           </div>
         ) : null}
       </div>
@@ -284,11 +284,11 @@ export default function TeachingSessions({
         </Modal>
       )}
       {sessions.length === 0 ? (
-        <div className={styles.panel}><EmptyState title="Aucune séance" description={canManage ? "Planifie la première séance." : undefined} action={canManage && assignments.length ? <button type="button" className={styles.button} onClick={() => setShowForm(true)}>Nouvelle séance</button> : undefined} /></div>
+        <div className={styles.panel}><EmptyState title="Aucune séance" description={canManage ? "Planifie la première séance." : undefined} action={canManage && assignments.length ? <button type="button" className={styles.button} onClick={() => setShowForm(true)}>+ Nouvelle séance</button> : undefined} /></div>
       ) : (
         <div className={styles.panel}><ul className={styles.moduleList} style={{ margin: 0, padding: 0, listStyle: "none" }}>
-          {sessions.slice(0, visibleCount).map((session) => (
-            <li key={session.id} className={styles.listRow}>
+          {sessions.slice(0, visibleCount).map((session, index) => (
+            <li key={session.id} className={`${styles.listRow} u-cascade-row`} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
               <span>
                 <strong>{when(session.starts_at)}</strong> → {when(session.ends_at)}
                 {session.room ? ` · Salle ${session.room}` : ""}

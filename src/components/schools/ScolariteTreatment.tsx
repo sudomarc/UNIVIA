@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -209,10 +209,10 @@ export default function ScolariteTreatment({
               </tr>
             </thead>
             <tbody>
-              {visible.slice(0, visibleCount).map((item) => {
+              {visible.slice(0, visibleCount).map((item, index) => {
                 const actions = scolariteTaskActions(item, role);
                 return (
-                  <tr key={item.id}>
+                  <tr key={item.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                     <td>{item.studentName}</td>
                     <td>{item.detail}</td>
                     <td>{item.status}</td>

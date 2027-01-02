@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 const siteUrl = "https://univiaschool.vercel.app";
@@ -43,7 +44,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="fr">
+    // data-theme est posé avant le premier paint par le script
+    // anti-flash ci-dessous (guide Next.js preventing-flash) : le
+    // serveur rend Clair, le script corrige selon le choix persisté
+    // sans rendre le site dynamique. suppressHydrationWarning couvre
+    // exactement cet attribut.
+    <html lang="fr" data-theme="clair" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body>
         {children}
         <Analytics />

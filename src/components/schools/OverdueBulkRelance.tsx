@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
@@ -110,10 +110,19 @@ export default function OverdueBulkRelance({ slug }: { slug: string }) {
           </p>
         </div>
       </div>
-      {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+      {error ? (
+        <div className={styles.noticeRow}>
+          <p role="alert" className={styles.error}>{error}</p>
+          <button type="button" className={styles.buttonSecondary} onClick={() => { setLoading(true); void load(); }}>Réessayer</button>
+        </div>
+      ) : null}
       {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
       {loading ? (
-        <p className={styles.panelHint}>Chargement…</p>
+        <div className={styles.skeletonList} role="status" aria-label="Chargement des impayés">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+          ))}
+        </div>
       ) : rows.length === 0 ? (
         <EmptyState title="Aucun impayé" description="Aucune échéance en retard à relancer." />
       ) : (
@@ -155,9 +164,9 @@ export default function OverdueBulkRelance({ slug }: { slug: string }) {
               Relancer la sélection
             </button>
           </div>
-          <ul className={styles.panelList}>
-            {rows.slice(0, 50).map((row) => (
-              <li key={row.key} className={styles.listRow}>
+          <ul className={`${styles.panelList} u-cascade`}>
+            {rows.slice(0, 50).map((row, index) => (
+              <li key={row.key} className={styles.listRow} style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                 <input
                   type="checkbox"
                   className={styles.queueCheck}
@@ -175,12 +184,11 @@ export default function OverdueBulkRelance({ slug }: { slug: string }) {
                 <div className={styles.listMain}>
                   <span className={styles.listTitle}>{row.student_name ?? "Étudiant"}</span>
                   <span className={styles.listMeta}>
-                    {[row.class_name, `échéance ${row.due_date}`, `${row.days_overdue} j de retard`]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    {[row.class_name, `échéance ${row.due_date}`].filter(Boolean).join(" · ")}
                   </span>
                 </div>
-                <span className={styles.listMeta}>{money(row.remaining_gnf)}</span>
+                <span className={row.days_overdue >= 30 ? `${styles.agePill} ${styles.agePillOld}` : styles.agePill}>{row.days_overdue} j de retard</span>
+                <span className={styles.money}>{money(row.remaining_gnf)}</span>
               </li>
             ))}
           </ul>

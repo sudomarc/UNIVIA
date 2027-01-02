@@ -20,6 +20,11 @@ import {
   type CategorieDepense,
 } from "@/lib/comptabilite";
 import AccountingWorkspace from "@/components/schools/AccountingWorkspace";
+import AccountingSegments from "@/components/schools/AccountingSegments";
+import {
+  isAccountingViewId,
+  type AccountingViewId,
+} from "@/lib/accounting-views";
 import FeeObligationGeneration from "@/components/schools/FeeObligationGeneration";
 import PaymentMethodAdmin from "@/components/schools/PaymentMethodAdmin";
 import InstallmentPlanManager from "@/components/schools/InstallmentPlanManager";
@@ -270,6 +275,17 @@ export default async function SchoolAccountingPage({
   const reportHref = (format: string) =>
     `/api/schools/${encodeURIComponent(slug)}/accounting/report?format=${format}${reportQuery ? `&${reportQuery}` : ""}`;
 
+  // Sous-vue initiale (tranche 5) : lien profond ?vue=, sinon le
+  // rapport si des filtres sont dans l'URL, sinon la synthèse.
+  const requestedView = rawSearch.vue;
+  const initialView: AccountingViewId = isAccountingViewId(
+    typeof requestedView === "string" ? requestedView : null
+  )
+    ? (requestedView as AccountingViewId)
+    : reportParams.toString()
+      ? "rapport"
+      : "synthese";
+
   const metric = (label: string, value: number, hint: string) => (
     <article className={styles.metric} key={label}>
       <div className={styles.metricLabel}>{label}</div>
@@ -299,6 +315,14 @@ export default async function SchoolAccountingPage({
           <div className={styles.demoNotice}>Données de démonstration : les opérations affichées appartiennent à l’environnement de test de cet établissement.</div>
         ) : null}
 
+        <AccountingSegments
+          initialView={initialView}
+          pendingCount={queueCounts.payments_pending ?? 0}
+          syncUrl
+        >
+          {{
+            synthese: (
+              <>
         <section className={styles.metrics} aria-label="Synthèse financière">
           {metric("100 derniers encaissements", collected, "Somme de la sélection récente")}
           {metric("100 dernières dépenses", spent, "Somme de la sélection récente")}
@@ -352,25 +376,9 @@ export default async function SchoolAccountingPage({
           </article>
         </section>
 
-        <section className={styles.panel} aria-label="Files comptables">
-          <div className={styles.panelBody}>
-            <ul className={styles.panelList}>
-              {queues.map((queue) => (
-                <li key={queue.key} className={styles.listRow}>
-                  <div className={styles.listMain}>
-                    <span className={styles.listTitle}>{queue.label}</span>
-                    <span className={styles.listMeta}>Action : {queue.action}</span>
-                  </div>
-                  <span className={styles.pill}>{queue.count ?? "—"}</span>
-                </li>
-              ))}
-            </ul>
-            <p className={styles.panelHint}>
-              Hors périmètre de cet espace : {ACCOUNTING_OUT_OF_SCOPE.join(" · ")}.
-            </p>
-          </div>
-        </section>
-
+              </>
+            ),
+            rapport: (
         <section className={styles.panel} aria-label="Rapport comptabilité filtré">
           <div className={styles.panelHeader}>
             <div>
@@ -384,6 +392,7 @@ export default async function SchoolAccountingPage({
           </div>
           <div className={styles.panelBody}>
             <form method="get">
+              <input type="hidden" name="vue" value="rapport" />
               <label>Du <input className={styles.input} type="date" name="from" defaultValue={reportFilters.from ?? ""} /></label>{" "}
               <label>Au <input className={styles.input} type="date" name="to" defaultValue={reportFilters.to ?? ""} /></label>{" "}
               <label>Type{" "}
@@ -448,6 +457,28 @@ export default async function SchoolAccountingPage({
           </div>
         </section>
 
+            ),
+            "a-traiter": (
+              <>
+        <section className={styles.panel} aria-label="Files comptables">
+          <div className={styles.panelBody}>
+            <ul className={styles.panelList}>
+              {queues.map((queue) => (
+                <li key={queue.key} className={styles.listRow}>
+                  <div className={styles.listMain}>
+                    <span className={styles.listTitle}>{queue.label}</span>
+                    <span className={styles.listMeta}>Action : {queue.action}</span>
+                  </div>
+                  <span className={styles.pill}>{queue.count ?? "—"}</span>
+                </li>
+              ))}
+            </ul>
+            <p className={styles.panelHint}>
+              Hors périmètre de cet espace : {ACCOUNTING_OUT_OF_SCOPE.join(" · ")}.
+            </p>
+          </div>
+        </section>
+
         <section className={styles.sectionStack} aria-label="Validation comptable">
           <PaymentValidationQueue
             slug={slug}
@@ -460,6 +491,10 @@ export default async function SchoolAccountingPage({
           <OverdueBulkRelance slug={slug} />
         </section>
 
+              </>
+            ),
+            frais: (
+              <>
         <section className={styles.sectionStack} aria-label="Génération des obligations">
           <FeeObligationGeneration slug={slug} role={access.role} />
         </section>
@@ -476,6 +511,9 @@ export default async function SchoolAccountingPage({
           <ScholarshipDocuments slug={slug} role={access.role} />
         </section>
 
+              </>
+            ),
+            operations: (
         <section className={styles.sectionStack} aria-label="Opérations comptables">
           <div>
             <p className={styles.eyebrow}>SAISIE ET SUIVI</p>
@@ -493,6 +531,10 @@ export default async function SchoolAccountingPage({
             canManageStudentCredit={roleCanAccess(access.role, "finance_write")}
           />
         </section>
+
+            ),
+          }}
+        </AccountingSegments>
 
         <p className={styles.panelHint}>Le solde affiché est calculé sur les 100 règlements et les 100 dépenses les plus récents chargés par cette page. Les frais programmés représentent la somme des grilles de frais, pas les impayés individuels.</p>
       </div>

@@ -8,6 +8,8 @@ import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { readListCache, writeListCache } from "@/components/schools/listCache";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ActionMenu } from "@/components/ui/ActionMenu";
+import StudentPanel from "@/components/schools/StudentPanel";
+import type { StudentCommandSegment } from "@/lib/command-palette";
 
 type ClassItem = { id: string; nom: string };
 type Student = {
@@ -51,12 +53,22 @@ export default function QrWorkspace({
   slug,
   classes,
   qrImageSrc,
+  initialStudentId,
+  initialSegment,
+  notesAvailable,
 }: {
   slug: string;
   classes: ClassItem[];
   /** Démo : QR généré localement, aucun appel à l'API cartes. */
   qrImageSrc?: (code: string) => string;
+  /** Lien profond commande « notes Aïcha » : fiche ouverte au bon segment. */
+  initialStudentId?: string | null;
+  initialSegment?: StudentCommandSegment;
+  /** Faux en pilote (module notes gelé) : pas de segment Notes. */
+  notesAvailable?: boolean;
 }) {
+  const showNotes =
+    notesAvailable ?? process.env.NEXT_PUBLIC_UNIVIA_PILOT_MODE === "off";
   const qrSrc = (code: string) =>
     qrImageSrc ? qrImageSrc(code) : `/api/schools/${encodeURIComponent(slug)}/cards/qr?code=${encodeURIComponent(code)}`;
   const [students, setStudents] = useState<Student[]>([]);
@@ -70,6 +82,7 @@ export default function QrWorkspace({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [panelSegment, setPanelSegment] = useState<StudentCommandSegment>("scolarite");
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState("");
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -155,7 +168,8 @@ export default function QrWorkspace({
     }
   }
 
-  async function openStudentModal(student: Student) {
+  async function openStudentModal(student: Student, segment: StudentCommandSegment = "scolarite") {
+    setPanelSegment(segment);
     setSelectedStudent(student);
     setModalError("");
     setModalLoading(true);
@@ -176,6 +190,30 @@ export default function QrWorkspace({
       setModalLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (!initialStudentId) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch(
+          `/api/schools/${encodeURIComponent(slug)}/students/${encodeURIComponent(initialStudentId)}`,
+          { credentials: "same-origin", cache: "no-store" }
+        );
+        if (!response.ok || cancelled) return;
+        const data = (await response.json()) as { student?: Student };
+        if (data.student && !cancelled) {
+          await openStudentModal(data.student, initialSegment ?? "scolarite");
+        }
+      } catch {
+        // Fiche introuvable : la liste reste, rien n'est inventé.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ouverture unique du lien profond
+  }, [initialStudentId]);
 
   function closeStudentModal() {
     setSelectedStudent(null);
@@ -324,7 +362,7 @@ export default function QrWorkspace({
         </div>
         <div className={styles.headerActions}>
           <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
-          <button type="button" className={styles.button} onClick={() => setCreateModalOpen(true)}>Nouvel élève</button>
+          <button type="button" className={styles.button} onClick={() => setCreateModalOpen(true)}>+ Nouvel élève</button>
         </div>
       </div>
       {/* Create Student Modal */}
@@ -382,113 +420,69 @@ export default function QrWorkspace({
         </form>
       </Modal>
 
-      {/* Student Detail Modal with QR */}
-      <Modal
-        isOpen={!!selectedStudent}
-        onClose={closeStudentModal}
-        title={selectedStudent ? (selectedStudent.prenom ? `${selectedStudent.prenom} ${selectedStudent.nom}` : selectedStudent.nom) : ""}
-        size="lg"
-        footer={
-          <Button variant="secondary" onClick={closeStudentModal}>Fermer</Button>
-        }
-      >
-        {selectedStudent && modalLoading && (
-          <div className={styles.modalLoading}>Chargement des détails…</div>
-        )}
-        {selectedStudent && !modalLoading && (
-          <>
-            {modalError && <p className={styles.modalError} role="alert">{modalError}</p>}
-
-            <div className={styles.modalBody}>
-              <div className={styles.modalGrid}>
-                <div className={styles.modalMain}>
-                  <div className={styles.studentCard}>
-                    <div className={styles.studentCardHeader}>
-                      <div className={styles.avatar}>
-                        {selectedStudent.photo_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element -- Dynamic Supabase Storage URL, not statically optimizable
-                          <img src={selectedStudent.photo_url} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} />
-                        ) : null}
-                        <span>{(selectedStudent.prenom || selectedStudent.nom).charAt(0).toUpperCase()}</span>
-                      </div>
-                      <div className={styles.studentCardIdentity}>
-                        <div className={styles.studentCardName}>{selectedStudent.prenom ? `${selectedStudent.prenom} ${selectedStudent.nom}` : selectedStudent.nom}</div>
-                        <div className={styles.studentCardClass}>{className.get(selectedStudent.classe_id ?? "") ?? "Classe inconnue"}</div>
-                        <div className={styles.studentCardMatricule}>Matricule : {selectedStudent.matricule ?? "Non attribué"}</div>
-                      </div>
-                    </div>
-                    <div className={styles.studentCardContacts}>
-                        {selectedStudent.email && (
-                          <div className={styles.contactRow}>
-                            <span className={styles.contactLabel}>E-mail</span>
-                            <span>{selectedStudent.email}</span>
-                          </div>
-                        )}
-                        {selectedStudent.telephone && (
-                          <div className={styles.contactRow}>
-                            <span className={styles.contactLabel}>Téléphone</span>
-                            <span>{selectedStudent.telephone}</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className={styles.modalSidebar}>
-                    <div className={styles.qrSection}>
-                      <h3 className={styles.qrTitle}>Code QR</h3>
-                      <p className={styles.qrHint}>Ce code identifie l&apos;élève pour le pointage. Il est opaque et ne contient aucune donnée personnelle.</p>
-                      <div className={styles.qrImage}>
-                        {/* eslint-disable-next-line @next/next/no-img-element -- QR PNG generated by authenticated school API */}
-                        <img
-                          src={qrSrc(selectedStudent.code_qr)}
-                          alt={`Code QR de ${selectedStudent.prenom ? `${selectedStudent.prenom} ` : ""}${selectedStudent.nom}`}
-                          width={220}
-                          height={220}
-                        />
-                      </div>
-                      <div className={styles.qrCodeDisplay}>
-                        <label>Jeton technique</label>
-                        <code>{selectedStudent.code_qr}</code>
-                    </div>
-                    <div className={styles.qrActions}>
-                      <Button
-                        variant="secondary"
-                        onClick={() => handleUpdateStudent({ nom: selectedStudent?.nom ?? "", prenom: selectedStudent?.prenom, email: selectedStudent?.email, telephone: selectedStudent?.telephone })}
-                        disabled={busy}
-                      >
-                        Modifier les coordonnées
-                      </Button>
-                      {statusFilter === "active" && (
-                        <>
-                          <Button onClick={handleRotateQrInModal} disabled={busy} loading={busy}>
-                            Renouveler le QR
-                          </Button>
-                          <p className={styles.qrWarning}>Le renouvellement révoque l&apos;ancien code immédiatement. Les cartes déjà imprimées avec l&apos;ancien code ne fonctionneront plus.</p>
-                        </>
-                      )}
-                      <Button
-                        variant="secondary"
-                        onClick={() => confirmArchiveStudent(selectedStudent!)}
-                        disabled={busy}
-                      >
-                        {selectedStudent?.archived_at ? "Réactiver" : "Archiver"}
-                      </Button>
-                      <Button
-                        variant="danger"
-                        onClick={() => confirmDeleteStudent(selectedStudent!)}
-                        disabled={busy}
-                      >
-                        Supprimer définitivement
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+      {/* Fiche élève en panneau par-dessus la liste (tranche 2) :
+          liste et filtres conservés, actions dans le menu … */}
+      {selectedStudent ? (
+        <StudentPanel
+          slug={slug}
+          student={selectedStudent}
+          classLabel={className.get(selectedStudent.classe_id ?? "") ?? "Classe inconnue"}
+          segment={panelSegment}
+          onSegmentChange={setPanelSegment}
+          onClose={closeStudentModal}
+          notesAvailable={showNotes}
+          loading={modalLoading}
+          error={modalError}
+          menuItems={[
+            {
+              label: "Modifier les coordonnées",
+              disabled: busy,
+              onSelect: () =>
+                void handleUpdateStudent({
+                  nom: selectedStudent.nom,
+                  prenom: selectedStudent.prenom,
+                  email: selectedStudent.email,
+                  telephone: selectedStudent.telephone,
+                }),
+            },
+            ...(statusFilter === "active"
+              ? [{ label: "Renouveler le QR", disabled: busy, onSelect: () => void handleRotateQrInModal() }]
+              : []),
+            {
+              label: selectedStudent.archived_at ? "Réactiver" : "Archiver",
+              disabled: busy,
+              onSelect: () => confirmArchiveStudent(selectedStudent),
+            },
+            {
+              label: "Supprimer définitivement",
+              danger: true,
+              disabled: busy,
+              onSelect: () => confirmDeleteStudent(selectedStudent),
+            },
+          ]}
+        >
+          <div className={styles.qrSection}>
+            <h3 className={styles.qrTitle}>Code QR</h3>
+            <p className={styles.qrHint}>Ce code identifie l&apos;élève pour le pointage. Il est opaque et ne contient aucune donnée personnelle.</p>
+            <div className={styles.qrImage}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- QR PNG generated by authenticated school API */}
+              <img
+                src={qrSrc(selectedStudent.code_qr)}
+                alt={`Code QR de ${selectedStudent.prenom ? `${selectedStudent.prenom} ` : ""}${selectedStudent.nom}`}
+                width={220}
+                height={220}
+              />
             </div>
-          </>
-        )}
-      </Modal>
+            <div className={styles.qrCodeDisplay}>
+              <label>Jeton technique</label>
+              <code>{selectedStudent.code_qr}</code>
+            </div>
+            {statusFilter === "active" ? (
+              <p className={styles.qrWarning}>Le renouvellement du QR (menu …) révoque l&apos;ancien code immédiatement. Les cartes déjà imprimées avec l&apos;ancien code ne fonctionneront plus.</p>
+            ) : null}
+          </div>
+        </StudentPanel>
+      ) : null}
 
       {/* Delete/Archive Confirmation Modal */}
       {deleteConfirm && (
@@ -567,7 +561,7 @@ export default function QrWorkspace({
                         <ActionMenu
                           label={"Actions pour " + fullName}
                           items={[
-                            { label: modalLoading && selectedStudent?.id === student.id ? "Chargement…" : "Voir le QR", disabled: busy || modalLoading, onSelect: () => void openStudentModal(student) },
+                            { label: modalLoading && selectedStudent?.id === student.id ? "Chargement…" : "Ouvrir la fiche", disabled: busy || modalLoading, onSelect: () => void openStudentModal(student) },
                             ...(statusFilter === "active" ? [{ label: "Renouveler le QR", disabled: busy, onSelect: () => void rotateQr(student.id) }] : []),
                           ]}
                         />
@@ -580,7 +574,7 @@ export default function QrWorkspace({
           </table>
         </div>
         {!loading && !students.length ? (
-          <EmptyState title="Aucun élève" description={query ? "Essayez un autre nom." : "Ajoutez le premier élève."} action={query ? undefined : <button type="button" className={styles.button} onClick={() => setCreateModalOpen(true)}>Nouvel élève</button>} />
+          <EmptyState title="Aucun élève" description={query ? "Essayez un autre nom." : "Ajoutez le premier élève."} action={query ? undefined : <button type="button" className={styles.button} onClick={() => setCreateModalOpen(true)}>+ Nouvel élève</button>} />
         ) : null}
         {loading && !students.length ? (
           <div className={styles.skeletonList} aria-hidden="true">

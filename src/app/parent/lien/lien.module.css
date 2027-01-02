@@ -29,8 +29,9 @@
 
 .title {
   margin: 0 0 10px;
+  font-family: var(--univia-font-display);
   font-size: 26px;
-  color: var(--univia-navy);
+  color: var(--univia-ink);
 }
 
 .readOnly {
@@ -38,7 +39,7 @@
   padding: 10px 14px;
   border-radius: var(--vc-radius-sm);
   background: var(--univia-blue-soft);
-  color: var(--univia-navy);
+  color: var(--univia-ink);
   font-size: 14px;
   line-height: 1.5;
 }
@@ -55,8 +56,9 @@
 
 .sectionTitle {
   margin: 0 0 10px;
+  font-family: var(--univia-font-display);
   font-size: 18px;
-  color: var(--univia-navy);
+  color: var(--univia-ink);
 }
 
 .list {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ActionMenu } from "@/components/ui/ActionMenu";
@@ -194,8 +194,8 @@ export default function PaymentMethodAdmin({
               </tr>
             </thead>
             <tbody>
-              {methods.map((method) => (
-                <tr key={method.id}>
+              {methods.map((method, index) => (
+                <tr key={method.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                   <td>
                     <strong>{method.name}</strong>
                   </td>

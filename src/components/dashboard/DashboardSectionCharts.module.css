@@ -14,7 +14,7 @@
 
 .sectionHeading p {
   margin: 0 0 4px;
-  color: #7a8799;
+  color: var(--univia-ink-muted);
   font-size: 9px;
   font-weight: 750;
   letter-spacing: .07em;
@@ -22,7 +22,7 @@
 
 .sectionHeading h2 {
   margin: 0;
-  color: #17365d;
+  color: var(--univia-navy);
   font-size: 16px;
   font-weight: 760;
   line-height: 1.3;
@@ -31,7 +31,7 @@
 .sectionHeading span {
   display: block;
   margin-top: 4px;
-  color: #75859a;
+  color: var(--univia-ink-muted);
   font-size: 10px;
   line-height: 1.45;
 }
@@ -46,9 +46,9 @@
 .panel {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #dce4ed;
+  border: 1px solid var(--univia-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--univia-surface);
 }
 
 .panelHeader {
@@ -58,19 +58,19 @@
   justify-content: space-between;
   gap: 10px;
   padding: 10px 14px;
-  border-bottom: 1px solid #e5ebf2;
+  border-bottom: 1px solid var(--univia-separator);
 }
 
 .panelHeader h3 {
   margin: 0;
-  color: #17365d;
+  color: var(--univia-navy);
   font-size: 12px;
   font-weight: 750;
 }
 
 .panelHeader p {
   margin: 4px 0 0;
-  color: #7b899b;
+  color: var(--univia-ink-muted);
   font-size: 9px;
   line-height: 1.4;
 }
@@ -78,9 +78,9 @@
 .chartMark {
   flex: 0 0 auto;
   padding: 4px 6px;
-  border: 1px solid #dce4ed;
+  border: 1px solid var(--univia-border);
   border-radius: 4px;
-  color: #718198;
+  color: var(--univia-ink-muted);
   font-size: 8px;
   font-weight: 750;
   letter-spacing: .06em;
@@ -104,13 +104,13 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  color: #53647a;
+  color: var(--univia-ink-soft);
   font-size: 10px;
 }
 
 .barLabelRow strong {
   flex: 0 0 auto;
-  color: #17365d;
+  color: var(--univia-navy);
   font-size: 10px;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
@@ -122,13 +122,13 @@
   height: 9px;
   overflow: hidden;
   border-radius: 3px;
-  background: #edf1f5;
+  background: var(--univia-fill);
 }
 
 .barTrackCompare {
   height: 6px;
   margin-top: -2px;
-  background: #f3f5f8;
+  background: var(--univia-surface-muted);
 }
 
 .barFill,
@@ -143,24 +143,24 @@
 }
 
 .barFill {
-  background: #315f91;
+  background: var(--univia-tone-blue);
 }
 
 .barCompareFill {
   margin-left: 2px;
-  background: #d28a1d;
+  background: var(--univia-tone-gold);
 }
 
-.toneNavy { background: #315f91; }
-.toneGreen { background: #2b8a5a; }
-.toneAmber { background: #c28a26; }
-.toneRed { background: #b94b4b; }
+.toneNavy { background: var(--univia-tone-blue); }
+.toneGreen { background: var(--univia-tone-green); }
+.toneAmber { background: var(--univia-accent-ink); }
+.toneRed { background: var(--univia-tone-red); }
 
 .barPairValues {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-  color: #7a8799;
+  color: var(--univia-ink-muted);
   font-size: 8px;
 }
 
@@ -184,18 +184,18 @@
   flex-wrap: wrap;
   gap: 12px;
   padding: 0 14px 12px;
-  color: #74849a;
+  color: var(--univia-ink-muted);
   font-size: 9px;
 }
 
-.legendNavy { background: #315f91; }
-.legendAmber { background: #d28a1d; }
-.legendGreen { background: #2b8a5a; }
-.legendRed { background: #b94b4b; }
+.legendNavy { background: var(--univia-tone-blue); }
+.legendAmber { background: var(--univia-tone-gold); }
+.legendGreen { background: var(--univia-tone-green); }
+.legendRed { background: var(--univia-tone-red); }
 
 .disclaimer {
   margin: -3px 0 0;
-  color: #8996a6;
+  color: var(--univia-ink-muted);
   font-size: 9px;
   text-align: right;
 }

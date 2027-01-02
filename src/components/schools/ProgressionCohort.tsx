@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -150,13 +150,13 @@ export default function ProgressionCohort({
               </tr>
             </thead>
             <tbody>
-              {rows.slice(0, visibleCount).map((row) => {
+              {rows.slice(0, visibleCount).map((row, index) => {
                 const proposal = cohortProposal(row);
                 const outcome = outcomes[row.resultId] ?? "";
                 const isDeviation =
                   proposal.state !== "proposition" || proposal.outcome !== outcome;
                 return (
-                  <tr key={row.resultId}>
+                  <tr key={row.resultId} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                     <td>{row.studentName}</td>
                     <td>
                       {row.resultStatus === "published" ? "Publié" : "Validé"}

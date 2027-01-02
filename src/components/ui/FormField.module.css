@@ -29,12 +29,12 @@
 .hint { margin: 0; font-size: 13px; line-height: 1.4; color: var(--univia-ink-muted); }
 
 .fieldCheckbox, .fieldRadioGroup { display: flex; flex-direction: column; gap: 10px; }
-.checkbox, .radio { display: flex; align-items: center; gap: 12px; cursor: pointer; min-height: 32px; }
+.checkbox, .radio { display: flex; align-items: center; gap: 12px; cursor: pointer; min-height: 44px; }
 .checkbox input, .radio input {
   width: 22px; height: 22px; margin: 0; flex-shrink: 0;
   accent-color: var(--univia-navy); cursor: pointer;
 }
 .checkboxText, .radioText { font-size: 15px; color: var(--univia-ink); }
 .radioLabel { font-size: 13px; font-weight: 600; color: var(--univia-ink); }
-.checkboxLabel { display: flex; align-items: center; gap: 12px; cursor: pointer; min-height: 32px; }
+.checkboxLabel { display: flex; align-items: center; gap: 12px; cursor: pointer; min-height: 44px; }
 .radioGroup { display: flex; flex-direction: column; gap: 10px; }

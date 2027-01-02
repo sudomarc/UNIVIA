@@ -369,7 +369,7 @@ function Breakdown({ title, items }: { title: string; items: BreakdownItem[] }) 
               <strong>{item.note}</strong>
             </div>
             <div className={styles.breakdownTrack}>
-              <span className={styles.breakdownFill} style={{ width: ((item.value / max) * 100) + '%' }} />
+              <span className={styles.breakdownFill} style={{ transform: `scaleX(${max ? item.value / max : 0})` }} />
             </div>
           </div>
         ))}

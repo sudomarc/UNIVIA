@@ -6,6 +6,8 @@ import { ActionMenu } from "@/components/ui/ActionMenu";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { readListCache, writeListCache } from "@/components/schools/listCache";
+import StudentPanel from "@/components/schools/StudentPanel";
+import type { StudentCommandSegment } from "@/lib/command-palette";
 
 type ClassItem = { id: string; nom: string };
 type Student = {
@@ -44,7 +46,18 @@ async function requestJson<T>(response: Response): Promise<T> {
   return body as T;
 }
 
-export default function StudentManager({ slug, classes }: { slug: string; classes: ClassItem[] }) {
+export default function StudentManager({
+  slug,
+  classes,
+  notesAvailable,
+}: {
+  slug: string;
+  classes: ClassItem[];
+  /** Faux en pilote (module notes gelé) : pas de segment Notes. */
+  notesAvailable?: boolean;
+}) {
+  const showNotes =
+    notesAvailable ?? process.env.NEXT_PUBLIC_UNIVIA_PILOT_MODE === "off";
   const [students, setStudents] = useState<Student[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -61,6 +74,8 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [panelSegment, setPanelSegment] = useState<StudentCommandSegment>("scolarite");
   const [showFilters, setShowFilters] = useState(false);
 
   const className = useMemo(() => new Map(classes.map((item) => [item.id, item.nom])), [classes]);
@@ -180,7 +195,7 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
         <div className={styles.headerActions}>
           <ActionMenu label="Plus d'actions" items={[{ label: "Actualiser", disabled: loading, onSelect: () => void load() }]} />
           <button className={styles.button} type="button" onClick={() => setShowCreateForm(true)}>
-            Nouvel étudiant
+            + Nouvel étudiant
           </button>
         </div>
       </div>
@@ -260,10 +275,17 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
                 return (
                   <tr key={student.id}>
                     <td>
-                      <div className={styles.studentIdentity}>
-                        <span className={styles.studentInitials}>{initials}</span>
-                        <span><strong className={styles.name}>{fullName}</strong></span>
-                      </div>
+                      <button
+                        type="button"
+                        className={styles.listRowButton}
+                        aria-label={`Ouvrir la fiche de ${fullName}`}
+                        onClick={() => { setPanelSegment("scolarite"); setSelectedStudent(student); }}
+                      >
+                        <span className={styles.studentIdentity}>
+                          <span className={styles.studentInitials}>{initials}</span>
+                          <span><strong className={styles.name}>{fullName}</strong></span>
+                        </span>
+                      </button>
                     </td>
                     <td>{className.get(student.classe_id) ?? "—"}</td>
                     <td><span className={styles.muted}>{student.matricule ?? "À attribuer"}</span></td>
@@ -272,7 +294,10 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
                     <td>{statusFilter === "active" ? (
                       <ActionMenu
                         label={"Actions pour " + fullName}
-                        items={[{ label: "Renouveler le QR", disabled: busy, onSelect: () => void rotateQr(student.id) }]}
+                        items={[
+                          { label: "Ouvrir la fiche", onSelect: () => { setPanelSegment("scolarite"); setSelectedStudent(student); } },
+                          { label: "Renouveler le QR", disabled: busy, onSelect: () => void rotateQr(student.id) },
+                        ]}
                       />
                     ) : "—"}</td>
                   </tr>
@@ -287,7 +312,7 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
             description={query || classFilter !== "all" ? "Essayez un autre nom ou retirez les filtres." : "Ajoutez le premier étudiant de l'établissement."}
             action={query || classFilter !== "all"
               ? <button className={styles.buttonSecondary} type="button" onClick={() => { setQuery(""); setClassFilter("all"); setPage(1); }}>Effacer la recherche</button>
-              : <button className={styles.button} type="button" onClick={() => setShowCreateForm(true)}>Nouvel étudiant</button>}
+              : <button className={styles.button} type="button" onClick={() => setShowCreateForm(true)}>+ Nouvel étudiant</button>}
           />
         ) : null}
         </div>
@@ -297,6 +322,22 @@ export default function StudentManager({ slug, classes }: { slug: string; classe
               <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
             ))}
           </div></div>
+        ) : null}
+        {selectedStudent ? (
+          <StudentPanel
+            slug={slug}
+            student={selectedStudent}
+            classLabel={className.get(selectedStudent.classe_id) ?? "Classe inconnue"}
+            segment={panelSegment}
+            onSegmentChange={setPanelSegment}
+            onClose={() => setSelectedStudent(null)}
+            notesAvailable={showNotes}
+            menuItems={
+              statusFilter === "active"
+                ? [{ label: "Renouveler le QR", disabled: busy, onSelect: () => void rotateQr(selectedStudent.id) }]
+                : []
+            }
+          />
         ) : null}
         <div className={styles.pagination}>
           <span className={styles.hint}>Page {page} sur {totalPages}</span>

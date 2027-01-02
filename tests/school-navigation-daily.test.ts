@@ -95,15 +95,17 @@ test("navigation quotidienne : 4-5 entrées maximum, rien retiré, tous rôles e
   }
 });
 
-test("le shell expose « Plus », la recherche Ctrl-K et la barre mobile basse essentielle", () => {
+test("le shell disposition 2 expose rail d'espaces, commande Ctrl-K et commande mobile", () => {
+  // Refonte disposition 2 (2027-01-02) : le menu « Plus » et la barre
+  // basse #593 sont remplacés par le rail d'espaces + la barre de
+  // commande permanente. Rien n'est perdu : voir redesign-tranche1.
   const shell = readFileSync("src/components/schools/SchoolShell.tsx", "utf8");
-  assert.match(shell, />Plus</);
-  assert.match(shell, /aria-label="Plus d'entrées de navigation"/);
+  assert.match(shell, /aria-label="Espaces de travail"/);
+  assert.match(shell, /Que veux-tu faire \?/);
   assert.match(shell, /event\.key\.toLowerCase\(\) === "k"/);
-  assert.match(shell, /searchSchoolNavigation\(\s*\[\.\.\.navigation, \.\.\.utilityNavigation/);
-  assert.match(shell, /className=\{styles\.mobileBottomBar\}/);
-  assert.match(shell, /\{primaryNav\.map\(\(item\) => \{/);
-  assert.match(shell, /\{moreOpen \? secondaryNav\.map\(renderNavItem\) : null\}/);
+  assert.match(shell, /buildCommandItems\(\[\.\.\.navigation, \.\.\.extras\], role\)/);
+  assert.match(shell, /className=\{styles\.mobileCommandBar\}/);
+  assert.match(shell, /activeWorkspace\.items\.map\(renderNavItem\)/);
 });
 
 test("recherche insensible aux accents et à la casse, items désactivés exclus", () => {
@@ -133,7 +135,7 @@ test("retrouvaille : 5 tâches fréquentes par rôle accessibles en moins de 30 
   const shell = readFileSync("src/components/schools/SchoolShell.tsx", "utf8");
   const controlsAvailable: Record<string, boolean> = {
     notifications: shell.includes("aria-label={unreadPreviewCount ?") && shell.includes("Notifications récentes"),
-    search: shell.includes("aria-label=\"Rechercher une page\""),
+    search: shell.includes("Que veux-tu faire ?"),
     logout: shell.includes("handleLogout"),
   };
 

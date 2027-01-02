@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type CSSProperties } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -75,9 +75,11 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
   const [visibleTickets, setVisibleTickets] = useState(25);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setError("");
+    setLoading(true);
     try {
       const [ticketResult, incidentResult] = await Promise.all([
         readJson<{ tickets: Ticket[] }>(
@@ -93,6 +95,8 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
       if (incidentResult) setIncidents(incidentResult.incidents);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "support_indisponible");
+    } finally {
+      setLoading(false);
     }
   }, [base, canManage]);
 
@@ -209,13 +213,19 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
               ...(canManage ? [{ label: "Déclarer un incident…", onSelect: () => setShowIncidentForm(true) }] : []),
             ]}
           />
-          <button type="button" className={styles.button} onClick={() => setShowTicketForm(true)}>Nouvelle demande</button>
+          <button type="button" className={styles.button} onClick={() => setShowTicketForm(true)}>+ Nouvelle demande</button>
         </div>
       </div>
-      {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+      {error && !showTicketForm && !showIncidentForm ? (
+        <div className={styles.noticeRow}>
+          <p role="alert" className={styles.error}>{error}</p>
+          <button type="button" className={styles.buttonSecondary} disabled={loading} onClick={() => void load()}>Réessayer</button>
+        </div>
+      ) : null}
       {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
       <Modal isOpen={showTicketForm} onClose={() => setShowTicketForm(false)} title="Nouvelle demande" size="md">
           <form onSubmit={createTicket} className={styles.manager}>
+            {error ? <p role="alert" className={styles.error}>{error}</p> : null}
             <label className={styles.field}>Catégorie
               <select className={styles.select} value={category} onChange={(event) => setCategory(event.target.value as Ticket["category"])}>
                 <option value="technique">Technique</option>
@@ -251,6 +261,7 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
       {canManage ? (
         <Modal isOpen={showIncidentForm} onClose={() => setShowIncidentForm(false)} title="Déclarer un incident" size="md">
             <form onSubmit={createIncident} className={styles.manager}>
+              {error ? <p role="alert" className={styles.error}>{error}</p> : null}
               <label className={styles.field}>Sévérité
                 <select className={styles.select} value={incidentSeverity} onChange={(event) => setIncidentSeverity(event.target.value as Incident["severity"])}>
                   <option value="SEV-1">SEV-1 — critique</option>
@@ -281,8 +292,8 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
           <table className={styles.table}>
             <thead><tr>{["Référence", "Catégorie", "Priorité", "Statut", "Sujet"].map((heading) => <th key={heading}>{heading}</th>)}</tr></thead>
             <tbody>
-              {tickets.slice(0, visibleTickets).map((ticket) => (
-                <tr key={ticket.id}>
+              {tickets.slice(0, visibleTickets).map((ticket, index) => (
+                <tr key={ticket.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                   <td><strong className={styles.name}>{ticket.reference}</strong></td>
                   <td>{ticket.category}</td>
                   <td><span className={ticket.priority === "P0" || ticket.priority === "P1" ? styles.statusDanger : styles.status}>{ticket.priority}</span></td>
@@ -299,8 +310,15 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
             </tbody>
           </table>
         </div>
-        {!tickets.length ? (
-          <EmptyState title="Aucune demande" description="Créez la première demande de support." action={<button type="button" className={styles.button} onClick={() => setShowTicketForm(true)}>Nouvelle demande</button>} />
+        {loading && !tickets.length ? (
+          <div className={styles.skeletonList} role="status" aria-label="Chargement des demandes">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className={styles.skeletonRow}><span className={styles.skeletonAvatar} /><span className={styles.skeletonLine} /><span className={styles.skeletonLineShort} /></div>
+            ))}
+          </div>
+        ) : null}
+        {!loading && !tickets.length ? (
+          <EmptyState title="Aucune demande" description="Créez la première demande de support." action={<button type="button" className={styles.button} onClick={() => setShowTicketForm(true)}>+ Nouvelle demande</button>} />
         ) : null}
       </article>
       {tickets.length > visibleTickets ? (
@@ -317,8 +335,8 @@ export default function SupportWorkspace({ slug, canManage }: Props) {
             <table className={styles.table}>
               <thead><tr>{["Référence", "Sévérité", "Statut", "Résumé"].map((heading) => <th key={heading}>{heading}</th>)}</tr></thead>
               <tbody>
-                {incidents.map((incident) => (
-                  <tr key={incident.id}>
+                {incidents.map((incident, index) => (
+                  <tr key={incident.id} className="u-cascade-row" style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}>
                     <td><strong className={styles.name}>{incident.reference}</strong></td>
                     <td><span className={incident.severity === "SEV-1" || incident.severity === "SEV-2" ? styles.statusDanger : styles.statusWarning}>{incident.severity}</span></td>
                     <td>
