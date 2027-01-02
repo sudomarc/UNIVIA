@@ -12,6 +12,7 @@ import {
   probeCloud,
   probeLocalServer,
   validateOnboardingState,
+  validatePasswordChoice,
   verifyLicenseToken,
   verifyRevocationListToken,
   REVOCATION_TOKEN_PREFIX,
@@ -122,6 +123,7 @@ test("la machine d'onboarding interdit de déclarer un environnement ou un compt
   };
   state = apply(state, { type: "begin_license" });
   state = apply(state, { type: "license_activated", license });
+  state = apply(state, { type: "password_chosen", email: "directeur@alpha.example" });
   state = apply(state, { type: "select_mode", mode: "local" });
   assert.equal(
     advanceOnboarding(state, { type: "cloud_verified" }).ok,
@@ -183,6 +185,7 @@ test("l’étape scanner reste facultative et complete_tour/skip_tour mènent à
     let state = initialOnboardingState();
     state = apply(state, { type: "begin_license" });
     state = apply(state, { type: "license_activated", license });
+    state = apply(state, { type: "password_chosen", email: "directeur@alpha.example" });
     state = apply(state, { type: "select_mode", mode: "cloud" });
     state = apply(state, { type: "cloud_verified" });
     state = apply(state, {
@@ -230,6 +233,7 @@ test("l’étape scanner reste facultative et complete_tour/skip_tour mènent à
   assert.deepEqual(revoked, { ok: false, error: "license_revoked" });
   // Admin d'une autre école : refusé.
   state = apply(state, { type: "license_activated", license });
+  state = apply(state, { type: "password_chosen", email: "directeur@alpha.example" });
   state = apply(state, { type: "select_mode", mode: "cloud" });
   state = apply(state, { type: "cloud_verified" });
   assert.deepEqual(
@@ -492,6 +496,7 @@ test("une session locale perdue fait reculer l'onboarding avant la readiness", (
   };
   let state = apply(initialOnboardingState(), { type: "begin_license" });
   state = apply(state, { type: "license_activated", license });
+  state = apply(state, { type: "password_chosen", email: "directeur@alpha.example" });
   state = apply(state, { type: "select_mode", mode: "local" });
   state = apply(state, { type: "select_local_profile", profile: "dedicated_server" });
   state = apply(state, {
@@ -532,6 +537,7 @@ test("le profil local est obligatoire avant toute validation du serveur", () => 
   };
   let state = apply(initialOnboardingState(), { type: "begin_license" });
   state = apply(state, { type: "license_activated", license });
+  state = apply(state, { type: "password_chosen", email: "directeur@alpha.example" });
   state = apply(state, { type: "select_mode", mode: "local" });
   assert.deepEqual(
     advanceOnboarding(state, {
@@ -647,4 +653,37 @@ test("le nom DNS local accepte un domaine de LAN et refuse IP, espaces et labels
   assert.equal(isValidLocalDnsName("univia-.campus.local"), false);
   assert.equal(isValidLocalDnsName("univia campus.local"), false);
   assert.equal(isValidLocalDnsName("univia.campus.local."), false);
+});
+
+test("après la licence, choisir son mot de passe avant le mode", () => {
+  const license = {
+    claims: {
+      issuer: "univia" as const, version: 1 as const, licenseId: "lic-synthetic-001",
+      schoolId: "school-alpha", schoolName: "Institut Alpha",
+      issuedAt: "2026-01-01T00:00:00.000Z", expiresAt: "2027-01-01T00:00:00.000Z",
+    },
+    fingerprint: "a".repeat(64), status: "active" as const,
+  };
+  let state = initialOnboardingState();
+  state = apply(state, { type: "begin_license" });
+  state = apply(state, { type: "license_activated", license });
+  // Pas de mode avant le mot de passe.
+  assert.equal(advanceOnboarding(state, { type: "select_mode", mode: "cloud" }).ok, false);
+  state = apply(state, { type: "password_chosen", email: "Directeur@Alpha.example" });
+  assert.equal(state.step, "password_chosen");
+  assert.equal(state.adminEmail, "directeur@alpha.example");
+  assert.equal("password" in state, false);
+  state = apply(state, { type: "select_mode", mode: "cloud" });
+  assert.equal(state.step, "mode_selected");
+  // État persisté valide, sans mot de passe.
+  assert.notEqual(validateOnboardingState(state), null);
+  assert.equal(validateOnboardingState({ ...state, password: "secret12345" }), null);
+});
+
+test("validation simple du mot de passe choisi", () => {
+  assert.equal(validatePasswordChoice("court1", "court1"), "too_short");
+  assert.equal(validatePasswordChoice("1234567890", "1234567890"), "needs_letter");
+  assert.equal(validatePasswordChoice("abcdefghij", "abcdefghij"), "needs_digit");
+  assert.equal(validatePasswordChoice("ecole2027x", "ecole2027y"), "mismatch");
+  assert.equal(validatePasswordChoice("ecole2027x", "ecole2027x"), null);
 });
