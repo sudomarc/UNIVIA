@@ -14,7 +14,7 @@ test('commande « notes Mamadou » : fiche ouverte au segment Notes, liste conse
   });
 
   await page.goto('/demo/etablissement-1');
-  await expect(page.getByRole('navigation', { name: 'Espaces de travail' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: "Navigation de l'établissement" })).toBeVisible();
 
   await page.keyboard.press('Control+k');
   const input = page.getByRole('combobox', { name: 'Que veux-tu faire ?' });

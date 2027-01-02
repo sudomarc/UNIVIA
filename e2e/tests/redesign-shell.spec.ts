@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * Refonte disposition 2, tranche 1 : shell (rail d'espaces + barre de
+ * Refonte disposition 2, tranche 1 : shell (menu latéral unique + barre de
  * commande), intentions clavier et thèmes, prouvés sur la démo —
  * même SchoolShell que l'app, données 100 % synthétiques, aucun
  * appel API réel.
@@ -17,8 +17,9 @@ test('commande centrale : Ctrl-K, intention « présence », clavier complet', a
   });
 
   await page.goto('/demo/etablissement-1');
-  await expect(page.getByRole('navigation', { name: 'Espaces de travail' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Espace Présence' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: "Navigation de l'établissement" })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Présences', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Aujourd’hui', exact: true })).toBeVisible();
   await expect(
     page.getByRole('button', { name: /Que veux-tu faire/ }).first()
   ).toBeVisible();
@@ -48,7 +49,7 @@ test('commande centrale : Ctrl-K, intention « présence », clavier complet', a
 
 test('thèmes : choix dans Mon compte, appliqué et persisté après rechargement', async ({ page }) => {
   await page.goto('/demo/etablissement-1');
-  await expect(page.getByRole('navigation', { name: 'Espaces de travail' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: "Navigation de l'établissement" })).toBeVisible();
 
   await page.getByRole('button', { name: /Que veux-tu faire/ }).first().click();
   await page.getByRole('combobox', { name: 'Que veux-tu faire ?' }).fill('thème');
@@ -68,21 +69,22 @@ test('thèmes : choix dans Mon compte, appliqué et persisté après rechargemen
   // La disposition ne bouge pas d'un thème à l'autre.
   await page.getByRole('radio', { name: 'Éditorial' }).click();
   await expect(html).toHaveAttribute('data-theme', 'editorial');
-  await expect(page.getByRole('navigation', { name: 'Espaces de travail' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: "Navigation de l'établissement" })).toBeVisible();
 
   await page.getByRole('radio', { name: 'Clair' }).click();
   await expect(html).toHaveAttribute('data-theme', 'clair');
 });
 
-test('mobile : rail compact, commande en bas, panneau d’espace en feuille', async ({ page }) => {
+test('mobile : menu unique en tiroir, commande en bas', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo/etablissement-1');
 
   const commandBar = page.locator('button:visible', { hasText: 'Que veux-tu faire ?' });
   await expect(commandBar).toBeVisible();
 
-  // Espace à plusieurs entrées : feuille avec ses pages.
-  await page.getByRole('button', { name: 'Espace Élèves & académique' }).click();
+  // Menu unique en tiroir : toutes les entrées, retour dashboard inclus.
+  await page.getByRole('button', { name: 'Ouvrir le menu' }).click();
+  await expect(page.getByRole('link', { name: 'Aujourd’hui', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Notes', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Notes', exact: true }).click();
   await expect(

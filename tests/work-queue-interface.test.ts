@@ -139,7 +139,7 @@ test("#593 espaces de travail : rien de perdu, rapports pour tous sauf agent", (
   // Disposition 2 (2027-01-02) : rail d'espaces + commande permanente
   // remplacent le menu « Plus » / la barre basse #593, sans perte.
   assert.match(shell, /getSchoolWorkspaces/);
-  assert.match(shell, /aria-label="Espaces de travail"/);
+  assert.match(shell, /aria-label="Navigation de l'établissement"/);
   assert.match(shell, /mobileCommandBar/);
 });
 

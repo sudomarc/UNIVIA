@@ -1,9 +1,7 @@
 /*
- * Shell disposition 2 : rail d'espaces + panneau de l'espace actif +
- * barre de commande permanente. Tout passe par les tokens --univia-*
- * (Clair / Sombre / Éditorial) ; la disposition ne change pas.
- * Mobile (maquette) : rail compact à gauche, commande en bas,
- * panneau d'espace en feuille montante. Cibles ≥ 44px.
+ * Shell disposition 2 : UN menu latéral (espaces en sections) +
+ * barre de commande permanente. Tokens --univia-* (3 thèmes).
+ * Mobile : menu en tiroir, commande en bas. Cibles ≥ 44px.
  */
 .shell { display: flex; min-height: 100svh; background: var(--univia-canvas); }
 .skipLink {
@@ -18,81 +16,33 @@
 .skipLink:focus-visible { transform: translateY(0); outline: 2px solid var(--univia-blue); outline-offset: 2px; }
 .content:focus { outline: none; }
 
-/* --- Rail d'espaces --- */
-.rail {
+/* --- Menu latéral unique (espaces en sections) --- */
+.sidebar {
   position: sticky; top: 0; z-index: 40;
   display: flex; flex-direction: column; flex-shrink: 0;
-  width: 226px; height: 100svh; padding: 20px 12px 16px;
+  width: 252px; height: 100svh; padding: 20px 12px 16px;
   background: var(--univia-sidebar-bg);
   backdrop-filter: blur(20px) saturate(1.5);
   -webkit-backdrop-filter: blur(20px) saturate(1.5);
   box-shadow: inset -.5px 0 0 var(--univia-separator);
   overflow-y: auto;
 }
+.sidebarHead { display: flex; align-items: flex-start; justify-content: space-between; }
 .brand { display: flex; align-items: center; gap: 11px; padding: 2px 10px 14px; text-decoration: none; }
 .brand:hover { text-decoration: none; }
 .brandCopy { display: flex; flex-direction: column; }
 .brandCopy strong { font-size: 17px; font-weight: 700; letter-spacing: .04em; color: var(--univia-ink); }
-.schoolBlock { padding: 0 12px 16px; }
+.menuClose { display: none; }
+.schoolBlock { padding: 0 12px 8px; }
 .schoolBlock strong { font-size: 14px; font-weight: 600; color: var(--univia-ink-soft); }
-.railNav { display: flex; flex-direction: column; gap: 3px; }
-.railItem {
-  display: flex; align-items: center; gap: 11px;
-  min-height: 46px; padding: 9px 12px; border: 0; border-radius: var(--vc-radius);
-  background: transparent; color: var(--univia-ink-soft);
-  font: inherit; font-size: 14.5px; font-weight: 550; text-align: left;
-  cursor: pointer;
-}
-.railItem:hover { background: var(--univia-fill); color: var(--univia-ink); }
-.railItem:focus-visible { outline: 2px solid var(--univia-blue); outline-offset: 1px; }
-.railItemActive {
-  background: var(--univia-blue-soft);
-  color: var(--univia-navy);
-  font-weight: 650;
-  box-shadow: inset 3px 0 0 var(--univia-accent);
-}
-.railIcon { display: inline-flex; flex-shrink: 0; }
-.railLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.railCount {
-  padding: 1px 7px; border-radius: 999px;
-  background: var(--univia-fill); font-size: 11px; font-weight: 650;
-  color: var(--univia-ink-muted); font-variant-numeric: tabular-nums;
-}
-.sidebarFooter {
-  margin-top: auto; padding: 16px 12px 2px;
-  box-shadow: inset 0 .5px 0 var(--univia-separator);
-  display: flex; flex-direction: column; gap: 1px;
-}
-.sidebarFooter strong { font-size: 14px; font-weight: 600; color: var(--univia-ink); }
-.sidebarFooter span {
-  font-size: 13px; color: var(--univia-ink-muted);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-
-/* --- Panneau de l'espace actif --- */
-.workspacePanel {
-  position: sticky; top: 0; z-index: 39;
-  display: flex; flex-direction: column; flex-shrink: 0;
-  width: 228px; height: 100svh; padding: 22px 12px 16px;
-  background: var(--univia-surface);
-  box-shadow: inset -.5px 0 0 var(--univia-separator);
-  overflow-y: auto;
-}
-.workspacePanelGrab { display: none; }
-.workspacePanelHeader {
-  display: flex; align-items: baseline; gap: 8px;
-  padding: 2px 12px 14px;
-}
-.workspaceEyebrow {
+.navigation { display: flex; flex-direction: column; gap: 18px; padding-top: 8px; }
+.navWorkspace { display: flex; flex-direction: column; gap: 2px; }
+.navWorkspaceLabel {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0; padding: 4px 12px 6px;
   font-size: 11px; font-weight: 700; letter-spacing: .07em;
   text-transform: uppercase; color: var(--univia-accent-ink);
 }
-.workspacePanelHeader strong {
-  font-family: var(--univia-font-display);
-  font-size: 17px; font-weight: 700; letter-spacing: -.01em; color: var(--univia-ink);
-}
-.workspacePanelClose { display: none; }
-.navigation { display: flex; flex-direction: column; gap: 22px; }
 .navSection { display: flex; flex-direction: column; gap: 2px; }
 .navItem {
   position: relative;
@@ -114,14 +64,19 @@
   background: var(--univia-fill); font-size: 11px; font-weight: 600; color: var(--univia-ink-muted);
 }
 .mobileBackdrop { display: none; }
-
-/* Pilotage : reprise « où tu étais » + actions épinglées (tranche 5) */
-.pilotageExtras { display: flex; flex-direction: column; gap: 20px; margin-top: 22px; }
-.pilotageHeading {
-  margin: 0; padding: 0 13px 7px;
-  font-size: 11px; font-weight: 700; letter-spacing: .07em;
-  text-transform: uppercase; color: var(--univia-accent-ink);
+.menuButton { display: none; }
+.sidebarFooter {
+  margin-top: auto; padding: 16px 12px 2px;
+  box-shadow: inset 0 .5px 0 var(--univia-separator);
+  display: flex; flex-direction: column; gap: 1px;
 }
+.sidebarFooter strong { font-size: 14px; font-weight: 600; color: var(--univia-ink); }
+.sidebarFooter span {
+  font-size: 13px; color: var(--univia-ink-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Reprise « où tu étais » dans la section Pilotage */
 .resumeCard {
   display: flex; align-items: center; gap: 11px;
   min-height: 52px; padding: 10px 13px; border-radius: var(--vc-radius);
@@ -334,44 +289,41 @@
 .loadingGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 28px; }
 .loadingPanel { height: 180px; border-radius: var(--vc-radius-lg); }
 
-/* --- Tablette : rail icônes, panneau conservé --- */
+/* --- Tablette : menu unique resserré --- */
 @media (max-width: 1100px) {
-  .rail { width: 76px; padding: 18px 10px 14px; }
-  .brand { justify-content: center; padding: 2px 0 14px; }
-  .brandCopy, .schoolBlock, .railLabel, .railCount, .sidebarFooter { display: none; }
-  .railItem { justify-content: center; padding: 9px 0; min-height: 48px; }
-  .workspacePanel { width: 212px; }
+  .sidebar { width: 232px; }
   .commandBarHint { display: none; }
 }
 
-/* --- Mobile : rail compact, commande en bas, panneau en feuille --- */
+/* --- Mobile : menu en tiroir, commande en bas --- */
 @media (max-width: 760px) {
-  .rail { width: 60px; padding: 14px 8px calc(96px + env(safe-area-inset-bottom)); }
-  .railItem { min-height: 48px; border-radius: var(--vc-radius); }
-  .workspacePanel {
-    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 55;
-    width: auto; height: auto; max-height: 72svh;
-    padding: 10px 14px calc(18px + env(safe-area-inset-bottom));
-    border-radius: var(--univia-radius-xl) var(--univia-radius-xl) 0 0;
+  .sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0; z-index: 56;
+    width: min(300px, 86vw); height: 100svh;
+    background: var(--univia-surface);
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    padding: 16px 12px calc(96px + env(safe-area-inset-bottom));
     box-shadow: var(--univia-shadow-lg);
-    transform: translateY(105%);
+    transform: translateX(-105%);
     transition: transform var(--univia-motion-slow) var(--univia-ease-out);
     visibility: hidden;
   }
-  .workspacePanelOpen { transform: translateY(0); visibility: visible; }
-  .workspacePanelGrab {
-    display: block; width: 40px; height: 5px; margin: 2px auto 12px;
-    border-radius: 999px; background: var(--univia-fill-strong);
-  }
-  .workspacePanelHeader { align-items: center; padding: 0 6px 12px; }
-  .workspacePanelClose {
+  .sidebarOpen { transform: translateX(0); visibility: visible; }
+  .menuClose {
     display: flex; align-items: center; justify-content: center;
-    margin-left: auto; width: 44px; height: 44px; border: 0; border-radius: 999px;
+    width: 44px; height: 44px; border: 0; border-radius: 999px;
     background: var(--univia-fill); color: var(--univia-ink-soft);
     font-size: 18px; cursor: pointer;
   }
+  .menuButton {
+    display: flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; flex-shrink: 0;
+    border: 0; border-radius: var(--vc-radius);
+    background: var(--univia-fill); color: var(--univia-ink);
+    cursor: pointer;
+  }
   .mobileBackdrop {
-    display: block; position: fixed; inset: 0; z-index: 54; border: 0;
+    display: block; position: fixed; inset: 0; z-index: 55; border: 0;
     background: var(--univia-overlay); cursor: pointer;
   }
   .topbar { padding: 10px 14px; gap: 8px; }
@@ -409,6 +361,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workspacePanel { transition: none; }
+  .sidebar { transition: none; }
   .loadingEyebrow, .loadingTitle, .loadingLead, .loadingPanel { animation: none; }
 }

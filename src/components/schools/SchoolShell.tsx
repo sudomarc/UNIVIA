@@ -2,11 +2,11 @@
 
 /**
  * Shell disposition 2 (choix Patrick 2027-01-02) : commande centrale,
- * espaces de travail. Rail d'espaces dérivé de la navigation du rôle
- * (aucune entrée perdue), panneau de l'espace actif, barre de commande
- * permanente « Que veux-tu faire ? » (⌘K/Ctrl-K, tap mobile) avec
- * intentions vers les routes existantes. Le thème de l'utilisateur
- * est appliqué ici ; son sélecteur vit dans Mon compte / Paramètres.
+ * espaces de travail. UN seul menu latéral : les espaces sont des
+ * sections du menu (correction Patrick 2027-01-02 : rail + panneau
+ * côte à côte = menus en doublon). Barre de commande permanente
+ * « Que veux-tu faire ? » (⌘K/Ctrl-K, tap mobile). Mobile : le menu
+ * unique s'ouvre en tiroir depuis la barre du haut.
  */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -29,7 +29,6 @@ import {
   schoolBreadcrumbLabel,
   workspaceForPathname,
   type SchoolNavigationItem,
-  type SchoolWorkspace,
   type SchoolWorkspaceId,
 } from "@/lib/school-navigation";
 import {
@@ -320,13 +319,7 @@ export default function SchoolShell({
   }>({ key: "", items: [] });
   const [studentSearchingKey, setStudentSearchingKey] = useState("");
   const studentSearchSeq = useRef(0);
-  const [workspaceSheetOpen, setWorkspaceSheetOpen] = useState(false);
-  // Espace choisi dans le rail ; invalidé dès que la page change pour
-  // que le panneau suive toujours l'espace de la page courante.
-  const [workspaceOverride, setWorkspaceOverride] = useState<{
-    id: SchoolWorkspaceId;
-    from: string;
-  } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationRows, setNotificationRows] = useState<NotificationPreviewRow[] | null>(null);
@@ -335,7 +328,7 @@ export default function SchoolShell({
   const [notificationBusyId, setNotificationBusyId] = useState<string | null>(null);
   const commandButtonRef = useRef<HTMLButtonElement>(null);
   const mobileCommandButtonRef = useRef<HTMLButtonElement>(null);
-  const workspaceCloseRef = useRef<HTMLButtonElement>(null);
+  const menuCloseRef = useRef<HTMLButtonElement>(null);
 
   // Thème persisté de ce compte (clé par utilisateur) appliqué au shell.
   useThemePreference(email);
@@ -345,7 +338,7 @@ export default function SchoolShell({
     setCommandIndex(0);
     setAccountMenuOpen(false);
     setNotificationsOpen(false);
-    setWorkspaceSheetOpen(false);
+    setMenuOpen(false);
     setSearchOpen(true);
   };
   const closeCommand = (restoreFocus = true) => {
@@ -374,17 +367,17 @@ export default function SchoolShell({
         setSearchOpen(false);
         setAccountMenuOpen(false);
         setNotificationsOpen(false);
-        setWorkspaceSheetOpen(false);
+        setMenuOpen(false);
       }
     }
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
   }, []);
 
-  // Feuille mobile : focus sur la fermeture à l'ouverture.
+  // Tiroir mobile : focus sur la fermeture à l'ouverture.
   useEffect(() => {
-    if (workspaceSheetOpen) workspaceCloseRef.current?.focus();
-  }, [workspaceSheetOpen]);
+    if (menuOpen) menuCloseRef.current?.focus();
+  }, [menuOpen]);
 
   // Commande : le résultat actif reste visible au clavier.
   useEffect(() => {
@@ -407,12 +400,6 @@ export default function SchoolShell({
     [slug, role, pilotMode]
   );
   const currentWorkspace = workspaceForPathname(workspaces, pathname);
-  const activeWorkspace =
-    (workspaceOverride && workspaceOverride.from === pathname
-      ? workspaces.find((workspace) => workspace.id === workspaceOverride.id)
-      : undefined) ??
-    currentWorkspace ??
-    workspaces[0];
   // En démo, l'hôte intercepte les liens du shell pour rester dans la
   // démo (état écran local) ; dans l'app, les liens Next restent natifs.
   const navClick = (href: string, close?: () => void) => (event: { preventDefault: () => void }) => {
@@ -688,7 +675,7 @@ export default function SchoolShell({
   /** Aller à une route du shell (démo interceptée, app via routeur). */
   const goTo = (href: string) => {
     setPendingHref(href);
-    setWorkspaceSheetOpen(false);
+    setMenuOpen(false);
     if (onNavigate) onNavigate(href);
     else router.push(href);
   };
@@ -729,24 +716,6 @@ export default function SchoolShell({
     }
   };
 
-  /**
-   * Rail : un espace à une seule entrée navigue directement (scan en
-   * 1 tap) ; sinon le panneau de l'espace s'ouvre (colonne desktop,
-   * feuille mobile) sans quitter la page courante.
-   */
-  const chooseWorkspace = (workspace: SchoolWorkspace) => {
-    const only = workspace.items.length === 1 ? workspace.items[0] : null;
-    if (only && !only.disabled) {
-      goTo(only.href);
-      return;
-    }
-    setWorkspaceOverride({ id: workspace.id, from: pathname });
-    // Feuille seulement sur mobile ; desktop = colonne déjà visible.
-    if (window.matchMedia("(max-width: 760px)").matches) {
-      setWorkspaceSheetOpen(true);
-    }
-  };
-
   const renderNavItem = (item: SchoolNavigationItem) => {
     const active = !item.disabled && (pendingHref ? pendingHref === item.href : isSchoolNavigationItemActive(pathname, item.href));
     const className = item.disabled
@@ -767,7 +736,7 @@ export default function SchoolShell({
         prefetch={!demoMode}
         className={className}
         aria-current={active ? "page" : undefined}
-        onClick={navClick(item.href, () => { setPendingHref(item.href); setWorkspaceSheetOpen(false); })}
+        onClick={navClick(item.href, () => { setPendingHref(item.href); setMenuOpen(false); })}
       >
         <span className={styles.navIcon}><NavigationIcon name={itemIcon(item.href)} /></span>
         <span>{item.label}</span>
@@ -780,60 +749,101 @@ export default function SchoolShell({
       <a href="#univia-main" className={styles.skipLink}>
         Aller au contenu
       </a>
-      {workspaceSheetOpen && (
+      {menuOpen && (
         <button
           type="button"
           className={styles.mobileBackdrop}
-          aria-label="Fermer le panneau de l’espace"
-          onClick={() => setWorkspaceSheetOpen(false)}
+          aria-label="Fermer le menu"
+          onClick={() => setMenuOpen(false)}
         />
       )}
 
-      {/* Rail d'espaces de travail (icônes + libellés desktop,
-          rail compact mobile selon la maquette disposition 2). */}
-      <aside className={styles.rail}>
-        <Link
-          href={navigation[0].href}
-          className={styles.brand}
-          aria-label="Accueil UNIVIA"
-          onClick={navClick(navigation[0].href, () => setWorkspaceSheetOpen(false))}
-        >
-          <UniviaLogo variant="icon" size={36} />
-          <span className={styles.brandCopy}>
-            <strong>UNIVIA</strong>
-          </span>
-        </Link>
+      {/* Menu latéral unique : espaces en sections, entrées du rôle.
+          Desktop colonne permanente, mobile tiroir. */}
+      <aside
+        id="univia-school-menu"
+        className={`${styles.sidebar} ${menuOpen ? styles.sidebarOpen : ""}`}
+      >
+        <div className={styles.sidebarHead}>
+          <Link
+            href={navigation[0].href}
+            className={styles.brand}
+            aria-label="Accueil UNIVIA — tableau de bord"
+            onClick={navClick(navigation[0].href, () => setMenuOpen(false))}
+          >
+            <UniviaLogo variant="icon" size={36} />
+            <span className={styles.brandCopy}>
+              <strong>UNIVIA</strong>
+            </span>
+          </Link>
+          <button
+            ref={menuCloseRef}
+            type="button"
+            className={styles.menuClose}
+            aria-label="Fermer le menu"
+            onClick={() => setMenuOpen(false)}
+          >
+            ×
+          </button>
+        </div>
 
         <div className={styles.schoolBlock}>
           <strong>{schoolName}</strong>
         </div>
 
-        <nav className={styles.railNav} aria-label="Espaces de travail">
-          {workspaces.map((workspace) => {
-            const isActive = activeWorkspace?.id === workspace.id;
-            const isCurrent = currentWorkspace?.id === workspace.id;
-            return (
-              <Pressable
-                key={workspace.id}
-                className={`${styles.railItem} ${isActive ? styles.railItemActive : ""}`}
-                aria-label={`Espace ${workspace.label}`}
-                aria-current={isCurrent ? "true" : undefined}
-                aria-expanded={workspace.items.length > 1 ? isActive && workspaceSheetOpen : undefined}
-                title={workspace.label}
-                onClick={() => chooseWorkspace(workspace)}
-              >
-                <span className={styles.railIcon}>
-                  <NavigationIcon name={WORKSPACE_ICON[workspace.id]} />
-                </span>
-                <span className={styles.railLabel}>{workspace.label}</span>
-                {workspace.items.length > 1 ? (
-                  <span className={styles.railCount} aria-hidden="true">
-                    {workspace.items.length}
+        <nav className={styles.navigation} aria-label="Navigation de l'établissement">
+          {workspaces.map((workspace) => (
+            <section
+              key={workspace.id}
+              className={styles.navWorkspace}
+              aria-label={workspace.label}
+            >
+              <h2 className={styles.navWorkspaceLabel}>
+                <NavigationIcon name={WORKSPACE_ICON[workspace.id]} />
+                {workspace.label}
+              </h2>
+              <Cascade className={styles.navSection}>
+                {workspace.items.map(renderNavItem)}
+              </Cascade>
+              {workspace.id === "pilotage" && resumeVisible ? (
+                <Link
+                  href={resumeVisible.href}
+                  prefetch={!demoMode}
+                  className={styles.resumeCard}
+                  onClick={navClick(resumeVisible.href, () => {
+                    setPendingHref(resumeVisible.href);
+                    setMenuOpen(false);
+                  })}
+                >
+                  <span className={styles.resumeText}>
+                    <strong>Reprendre : {resumeVisible.label}</strong>
+                    <small>
+                      Où tu étais
+                      {resumeVisible.workspace
+                        ? ` · ${resumeVisible.workspace}`
+                        : ""}
+                    </small>
                   </span>
-                ) : null}
-              </Pressable>
-            );
-          })}
+                  <span aria-hidden="true">→</span>
+                </Link>
+              ) : null}
+            </section>
+          ))}
+          {pinned.filter(
+            (item) => !navigation.some((navItem) => navItem.href === item.href)
+          ).length ? (
+            <section className={styles.navWorkspace} aria-label="Actions épinglées">
+              <h2 className={styles.navWorkspaceLabel}>Actions épinglées</h2>
+              <div className={styles.navSection}>
+                {pinned
+                  .filter(
+                    (item) =>
+                      !navigation.some((navItem) => navItem.href === item.href)
+                  )
+                  .map(renderNavItem)}
+              </div>
+            </section>
+          ) : null}
         </nav>
 
         <div className={styles.sidebarFooter}>
@@ -842,93 +852,19 @@ export default function SchoolShell({
         </div>
       </aside>
 
-      {/* Panneau de l'espace actif : colonne desktop, feuille mobile. */}
-      {activeWorkspace ? (
-        <section
-          className={`${styles.workspacePanel} ${workspaceSheetOpen ? styles.workspacePanelOpen : ""}`}
-          aria-label={`Espace ${activeWorkspace.label}`}
-        >
-          <div className={styles.workspacePanelGrab} aria-hidden="true" />
-          <header className={styles.workspacePanelHeader}>
-            <span className={styles.workspaceEyebrow}>Espace</span>
-            <strong>{activeWorkspace.label}</strong>
-            <button
-              ref={workspaceCloseRef}
-              type="button"
-              className={styles.workspacePanelClose}
-              aria-label="Fermer le panneau de l’espace"
-              onClick={() => setWorkspaceSheetOpen(false)}
-            >
-              ×
-            </button>
-          </header>
-          <nav
-            className={styles.navigation}
-            aria-label="Navigation de l'établissement"
-          >
-            <Cascade className={styles.navSection} key={activeWorkspace.id}>
-              {activeWorkspace.items.map(renderNavItem)}
-            </Cascade>
-          </nav>
-          {activeWorkspace.id === "pilotage" ||
-          (!workspaces.some((workspace) => workspace.id === "pilotage") &&
-            activeWorkspace.id === workspaces[0]?.id) ? (
-            <div className={styles.pilotageExtras}>
-              {resumeVisible ? (
-                <section aria-label="Reprendre où tu étais">
-                  <h2 className={styles.pilotageHeading}>Reprendre</h2>
-                  <Link
-                    href={resumeVisible.href}
-                    prefetch={!demoMode}
-                    className={styles.resumeCard}
-                    onClick={navClick(resumeVisible.href, () => {
-                      setPendingHref(resumeVisible.href);
-                      setWorkspaceSheetOpen(false);
-                    })}
-                  >
-                    <span className={styles.resumeText}>
-                      <strong>{resumeVisible.label}</strong>
-                      <small>
-                        Où tu étais
-                        {resumeVisible.workspace
-                          ? ` · ${resumeVisible.workspace}`
-                          : ""}
-                      </small>
-                    </span>
-                    <span aria-hidden="true">→</span>
-                  </Link>
-                </section>
-              ) : null}
-              {pinned.filter(
-                (item) =>
-                  !activeWorkspace.items.some(
-                    (workspaceItem) => workspaceItem.href === item.href
-                  )
-              ).length ? (
-                <section aria-label="Actions épinglées">
-                  <h2 className={styles.pilotageHeading}>
-                    Actions épinglées
-                  </h2>
-                  <div className={styles.navSection}>
-                    {pinned
-                      .filter(
-                        (item) =>
-                          !activeWorkspace.items.some(
-                            (workspaceItem) => workspaceItem.href === item.href
-                          )
-                      )
-                      .map(renderNavItem)}
-                  </div>
-                </section>
-              ) : null}
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-
       <div className={styles.main}>
         <header className={`${styles.topbar} ${accountMenuOpen || notificationsOpen ? styles.topbarOverlayOpen : ""}`}>
           <div className={styles.topbarLeft}>
+            <button
+              type="button"
+              className={styles.menuButton}
+              aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"}
+              aria-controls="univia-school-menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <NavigationIcon name="menu" />
+            </button>
             <div className={styles.breadcrumb}>
               {currentWorkspace ? (
                 <span className={styles.breadcrumbWorkspace}>
