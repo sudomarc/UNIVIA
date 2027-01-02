@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import styles from "@/components/schools/SchoolWorkspace.module.css";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
+import { CountUp, Toast } from "@/components/ui/motion";
 import {
   ACTION_REQUEST_CATALOG,
   isActionRequestType,
@@ -270,8 +271,12 @@ export default function ActionInbox({
       ? ACTION_REQUEST_CATALOG[request.type].label
       : "Demande";
 
-  const renderRequest = (request: ActionRequest, decidable: boolean) => (
-    <li key={request.id} className={styles.listRow}>
+  const renderRequest = (request: ActionRequest, decidable: boolean, index = 0) => (
+    <li
+      key={request.id}
+      className={styles.listRow}
+      style={{ "--u-cascade-index": Math.min(index, 8) } as CSSProperties}
+    >
       {decidable && !readOnly ? (
         <input
           type="checkbox"
@@ -337,20 +342,32 @@ export default function ActionInbox({
         <div>
           <h2 className={styles.panelTitle}>À traiter</h2>
           <p className={styles.panelHint}>
-            {inbox.length === 0
-              ? "Rien ne vous attend."
-              : `${inbox.length} demande${inbox.length > 1 ? "s" : ""} en attente de votre décision, triées par urgence puis ancienneté.`}
+            {inbox.length === 0 ? (
+              "Rien ne vous attend."
+            ) : (
+              <>
+                <CountUp value={inbox.length} /> demande{inbox.length > 1 ? "s" : ""} en
+                attente de votre décision, triées par urgence puis ancienneté.
+              </>
+            )}
           </p>
         </div>
         {creatableTypes.length > 0 ? (
           <button type="button" className={styles.button} onClick={() => setShowCreate(true)}>
-            Nouvelle demande
+            + Nouvelle demande
           </button>
         ) : null}
       </div>
       <div className={styles.panelBody}>
-        {error ? <p role="alert" className={styles.error}>{error}</p> : null}
-        {notice ? <p role="status" className={styles.success}>{notice}</p> : null}
+        {error ? (
+          <p role="alert" className={styles.error}>
+            {error}{" "}
+            <button type="button" className={styles.inlineLink} onClick={() => void load()}>
+              Réessayer
+            </button>
+          </p>
+        ) : null}
+        {notice ? <Toast className={styles.success}>{notice}</Toast> : null}
         {bulkResults.some((line) => !line.ok) ? (
           <div className={styles.bulkResults} role="status">
             {bulkResults.filter((line) => !line.ok).map((line) => (
@@ -359,7 +376,15 @@ export default function ActionInbox({
           </div>
         ) : null}
         {loading ? (
-          <p className={styles.panelHint}>Chargement…</p>
+          <div className={styles.skeletonList} aria-label="Chargement des demandes" role="status">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className={styles.skeletonRow} aria-hidden="true">
+                <span className={styles.skeletonAvatar} />
+                <span className={styles.skeletonLine} />
+                <span className={styles.skeletonLineShort} />
+              </div>
+            ))}
+          </div>
         ) : inbox.length === 0 ? (
           <EmptyState title="Rien ne vous attend" description="Aucune demande n'attend votre décision." />
         ) : (
@@ -390,7 +415,7 @@ export default function ActionInbox({
                 </button>
               </div>
             ) : null}
-            <ul className={styles.panelList}>{inbox.map((request) => renderRequest(request, true))}</ul>
+            <ul className={`${styles.panelList} u-cascade`}>{inbox.map((request, index) => renderRequest(request, true, index))}</ul>
           </>
         )}
         {mine.length > 0 ? (

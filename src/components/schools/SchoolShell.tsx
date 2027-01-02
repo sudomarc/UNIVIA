@@ -32,8 +32,11 @@ import {
 } from "@/lib/school-navigation";
 import {
   buildCommandItems,
+  canSearchStudents,
   moveCommandSelection,
+  parseStudentCommand,
   searchCommandItems,
+  studentCommandItems,
   type CommandItem,
 } from "@/lib/command-palette";
 import type { SchoolRole } from "@/lib/school-permissions";
@@ -295,6 +298,16 @@ export default function SchoolShell({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [commandIndex, setCommandIndex] = useState(0);
+  // Élèves trouvés par nom via l'API tenant /search (gardes serveur :
+  // établissement, rôle academic_write, module, rate-limit).
+  // Résultats tagués par requête : périmés dès que la saisie change,
+  // sans setState synchrone dans l'effet de recherche.
+  const [studentResult, setStudentResult] = useState<{
+    key: string;
+    items: CommandItem[];
+  }>({ key: "", items: [] });
+  const [studentSearchingKey, setStudentSearchingKey] = useState("");
+  const studentSearchSeq = useRef(0);
   const [workspaceSheetOpen, setWorkspaceSheetOpen] = useState(false);
   // Espace choisi dans le rail ; invalidé dès que la page change pour
   // que le panneau suive toujours l'espace de la page courante.
@@ -427,7 +440,65 @@ export default function SchoolShell({
     // utilityNavigation est reconstruit à chaque rendu, sans état.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigation, slug, role]);
-  const searchResults = searchCommandItems(commandItems, searchQuery);
+  const localResults = searchCommandItems(commandItems, searchQuery);
+  // Intention explicite (« notes Aïcha ») : l'élève d'abord.
+  // Nom simple : les pages/intentions d'abord, l'élève ensuite.
+  const studentQuery = parseStudentCommand(searchQuery);
+  const studentKey =
+    searchOpen && studentQuery && canSearchStudents(role)
+      ? `${studentQuery.segment}:${studentQuery.term}`
+      : "";
+  const studentItems = studentResult.key === studentKey ? studentResult.items : [];
+  const studentSearching = studentKey !== "" && studentSearchingKey === studentKey;
+  const searchResults = (
+    studentQuery?.explicitSegment
+      ? [...studentItems, ...localResults]
+      : [...localResults, ...studentItems]
+  ).slice(0, 12);
+
+  // Recherche d'élèves débouncée, uniquement pour les rôles autorisés ;
+  // le serveur revérifie tenant + rôle à chaque requête.
+  useEffect(() => {
+    const parsed = parseStudentCommand(searchQuery);
+    if (!searchOpen || !parsed || !canSearchStudents(role)) return;
+    const key = `${parsed.segment}:${parsed.term}`;
+    const seq = ++studentSearchSeq.current;
+    const timer = window.setTimeout(() => {
+      setStudentSearchingKey(key);
+      void (async () => {
+        try {
+          const response = await fetch(
+            `/api/schools/${encodeURIComponent(slug)}/search?q=${encodeURIComponent(parsed.term)}`,
+            { credentials: "same-origin", cache: "no-store" }
+          );
+          if (studentSearchSeq.current !== seq) return;
+          if (!response.ok) {
+            setStudentResult({ key, items: [] });
+            return;
+          }
+          const body = (await response.json().catch(() => ({}))) as {
+            results?: { id: string; kind: string; label: string; detail: string }[];
+          };
+          if (studentSearchSeq.current !== seq) return;
+          const hits = (body.results ?? []).filter((item) => item.kind === "Étudiant");
+          setStudentResult({
+            key,
+            items: studentCommandItems(
+              slug,
+              hits,
+              parsed.segment,
+              pilotMode ?? process.env.NEXT_PUBLIC_UNIVIA_PILOT_MODE !== "off"
+            ),
+          });
+        } catch {
+          if (studentSearchSeq.current === seq) setStudentResult({ key, items: [] });
+        } finally {
+          if (studentSearchSeq.current === seq) setStudentSearchingKey("");
+        }
+      })();
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchOpen, searchQuery, slug, role, pilotMode]);
   const activeCommandIndex =
     searchResults.length === 0
       ? -1
@@ -921,15 +992,20 @@ export default function SchoolShell({
                         <small>{item.hint}</small>
                       </span>
                       <span className={styles.searchResultKind}>
-                        {item.kind === "intention" ? "Action" : "Page"}
+                        {item.kind === "intention" ? "Action" : item.kind === "eleve" ? "Élève" : "Page"}
                       </span>
                     </button>
                   ))}
                 </Cascade>
-                {!searchResults.length ? (
+                {studentSearching && canSearchStudents(role) ? (
+                  <p className={styles.searchEmpty} role="status">
+                    Recherche d&apos;élèves…
+                  </p>
+                ) : null}
+                {!searchResults.length && !studentSearching ? (
                   <p className={styles.searchEmpty}>
                     Rien pour « {searchQuery.trim()} ». Essaie « notes »,
-                    « présence » ou « impayés ».
+                    « présence », « impayés » ou le nom d&apos;un élève.
                   </p>
                 ) : null}
               </div>

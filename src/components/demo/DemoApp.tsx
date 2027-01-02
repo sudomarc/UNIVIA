@@ -225,6 +225,7 @@ export default function DemoApp() {
   const [actor, setActor] = useState<DemoActor>("director");
   const [screen, setScreen] = useState<Screen>("dashboard");
   const [settingsSection, setSettingsSection] = useState<string | null>(null);
+  const [ficheEleve, setFicheEleve] = useState<{ id: string; segment: "scolarite" | "presence" | "notes" } | null>(null);
   const [version, setVersion] = useState(0);
 
   const navigate = useCallback((nextActor: DemoActor, nextScreen: Screen) => {
@@ -288,6 +289,7 @@ export default function DemoApp() {
     window.fetch = demoFetch as typeof window.fetch;
 
     const fromHash = () => {
+      setFicheEleve(null);
       const match = window.location.hash.replace(/^#/, "").split("/");
       const hashActor = ROLE_ORDER.includes(match[0] as DemoActor) ? (match[0] as DemoActor) : null;
       const hashScreen = SCREENS.includes(match[1] as Screen) ? (match[1] as Screen) : null;
@@ -320,7 +322,18 @@ export default function DemoApp() {
       }
       const match = href.match(new RegExp(`^/${DEMO_SLUG}/([a-z-]+)`));
       const target = match && SCREENS.includes(match[1] as Screen) ? (match[1] as Screen) : "dashboard";
-      const section = new URLSearchParams(href.split("?")[1] ?? "").get("section");
+      const query = new URLSearchParams(href.split("?")[1] ?? "");
+      const section = query.get("section");
+      const eleve = query.get("eleve");
+      const segment = query.get("segment");
+      setFicheEleve(
+        eleve
+          ? {
+              id: eleve,
+              segment: segment === "notes" || segment === "presence" ? segment : "scolarite",
+            }
+          : null
+      );
       setSettingsSection(
         target === "team"
           ? "acces"
@@ -975,7 +988,7 @@ export default function DemoApp() {
             <h2 className={styles.panelTitle}>Élèves</h2>
             <p className={styles.lead}>Gestion des dossiers et rattachement aux classes.</p>
           </div>
-          <StudentManager slug={DEMO_SLUG} classes={classes} />
+          <StudentManager slug={DEMO_SLUG} classes={classes} notesAvailable />
         </section>
         <section className={styles.sectionStack} aria-label="Structure académique">
           <div>
@@ -1037,7 +1050,14 @@ export default function DemoApp() {
         return (
           <div className={styles.page}>
             <PageHeader eyebrow="IDENTIFICATION DES ÉLÈVES" title="QR" lead="Consultez la liste des élèves et affichez leurs codes QR." />
-            <QrWorkspace slug={DEMO_SLUG} classes={classes} qrImageSrc={localQrImageSrc} />
+            <QrWorkspace
+              slug={DEMO_SLUG}
+              classes={classes}
+              qrImageSrc={localQrImageSrc}
+              initialStudentId={ficheEleve?.id ?? null}
+              initialSegment={ficheEleve?.segment}
+              notesAvailable
+            />
             <StudentImport slug={DEMO_SLUG} classes={classes} />
           </div>
         );

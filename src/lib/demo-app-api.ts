@@ -561,7 +561,7 @@ export function handleDemoApi(
     for (const student of state.students) {
       const label = [student.prenom, student.nom].filter(Boolean).join(" ");
       if (label.toLocaleLowerCase("fr").includes(q) || String(student.matricule).toLocaleLowerCase("fr").includes(q)) {
-        results.push({ id: student.id, kind: "Étudiant", label, detail: `${String(student.matricule)} · ${className(state, student.classe_id)}`, href: `/${DEMO_SLUG}/school-life` });
+        results.push({ id: student.id, kind: "Étudiant", label, detail: `${String(student.matricule)} · ${className(state, student.classe_id)}`, href: `/${DEMO_SLUG}/qr?eleve=${encodeURIComponent(String(student.id))}` });
       }
     }
     for (const classe of state.classes) {
@@ -714,6 +714,8 @@ export function handleDemoApi(
       let rows = state.attendance.slice();
       if (date) rows = rows.filter((entry) => String(entry.scanned_at).startsWith(date));
       if (cours) rows = rows.filter((entry) => entry.course_id === cours);
+      const eleve = params.get("eleve");
+      if (eleve) rows = rows.filter((entry) => entry.student_id === eleve);
       const { page, total } = paginate(rows, params);
       return ok({ attendances: page, total });
     }

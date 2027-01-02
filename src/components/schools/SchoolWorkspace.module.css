@@ -38,6 +38,7 @@
 }
 .title {
   margin: 0;
+  font-family: var(--univia-font-display);
   color: var(--univia-ink);
   font-size: clamp(32px, 4vw, 42px);
   font-weight: 720;
@@ -94,7 +95,7 @@
 .panel {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid rgba(0,0,0,.03);
+  border: 1px solid var(--univia-border);
   border-radius: 22px;
   background: var(--univia-surface);
   box-shadow: var(--univia-shadow-sm);
@@ -137,7 +138,7 @@
   gap: 14px;
   min-height: 54px;
   padding: 10px 20px;
-  border-bottom: 1px solid #EEF1F5;
+  border-bottom: 1px solid var(--univia-separator);
   color: var(--univia-ink);
   font-size: 14px;
 }
@@ -159,7 +160,7 @@
   gap: 12px;
   padding: 10px 20px;
   border: 0;
-  border-bottom: 1px solid #EEF1F5;
+  border-bottom: 1px solid var(--univia-separator);
   background: transparent;
   color: var(--univia-ink);
   font: inherit;
@@ -168,7 +169,7 @@
   cursor: pointer;
 }
 .listRowButton:last-child, .selectedRow:last-child { border-bottom: 0; }
-.listRowButton:hover { background: rgba(0,0,0,.028); }
+.listRowButton:hover { background: var(--univia-fill); }
 .selectedRow { background: var(--univia-blue-soft); }
 .listRowButton > span:first-child, .selectedRow > span:first-child { display: grid; gap: 2px; min-width: 0; }
 .listRowButton small, .selectedRow small { color: var(--univia-ink-muted); font-size: 12.5px; }
@@ -181,7 +182,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 20px;
-  border-bottom: 1px solid #EEF1F5;
+  border-bottom: 1px solid var(--univia-separator);
   font-size: 14px;
 }
 .moduleRow:last-child { border-bottom: 0; }
@@ -195,7 +196,7 @@
 .metric {
   min-width: 0;
   padding: 18px 20px;
-  border: 1px solid rgba(0,0,0,.03);
+  border: 1px solid var(--univia-border);
   border-radius: 22px;
   background: var(--univia-surface);
   box-shadow: var(--univia-shadow-sm);
@@ -228,7 +229,7 @@
 /* ---------- Boutons : une action principale, le reste discret ---------- */
 .button, .buttonSecondary, .buttonDanger {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   justify-content: center;
   gap: 7px;
@@ -242,12 +243,12 @@
   transition: background .15s ease, color .15s ease, opacity .15s ease;
   white-space: nowrap;
 }
-.button { background: var(--univia-navy); color: #fff; }
+.button { background: var(--univia-navy); color: var(--univia-on-primary); }
 .button:hover:not(:disabled) { background: var(--univia-navy-hover); }
 .buttonSecondary { background: var(--univia-surface-muted); color: var(--univia-navy); }
-.buttonSecondary:hover:not(:disabled) { background: #E4EAF2; }
+.buttonSecondary:hover:not(:disabled) { background: var(--univia-fill-strong); }
 .buttonDanger { background: var(--univia-danger-bg); color: var(--univia-danger); }
-.buttonDanger:hover:not(:disabled) { background: #F8DEDE; }
+.buttonDanger:hover:not(:disabled) { background: var(--univia-danger-bg); }
 .button:disabled, .buttonSecondary:disabled, .buttonDanger:disabled { opacity: .45; cursor: default; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .inlineLink { color: var(--univia-navy); font-size: 13.5px; font-weight: 650; text-decoration: none; white-space: nowrap; }
@@ -271,7 +272,7 @@
   padding: 10px 14px;
   border: 1.5px solid transparent;
   border-radius: 13px;
-  background: #f0f0f3;
+  background: var(--univia-surface-muted);
   color: var(--univia-ink);
   font: inherit;
   font-size: 14.5px;
@@ -280,9 +281,9 @@
 .textarea { min-height: 88px; resize: vertical; }
 .input:focus, .select:focus, .textarea:focus {
   outline: 0;
-  background: #fff;
+  background: var(--univia-surface);
   border-color: var(--univia-navy);
-  box-shadow: 0 0 0 4px rgba(23, 59, 104, .13);
+  box-shadow: 0 0 0 4px var(--univia-blue-soft);
 }
 .formGrid, .editorGrid {
   display: grid;
@@ -320,7 +321,7 @@
 }
 .tab, .tabActive {
   display: inline-flex;
-  min-height: 34px;
+  min-height: 40px;
   align-items: center;
   justify-content: center;
   gap: 7px;
@@ -336,9 +337,9 @@
   white-space: nowrap;
 }
 .tabActive {
-  background: #fff;
+  background: var(--univia-surface);
   color: var(--univia-ink);
-  box-shadow: 0 1px 4px rgba(18, 30, 48, .12);
+  box-shadow: var(--univia-shadow-sm);
 }
 .tabCount {
   display: inline-grid;
@@ -380,10 +381,10 @@
 }
 .table td {
   padding: 13px 20px;
-  border-top: 1px solid #EEF1F5;
+  border-top: 1px solid var(--univia-separator);
   vertical-align: middle;
 }
-.table tbody tr:hover { background: #F7F9FC; }
+.table tbody tr:hover { background: var(--univia-fill); }
 .name, .primaryText { color: var(--univia-ink); font-weight: 650; }
 .muted, .text { color: var(--univia-ink-muted); font-size: 12.5px; }
 .pagination {
@@ -432,7 +433,7 @@
   justify-content: space-between;
   gap: 20px;
   padding: 18px 20px;
-  border: 1px solid #e8cf99;
+  border: 1px solid var(--univia-warning-bg);
   border-radius: 16px;
   color: var(--univia-warning);
   background: var(--univia-warning-bg);
@@ -490,10 +491,10 @@
   align-items: start;
   gap: 16px;
   padding: 16px 20px;
-  border-bottom: 1px solid #EEF1F5;
+  border-bottom: 1px solid var(--univia-separator);
 }
 .notificationItem:last-child { border-bottom: 0; }
-.notificationUnread { background: #F7FAFD; box-shadow: inset 3px 0 0 var(--univia-blue); }
+.notificationUnread { background: var(--univia-info-bg); box-shadow: inset 3px 0 0 var(--univia-blue); }
 .notificationContent { display: grid; min-width: 0; gap: 4px; }
 .notificationHeading { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
 .notificationHeading strong { color: var(--univia-ink); font-size: 14.5px; font-weight: 650; }
@@ -517,14 +518,14 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 20px;
-  border-bottom: 1px solid #EEF1F5;
+  border-bottom: 1px solid var(--univia-separator);
   color: var(--univia-ink);
   font-size: 14px;
   font-weight: 550;
 }
 .preferenceRow:last-child { border-bottom: 0; }
 .preferenceRow input { width: 20px; height: 20px; accent-color: var(--univia-navy); cursor: pointer; }
-.categoryPreference { display: grid; gap: 6px; padding: 12px 20px; border-bottom: 1px solid #EEF1F5; }
+.categoryPreference { display: grid; gap: 6px; padding: 12px 20px; border-bottom: 1px solid var(--univia-separator); }
 .categoryPreference:last-child { border-bottom: 0; }
 .categoryChannels { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .channelPreference {
@@ -545,7 +546,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 20px;
-  border-bottom: 1px solid #EEF1F5;
+  border-bottom: 1px solid var(--univia-separator);
   color: var(--univia-ink);
   font-size: 14px;
 }
@@ -555,7 +556,7 @@
 .modalBackdrop {
   position: fixed;
   inset: 0;
-  background: rgba(18, 30, 48, .45);
+  background: var(--univia-overlay);
   backdrop-filter: blur(2px);
   z-index: 100;
   animation: fadeIn 140ms ease;
@@ -576,8 +577,8 @@
   max-height: 88vh;
   overflow-y: auto;
   border-radius: 22px;
-  background: #fff;
-  box-shadow: 0 28px 64px rgba(18, 30, 48, .26);
+  background: var(--univia-surface);
+  box-shadow: var(--univia-shadow-lg);
   animation: slideUp 200ms ease;
 }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -603,7 +604,7 @@
   line-height: 1;
   cursor: pointer;
 }
-.modalClose:hover { background: #E4EAF2; color: var(--univia-ink); }
+.modalClose:hover { background: var(--univia-fill-strong); color: var(--univia-ink); }
 .modalLoading { padding: 52px; text-align: center; color: var(--univia-ink-muted); font-size: 14px; }
 .modalError {
   margin: 12px 24px 0;
@@ -626,7 +627,7 @@
 .studentCard {
   border: 1px solid var(--univia-border);
   border-radius: 22px;
-  background: #fff;
+  background: var(--univia-surface);
   overflow: hidden;
 }
 .studentCardHeader { display: flex; align-items: center; gap: 16px; padding: 20px; }
@@ -640,7 +641,7 @@
   align-items: center;
   gap: 12px;
   min-height: 44px;
-  border-top: 1px solid #EEF1F5;
+  border-top: 1px solid var(--univia-separator);
   font-size: 14px;
 }
 .contactLabel {
@@ -651,9 +652,9 @@
   text-transform: uppercase;
   letter-spacing: .05em;
 }
-.qrSection { border: 1px solid var(--univia-border); border-radius: 22px; padding: 20px; background: #fff; }
+.qrSection { border: 1px solid var(--univia-border); border-radius: 22px; padding: 20px; background: var(--univia-surface); }
 .qr, .qrImage { display: flex; justify-content: center; }
-.qr img, .qrImage img { border-radius: 12px; background: #fff; }
+.qr img, .qrImage img { border-radius: 12px; background: var(--univia-surface); }
 .qrTitle { margin: 0 0 4px; color: var(--univia-ink); font-size: 16px; font-weight: 700; }
 .qrHint { margin: 0 0 14px; color: var(--univia-ink-muted); font-size: 13px; line-height: 1.5; }
 .qrCodeDisplay { display: grid; gap: 5px; padding: 12px 14px; border-radius: 12px; background: var(--univia-surface-muted); font-size: 12px; }
@@ -667,24 +668,24 @@
 .card {
   border: 1px solid var(--univia-border);
   border-radius: 16px;
-  background: #fff;
+  background: var(--univia-surface);
   overflow: hidden;
 }
-.cardHead { padding: 14px 16px; background: var(--univia-navy); color: #fff; }
+.cardHead { padding: 14px 16px; background: var(--univia-brand-panel); color: var(--univia-on-brand); }
 .cardTitle { margin: 0; font-size: 15px; font-weight: 700; }
 .cardBody { padding: 16px; display: grid; gap: 10px; justify-items: center; text-align: center; }
-.cardFooter { padding: 12px 16px; border-top: 1px solid #EEF1F5; color: var(--univia-ink-muted); font-size: 12px; }
+.cardFooter { padding: 12px 16px; border-top: 1px solid var(--univia-separator); color: var(--univia-ink-muted); font-size: 12px; }
 .printControls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .printTitle { margin: 0; color: var(--univia-ink); font-size: 17px; font-weight: 700; }
 .printButton {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   padding: 8px 18px;
   border: 0;
   border-radius: 999px;
   background: var(--univia-navy);
-  color: #fff;
+  color: var(--univia-on-primary);
   font: inherit;
   font-size: 14px;
   font-weight: 650;
@@ -697,7 +698,7 @@
   grid-template-columns: 1.2fr 1fr .8fr 1.2fr;
   gap: 8px;
   padding: 10px 14px;
-  border-bottom: 1px solid #EEF1F5;
+  border-bottom: 1px solid var(--univia-separator);
   font-size: 12.5px;
 }
 .previewRow:last-child { border-bottom: 0; }
@@ -714,13 +715,13 @@
   padding: 22px;
   text-align: left;
   border-radius: 22px;
-  background: #fff;
+  background: var(--univia-surface);
   color: var(--univia-ink);
   font: inherit;
   cursor: pointer;
 }
 .planChoice { border: 1px solid var(--univia-border); }
-.planChoiceSelected { border: 2px solid var(--univia-navy); padding: 21px; background: #F7FAFD; }
+.planChoiceSelected { border: 2px solid var(--univia-navy); padding: 21px; background: var(--univia-info-bg); }
 .planChoice strong, .planChoiceSelected strong { font-size: 18px; letter-spacing: -.01em; }
 .planChoice > span, .planChoiceSelected > span { color: var(--univia-ink-soft); font-size: 13.5px; line-height: 1.55; }
 .planChoiceState { align-self: flex-end; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--univia-ink-muted); }
@@ -838,3 +839,67 @@
 .bulkResults { display: grid; gap: 4px; padding: 10px 20px; font-size: 13.5px; }
 @media (max-width: 680px) { .bulkBar { padding-inline: 16px; } }
 .listRow .listMain { flex: 1; }
+
+/* ---------- Fiche élève en panneau (disposition 2, tranche 2) ----------
+   Par-dessus l'espace : liste et filtres restent en place derrière.
+   Desktop : tiroir droit ; mobile : feuille montante. */
+.studentPanelBackdrop {
+  position: fixed; inset: 0; z-index: 120;
+  border: 0; padding: 0; cursor: pointer;
+  background: var(--univia-overlay);
+  animation: u-fade-in var(--univia-motion-fast) ease;
+}
+.studentPanel {
+  position: fixed; z-index: 121; top: 0; right: 0; bottom: 0;
+  width: min(440px, 100vw);
+  display: flex; flex-direction: column;
+  background: var(--univia-surface);
+  color: var(--univia-ink);
+  box-shadow: var(--univia-shadow-lg);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.studentPanelHeader {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 20px 20px 12px;
+}
+.studentPanelIdentity { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.studentPanelName {
+  margin: 0; font-family: var(--univia-font-display);
+  font-size: 22px; font-weight: 720; letter-spacing: -.02em; line-height: 1.15;
+}
+.studentPanelMeta { margin: 0; color: var(--univia-ink-muted); font-size: 13px; }
+.studentPanelClose {
+  flex: 0 0 44px; width: 44px; height: 44px;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%;
+  background: var(--univia-surface-muted); color: var(--univia-ink-soft);
+  font-size: 18px; cursor: pointer;
+}
+.studentPanelSegments { padding: 4px 20px 12px; }
+.studentPanelBody { padding: 4px 20px 28px; display: grid; gap: 14px; align-content: start; }
+.studentPanelBody .qrImage img { background: #fff; border-radius: 12px; }
+.segmentEnter { animation: u-screen-in var(--univia-motion-base) var(--univia-ease-out); }
+@media (max-width: 680px) {
+  .studentPanel {
+    top: auto; left: 0; right: 0; bottom: 0;
+    width: 100%; max-height: 92svh;
+    border-radius: 24px 24px 0 0;
+    animation: u-sheet-up var(--univia-motion-slow) var(--univia-ease-out);
+  }
+}
+/* Feedback scan/pointage : anneau succès qui se referme (transform). */
+.successRing {
+  display: inline-grid; place-items: center;
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 2px solid var(--univia-success);
+  color: var(--univia-success); font-weight: 800;
+  animation: successRingIn var(--univia-motion-slow) var(--univia-ease-spring);
+}
+@keyframes successRingIn {
+  from { opacity: 0; transform: scale(1.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+.noticeRow { display: flex; align-items: center; gap: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .studentPanel, .segmentEnter, .successRing, .studentPanelBackdrop { animation: none; }
+}

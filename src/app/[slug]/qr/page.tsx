@@ -10,8 +10,15 @@ import styles from "@/components/schools/SchoolWorkspace.module.css";
 
 export const metadata = { title: "QR — UNIVIA" };
 
-export default async function SchoolQrPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function SchoolQrPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ eleve?: string; segment?: string }>;
+}) {
   const { slug } = await params;
+  const { eleve, segment } = await searchParams;
   const jar = await cookies();
   const result = await resolveSchoolAccess(
     jar.get(SESSION_COOKIE)?.value,
@@ -55,6 +62,10 @@ export default async function SchoolQrPage({ params }: { params: Promise<{ slug:
         <QrWorkspace
           slug={slug}
           classes={classes}
+          initialStudentId={eleve ?? null}
+          initialSegment={
+            segment === "notes" || segment === "presence" ? segment : "scolarite"
+          }
         />
         <StudentImport
           slug={slug}

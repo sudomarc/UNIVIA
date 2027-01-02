@@ -53,7 +53,7 @@ export async function GET(request: NextRequest, context: Context) {
   const results: SearchResult[] = [];
   for (const item of students.data ?? []) results.push({
     id: item.id, kind: "Étudiant", label: [item.prenom, item.nom].filter(Boolean).join(" "),
-    detail: item.matricule ? `Matricule ${item.matricule}` : "Dossier étudiant", href: `/${slug}/students`,
+    detail: item.matricule ? `Matricule ${item.matricule}` : "Dossier étudiant", href: `/${slug}/qr?eleve=${encodeURIComponent(item.id)}`,
   });
   for (const item of classes.data ?? []) results.push({
     id: item.id, kind: "Classe", label: item.nom, detail: "Structure académique", href: `/${slug}/classes`,

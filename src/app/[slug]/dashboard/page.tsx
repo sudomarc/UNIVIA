@@ -9,6 +9,7 @@ import SchoolShell from "@/components/schools/SchoolShell";
 import ActionInbox from "@/components/schools/ActionInbox";
 import NowFocus from "@/components/schools/NowFocus";
 import home from "@/components/schools/DashboardHome.module.css";
+import { CountUp } from "@/components/ui/motion";
 
 export const metadata = { title: "Aujourd'hui — UNIVIA" };
 
@@ -126,13 +127,13 @@ export default async function SchoolDashboardPage({ params }: { params: Promise<
           <div className={home.contextRow}>
             <span className={home.chip}><span className={home.chipDot} />{school.name}</span>
             {queueCount !== null ? (
-              <span className={home.chip}>{queueCount} <span className={home.chipMuted}>à traiter</span></span>
+              <span className={home.chip}><CountUp value={queueCount} /> <span className={home.chipMuted}>à traiter</span></span>
             ) : null}
             {role !== "accountant" ? (
-              <span className={home.chip}>{coursesToday.length} <span className={home.chipMuted}>cours aujourd&apos;hui</span></span>
+              <span className={home.chip}><CountUp value={coursesToday.length} /> <span className={home.chipMuted}>cours aujourd&apos;hui</span></span>
             ) : null}
             {paymentsPending !== null ? (
-              <span className={home.chip}>{paymentsPending} <span className={home.chipMuted}>paiements en attente</span></span>
+              <span className={home.chip}><CountUp value={paymentsPending} /> <span className={home.chipMuted}>paiements en attente</span></span>
             ) : null}
             {school.is_demo ? <span className={home.chip}>Démonstration</span> : null}
           </div>

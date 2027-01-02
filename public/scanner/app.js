@@ -339,6 +339,16 @@
   function result(kind, title, sub, time) {
     setFeedback(kind, title, sub, time);
     flash(kind);
+    // Anneau succes + compteur : retour visuel immediat, en plus du
+    // son et de la vibration (lib/feedback.js, inchanges).
+    if (kind === "success") {
+      [el.fbIcon, el.count].forEach((node) => {
+        if (!node) return;
+        node.classList.remove("pop");
+        void node.offsetWidth;
+        node.classList.add("pop");
+      });
+    }
     VC.feedback.play(["server-error", "rejected", "error"].includes(kind) ? "error" : kind);
     if (kind === "success" || kind === "queued") el.manualInput.value = "";
     if (kind !== "invalid") clearManualError();

@@ -124,6 +124,15 @@
   --univia-accent-ink: #8a6420;
   --univia-font-display: var(--vc-font);
 
+  /* Panneau de marque (connexion, setup, héros Aujourd'hui) : bleu
+     nuit identité, texte clair dessus dans les 3 thèmes. */
+  --univia-brand-panel: #102b49;
+  --univia-brand-panel-soft: #1d4a7d;
+  --univia-on-brand: #ffffff;
+  --univia-on-brand-soft: rgba(255, 255, 255, 0.78);
+  --univia-on-brand-faint: rgba(255, 255, 255, 0.55);
+  --univia-brand-eyebrow: #f0cf8f;
+
   /* Animation façon Apple : transform/opacity uniquement, ressorts doux */
   --univia-motion-fast: 140ms;
   --univia-motion-base: 220ms;
@@ -185,6 +194,9 @@ html[data-theme="sombre"] {
   --univia-menu-bg: rgba(28, 28, 32, 0.94);
   --univia-overlay: rgba(0, 0, 0, 0.6);
   --univia-accent-ink: #d9a441;
+  --univia-brand-panel: #101014;
+  --univia-brand-panel-soft: #1c1c22;
+  --univia-brand-eyebrow: #d9a441;
 }
 
 /* --- Thème Éditorial : papier chaud, serif, filets or, rayons courts --- */
@@ -432,6 +444,10 @@ a.u-row:hover {
   animation: u-cascade-in var(--univia-motion-base) var(--univia-ease-out) both;
   animation-delay: calc(var(--u-cascade-index, 0) * 45ms);
 }
+.u-cascade-row {
+  animation: u-cascade-in var(--univia-motion-base) var(--univia-ease-out) both;
+  animation-delay: calc(var(--u-cascade-index, 0) * 45ms);
+}
 
 /* Pressable : compression au toucher, ressort au relâcher. */
 .u-pressable {
@@ -449,6 +465,6 @@ a.u-row:hover {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-  .u-cascade > * { animation-delay: 0ms !important; }
+  .u-cascade > *, .u-cascade-row { animation-delay: 0ms !important; }
   .u-pressable:active:not(:disabled) { transform: none; }
 }

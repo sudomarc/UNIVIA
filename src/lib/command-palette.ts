@@ -6,18 +6,18 @@
  * sa route cible est déjà dans la navigation du rôle (ou les
  * utilitaires Mon compte / Paramètres / Notifications du shell) :
  * la commande ne peut donc jamais proposer une page que le rôle n'a
- * pas, ni un module gelé. Aucune donnée élève n'est cherchée ici —
- * les fiches par nom arriveront avec la tranche parcours critiques.
+ * pas, ni un module gelé. Les élèves par nom (tranche 2) passent par
+ * l'API tenant /search gardée côté serveur — voir plus bas.
  */
 import type { SchoolNavigationItem } from "./school-navigation.ts";
-import type { SchoolRole } from "./school-permissions.ts";
+import { roleCanAccess, type SchoolRole } from "./school-permissions.ts";
 
 export type CommandItem = {
   id: string;
   label: string;
   hint: string;
   href: string;
-  kind: "intention" | "page";
+  kind: "intention" | "page" | "eleve";
   keywords: string;
 };
 
@@ -261,4 +261,87 @@ export function moveCommandSelection(
   if (length <= 0) return -1;
   if (current < 0) return delta >= 0 ? 0 : length - 1;
   return (current + delta + length) % length;
+}
+
+/* ---------- Recherche d'élèves par nom (tranche 2) ----------
+ * La commande ne cherche des élèves que par l'API tenant existante
+ * GET /api/schools/{slug}/search, qui revérifie côté serveur :
+ * accès établissement (resolveSchoolAccess), rôle academic_write,
+ * entitlement module academic, rate-limit, et filtre school_id +
+ * is_demo sur chaque requête. Ici, on ne fait que décider si la
+ * requête vaut la peine d'être envoyée et comment lire l'intention ;
+ * aucun nom n'est cherché pour un rôle sans academic_write. */
+
+export type StudentCommandSegment = "scolarite" | "presence" | "notes";
+
+export type StudentCommandQuery = {
+  /** Terme à envoyer à l'API search (nom ou matricule). */
+  term: string;
+  segment: StudentCommandSegment;
+  /** Vrai si l'utilisateur a nommé le segment (« notes Aïcha »). */
+  explicitSegment: boolean;
+};
+
+const SEGMENT_PREFIXES: readonly { words: readonly string[]; segment: StudentCommandSegment }[] = [
+  { words: ["notes", "note", "moyenne", "moyennes", "bulletin"], segment: "notes" },
+  { words: ["presence", "presences", "absences", "absence"], segment: "presence" },
+  { words: ["fiche", "eleve", "etudiant", "scolarite"], segment: "scolarite" },
+];
+
+/**
+ * Lit « notes Aïcha », « présence Mamadou » ou un simple nom.
+ * Retourne null si le terme est trop court pour l'API (2 caractères)
+ * ou contient des caractères que l'API refuserait.
+ */
+export function parseStudentCommand(query: string): StudentCommandQuery | null {
+  const trimmed = query.trim().replace(/\s+/g, " ");
+  if (!trimmed) return null;
+  const normalized = normalizeCommandText(trimmed);
+  const tokens = normalized.split(" ").filter(Boolean);
+  let segment: StudentCommandSegment = "scolarite";
+  let explicitSegment = false;
+  let term = trimmed;
+  const prefix = SEGMENT_PREFIXES.find((entry) => entry.words.includes(tokens[0]));
+  // « notes » seul est une intention page, pas un nom d'élève.
+  if (prefix && tokens.length === 1) return null;
+  if (prefix && tokens.length > 1) {
+    segment = prefix.segment;
+    explicitSegment = true;
+    term = trimmed.split(" ").slice(1).join(" ");
+  }
+  if (term.length < 2 || term.length > 80) return null;
+  if (!/^[\p{L}\p{M}\p{N} .-]+$/u.test(term)) return null;
+  return { term, segment, explicitSegment };
+}
+
+/** Seuls les rôles academic_write peuvent chercher des élèves. */
+export function canSearchStudents(role: SchoolRole): boolean {
+  return roleCanAccess(role, "academic_write");
+}
+
+export type StudentSearchHit = { id: string; label: string; detail: string };
+
+/**
+ * Transforme les résultats API en items de commande. Le segment
+ * Notes n'est ouvert que hors pilote (module gelé pendant le
+ * pilote : on ouvre la fiche sur Scolarité, sans exposer les notes).
+ */
+export function studentCommandItems(
+  slug: string,
+  hits: readonly StudentSearchHit[],
+  segment: StudentCommandSegment,
+  pilotMode: boolean
+): CommandItem[] {
+  const effective: StudentCommandSegment =
+    segment === "notes" && pilotMode ? "scolarite" : segment;
+  const segmentLabel =
+    effective === "notes" ? "Notes" : effective === "presence" ? "Présence" : "Fiche";
+  return hits.slice(0, 5).map((hit) => ({
+    id: `eleve:${hit.id}:${effective}`,
+    label: `${hit.label} · ${segmentLabel}`,
+    hint: hit.detail || "Fiche élève",
+    href: `/${slug}/qr?eleve=${encodeURIComponent(hit.id)}&segment=${effective}`,
+    kind: "eleve" as const,
+    keywords: "",
+  }));
 }

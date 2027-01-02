@@ -893,7 +893,7 @@ export default function SetupClient() {
           <p className={styles.eyebrow}>CONFIGURATION</p>
           <p>Un espace fiable pour chaque équipe.</p>
         </div>
-        <ol className={styles.progress}>
+        <ol className={`${styles.progress} u-cascade`}>
           {STEP_LABELS.map(([key, label], index) => {
             const active = activeSection === key;
             const completed = STEP_LABELS.findIndex(([item]) => item === activeSection) > index;
@@ -926,7 +926,7 @@ export default function SetupClient() {
         </button>
       </aside>
 
-      <section className={styles.content} aria-live="polite">
+      <section key={state.step} className={`${styles.content} u-motion-screen`} aria-live="polite">
         {error ? <div className={styles.alertError} role="alert">{error}</div> : null}
         {notice ? <div className={styles.alertNotice} role="status">{notice}</div> : null}
         {pendingMigration ? (
